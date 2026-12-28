@@ -1,19 +1,21 @@
 import { APICallError } from "ai";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { commands as localApiCommands } from "@anlg/plugin-local-api";
+
+import { createAITaskStore } from ".";
+import { coreModel } from "./executor";
 import { getAIErrorSource } from "./shared/error-source";
 import { TASK_CONFIGS } from "./task-configs";
 import {
-  createTasksSlice,
   extractUnderlyingError,
-  getTaskStreamStartTimeoutMs,
   isRetryableAIError,
   MAX_AI_TASK_STREAM_CHARACTERS,
   MAX_RETAINED_AI_TASKS,
-  TASK_STREAM_IDLE_TIMEOUT_MS,
-  TASK_STREAM_LOCAL_START_TIMEOUT_MS,
-  TASK_STREAM_START_TIMEOUT_MS,
 } from "./tasks";
+import { TestAITaskCore } from "./tasks-test-core";
 
 const mocks = vi.hoisted(() => ({
   getStoredSettingValues: vi.fn(async () => ({
@@ -25,6 +27,16 @@ const mocks = vi.hoisted(() => ({
 vi.mock("~/settings/queries", () => ({
   getStoredSettingValues: mocks.getStoredSettingValues,
 }));
+
+vi.mock("@anlg/plugin-local-api", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("@anlg/plugin-local-api")>();
+  const { TestAITaskCore } = await import("./tasks-test-core");
+  return {
+    ...original,
+    commands: { ...original.commands, ...TestAITaskCore.commands() },
+  };
+});
 
 const originalEnhanceConfig = { ...TASK_CONFIGS.enhance };
 
@@ -38,96 +50,125 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   Object.assign(TASK_CONFIGS.enhance, originalEnhanceConfig);
 });
 
 describe("createTasksSlice", () => {
-  it("hydrates a remote task snapshot without an abort controller", () => {
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
-
-    const taskId = "summary-1-enhance" as const;
-    state.syncRemoteTask(taskId, {
-      taskType: "enhance",
-      status: "generating",
-      streamedText: "Generated",
-      currentStep: { type: "generating" },
-    });
-
-    expect(state.tasks[taskId]).toMatchObject({
-      taskType: "enhance",
-      status: "generating",
-      streamedText: "Generated",
-      currentStep: { type: "generating" },
-      abortController: null,
-    });
-  });
-
-  it("retains only the newest bounded remote task snapshots", () => {
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
-
-    for (let index = 0; index <= MAX_RETAINED_AI_TASKS; index += 1) {
-      state.syncRemoteTask(`summary-${index}-enhance`, {
-        taskType: "enhance",
-        status: "success",
-        streamedText: `summary-${index}`,
-      });
-    }
-
-    expect(Object.keys(state.tasks)).toHaveLength(MAX_RETAINED_AI_TASKS);
-    expect(state.tasks["summary-0-enhance"]).toBeUndefined();
-    expect(
-      state.tasks[`summary-${MAX_RETAINED_AI_TASKS}-enhance`]?.streamedText,
-    ).toBe(`summary-${MAX_RETAINED_AI_TASKS}`);
-  });
-
-  it("caps synchronized task text", () => {
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
-
-    state.syncRemoteTask("summary-1-enhance", {
-      taskType: "enhance",
-      status: "success",
-      streamedText: "x".repeat(MAX_AI_TASK_STREAM_CHARACTERS + 1),
-    });
-
-    expect(state.tasks["summary-1-enhance"]?.streamedText).toHaveLength(
-      MAX_AI_TASK_STREAM_CHARACTERS,
+  it("answers every recorded event as crates/ai-task-runtime does", () => {
+    const vectors = readFileSync(
+      resolve(
+        import.meta.dirname,
+        "../../../../../../crates/ai-task-runtime/tests/vectors.jsonl",
+      ),
+      "utf8",
     );
+    for (const walk of vectors.trim().split("\n")) {
+      const core = new TestAITaskCore();
+      for (const [event, effects] of JSON.parse(walk)) {
+        expect(core.reduce(event)).toEqual(effects);
+      }
+    }
+  });
+
+  it("shows another window's tasks, the newest ones and capped", () => {
+    const store = createAITaskStore();
+    store.getState().syncRemoteTasks(
+      Object.fromEntries(
+        Array.from({ length: MAX_RETAINED_AI_TASKS + 1 }, (_, index) => [
+          `summary-${index}-enhance`,
+          {
+            taskType: "enhance" as const,
+            status: "generating" as const,
+            streamedText: "x".repeat(
+              index === MAX_RETAINED_AI_TASKS
+                ? MAX_AI_TASK_STREAM_CHARACTERS + 1
+                : 1,
+            ),
+            currentStep: { type: "generating" as const },
+          },
+        ]),
+      ),
+    );
+
+    const { tasks } = store.getState();
+    expect(Object.keys(tasks)).toHaveLength(MAX_RETAINED_AI_TASKS);
+    expect(tasks["summary-0-enhance"]).toBeUndefined();
+    const newest = tasks[`summary-${MAX_RETAINED_AI_TASKS}-enhance`];
+    expect(newest).toMatchObject({
+      status: "generating",
+      currentStep: { type: "generating" },
+    });
+    expect(newest?.streamedText).toHaveLength(MAX_AI_TASK_STREAM_CHARACTERS);
+  });
+
+  it("shows what was asked for at once and lets only the latest run write", async () => {
+    const store = createAITaskStore();
+    TASK_CONFIGS.enhance.transforms = [];
+    TASK_CONFIGS.enhance.transformArgs = vi.fn(async (args) => args as any);
+    TASK_CONFIGS.enhance.executeWorkflow = vi.fn(async function* ({ args }) {
+      yield { type: "text-delta", text: (args as any).instruction } as any;
+    });
+    TASK_CONFIGS.enhance.onSuccess = undefined;
+    const taskId = "note-1-enhance" as const;
+    const generate = (instruction: string) =>
+      store.getState().generate(taskId, {
+        model: {} as any,
+        taskType: "enhance",
+        args: { sessionId: "session-1", enhancedNoteId: "note-1", instruction },
+      });
+    const statuses: (string | undefined)[] = [];
+    const status = () => store.getState().tasks[taskId]?.status;
+
+    const first = generate("first");
+    expect(status()).toBe("generating");
+    await generate("ignored");
+    store.getState().reset(taskId);
+    expect(status()).toBe("idle");
+    store.subscribe(() => statuses.push(status()));
+    const second = generate("second");
+    await Promise.all([first, second]);
+
+    expect(store.getState().tasks[taskId]).toMatchObject({
+      status: "success",
+      streamedText: "second",
+    });
+    // What the first run still answers never shows.
+    expect(new Set(statuses)).toEqual(new Set(["generating", "success"]));
+  });
+
+  it("fails the task when the core can't be reached, and starts over next time", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const store = createAITaskStore();
+    TASK_CONFIGS.enhance.transforms = [];
+    TASK_CONFIGS.enhance.transformArgs = vi.fn(async (args) => args as any);
+    TASK_CONFIGS.enhance.executeWorkflow = vi.fn(async function* () {
+      yield { type: "text-delta", text: "Summary" } as any;
+    });
+    TASK_CONFIGS.enhance.onSuccess = undefined;
+    const taskId = "note-1-enhance" as const;
+    const generate = () =>
+      store.getState().generate(taskId, {
+        model: {} as any,
+        taskType: "enhance",
+        args: { sessionId: "session-1", enhancedNoteId: "note-1" },
+      });
+
+    vi.spyOn(localApiCommands, "dispatchAiTasks").mockRejectedValueOnce(
+      new Error("gone"),
+    );
+    await generate();
+    expect(store.getState().tasks[taskId]).toMatchObject({
+      status: "error",
+      error: expect.objectContaining({ message: "gone" }),
+    });
+
+    await generate();
+    expect(store.getState().tasks[taskId]?.status).toBe("success");
   });
 
   it("writes with the fallback model after a failure, never after a cancel", async () => {
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     const main = { provider: "openai.chat", modelId: "main" } as any;
     const fallback = {
@@ -142,7 +183,7 @@ describe("createTasksSlice", () => {
       used.push((model as any).modelId);
       if (model === main) {
         yield { type: "text-delta", text: "Half a summ" } as any;
-        if (cancelFirst) state.cancel("note-2-enhance");
+        if (cancelFirst) store.getState().cancel("note-2-enhance");
         throw new Error("model gone");
       }
       yield { type: "text-delta", text: "Whole summary" } as any;
@@ -150,7 +191,7 @@ describe("createTasksSlice", () => {
     const onSuccess = vi.fn();
     TASK_CONFIGS.enhance.onSuccess = onSuccess;
     const run = (noteId: string) =>
-      state.generate(`${noteId}-enhance`, {
+      store.getState().generate(`${noteId}-enhance`, {
         model: main,
         fallback,
         taskType: "enhance",
@@ -158,7 +199,7 @@ describe("createTasksSlice", () => {
       });
 
     await run("note-1");
-    expect(state.tasks["note-1-enhance"]).toMatchObject({
+    expect(store.getState().tasks["note-1-enhance"]).toMatchObject({
       status: "success",
       streamedText: "Whole summary",
     });
@@ -173,19 +214,11 @@ describe("createTasksSlice", () => {
     cancelFirst = true;
     await run("note-2");
     expect(used).toEqual(["main"]);
-    expect(state.tasks["note-2-enhance"]?.status).toBe("idle");
+    expect(store.getState().tasks["note-2-enhance"]?.status).toBe("idle");
   });
 
   it("keeps a task generating until onSuccess finishes", async () => {
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     let resolveOnSuccess: () => void;
     const onSuccessStarted = new Promise<void>((resolve) => {
@@ -204,7 +237,7 @@ describe("createTasksSlice", () => {
     });
 
     const taskId = "session-1-enhance" as const;
-    const promise = state.generate(taskId, {
+    const promise = store.getState().generate(taskId, {
       model: {} as any,
       taskType: "enhance",
       args: {
@@ -215,7 +248,7 @@ describe("createTasksSlice", () => {
 
     await onSuccessStarted;
 
-    expect(state.tasks[taskId]).toMatchObject({
+    expect(store.getState().tasks[taskId]).toMatchObject({
       status: "generating",
       streamedText: "Generated summary",
     });
@@ -223,22 +256,14 @@ describe("createTasksSlice", () => {
     resolveOnSuccess!();
     await promise;
 
-    expect(state.tasks[taskId]).toMatchObject({
+    expect(store.getState().tasks[taskId]).toMatchObject({
       status: "success",
       streamedText: "Generated summary",
     });
   });
 
   it("does not mark a task successful when it is cancelled during onSuccess", async () => {
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     let resolveOnSuccess: () => void;
     const onSuccessStarted = new Promise<void>((resolve) => {
@@ -257,7 +282,7 @@ describe("createTasksSlice", () => {
     });
 
     const taskId = "session-1-enhance" as const;
-    const promise = state.generate(taskId, {
+    const promise = store.getState().generate(taskId, {
       model: {} as any,
       taskType: "enhance",
       args: {
@@ -267,25 +292,17 @@ describe("createTasksSlice", () => {
     });
 
     await onSuccessStarted;
-    state.cancel(taskId);
+    store.getState().cancel(taskId);
     resolveOnSuccess!();
     await promise;
 
-    expect(state.tasks[taskId]).toMatchObject({
+    expect(store.getState().tasks[taskId]).toMatchObject({
       status: "idle",
     });
   });
 
   it("marks a task failed when durable post-processing fails", async () => {
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     TASK_CONFIGS.enhance.transformArgs = vi.fn(async () => ({}) as any);
     TASK_CONFIGS.enhance.transforms = [];
@@ -297,13 +314,13 @@ describe("createTasksSlice", () => {
     });
 
     const taskId = "session-1-enhance" as const;
-    await state.generate(taskId, {
+    await store.getState().generate(taskId, {
       model: {} as any,
       taskType: "enhance",
       args: { sessionId: "session-1", enhancedNoteId: "note-1" },
     });
 
-    expect(state.tasks[taskId]).toMatchObject({
+    expect(store.getState().tasks[taskId]).toMatchObject({
       status: "error",
       streamedText: "",
       error: expect.objectContaining({ message: "database write failed" }),
@@ -312,15 +329,7 @@ describe("createTasksSlice", () => {
 
   it("retries database contention before starting generation", async () => {
     vi.useFakeTimers();
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     TASK_CONFIGS.enhance.transformArgs = vi
       .fn()
@@ -335,7 +344,7 @@ describe("createTasksSlice", () => {
     TASK_CONFIGS.enhance.onSuccess = vi.fn(async () => {});
 
     const taskId = "session-locked-read-enhance" as const;
-    const promise = state.generate(taskId, {
+    const promise = store.getState().generate(taskId, {
       model: {} as any,
       taskType: "enhance",
       args: { sessionId: "session-1", enhancedNoteId: "note-1" },
@@ -346,7 +355,7 @@ describe("createTasksSlice", () => {
 
     expect(TASK_CONFIGS.enhance.transformArgs).toHaveBeenCalledTimes(2);
     expect(TASK_CONFIGS.enhance.executeWorkflow).toHaveBeenCalledOnce();
-    expect(state.tasks[taskId]).toMatchObject({
+    expect(store.getState().tasks[taskId]).toMatchObject({
       status: "success",
       streamedText: "Generated summary",
     });
@@ -354,15 +363,7 @@ describe("createTasksSlice", () => {
 
   it("retries summary persistence without generating it twice", async () => {
     vi.useFakeTimers();
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     TASK_CONFIGS.enhance.transformArgs = vi.fn(async () => ({}) as any);
     TASK_CONFIGS.enhance.transforms = [];
@@ -375,7 +376,7 @@ describe("createTasksSlice", () => {
       .mockResolvedValue(undefined);
 
     const taskId = "session-locked-write-enhance" as const;
-    const promise = state.generate(taskId, {
+    const promise = store.getState().generate(taskId, {
       model: {} as any,
       taskType: "enhance",
       args: { sessionId: "session-1", enhancedNoteId: "note-1" },
@@ -386,7 +387,7 @@ describe("createTasksSlice", () => {
 
     expect(TASK_CONFIGS.enhance.executeWorkflow).toHaveBeenCalledOnce();
     expect(TASK_CONFIGS.enhance.onSuccess).toHaveBeenCalledTimes(2);
-    expect(state.tasks[taskId]).toMatchObject({
+    expect(store.getState().tasks[taskId]).toMatchObject({
       status: "success",
       streamedText: "Generated summary",
     });
@@ -394,15 +395,7 @@ describe("createTasksSlice", () => {
 
   it("fails instead of saving a partial summary when the stream stalls", async () => {
     vi.useFakeTimers();
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     TASK_CONFIGS.enhance.transformArgs = vi.fn(async () => ({}) as any);
     TASK_CONFIGS.enhance.transforms = [];
@@ -413,36 +406,30 @@ describe("createTasksSlice", () => {
     TASK_CONFIGS.enhance.onSuccess = vi.fn(async () => {});
 
     const taskId = "session-idle-enhance" as const;
-    const promise = state.generate(taskId, {
+    const promise = store.getState().generate(taskId, {
       model: { provider: "openrouter" } as any,
       taskType: "enhance",
       args: { sessionId: "session-1", enhancedNoteId: "note-1" },
     });
 
     await vi.waitFor(() => {
-      expect(state.tasks[taskId]?.streamedText).toBe("Generated summary");
+      expect(store.getState().tasks[taskId]?.streamedText).toBe(
+        "Generated summary",
+      );
     });
-    await vi.advanceTimersByTimeAsync(TASK_STREAM_IDLE_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(30_000);
     await promise;
 
     expect(TASK_CONFIGS.enhance.onSuccess).not.toHaveBeenCalled();
-    expect(state.tasks[taskId]?.status).toBe("error");
-    expect(getAIErrorSource(state.tasks[taskId]?.error)).toEqual({
+    expect(store.getState().tasks[taskId]?.status).toBe("error");
+    expect(getAIErrorSource(store.getState().tasks[taskId]?.error)).toEqual({
       kind: "upstream",
     });
   });
 
   it("does not persist streamed text after cancellation during the idle timeout", async () => {
     vi.useFakeTimers();
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     TASK_CONFIGS.enhance.transformArgs = vi.fn(async () => ({}) as any);
     TASK_CONFIGS.enhance.transforms = [];
@@ -453,34 +440,28 @@ describe("createTasksSlice", () => {
     TASK_CONFIGS.enhance.onSuccess = vi.fn(async () => {});
 
     const taskId = "session-cancelled-enhance" as const;
-    const promise = state.generate(taskId, {
+    const promise = store.getState().generate(taskId, {
       model: {} as any,
       taskType: "enhance",
       args: { sessionId: "session-1", enhancedNoteId: "note-1" },
     });
 
     await vi.waitFor(() => {
-      expect(state.tasks[taskId]?.streamedText).toBe("Generated summary");
+      expect(store.getState().tasks[taskId]?.streamedText).toBe(
+        "Generated summary",
+      );
     });
-    state.cancel(taskId);
-    await vi.advanceTimersByTimeAsync(TASK_STREAM_IDLE_TIMEOUT_MS);
+    store.getState().cancel(taskId);
+    await vi.advanceTimersByTimeAsync(30_000);
     await promise;
 
     expect(TASK_CONFIGS.enhance.onSuccess).not.toHaveBeenCalled();
-    expect(state.tasks[taskId]).toMatchObject({ status: "idle" });
+    expect(store.getState().tasks[taskId]).toMatchObject({ status: "idle" });
   });
 
   it("fails a task when the provider never returns text", async () => {
     vi.useFakeTimers();
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     TASK_CONFIGS.enhance.transformArgs = vi.fn(async () => ({}) as any);
     TASK_CONFIGS.enhance.transforms = [];
@@ -490,18 +471,18 @@ describe("createTasksSlice", () => {
     TASK_CONFIGS.enhance.onSuccess = vi.fn(async () => {});
 
     const taskId = "session-start-timeout-enhance" as const;
-    const promise = state.generate(taskId, {
+    const promise = store.getState().generate(taskId, {
       model: {} as any,
       taskType: "enhance",
       args: { sessionId: "session-1", enhancedNoteId: "note-1" },
     });
 
     await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(TASK_STREAM_START_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(60_000);
     await promise;
 
     expect(TASK_CONFIGS.enhance.onSuccess).not.toHaveBeenCalled();
-    expect(state.tasks[taskId]).toMatchObject({
+    expect(store.getState().tasks[taskId]).toMatchObject({
       status: "error",
       error: expect.objectContaining({
         message: "AI generation did not return any text.",
@@ -510,15 +491,7 @@ describe("createTasksSlice", () => {
   });
 
   it("stops generation before retaining an oversized output", async () => {
-    let state: ReturnType<typeof createTasksSlice>;
-    const set = (updater: any) => {
-      state =
-        typeof updater === "function"
-          ? updater(state)
-          : { ...state, ...updater };
-    };
-    const get = () => state;
-    state = createTasksSlice(set, get);
+    const store = createAITaskStore();
 
     TASK_CONFIGS.enhance.transformArgs = vi.fn(async () => ({}) as any);
     TASK_CONFIGS.enhance.transforms = [];
@@ -531,14 +504,14 @@ describe("createTasksSlice", () => {
     TASK_CONFIGS.enhance.onSuccess = vi.fn(async () => {});
 
     const taskId = "oversized-enhance" as const;
-    await state.generate(taskId, {
+    await store.getState().generate(taskId, {
       model: {} as any,
       taskType: "enhance",
       args: { sessionId: "session-1", enhancedNoteId: "note-1" },
     });
 
     expect(TASK_CONFIGS.enhance.onSuccess).not.toHaveBeenCalled();
-    expect(state.tasks[taskId]).toMatchObject({
+    expect(store.getState().tasks[taskId]).toMatchObject({
       status: "error",
       streamedText: "",
       error: expect.objectContaining({
@@ -548,14 +521,14 @@ describe("createTasksSlice", () => {
   });
 });
 
-describe("getTaskStreamStartTimeoutMs", () => {
+describe("coreModel", () => {
   it.each([
-    ["ollama.chat", TASK_STREAM_LOCAL_START_TIMEOUT_MS],
+    ["ollama.chat", true],
     // Loading a built-in model and prefilling a meeting takes minutes.
-    ["builtin.chat", TASK_STREAM_LOCAL_START_TIMEOUT_MS],
-    ["openai.chat", TASK_STREAM_START_TIMEOUT_MS],
-  ])("uses the expected start timeout for %s", (provider, timeout) => {
-    expect(getTaskStreamStartTimeoutMs({ provider } as any)).toBe(timeout);
+    ["builtin.chat", true],
+    ["openai.chat", false],
+  ])("tells whether %s may start slowly", (provider, slowStart) => {
+    expect(coreModel({ provider } as any)).toMatchObject({ slowStart });
   });
 });
 

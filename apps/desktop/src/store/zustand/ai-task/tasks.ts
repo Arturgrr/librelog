@@ -1,28 +1,13 @@
-import { t } from "@lingui/core/macro";
 import { APICallError, type LanguageModel } from "ai";
-import { create as mutate } from "mutative";
 import type { StoreApi } from "zustand";
 
-import { toast } from "@anlg/ui/components/ui/toast";
-
+import { AITaskExecutor } from "./executor";
 import {
   type AIErrorSource,
   attributeAIError,
-  getModelProviderId,
-  streamStallSource,
   withAIErrorSource,
 } from "./shared/error-source";
-import { applyTransforms } from "./shared/transform_infra";
-import {
-  TASK_CONFIGS,
-  type TaskArgsMap,
-  type TaskArgsMapTransformed,
-  type TaskId,
-  type TaskType,
-} from "./task-configs";
-
-import { displayLlmModelId } from "~/settings/ai/shared/model-display";
-import { getStoredSettingValues } from "~/settings/queries";
+import type { TaskArgsMap, TaskId, TaskType } from "./task-configs";
 
 export type TasksState = {
   tasks: Record<string, TaskState>;
@@ -34,23 +19,21 @@ export type TaskFallbackModel = {
   llm: { provider: string; model: string };
 };
 
+export type TaskRunConfig<T extends TaskType = TaskType> = {
+  model: LanguageModel;
+  fallback?: TaskFallbackModel | null;
+  taskType: T;
+  args: TaskArgsMap[T];
+  onComplete?: (text: string) => void;
+};
+
 export type TasksActions = {
   generate: <T extends TaskType>(
     taskId: TaskId<T>,
-    config: {
-      model: LanguageModel;
-      fallback?: TaskFallbackModel | null;
-      taskType: T;
-      args: TaskArgsMap[T];
-      onComplete?: (text: string) => void;
-    },
+    config: TaskRunConfig<T>,
   ) => Promise<void>;
   cancel: (taskId: string) => void;
   reset: (taskId: string) => void;
-  syncRemoteTask: <T extends TaskType>(
-    taskId: TaskId<T>,
-    task: RemoteTaskState<T>,
-  ) => void;
   syncRemoteTasks: (tasks: Record<string, RemoteTaskState>) => void;
   getState: <T extends TaskType>(taskId: TaskId<T>) => TaskState<T> | undefined;
 };
@@ -73,7 +56,6 @@ export type TaskState<T extends TaskType = TaskType> = {
   status: TaskStatus;
   streamedText: string;
   error?: Error;
-  abortController: AbortController | null;
   currentStep?: TaskStepInfo<T>;
 };
 
@@ -100,13 +82,6 @@ const initialState: TasksState = {
   tasks: {},
 };
 
-export const TASK_STREAM_IDLE_TIMEOUT_MS = 30_000;
-export const TASK_STREAM_START_TIMEOUT_MS = 60_000;
-// On-device models can spend minutes loading weights and prefilling a long
-// transcript before the first token; the remote-grade start timeout would
-// kill them mid-warmup.
-export const TASK_STREAM_LOCAL_START_TIMEOUT_MS = 5 * 60_000;
-
 const LOCAL_MODEL_PROVIDERS = new Set([
   "apple_foundation",
   "builtin",
@@ -115,522 +90,53 @@ const LOCAL_MODEL_PROVIDERS = new Set([
   "unsloth",
 ]);
 
-function languageModelId(model: LanguageModel) {
-  return typeof model === "string" ? model : model.modelId;
-}
-
-function sameModel(a: LanguageModel, b: LanguageModel) {
-  return (
-    languageModelId(a) === languageModelId(b) &&
-    getModelProviderId(a) === getModelProviderId(b)
-  );
-}
-
 export function isLocalModelProviderId(providerId: string) {
   return LOCAL_MODEL_PROVIDERS.has(providerId);
 }
 
-export function getTaskStreamStartTimeoutMs(model: LanguageModel) {
-  const provider =
-    typeof model !== "string" && typeof model.provider === "string"
-      ? model.provider
-      : "";
-  const providerId = provider.split(".", 1)[0];
-
-  // Antigravity's tool sends nothing until the whole reply is ready.
-  return isLocalModelProviderId(providerId) || providerId === "antigravity"
-    ? TASK_STREAM_LOCAL_START_TIMEOUT_MS
-    : TASK_STREAM_START_TIMEOUT_MS;
-}
 export const MAX_RETAINED_AI_TASKS = 256;
 export const MAX_AI_TASK_STREAM_CHARACTERS = 256 * 1024;
 
-const DATABASE_LOCK_RETRY_DELAYS_MS = [
-  250, 500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000,
-];
-const STREAM_TIMEOUT = Symbol("stream-timeout");
-
-function createAbortError() {
-  const error = new Error("Aborted");
-  error.name = "AbortError";
-  return error;
-}
-
-function throwIfAborted(signal: AbortSignal) {
-  if (signal.aborted) {
-    throw createAbortError();
-  }
-}
-
-function isDatabaseLockError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  const normalized = message.toLowerCase();
-  return (
-    normalized.includes("database is locked") ||
-    normalized.includes("database table is locked") ||
-    normalized.includes("(code: 5)") ||
-    normalized.includes("(code: 6)")
-  );
-}
-
-async function waitForDatabaseRetry(delayMs: number, signal: AbortSignal) {
-  throwIfAborted(signal);
-
-  await new Promise<void>((resolve, reject) => {
-    let settled = false;
-    const handleAbort = () => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timeout);
-      signal.removeEventListener("abort", handleAbort);
-      reject(createAbortError());
-    };
-    const timeout = setTimeout(() => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      signal.removeEventListener("abort", handleAbort);
-      resolve();
-    }, delayMs);
-    signal.addEventListener("abort", handleAbort, { once: true });
-    if (signal.aborted) {
-      handleAbort();
-    }
-  });
-}
-
-async function withDatabaseLockRetry<T>(
-  run: () => Promise<T>,
-  signal: AbortSignal,
-): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    throwIfAborted(signal);
-    try {
-      return await run();
-    } catch (error) {
-      if (
-        !isDatabaseLockError(error) ||
-        attempt >= DATABASE_LOCK_RETRY_DELAYS_MS.length
-      ) {
-        throw error;
-      }
-      await waitForDatabaseRetry(
-        DATABASE_LOCK_RETRY_DELAYS_MS[attempt],
-        signal,
-      );
-    }
-  }
-}
-
-async function readStreamChunkWithTimeout<T>(
-  iterator: AsyncIterator<T>,
-  timeoutMs: number,
-): Promise<IteratorResult<T> | typeof STREAM_TIMEOUT> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<typeof STREAM_TIMEOUT>((resolve) => {
-    timeoutId = setTimeout(() => resolve(STREAM_TIMEOUT), timeoutMs);
-  });
-
-  try {
-    return await Promise.race([iterator.next(), timeout]);
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId);
-  }
-}
-
+/**
+ * Mirrors the tasks as the core (`crates/ai-task-runtime`) says they are,
+ * with the text and errors that stay in this window. What this window asks for
+ * shows at once, before the core has answered, since callers read it back.
+ */
 export const createTasksSlice = <T extends TasksState & TasksActions>(
   set: StoreApi<T>["setState"],
   get: StoreApi<T>["getState"],
-): TasksState & TasksActions => ({
-  ...initialState,
-  getState: <Task extends TaskType>(
-    taskId: TaskId<Task>,
-  ): TaskState<Task> | undefined => {
-    const task = get().tasks[taskId];
-    return task as TaskState<Task> | undefined;
-  },
-  cancel: (taskId: string) => {
-    set((state) =>
-      mutate(state, (draft) => {
-        const task = draft.tasks[taskId];
-        if (!task) {
-          return;
-        }
+): TasksState & TasksActions => {
+  const executor = new AITaskExecutor({
+    tasks: () => get().tasks,
+    setTasks: (tasks) => set((state) => ({ ...state, tasks })),
+    generate: (taskId, config) => get().generate(taskId, config),
+  });
 
-        task.abortController?.abort();
-
-        draft.tasks[taskId] = {
-          taskType: task.taskType,
-          status: "idle",
-          streamedText: task.streamedText,
-          error: undefined,
-          abortController: null,
-          currentStep: undefined,
-        };
-      }),
-    );
-  },
-  reset: (taskId: string) => {
-    const state = get().tasks[taskId];
-    if (state) {
-      set((currentState) =>
-        mutate(currentState, (draft) => {
-          draft.tasks[taskId]?.abortController?.abort();
-          draft.tasks[taskId] = {
-            taskType: state.taskType,
-            status: "idle",
-            streamedText: "",
-            error: undefined,
-            abortController: null,
-            currentStep: undefined,
-          };
-        }),
-      );
-    }
-  },
-  syncRemoteTask: <Task extends TaskType>(
-    taskId: TaskId<Task>,
-    task: RemoteTaskState<Task>,
-  ) => {
-    set((state) =>
-      mutate(state, (draft) => {
-        draft.tasks = setBoundedTaskState(draft.tasks, taskId, {
-          ...toSyncedTaskState(task),
-        });
-      }),
-    );
-  },
-  syncRemoteTasks: (tasks) => {
-    set((state) =>
-      mutate(state, (draft) => {
-        draft.tasks = Object.fromEntries(
+  return {
+    ...initialState,
+    getState: <Task extends TaskType>(
+      taskId: TaskId<Task>,
+    ): TaskState<Task> | undefined =>
+      get().tasks[taskId] as TaskState<Task> | undefined,
+    cancel: (taskId) => executor.stop("cancel", taskId),
+    reset: (taskId) => executor.stop("reset", taskId),
+    syncRemoteTasks: (tasks) => {
+      set((state) => ({
+        ...state,
+        tasks: Object.fromEntries(
           Object.entries(tasks)
             .slice(-MAX_RETAINED_AI_TASKS)
             .map(([taskId, task]) => [taskId, toSyncedTaskState(task)]),
-        );
-      }),
-    );
-  },
-  generate: async <Task extends TaskType>(
-    taskId: TaskId<Task>,
-    config: {
-      model: LanguageModel;
-      fallback?: TaskFallbackModel | null;
-      taskType: Task;
-      args: TaskArgsMap[Task];
-      onComplete?: (text: string) => void;
+        ),
+      }));
     },
-  ) => {
-    const existingTask = get().tasks[taskId];
-    if (existingTask?.status === "generating") {
-      return;
-    }
-
-    const abortController = new AbortController();
-    const taskConfig = TASK_CONFIGS[config.taskType];
-    let model = config.model;
-
-    try {
-      set((state) =>
-        mutate(state, (draft) => {
-          draft.tasks = setBoundedTaskState(draft.tasks, taskId, {
-            taskType: config.taskType,
-            status: "generating",
-            streamedText: "",
-            error: undefined,
-            abortController,
-            currentStep: undefined,
-          });
-        }),
-      );
-
-      const { values: settingsValues } = await withDatabaseLockRetry(
-        getStoredSettingValues,
-        abortController.signal,
-      );
-      const checkAbort = () => {
-        throwIfAborted(abortController.signal);
-      };
-
-      const onProgress = (step: TaskStepInfo<Task>) => {
-        set((state) =>
-          mutate(state, (draft) => {
-            const currentState = draft.tasks[taskId];
-            if (currentState?.taskType === config.taskType) {
-              (currentState as any).currentStep = step;
-            }
-          }),
-        );
-      };
-
-      const runModel = async (
-        model: LanguageModel,
-        args: TaskArgsMapTransformed[Task],
-      ) => {
-        let fullText = "";
-        let reasoningActive = false;
-
-        const workflowAbortController = new AbortController();
-        const abortWorkflow = () => workflowAbortController.abort();
-        abortController.signal.addEventListener("abort", abortWorkflow, {
-          once: true,
-        });
-        let workflowCompleted = false;
-
-        try {
-          const workflowStream = taskConfig.executeWorkflow({
-            model,
-            args,
-            onProgress,
-            signal: workflowAbortController.signal,
-          });
-
-          const transforms = taskConfig.transforms ?? [];
-          const transformedStream = applyTransforms(
-            workflowStream,
-            transforms,
-            {
-              stopStream: abortWorkflow,
-            },
-          );
-          const iterator = transformedStream[Symbol.asyncIterator]();
-
-          while (true) {
-            const result = await readStreamChunkWithTimeout(
-              iterator,
-              fullText.trim()
-                ? TASK_STREAM_IDLE_TIMEOUT_MS
-                : getTaskStreamStartTimeoutMs(model),
-            );
-            checkAbort();
-
-            if (result === STREAM_TIMEOUT) {
-              workflowAbortController.abort();
-              throw withAIErrorSource(
-                new Error(
-                  fullText.trim()
-                    ? t`The AI model stopped responding before it finished.`
-                    : t`AI generation did not return any text.`,
-                ),
-                streamStallSource(getModelProviderId(model)),
-              );
-            }
-
-            if (result.done) {
-              workflowCompleted = true;
-              break;
-            }
-
-            const chunk = result.value;
-
-            if (chunk.type === "error") {
-              throw chunk.error;
-            } else if (
-              (chunk.type === "reasoning-start" ||
-                chunk.type === "reasoning-delta") &&
-              !reasoningActive &&
-              !fullText
-            ) {
-              reasoningActive = true;
-              onProgress({ type: "reasoning" });
-            } else if (chunk.type === "text-delta") {
-              if (reasoningActive) {
-                reasoningActive = false;
-                onProgress({ type: "generating" });
-              }
-              if (
-                fullText.length + chunk.text.length >
-                MAX_AI_TASK_STREAM_CHARACTERS
-              ) {
-                workflowAbortController.abort();
-                throw new Error(
-                  t`AI generation exceeded the safe output limit.`,
-                );
-              }
-              fullText += chunk.text;
-
-              set((state) =>
-                mutate(state, (draft) => {
-                  const currentState = draft.tasks[taskId];
-                  if (currentState) {
-                    currentState.streamedText = fullText;
-                  }
-                }),
-              );
-            }
-          }
-        } finally {
-          if (!workflowCompleted) {
-            workflowAbortController.abort();
-          }
-          abortController.signal.removeEventListener("abort", abortWorkflow);
-        }
-        return fullText;
-      };
-      const prepareArgs = (args: TaskArgsMap[Task]) =>
-        withDatabaseLockRetry(
-          () => taskConfig.transformArgs(args, settingsValues),
-          abortController.signal,
-        );
-
-      let usedFallback: TaskFallbackModel["llm"] | null = null;
-      let enrichedArgs = await prepareArgs(config.args);
-      let fullText: string;
-      try {
-        fullText = await runModel(model, enrichedArgs);
-      } catch (error) {
-        const { fallback } = config;
-        if (
-          !fallback ||
-          abortController.signal.aborted ||
-          sameModel(fallback.model, config.model)
-        ) {
-          throw error;
-        }
-        console.warn("[ai-task] trying the fallback model", error);
-        const failedLabel = displayLlmModelId(languageModelId(config.model));
-        const fallbackLabel = displayLlmModelId(fallback.llm.model);
-        toast.warning(t`Trying your fallback model`, {
-          id: `llm-fallback-${taskId}`,
-          description:
-            config.taskType === "title"
-              ? t`${failedLabel} could not write the title. Trying ${fallbackLabel} instead.`
-              : t`${failedLabel} could not write the summary. Trying ${fallbackLabel} instead.`,
-        });
-        set((state) =>
-          mutate(state, (draft) => {
-            const currentState = draft.tasks[taskId];
-            if (currentState) {
-              currentState.streamedText = "";
-              currentState.currentStep = undefined;
-            }
-          }),
-        );
-        model = fallback.model;
-        usedFallback = fallback.llm;
-        // The model decides how much fits and whether images are sent.
-        enrichedArgs = await prepareArgs({
-          ...config.args,
-          ...(config.taskType === "enhance" ? { llm: fallback.llm } : {}),
-        });
-        fullText = await runModel(model, enrichedArgs);
-      }
-
-      const onSuccess = taskConfig.onSuccess;
-      if (onSuccess) {
-        await withDatabaseLockRetry(
-          () =>
-            Promise.resolve(
-              onSuccess({
-                taskId,
-                text: fullText,
-                model,
-                fallback: usedFallback,
-                args: config.args,
-                transformedArgs: enrichedArgs,
-                signal: abortController.signal,
-                startTask: (nextTaskId, nextConfig) =>
-                  get().generate(nextTaskId, {
-                    fallback: usedFallback ? null : config.fallback,
-                    ...nextConfig,
-                  }),
-                getTaskState: (nextTaskId) =>
-                  getTaskState(get().tasks, nextTaskId),
-              }),
-            ),
-          abortController.signal,
-        );
-      }
-
-      checkAbort();
-
-      set((state) =>
-        mutate(state, (draft) => {
-          draft.tasks[taskId] = {
-            taskType: config.taskType,
-            status: "success",
-            streamedText: fullText,
-            error: undefined,
-            abortController: null,
-            currentStep: undefined,
-          };
-        }),
-      );
-
-      try {
-        config.onComplete?.(fullText);
-      } catch (error) {
-        console.error("Task onComplete callback failed:", error);
-      }
-    } catch (err) {
-      // A reset/regenerate may already own this task id; a stale run must not
-      // clobber the replacement's state.
-      if (get().tasks[taskId]?.abortController !== abortController) {
-        return;
-      }
-
-      if (
-        err instanceof Error &&
-        (err.name === "AbortError" || err.message === "Aborted")
-      ) {
-        set((state) =>
-          mutate(state, (draft) => {
-            draft.tasks[taskId] = {
-              taskType: config.taskType,
-              status: "idle",
-              streamedText: "",
-              error: undefined,
-              abortController: null,
-              currentStep: undefined,
-            };
-          }),
-        );
-      } else {
-        const error = extractUnderlyingError(err, getModelProviderId(model));
-        set((state) =>
-          mutate(state, (draft) => {
-            draft.tasks[taskId] = {
-              taskType: config.taskType,
-              status: "error",
-              streamedText: "",
-              error,
-              abortController: null,
-              currentStep: undefined,
-            };
-          }),
-        );
-      }
-    }
-  },
-});
-
-function setBoundedTaskState(
-  tasks: Record<string, TaskState>,
-  taskId: string,
-  nextTask: TaskState,
-): Record<string, TaskState> {
-  const entries = Object.entries(tasks).filter(([id]) => id !== taskId);
-  entries.push([taskId, nextTask]);
-
-  while (entries.length > MAX_RETAINED_AI_TASKS) {
-    let removeIndex = entries.findIndex(
-      ([id, task]) => id !== taskId && task.status !== "generating",
-    );
-    if (removeIndex === -1) {
-      removeIndex = entries.findIndex(([id]) => id !== taskId);
-    }
-    if (removeIndex === -1) {
-      break;
-    }
-    entries[removeIndex]?.[1].abortController?.abort();
-    entries.splice(removeIndex, 1);
-  }
-
-  return Object.fromEntries(entries);
-}
+    generate: async (taskId, config) => {
+      // The core refuses it too, but only after it would have cleared the text.
+      if (get().tasks[taskId]?.status === "generating") return;
+      await executor.start(taskId, config);
+    },
+  };
+};
 
 function toSyncedTaskState(task: RemoteTaskState): TaskState {
   return {
@@ -638,7 +144,6 @@ function toSyncedTaskState(task: RemoteTaskState): TaskState {
     status: task.status,
     streamedText: task.streamedText.slice(0, MAX_AI_TASK_STREAM_CHARACTERS),
     error: task.error ? createSyncedTaskError(task.error) : undefined,
-    abortController: null,
     currentStep: task.currentStep,
   };
 }

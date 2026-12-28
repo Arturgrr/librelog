@@ -282,6 +282,30 @@ async dispatchAutomations(executor: number, events: AutomationEvent[]) : Promise
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Makes the calling window the one that carries out the AI tasks' effects, and returns the
+ * number to dispatch with.
+ */
+async attachAiTasks() : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|attach_ai_tasks") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Applies `events` in order and returns their effects, to carry out in order; `None` once
+ * another window has attached. Send one call at a time: calls may be handled out of order.
+ */
+async dispatchAiTasks(executor: number, events: AiTaskEvent[]) : Promise<Result<AiTaskEffect[] | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|dispatch_ai_tasks", { executor, events }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -316,6 +340,70 @@ transcriptionApiSettingsChanged: "plugin:local-api:transcription-api-settings-ch
 
 /** user-defined types **/
 
+export type AiTaskEffect = 
+/**
+ * What `task` is doing changed. The error of a failed one is what `run` failed with last.
+ */
+{ type: "show"; task: string; run: number; status: AiTaskStatus; clearText: boolean } | 
+/**
+ * `task` is forgotten to make room for newer ones.
+ */
+{ type: "forget"; task: string } | 
+/**
+ * Carry `step` out once `after_ms` have passed, and answer how it went.
+ */
+{ type: "step"; run: number; step: AiTaskStep; afterMs: number } | 
+/**
+ * Call the model. It failed when it stays silent for longer than `start_timeout_ms` before
+ * its first word, or `idle_timeout_ms` after it.
+ */
+{ type: "generate"; run: number; startTimeoutMs: number; idleTimeoutMs: number } | 
+/**
+ * From here on `run` writes with its fallback model.
+ */
+{ type: "fallBack"; run: number } | 
+/**
+ * Nothing more comes for `run`: stop what it was doing and let go of it.
+ */
+{ type: "end"; run: number; completed: boolean }
+/**
+ * `run` is a number the executor gives each run it asks for, never used before.
+ */
+export type AiTaskEvent = { type: "start"; task: string; run: number; model: AiTaskModel; fallback: AiTaskModel | null } | 
+/**
+ * The person stopped it; what was written so far stays on screen.
+ */
+{ type: "cancel"; task: string } | 
+/**
+ * Its result no longer counts, so it goes back to how it was before the first run.
+ */
+{ type: "reset"; task: string } | { type: "stepDone"; run: number; step: AiTaskStep } | { type: "stepFailed"; run: number; step: AiTaskStep; failure: AiTaskFailure }
+export type AiTaskFailure = "databaseLocked" | 
+/**
+ * The step stopped itself, without the person having asked for it.
+ */
+"aborted" | "other"
+/**
+ * The model a task is written with, as far as the core needs to know it.
+ */
+export type AiTaskModel = { provider: string; id: string; 
+/**
+ * It may say nothing for minutes: it runs on this device, or sends its whole reply at once.
+ */
+slowStart: boolean }
+export type AiTaskStatus = "idle" | "generating" | "success" | "error"
+/**
+ * The steps of a run, in order.
+ */
+export type AiTaskStep = "readSettings" | 
+/**
+ * Reads the notes and transcript, and fits them to the model.
+ */
+"prepare" | "generate" | 
+/**
+ * Stores the text and starts what follows from it.
+ */
+"save"
 /**
  * An agent asks the person to show something with Annotate. Nothing records
  * until the person starts it.

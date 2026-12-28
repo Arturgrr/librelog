@@ -36,6 +36,8 @@ Default permissions for the plugin
 - `allow-trigger-automations`
 - `allow-attach-automations`
 - `allow-dispatch-automations`
+- `allow-attach-ai-tasks`
+- `allow-dispatch-ai-tasks`
 
 ## Permission Table
 
@@ -45,6 +47,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`local-api:allow-attach-ai-tasks`
+
+</td>
+<td>
+
+Enables the attach_ai_tasks command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-attach-ai-tasks`
+
+</td>
+<td>
+
+Denies the attach_ai_tasks command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -224,6 +252,32 @@ Enables the delete_webhook command without any pre-configured scope.
 <td>
 
 Denies the delete_webhook command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-dispatch-ai-tasks`
+
+</td>
+<td>
+
+Enables the dispatch_ai_tasks command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-dispatch-ai-tasks`
+
+</td>
+<td>
+
+Denies the dispatch_ai_tasks command without any pre-configured scope.
 
 </td>
 </tr>

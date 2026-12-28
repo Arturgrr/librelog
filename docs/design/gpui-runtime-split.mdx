@@ -3,7 +3,7 @@ title: "Design: a Rust core under the React app"
 description: "Moving app logic out of React into Rust crates, so the desktop UI becomes a thin view and another front end, such as GPUI, can share the same core."
 ---
 
-Status: under way. Dictation's state machine, the automations' scheduling and the live transcription watch run in Rust since 0.22, and the settings schema since 0.26; the rest of the meeting listener and the AI tasks do not. [What moved](#what-moved) and [What has not](#what-has-not) are the current state; the rest is the plan.
+Status: under way. Dictation's state machine, the automations' scheduling and the live transcription watch run in Rust since 0.22, and the settings schema and the AI tasks' scheduling since 0.26; the rest of the meeting listener and the chat tools do not. [What moved](#what-moved) and [What has not](#what-has-not) are the current state; the rest is the plan.
 
 ## What moved
 
@@ -12,6 +12,7 @@ Status: under way. Dictation's state machine, the automations' scheduling and th
 | Dictation: presses, hands-free, the queue of recordings, order of insertion, cancelling, failures | `crates/dictation-runtime` | `plugins/dictation/src/orchestration.rs` | `dictation/controller.ts` carries out the effects: recorder, transcription, cleanup, insertion, overlay |
 | Automations: the queue of runs, note conditions, step order and failures, digest schedule, pace of the profile and knowledge updates | `crates/automation-runtime` | `plugins/local-api/src/automations.rs` | `automations/executor.ts` and `steps.ts`: settings and note reads, the steps, AI SDK calls |
 | Live transcription watch: when it stalled, and whether the stopped recording needs a batch repair | `TranscriptionHealth` in `crates/listener-core` | `plugins/transcription/src/listener/runtime.rs` | the warning, and starting the repair |
+| AI tasks (summaries and titles): which are being written, the order of their steps, cancelling, retries while the database is locked, the fallback model, how long a model may stay silent, how many are remembered | `crates/ai-task-runtime` | `plugins/local-api/src/ai_tasks.rs` | `store/zustand/ai-task/executor.ts`: settings and note reads, prompts, AI SDK calls, saving. The zustand store mirrors the tasks and keeps their text and errors |
 | Settings: keys, paths, defaults, how a stored value reads, and what the chat and the CLI may change | `crates/settings-core` | none: `settings/schema.gen.ts` and `agent-editable.json` are written from its table, and the CLI and plugins link it | reading and writing the rows (`settings/queries.ts`), the values moved from older versions, the settings screens |
 
 Each was replaced outright: there is no setting that brings the old path back, because two owners of one state are what the split removes.
@@ -19,7 +20,7 @@ Each was replaced outright: there is no setting that brings the old path back, b
 ### How a domain talks to the webview
 
 - The core is a pure `reduce(state, event) -> (state, effects)`. A `Runtime` around it knows which window carries the effects out, the **executor**.
-- The executor calls `attach` when it mounts and gets a number. Attaching replaces the executor before it, whose calls are then refused, and hands back what a reloaded window left behind: for dictation, recordings that were never finished; for automations, runs that still wait.
+- The executor calls `attach` when it mounts and gets a number. Attaching replaces the executor before it, whose calls are then refused, and hands back what a reloaded window left behind: for dictation, recordings that were never finished; for automations, runs that still wait. AI tasks hand nothing back, since the summaries still owed are in the database, and attach with the first task rather than on mount.
 - The executor sends events with `dispatch`, and **their effects are the reply** of that call. Effects are never sent as Tauri events, so none is lost, doubled or reordered. An answer that can't be delivered makes the window attach again.
 - What other windows or a Rust timer cause waits in an outbox until the executor's next `dispatch`; an event only tells it that something waits.
 - Snapshots for other windows are events with a `revision`, so a late one is dropped, and a command returns the current one to a window that has just opened.
@@ -27,7 +28,9 @@ Each was replaced outright: there is no setting that brings the old path back, b
 
 Dictation costs one more round trip to Rust per step, about a millisecond. The time of a press is taken when the key goes down, so none of it is lost from the recording.
 
-CI for the webview has no Rust, so the dictation tests there run on a small TypeScript stand-in of the reducer. `crates/dictation-runtime/tests/vectors.jsonl`, written by the Rust tests, holds random walks both must agree on; refresh it with `UPDATE_VECTORS=1 cargo test -p dictation-runtime --test vectors`.
+CI for the webview has no Rust, so the dictation and AI task tests there run on small TypeScript stand-ins of the reducers. `tests/vectors.jsonl` in `crates/dictation-runtime` and `crates/ai-task-runtime`, written by the Rust tests, holds random walks both must agree on; refresh one with `UPDATE_VECTORS=1 cargo test -p dictation-runtime --test vectors`, or the same for `ai-task-runtime`.
+
+The AI task store shows what its own window asks for before the core answers, because the summary service reads a task's status right after starting or resetting it. The timers for a silent model and for the wait before a retry also run in the window, next to the stream they watch; the core says how long they last and what happens when they pass.
 
 ## What has not
 
@@ -35,7 +38,8 @@ CI for the webview has no Rust, so the dictation tests there run on a small Type
 - **Batch transcription's progress** (`batch.ts`, `general-batch.ts`), for the same reason. Rust already owns the running jobs and their results.
 - **`dictation/refine.ts` and `dictation/learning.ts`.** Their text rules were already in `crates/dictation-core`. What is left reads settings, calls the AI SDK and shows results.
 - **Dictation's effects** in `dictation/lifecycle.tsx`: microphone choice, sounds, history, insertion.
-- **AI tasks and chat tools.**
+- **What an AI task does inside a step**: the prompts, the split of long transcripts and the checks that ask a model to write again (`ai-task/task-configs`, `shared/validate.ts`), and what the summary service (`services/enhancer`) decides before it asks for one. They call the AI SDK or read notes as they go.
+- **Chat tools.**
 - **Settings' own rules in the screens**, such as which of a setting's texts are valid choices. `normalizeSettingValue` also stays in TypeScript, because live queries read settings synchronously; `normalize.cases.gen.json`, written by the Rust tests, holds it to the crate's answers.
 
 ## Why
@@ -44,7 +48,7 @@ Librelog's behavior is split between Rust and the React app in `apps/desktop/src
 
 - the meeting listener state machine in `store/zustand/listener/` (`general-live.ts`, `general-batch.ts`, `batch.ts`, `transcript.ts`, about 3,700 lines not counting tests);
 - the dictation effects and cleanup flow in `dictation/lifecycle.tsx`, `dictation/refine.ts` and `dictation/learning.ts`;
-- AI task workflows in `store/zustand/ai-task/` (summaries, titles), chat tools in `chat/tools/` and retention timers;
+- the AI tasks' workflows in `store/zustand/ai-task/task-configs/` (summaries, titles), chat tools in `chat/tools/` and retention timers;
 - settings normalization (the many `normalize*` helpers).
 
 That costs three things today:
@@ -74,7 +78,7 @@ Non-goals: rewriting the editor (ProseMirror stays in the webview until a native
 
 ## Shape of the core
 
-- **One crate per domain**, behind a thin `librelog-core` facade: `meeting-runtime`, `dictation-runtime`, `ai-tasks`, `settings-core`. The facade does not exist yet; it is worth adding once a second front end needs it. Each is a plain Rust library with no Tauri dependency, tested with `cargo test`.
+- **One crate per domain**, behind a thin `librelog-core` facade: `meeting-runtime`, `dictation-runtime`, `ai-task-runtime`, `settings-core`. The facade does not exist yet; it is worth adding once a second front end needs it. Each is a plain Rust library with no Tauri dependency, tested with `cargo test`.
 - **State machines as reducers.** Each domain exposes `fn reduce(state, event) -> (state, Vec<Effect>)` with effects executed by an async runtime, the same split the CLI TUI guide in `AGENTS.md` already prescribes. Reducers are deterministic and table-testable; effects (I/O, timers, model calls) are injected.
 - **Transport.** Tauri plugins become thin adapters: a command per intent and one typed event stream per domain carrying snapshots or patches (`tauri-specta` keeps TypeScript types generated, as today). A GPUI shell calls the facade directly.
 - **Settings.** `settings-core` reads the same JSON settings file and owns the schema (keys, paths, defaults, ranges). `apps/desktop/src/settings/schema.gen.ts` and `agent-editable.json` are generated from it.
@@ -84,7 +88,7 @@ Non-goals: rewriting the editor (ProseMirror stays in the webview until a native
 Move one slice at a time, keeping the TypeScript API surface stable so React components do not change in the same pull request.
 
 1. **Settings schema.** Done.
-2. **AI task scheduling.** Move the queue, retries and deadlines of summaries and titles out of `ai-task`; the model call itself can stay in TypeScript behind an effect at first.
+2. **AI task scheduling.** Done; the model call itself stays in TypeScript behind an effect.
 3. **Meeting listener.** Port `store/zustand/listener` to a reducer in Rust next to `listener2-core`, keeping the zustand store as a mirror fed by events. Port the existing `general*.test.ts` cases as reducer tests first, then switch.
 4. **Dictation orchestration.** Done, but for the effects listed above.
 5. **Chat tools and automations.** Automations are done. Once the above exist, chat tools call core commands instead of reaching into stores.

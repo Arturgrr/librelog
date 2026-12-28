@@ -33,4 +33,6 @@ permissions = [
   "allow-trigger-automations",
   "allow-attach-automations",
   "allow-dispatch-automations",
+  "allow-attach-ai-tasks",
+  "allow-dispatch-ai-tasks",
 ]

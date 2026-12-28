@@ -16,6 +16,7 @@ specta-typescript = { workspace = true }
 
 [dependencies]
 anlg-agent-access = { workspace = true }
+anlg-ai-task-runtime = { workspace = true }
 anlg-audio-utils = { workspace = true }
 anlg-automation-runtime = { workspace = true }
 anlg-db-app = { workspace = true }
