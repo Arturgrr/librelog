@@ -1,10 +1,10 @@
 mod commands;
-mod cues;
 mod ext;
 mod speak;
-mod synth;
 
-pub use cues::{DictationCue, SoundSet, play_cue, preview, set_custom_sound, set_output};
+pub use anlg_dictation_sounds::{
+    DictationCue, SoundSet, play_cue, preview, set_custom_sound, set_output,
+};
 pub use ext::*;
 
 const PLUGIN_NAME: &str = "sfx";

@@ -132,6 +132,7 @@ anlg-device-monitor = { path = "crates/device-monitor", package = "device-monito
 anlg-dictation-core = { path = "crates/dictation-core", package = "dictation-core" }
 anlg-dictation-engine = { path = "crates/dictation-engine", package = "dictation-engine" }
 anlg-dictation-runtime = { path = "crates/dictation-runtime", package = "dictation-runtime" }
+anlg-dictation-sounds = { path = "crates/dictation-sounds", package = "dictation-sounds" }
 anlg-dictation-ui-macos = { path = "crates/dictation-ui-macos", package = "dictation-ui-macos" }
 anlg-download-interface = { path = "crates/download-interface", package = "download-interface" }
 anlg-embedding = { path = "crates/embedding", package = "embedding" }

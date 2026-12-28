@@ -3264,6 +3264,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dictation-sounds"
+version = "0.1.0"
+dependencies = [
+ "audio-utils",
+ "rodio",
+ "serde",
+ "specta",
+]
+
+[[package]]
 name = "dictation-ui-macos"
 version = "0.1.0"
 dependencies = [
@@ -14492,7 +14502,7 @@ name = "tauri-plugin-sfx"
 version = "0.1.0"
 dependencies = [
  "audio-utils",
- "rodio",
+ "dictation-sounds",
  "serde",
  "specta",
  "specta-typescript",

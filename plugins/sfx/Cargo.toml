@@ -16,11 +16,11 @@ specta-typescript = { workspace = true }
 
 [dependencies]
 anlg-audio-utils = { workspace = true }
+anlg-dictation-sounds = { workspace = true }
 
 tauri = { workspace = true, features = ["test"] }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 
-rodio = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "process", "sync"] }
 
 serde = { workspace = true }
