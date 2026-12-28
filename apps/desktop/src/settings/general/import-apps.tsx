@@ -18,10 +18,11 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
 
 import { ImportAppsDialog } from "./import-apps-dialog";
+import { ImportDictationsRow } from "./import-dictations";
 import {
-  ImportDictationsRow,
   ImportTextReplacementsRow,
-} from "./import-dictations";
+  ImportVocabularyRow,
+} from "./import-vocabulary";
 import { JobProgress } from "./job-progress";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
@@ -227,6 +228,7 @@ export function ImportAppsSettings() {
         </p>
       )}
       <ImportDictationsRow />
+      <ImportVocabularyRow />
       {platform() === "macos" && <ImportTextReplacementsRow />}
       <ImportAppsDialog found={preview} onClose={() => setPreview(null)} />
     </div>

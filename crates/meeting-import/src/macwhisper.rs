@@ -1,5 +1,7 @@
 //! The JSON MacWhisper writes: `text`, and `segments` with their times in
 //! milliseconds. https://docs.macwhisper.com/article/57-macwhisper-command-line-tool
+//! Whisper itself, and what is built on it, write the same with the times in
+//! seconds. https://github.com/openai/whisper/blob/main/whisper/transcribe.py
 
 use anlg_agent_access::ImportedTurn;
 use serde::Deserialize;
@@ -26,6 +28,8 @@ pub(crate) fn read(bytes: &[u8], meeting: &mut ImportedMeeting) -> bool {
     let Ok(transcript) = serde_json::from_slice::<Transcript>(bytes) else {
         return false;
     };
+    let seconds = in_seconds(&transcript.segments);
+    let ms = |time: f64| (if seconds { time * 1000.0 } else { time }).round() as i64;
     let mut labels = Vec::new();
     for segment in transcript.segments {
         let text = segment.text.trim();
@@ -47,13 +51,32 @@ pub(crate) fn read(bytes: &[u8], meeting: &mut ImportedMeeting) -> bool {
         });
         meeting.turns.push(ImportedTurn {
             speaker,
-            start_ms: segment.start as i64,
-            end_ms: Some(segment.end as i64),
+            start_ms: ms(segment.start),
+            end_ms: Some(ms(segment.end)),
             text: text.to_owned(),
         });
     }
-    meeting.source = "macwhisper".into();
+    if !seconds {
+        meeting.source = "macwhisper".into();
+    }
     true
+}
+
+/// Nothing in the file names the unit. Milliseconds are whole numbers, and
+/// nobody says a character in each of them.
+fn in_seconds(segments: &[Segment]) -> bool {
+    let characters: usize = segments
+        .iter()
+        .map(|segment| segment.text.trim().chars().count())
+        .sum();
+    let spoken: f64 = segments
+        .iter()
+        .map(|segment| segment.end - segment.start)
+        .sum();
+    segments
+        .iter()
+        .any(|segment| segment.start.fract() != 0.0 || segment.end.fract() != 0.0)
+        || characters as f64 > spoken
 }
 
 #[cfg(test)]
@@ -79,5 +102,22 @@ mod tests {
             (1000, "Hello.")
         );
         assert!(!read(br#"{"name":"package"}"#, &mut meeting));
+    }
+
+    #[test]
+    fn whispers_own_seconds_are_not_read_as_milliseconds() {
+        for segment in [
+            r#"{"start":61.5,"end":64,"text":"Hello everyone."}"#,
+            r#"{"start":61,"end":64,"text":"Hello everyone."}"#,
+        ] {
+            let mut meeting = ImportedMeeting::default();
+            assert!(read(
+                format!(r#"{{"text":"","segments":[{segment}],"language":"en"}}"#).as_bytes(),
+                &mut meeting
+            ));
+            assert!(meeting.turns[0].start_ms >= 61_000);
+            assert_eq!(meeting.turns[0].end_ms, Some(64_000));
+            assert!(meeting.source.is_empty());
+        }
     }
 }

@@ -303,6 +303,57 @@ export function mergeReplacements(
   return { replacements: next, summary };
 }
 
+/**
+ * The Dictionary with what another app was taught added after what it holds.
+ * Unlike a file the person edits and brings back, the other app never changes
+ * an entry that is already here, turned off or not, and of its own duplicates
+ * the first counts.
+ */
+export function mergeOutsideVocabulary(
+  entries: (VocabularyEntry & { disabled?: boolean })[],
+  replacements: Replacement[],
+  found: {
+    terms: string[];
+    replacements: { shortcut: string; phrase: string }[];
+  },
+) {
+  const once = <T>(items: T[], name: (item: T) => string) => {
+    const seen = new Set<string>();
+    return items.filter((item) => {
+      const known = seen.has(key(name(item)));
+      seen.add(key(name(item)));
+      return !known;
+    });
+  };
+  const terms = once(found.terms, (term) => term);
+  const phrases = once(found.replacements, ({ shortcut }) => shortcut);
+  const known = new Set(replacements.map(({ from }) => key(from)));
+  const fresh = phrases.filter(({ shortcut }) => !known.has(key(shortcut)));
+
+  const words = mergeDictionary(
+    entries,
+    terms.map((term) => ({ term, soundsLike: [] })),
+  );
+  const phrased = mergeReplacements(
+    replacements,
+    fresh.map(({ shortcut, phrase }) => ({ from: shortcut, to: phrase })),
+  );
+  const skipped = words.summary.skipped + phrased.summary.skipped;
+  return {
+    entries: words.entries,
+    replacements: phrased.replacements,
+    newTerms: words.summary.added,
+    newReplacements: phrased.replacements.slice(replacements.length),
+    alreadyHere:
+      terms.length +
+      phrases.length -
+      words.summary.added.length -
+      phrased.summary.added.length -
+      skipped,
+    skipped,
+  };
+}
+
 function field(value: string) {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }

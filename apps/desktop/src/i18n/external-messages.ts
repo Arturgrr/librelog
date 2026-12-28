@@ -332,6 +332,19 @@ function localizeCaptureMessage(text: string): string | null {
     const [, path, reason] = match;
     return t`Could not make the GIF, so the recording was kept as a movie at ${path}: ${reason}`;
   }
+  match =
+    /^This version of (.*) keeps its history in a way Librelog can't read yet\.$/u.exec(
+      text,
+    );
+  if (match) {
+    const [, app] = match;
+    return t`This version of ${app} keeps its history in a way Librelog can't read yet.`;
+  }
+  match = /^Nothing from (.*) was found on this computer\.$/u.exec(text);
+  if (match) {
+    const [, app] = match;
+    return t`Nothing from ${app} was found on this computer.`;
+  }
   match = /^Librelog cannot save captures in (.*?): (.*)$/su.exec(text);
   if (match) {
     const [, dir, reason] = match;

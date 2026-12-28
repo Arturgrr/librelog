@@ -300,6 +300,8 @@ impl Reader<'_> {
         });
         meeting.source_id = match notion_id {
             Some(id) => {
+                // Before 0.24 a page was only a file.
+                meeting.former_key = Some(format!("file:{}", digest(&meeting)));
                 meeting.source = "notion".into();
                 id.to_owned()
             }
@@ -456,6 +458,14 @@ mod tests {
             ]
         );
         assert!(found.meetings[1].note.contains("One"));
+
+        let loose = dir.path().join("Project plan.md");
+        std::fs::write(&loose, "# Project plan\n\nShip it.").unwrap();
+        let as_before = read_files(&[loose], &Stop::default(), |_, _| {}).unwrap();
+        assert_eq!(
+            found.meetings[0].former_key,
+            Some(as_before.meetings[0].key())
+        );
         assert_eq!((found.skipped, found.failures.len()), (1, 0));
     }
 

@@ -792,7 +792,13 @@ export const SETTINGS_INDEX = {
     tab: "notes",
     section: "files",
     title: msg`Dictations from other apps`,
-    keywords: msg`import wispr flow superwhisper voiceink history csv migrate`,
+    keywords: msg`import wispr flow superwhisper voiceink handy openwhispr history csv migrate`,
+  },
+  "import-vocabulary": {
+    tab: "notes",
+    section: "files",
+    title: msg`Words and replacements from other apps`,
+    keywords: msg`import vocabulary dictionary snippets wispr flow superwhisper voiceink handy openwhispr migrate`,
   },
   "import-text-replacements": {
     tab: "notes",

@@ -6,10 +6,11 @@ const mocks = vi.hoisted(() => ({
   previewImportFiles: vi.fn(),
   previewImportService: vi.fn(),
   readAppDictations: vi.fn(),
+  readAppVocabulary: vi.fn(),
   readTextReplacements: vi.fn(),
   previewDictationImport: vi.fn(),
   importDictations: vi.fn(),
-  save: vi.fn(),
+  setSettingValues: vi.fn(),
   importPreviewed: vi.fn(),
   getSecret: vi.fn(),
   setSecret: vi.fn(),
@@ -26,9 +27,13 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open }));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
 vi.mock("~/dictation/history/store", () => mocks);
 vi.mock("~/shared/config", () => ({
-  useConfigValue: () => [{ from: "omw", to: "On my way" }],
+  useConfigValue: (key: string) =>
+    key === "personalization_dictionary_replacements"
+      ? [{ from: "omw", to: "On my way" }]
+      : JSON.stringify([{ term: "Turned Off" }]),
+  useDictionaryEntries: () => [{ term: "Librelog", soundsLike: ["libre log"] }],
 }));
-vi.mock("~/settings/queries", () => ({ useSetSettingValue: () => mocks.save }));
+vi.mock("~/settings/queries", () => mocks);
 vi.mock("@anlg/plugin-library", () => ({ commands: mocks }));
 vi.mock("@anlg/plugin-store2", () => ({ commands: mocks }));
 vi.mock("~/session/queries/folders", () => ({
@@ -155,6 +160,8 @@ describe("ImportAppsSettings", () => {
     expect(source).toBe("VoiceInk");
     expect(found).toMatchObject([
       {
+        // As crates/meeting-import names it when read from VoiceInk's store.
+        id: "csv-d5ca22a6b7f037d30486bbb5dc3a7f0c",
         createdAt: Date.UTC(2026, 4, 1, 10),
         rawText: "hi, ana",
         finalText: "Hi, Ana.",
@@ -178,7 +185,50 @@ describe("ImportAppsSettings", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Import 1" }));
     await screen.findByRole("status");
-    expect(JSON.parse(mocks.save.mock.calls[0]?.[0])).toEqual([
+    expect(
+      JSON.parse(
+        mocks.setSettingValues.mock.calls[0]?.[0]
+          .personalization_dictionary_replacements,
+      ),
+    ).toEqual([
+      { from: "omw", to: "On my way" },
+      { from: "addr", to: "1 Main St" },
+    ]);
+  });
+
+  it("shows another app's new words and leaves the Dictionary's own entries as they are", async () => {
+    mocks.readAppVocabulary.mockResolvedValue(
+      ok({
+        terms: ["librelog", "turned off", "Kubernetes", "kubernetes"],
+        replacements: [
+          { shortcut: "OMW", phrase: "On my way!" },
+          { shortcut: "addr", phrase: "1 Main St" },
+          { shortcut: "Addr", phrase: "2 Main St" },
+        ],
+      }),
+    );
+    renderRows();
+    await screen.findByText("Words and replacements from other apps");
+    fireEvent.keyDown(
+      screen.getAllByRole("button", { name: "Import from…" })[1]!,
+      { key: "Enter" },
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "VoiceInk" }));
+    await screen.findByText("Kubernetes");
+    screen.getByText("addr → 1 Main St");
+    expect(mocks.setSettingValues).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Import 2" }));
+    await screen.findByRole("status");
+    expect(mocks.readAppVocabulary).toHaveBeenCalledWith("voiceInk");
+    const saved = mocks.setSettingValues.mock.calls[0]?.[0];
+    expect(JSON.parse(saved.personalization_dictionary_terms)).toEqual([
+      "Librelog",
+      "Kubernetes",
+    ]);
+    expect(JSON.parse(saved.personalization_dictionary_disabled)).toEqual([
+      { term: "Turned Off", soundsLike: [] },
+    ]);
+    expect(JSON.parse(saved.personalization_dictionary_replacements)).toEqual([
       { from: "omw", to: "On my way" },
       { from: "addr", to: "1 Main St" },
     ]);
