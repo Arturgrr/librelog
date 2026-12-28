@@ -3,6 +3,7 @@
 
 mod clipboard;
 mod document;
+mod files;
 mod html;
 mod input;
 mod menu;

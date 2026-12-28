@@ -494,3 +494,63 @@ fn a_locked_note_hides_its_text_until_the_person_confirms(cx: &mut TestAppContex
         (!notes(&store)[0].locked).then_some(())
     });
 }
+
+#[gpui::test]
+fn files_dropped_and_pasted_stay_with_the_note(cx: &mut TestAppContext) {
+    let (folder, store, shell, cx) = open(cx);
+    let id = write_note(cx, &store, &shell, "Plan", "before");
+    let picture = folder.path().join("Wall.png");
+    image::RgbaImage::from_pixel(200, 100, image::Rgba([200, 80, 40, 255]))
+        .save(&picture)
+        .unwrap();
+    let budget = folder.path().join("Budget.csv");
+    std::fs::write(&budget, "a,b").unwrap();
+    let copied = gpui::ExternalPaths([picture].into_iter().collect());
+    cx.write_to_clipboard(gpui::ClipboardItem {
+        entries: vec![gpui::ClipboardEntry::ExternalPaths(copied)],
+    });
+    cx.simulate_keystrokes("secondary-v");
+    until(cx, "the picture", |cx| cx.debug_bounds("note-image"));
+    let place = cx.debug_bounds("note-image").unwrap().bottom_left() + point(px(20.), px(20.));
+    let dropped = gpui::ExternalPaths([budget].into_iter().collect());
+    for event in [
+        gpui::FileDropEvent::Entered {
+            position: place,
+            paths: dropped,
+        },
+        gpui::FileDropEvent::Pending { position: place },
+        gpui::FileDropEvent::Submit { position: place },
+    ] {
+        cx.simulate_event(event);
+    }
+    until(cx, "the file", |cx| cx.debug_bounds("note-file"));
+    let stored = until(cx, "both in the text", |_| {
+        let text = body(&store, &id).body.to_string();
+        (text.contains("Wall.png") && text.contains("Budget.csv")).then_some(text)
+    });
+    assert!(stored.contains("before") && !stored.contains("\"path\""));
+
+    // Half as wide, from its right side.
+    let drawn = cx.debug_bounds("note-image").unwrap();
+    cx.simulate_mouse_move(drawn.center(), None, Modifiers::default());
+    let handle = center(cx, "image-resize-right");
+    cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let to = handle - point(drawn.size.width / 2., px(0.));
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    until(cx, "the new width", |_| {
+        body(&store, &id)
+            .body
+            .contains("\"editorWidth\":40")
+            .then_some(())
+    });
+
+    let picture = center(cx, "note-image");
+    cx.simulate_click(picture, Modifiers::default());
+    cx.simulate_keystrokes("backspace");
+    until(cx, "the text without the picture", |_| {
+        (!body(&store, &id).body.contains("Wall.png")).then_some(())
+    });
+    assert!(body(&store, &id).body.contains("Budget.csv"));
+}

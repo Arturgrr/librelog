@@ -20,6 +20,8 @@ use librelog_native::{
 
 /// How far down the list the locked note is.
 const LOCKED: f32 = 440.;
+/// The note with a picture and files.
+const ILLUSTRATED: &str = "5b0c1a52-3f0e-4a52-9d0e-0d5b8b0f9a33";
 const SEED: &str = include_str!("screens.sql");
 
 fn main() {
@@ -32,6 +34,13 @@ fn main() {
     let store = Store::open(profile.path()).unwrap();
     store
         .block_on(|db| async move { sqlx::raw_sql(SEED).execute(db.pool()).await })
+        .unwrap();
+    let files = store.files();
+    files
+        .attachment_save(ILLUSTRATED, include_bytes!("screens.png"), "tela.png")
+        .unwrap();
+    files
+        .attachment_save(ILLUSTRATED, b"", "Orçamento.xlsx")
         .unwrap();
 
     let mut cx = HeadlessAppContext::with_platform(
@@ -66,6 +75,10 @@ fn main() {
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         picture(&mut cx, "note");
+        click(&mut cx, window, 340., 340.);
+        settle(&mut cx);
+        hover(&mut cx, window, 700., 250.);
+        picture(&mut cx, "note-files");
         click(&mut cx, window, 340., LOCKED);
         picture(&mut cx, "note-locked");
         right_click(&mut cx, window, 340., LOCKED);
@@ -78,6 +91,8 @@ fn main() {
         press(&mut cx, window, "ctrl-k");
         picture(&mut cx, "search");
         press(&mut cx, window, "escape");
+        click(&mut cx, window, 451., 24.);
+        press(&mut cx, window, "down enter");
         click(&mut cx, window, 505., 24.);
         settle(&mut cx);
         click(&mut cx, window, 800., 300.);

@@ -87,3 +87,6 @@ msgstr "O formato de resumo é longo demais."
 
 msgid "Could not save the note."
 msgstr "Não foi possível salvar a nota."
+
+msgid "Image"
+msgstr "Imagem"

@@ -5,7 +5,7 @@ INSERT INTO folders (id, path) VALUES
 INSERT INTO sessions (id, title, folder_path, owner_user_id, created_at) VALUES
   ('s1', 'Planejamento da Aurora', 'Trabalho/Aurora', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-5 minutes')),
   ('s2', 'Conversa com a Lia', 'Trabalho/Contratações', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')),
-  ('s3', 'Revisão do protótipo', 'Trabalho/Aurora/Design', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 days')),
+  ('5b0c1a52-3f0e-4a52-9d0e-0d5b8b0f9a33', 'Revisão do protótipo', 'Trabalho/Aurora/Design', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 days')),
   ('s4', 'Reforma da cozinha', 'Casa', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-9 days')),
   ('s5', '', '', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-40 days'));
 
@@ -49,7 +49,7 @@ INSERT INTO session_documents (id, session_id, kind, title, body, sort_order) VA
 INSERT INTO action_items (id, session_id, source_type, text, due_at, status, assignee_human_id, assignee_name, source_order) VALUES
   ('t1', 's1', 'meeting_summary', 'Fechar o texto do anúncio', date('now', '-2 days'), 'todo', '00000000-0000-0000-0000-000000000000', '', 0),
   ('t2', 's1', 'meeting_summary', 'Escolher as cinquenta pessoas do primeiro grupo', date('now', 'localtime'), 'todo', '', 'Rafa', 1),
-  ('t3', 's3', 'meeting_summary', 'Trocar o ícone da busca', date('now', '+6 days'), 'todo', '00000000-0000-0000-0000-000000000000', '', 0),
+  ('t3', '5b0c1a52-3f0e-4a52-9d0e-0d5b8b0f9a33', 'meeting_summary', 'Trocar o ícone da busca', date('now', '+6 days'), 'todo', '00000000-0000-0000-0000-000000000000', '', 0),
   ('t4', '', 'user', 'Pagar o encanador', '', 'todo', '00000000-0000-0000-0000-000000000000', '', 0),
   ('t5', 's2', 'meeting_summary', 'Mandar a proposta', date('now', '-1 day'), 'done', '00000000-0000-0000-0000-000000000000', '', 0);
 
@@ -67,7 +67,7 @@ INSERT INTO humans (id, name, email, phone, job_title, linkedin_username, memo, 
   ('h4', '', 'rafa@casa.example', '', '', '', '', '', '00000000-0000-0000-0000-000000000000', '2026-01-04T00:00:00Z', 0, NULL, '{}');
 
 INSERT INTO session_participants (id, session_id, human_id, source) VALUES
-  ('p1', 's1', 'h1', 'manual'), ('p2', 's3', 'h1', 'manual'), ('p3', 's2', 'h2', 'manual');
+  ('p1', 's1', 'h1', 'manual'), ('p2', '5b0c1a52-3f0e-4a52-9d0e-0d5b8b0f9a33', 'h1', 'manual'), ('p3', 's2', 'h2', 'manual');
 
 INSERT INTO templates (id, title, description, pinned, pin_order, icon_json, targets_json, sections_json) VALUES
   ('m1', 'Reunião de lançamento', 'Para o que muda antes de publicar.', 1, 1, '{"type":"icon","value":"rocket","color":"#6b6b6b"}', '["Produto","Design"]',
@@ -75,3 +75,13 @@ INSERT INTO templates (id, title, description, pinned, pin_order, icon_json, tar
   ('m2', 'Entrevista', 'Para conhecer alguém.', 1, 2, '{"type":"emoji","value":"🎉"}', NULL, '[]');
 
 INSERT INTO item_folders (item_type, item_id, folder_path) VALUES ('template', 'm1', 'Casa');
+
+INSERT INTO session_documents (id, session_id, kind, title, body, sort_order) VALUES
+  ('5b0c1a52-3f0e-4a52-9d0e-0d5b8b0f9a33', '5b0c1a52-3f0e-4a52-9d0e-0d5b8b0f9a33', 'note', '', '{"type":"doc","content":[
+    {"type":"paragraph","content":[{"type":"text","text":"A tela que a equipe escolheu:"}]},
+    {"type":"image","attrs":{"attachmentId":"tela.png","editorWidth":80}},
+    {"type":"paragraph","content":[{"type":"text","text":"Os números ficam na planilha."}]},
+    {"type":"fileAttachment","attrs":{"attachmentId":"Orçamento.xlsx","name":"Orçamento.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","size":48230}},
+    {"type":"fileAttachment","attrs":{"attachmentId":"sumiu.pdf","name":"Contrato assinado.pdf","mimeType":"application/pdf","size":2411724}},
+    {"type":"paragraph"}
+  ]}', 0);

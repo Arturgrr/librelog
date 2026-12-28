@@ -6,6 +6,7 @@ use gpui::{
 
 use super::{
     EditorPane, clipboard,
+    files::copied_files,
     model::{EditorModel, Selection},
 };
 use crate::ui::caret::Caret;
@@ -88,7 +89,12 @@ impl EditorPane {
                     return;
                 }
                 "v" => {
-                    if let Some(item) = cx.read_from_clipboard()
+                    let item = cx.read_from_clipboard();
+                    if !modifiers.shift
+                        && let Some(files) = item.as_ref().and_then(copied_files)
+                    {
+                        self.add_files(files, cx);
+                    } else if let Some(item) = item
                         && let Some(text) = item.text()
                     {
                         let metadata = if modifiers.shift {
@@ -106,6 +112,14 @@ impl EditorPane {
         }
 
         let plain = !modifiers.shift && !modifiers.control && !modifiers.alt && !modifiers.platform;
+        if let Some((position, id)) = self.pictures.selected.take() {
+            cx.notify();
+            if plain && matches!(raw_key, "backspace" | "delete") {
+                self.remove_file(position, id, cx);
+                cx.stop_propagation();
+                return;
+            }
+        }
         if plain && raw_key == "up" {
             let at_top = self.model.as_ref().is_some_and(|model| {
                 let head = model.normalize_endpoint(model.selection.head, false);

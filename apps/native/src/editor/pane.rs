@@ -6,14 +6,15 @@ use std::{
 };
 
 use gpui::{
-    ClipboardItem, Context, DispatchPhase, ElementInputHandler, Entity, EventEmitter, FocusHandle,
-    Focusable, ListAlignment, ListState, MouseButton, Pixels, Point, Render, SharedString,
-    Subscription, Window, canvas, div, list, prelude::*, px,
+    ClipboardItem, Context, DispatchPhase, ElementInputHandler, Entity, EventEmitter,
+    ExternalPaths, FocusHandle, Focusable, ListAlignment, ListState, MouseButton, Pixels, Point,
+    Render, SharedString, Subscription, Window, canvas, div, list, prelude::*, px,
 };
 
 use super::{
     clipboard,
     document::{Document, EditResult},
+    files::{self, Pictures},
     menu::{BlockCommand, SlashMenu, slash_query},
     model::{EditorModel, Selection},
     sequence::Measured,
@@ -21,6 +22,7 @@ use super::{
 };
 use crate::{
     i18n::tr,
+    store::{NewFile, NoteFiles},
     ui::{
         a11y::{Accessible, is_window_input_blocked},
         caret::Caret,
@@ -39,6 +41,8 @@ const MAX_PASTE_BYTES: usize = 1024 * 1024;
 pub enum EditorEvent {
     Changed,
     OpenLink(String),
+    /// Files to keep with the note, which come back in `insert_files`.
+    AddFiles(Vec<NewFile>),
 }
 
 enum DragMode {
@@ -77,6 +81,8 @@ pub struct EditorPane {
     drag_scroll: Option<gpui::Task<()>>,
     ime_caret: Option<(gpui::Bounds<Pixels>, f32)>,
     clipboard_generation: u64,
+    pub(super) files: Rc<NoteFiles>,
+    pub(super) pictures: Pictures,
 }
 
 impl EventEmitter<EditorEvent> for EditorPane {}
@@ -98,6 +104,8 @@ impl EditorPane {
             cx.notify();
         })
         .detach();
+        cx.on_release_in(window, |this, window, cx| this.pictures.forget(window, cx))
+            .detach();
         let mut pane = Self {
             model: None,
             read_only: false,
@@ -123,6 +131,8 @@ impl EditorPane {
             drag_scroll: None,
             ime_caret: None,
             clipboard_generation: 0,
+            files: Rc::default(),
+            pictures: Pictures::default(),
         };
         pane.set_body(body, cx);
         pane
@@ -176,12 +186,26 @@ impl EditorPane {
     }
 
     pub(super) fn edited(&mut self, before: u64, result: EditResult<()>, cx: &mut Context<Self>) {
+        if self.changed(before, result, cx) {
+            self.reveal_caret();
+        }
+    }
+
+    /// Takes in an edit without moving the page to the caret.
+    pub(super) fn changed(
+        &mut self,
+        before: u64,
+        result: EditResult<()>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         Caret::reset_entity(&self.caret, cx);
         self.message = result.err();
+        cx.notify();
         let Some(model) = &mut self.model else {
-            return;
+            return false;
         };
-        if model.revision != before {
+        let changed = model.revision != before;
+        if changed {
             model.ensure_image_trailing_paragraphs();
             let count = model.document.root.children.render_blocks();
             let block = surface::block_index(&model.document, model.selection.head);
@@ -191,10 +215,9 @@ impl EditorPane {
             } else if let Some(index) = block {
                 self.list.splice(index..index + 1, 1);
             }
-            self.reveal_caret();
             self.emit_change(cx);
         }
-        cx.notify();
+        changed
     }
 
     fn reset_list(&mut self) {
@@ -461,6 +484,9 @@ impl EditorPane {
                 .w_full()
                 .min_w_0()
                 .children(block.rows.iter().map(|row| {
+                    if let Some(file) = self.render_file(row, start, RowPlace::Body, window, cx) {
+                        return file;
+                    }
                     surface::render_row(
                         row.clone(),
                         start,
@@ -519,6 +545,10 @@ impl EditorPane {
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                     })
                     .children(block.rows[cell.rows.clone()].iter().map(|row| {
+                        if let Some(file) = self.render_file(row, start, RowPlace::Cell, window, cx)
+                        {
+                            return file;
+                        }
                         surface::render_row(
                             row.clone(),
                             start,
@@ -596,7 +626,7 @@ impl EditorPane {
         accepted
     }
 
-    fn hit_with_affinity(&self, position: Point<Pixels>) -> Option<(usize, bool)> {
+    pub(super) fn hit_with_affinity(&self, position: Point<Pixels>) -> Option<(usize, bool)> {
         let distance = |value: Pixels, start: Pixels, end: Pixels| {
             f32::from((start - value).max(value - end).max(px(0.)))
         };
@@ -630,6 +660,7 @@ impl EditorPane {
     ) {
         self.close_link_editor(window, cx);
         self.slash = None;
+        self.pictures.selected = None;
         self.preferred_x = None;
         self.focus.focus(window, cx);
         Caret::reset_entity(&self.caret, cx);
@@ -734,6 +765,10 @@ impl EditorPane {
             self.stop_drag();
             return;
         }
+        if self.pictures.resize(event.position.x) {
+            cx.notify();
+            return;
+        }
         if !self.dragging {
             return;
         }
@@ -764,7 +799,8 @@ impl EditorPane {
         }
     }
 
-    fn stop_drag(&mut self) {
+    pub(super) fn stop_drag(&mut self) {
+        self.pictures.resizing = None;
         self.dragging = false;
         self.drag_position = None;
         self.drag_scroll = None;
@@ -1122,12 +1158,14 @@ impl Render for EditorPane {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.stop_drag()),
+                cx.listener(|this, _, _, cx| this.finish_drag(cx)),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.stop_drag()),
+                cx.listener(|this, _, _, cx| this.finish_drag(cx)),
             )
+            .drag_over::<ExternalPaths>(move |view, _, _, _| view.bg(colors.overlay_hover))
+            .on_drop(cx.listener(Self::drop_files))
             .children(self.message.clone().map(|message| {
                 div()
                     .id("editor-message")
@@ -1162,10 +1200,11 @@ impl Render for EditorPane {
                         canvas(
                             |_, _, _| (),
                             move |bounds, (), window, cx| {
+                                files::notice_dragged_files(window);
                                 let dragging = viewport.update(cx, |this, cx| {
                                     this.viewport = Some(bounds);
                                     this.finish_reveal(window, cx);
-                                    this.dragging
+                                    this.dragging || this.pictures.resizing.is_some()
                                 });
                                 if dragging {
                                     let moved = viewport.clone();

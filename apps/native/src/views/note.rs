@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{rc::Rc, sync::Arc, time::Duration};
 
 use futures::lock::Mutex;
 use gpui::{
@@ -13,7 +13,7 @@ use crate::{
     i18n::tr,
     library::{Library, LibraryEvent},
     lock::{self, Locks},
-    store::{self, NoteText, Page, PageKind, Store},
+    store::{self, NewFile, NoteFiles, NoteText, Page, PageKind, Store},
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, empty_state, icon, primary_button},
@@ -42,6 +42,8 @@ struct OpenPage {
 
 pub enum NoteViewEvent {
     ChooseFolders(Point<Pixels>),
+    /// A file could not be added.
+    FileFailed,
 }
 
 /// An open note: its title, what the person wrote, and the summaries.
@@ -52,6 +54,7 @@ pub struct NoteView {
     title: Entity<TextInput>,
     stored_title: String,
     pages: Vec<OpenPage>,
+    files: Rc<NoteFiles>,
     active: usize,
     fresh: bool,
     failed: bool,
@@ -98,6 +101,7 @@ impl NoteView {
             title,
             stored_title: String::new(),
             pages: Vec::new(),
+            files: Rc::default(),
             active: 0,
             fresh,
             failed: false,
@@ -138,8 +142,25 @@ impl NoteView {
         self.load = cx.spawn_in(window, async move |this, cx| {
             let _turn = turn.lock().await;
             let Ok(load) = cx.update(|_, cx| {
-                cx.global::<Store>()
-                    .spawn(move |db| async move { store::load_note(&db, &id, revealed).await })
+                let store = cx.global::<Store>();
+                let files = store.files();
+                store.spawn(move |db| async move {
+                    let note = store::load_note(&db, &id, revealed).await?;
+                    let has_files = note
+                        .pages
+                        .iter()
+                        .flatten()
+                        .any(|page| page.body.contains("\"attachmentId\""));
+                    let listed = if has_files {
+                        store::load_files(&files, &id).unwrap_or_else(|error| {
+                            tracing::warn!(%error, "could not list the files of a note");
+                            NoteFiles::default()
+                        })
+                    } else {
+                        NoteFiles::default()
+                    };
+                    anyhow::Ok((note, listed))
+                })
             }) else {
                 return;
             };
@@ -147,7 +168,10 @@ impl NoteView {
                 return;
             };
             let _ = this.update_in(cx, |this, window, cx| match note {
-                Ok(note) => this.show(note, window, cx),
+                Ok((note, files)) => {
+                    this.show(note, window, cx);
+                    this.show_files(files, cx);
+                }
                 Err(error) => {
                     tracing::error!(%error, "could not open a note");
                     if !this.unsaved(cx) {
@@ -201,6 +225,7 @@ impl NoteView {
                         this.save_soon(cx);
                     }
                     EditorEvent::OpenLink(url) => cx.open_url(url),
+                    EditorEvent::AddFiles(files) => this.add_files(pane, files.clone(), cx),
                 });
                 self.pages.push(OpenPage {
                     base: page.body.clone(),
@@ -228,6 +253,57 @@ impl NoteView {
                 .update(cx, |title, cx| title.focus_at_end(window, cx));
         }
         cx.notify();
+    }
+
+    fn show_files(&mut self, files: NoteFiles, cx: &mut Context<Self>) {
+        self.files = Rc::new(files);
+        for open in &self.pages {
+            open.pane
+                .update(cx, |pane, cx| pane.set_files(self.files.clone(), cx));
+        }
+    }
+
+    /// Copies the files into the note's folder and shows them where the caret is
+    /// then. The note stays alive until that is stored.
+    fn add_files(&self, pane: Entity<EditorPane>, files: Vec<NewFile>, cx: &mut Context<Self>) {
+        let store = cx.global::<Store>();
+        let (disk, note) = (store.files(), self.id.clone());
+        let work = store.spawn(move |db| async move {
+            let mut added = Vec::new();
+            let mut failed = false;
+            for file in files {
+                match store::add_file(&db, &disk, &note, file).await {
+                    Ok(file) => added.push(file),
+                    Err(error) => {
+                        tracing::error!(%error, "could not add a file to a note");
+                        failed = true;
+                    }
+                }
+            }
+            (added, failed)
+        });
+        let this = cx.entity();
+        cx.spawn(async move |_, cx| {
+            let (added, failed) = work.await.unwrap_or((Vec::new(), true));
+            let saved = this.update(cx, |this, cx| {
+                if failed {
+                    cx.emit(NoteViewEvent::FileFailed);
+                }
+                let mut files = (*this.files).clone();
+                files.extend(
+                    added
+                        .iter()
+                        .map(|file| (file.id.clone(), file.path.clone())),
+                );
+                this.show_files(files, cx);
+                pane.update(cx, |pane, cx| pane.insert_files(&added, cx));
+                (!added.is_empty()).then(|| this.save(cx))
+            });
+            if let Some(saved) = saved {
+                saved.await;
+            }
+        })
+        .detach();
     }
 
     fn save_soon(&mut self, cx: &mut Context<Self>) {

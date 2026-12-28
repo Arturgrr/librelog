@@ -1,4 +1,5 @@
 mod contacts;
+mod files;
 pub mod folders;
 mod tasks;
 mod templates;
@@ -25,6 +26,7 @@ pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
     delete_contact, edit_contact, load_contacts, merge_people, order_pins, set_photo, toggle_pin,
 };
+pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
     add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
     remove_note_folder, set_folder_instructions,

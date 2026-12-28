@@ -1774,8 +1774,7 @@ impl EditorModel {
         Ok(())
     }
 
-    pub fn remove_block_atom(&mut self, position: usize, id: u64) -> EditResult<()> {
-        self.ensure_editable()?;
+    fn atom_path(&self, position: usize, id: u64) -> EditResult<(Vec<usize>, NodeRef)> {
         let mut node = self.document.root.clone();
         let mut offset = position;
         let mut path = Vec::new();
@@ -1789,14 +1788,26 @@ impl EditorModel {
                 .ok_or("Attachment no longer exists")?;
             path.push(index);
             if inner == 0 && child.id == id {
-                node = child.clone();
-                break;
+                return Ok((path, child.clone()));
             }
             offset = inner
                 .checked_sub(1)
                 .ok_or("Attachment moved; retry removal")?;
             node = child.clone();
         }
+    }
+
+    pub fn set_image_width(&mut self, position: usize, id: u64, percent: f64) -> EditResult<()> {
+        let (path, _) = self.atom_path(position, id)?;
+        self.update_node_attrs(
+            &path,
+            Map::from_iter([("editorWidth".into(), json!(percent.round()))]),
+        )
+    }
+
+    pub fn remove_block_atom(&mut self, position: usize, id: u64) -> EditResult<()> {
+        self.ensure_editable()?;
+        let (mut path, node) = self.atom_path(position, id)?;
         if !matches!(node.kind(), "image" | "fileAttachment" | "horizontalRule") {
             return Err("Only attachment or divider nodes can be removed here".into());
         }

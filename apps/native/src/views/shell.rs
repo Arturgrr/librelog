@@ -297,6 +297,9 @@ impl Shell {
                     let id = note.read(cx).id().to_owned();
                     this.choose_note_folders(&id, *position, window, cx);
                 }
+                NoteViewEvent::FileFailed => this.overlays.update(cx, |overlays, cx| {
+                    overlays.say_failed(tr("Could not add this attachment."), cx);
+                }),
             }),
         );
         self.reading = true;
