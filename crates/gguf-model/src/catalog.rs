@@ -209,6 +209,35 @@ static QWEN3_ASR_0_6B: GgufModelInfo = GgufModelInfo {
     recommended_memory_bytes: 8 * GIB,
 };
 
+static QWEN3_ASR_1_7B: GgufModelInfo = GgufModelInfo {
+    display_name: "Qwen3-ASR 1.7B",
+    description: "Alibaba's more accurate model for 30 languages, strong on Asian languages \
+                  and mixed speech. Large download; no timestamps.",
+    artifact: GgufArtifact {
+        repository: "handy-computer/Qwen3-ASR-1.7B-gguf",
+        revision: "0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f",
+        filename: "Qwen3-ASR-1.7B-Q8_0.gguf",
+        stored_as: None,
+        bytes: 2_185_030_624,
+        sha256: "9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7",
+        architecture: "qwen3_asr",
+        variant: "qwen3-asr-1.7b",
+    },
+    languages: QWEN_LANGUAGES,
+    detects_language: true,
+    accepts_language_hint: true,
+    forced_language: None,
+    timestamps: TimestampGranularity::None,
+    license: License {
+        spdx: Some("Apache-2.0"),
+        name: "Apache License 2.0",
+        url: APACHE_URL,
+        attribution: "Qwen3-ASR 1.7B by the Qwen team, Alibaba Cloud, licensed under the \
+                      Apache License 2.0. GGUF conversion by handy-computer.",
+    },
+    recommended_memory_bytes: 16 * GIB,
+};
+
 static COHERE_TRANSCRIBE: GgufModelInfo = GgufModelInfo {
     display_name: "Cohere Transcribe",
     description: "Cohere Labs' most accurate model for 14 languages. Large download; no \
@@ -1083,6 +1112,17 @@ static QWEN3_ASR_0_6B_LIGHT: GgufArtifact = GgufArtifact {
     variant: "qwen3-asr-0.6b",
 };
 
+static QWEN3_ASR_1_7B_LIGHT: GgufArtifact = GgufArtifact {
+    repository: "handy-computer/Qwen3-ASR-1.7B-gguf",
+    revision: "0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f",
+    filename: "Qwen3-ASR-1.7B-Q4_K_M.gguf",
+    stored_as: None,
+    bytes: 1_319_830_496,
+    sha256: "b7afe3674f653fa84f712ed2440353c6e7cf7f93697fef76b05a26538b24844e",
+    architecture: "qwen3_asr",
+    variant: "qwen3-asr-1.7b",
+};
+
 static COHERE_TRANSCRIBE_2_LIGHT: GgufArtifact = GgufArtifact {
     repository: "handy-computer/cohere-transcribe-2.0-gguf",
     revision: "c5ee570b152bafdede71a08da15a10526d889209",
@@ -1153,6 +1193,7 @@ pub(crate) fn light(model: GgufModel) -> Option<&'static GgufArtifact> {
     match model {
         GgufModel::WhisperLargeV3Turbo => Some(&WHISPER_LARGE_V3_TURBO_LIGHT),
         GgufModel::Qwen3Asr06B => Some(&QWEN3_ASR_0_6B_LIGHT),
+        GgufModel::Qwen3Asr17B => Some(&QWEN3_ASR_1_7B_LIGHT),
         GgufModel::CohereTranscribe2 => Some(&COHERE_TRANSCRIBE_2_LIGHT),
         GgufModel::CohereTranscribe2Nano => Some(&COHERE_TRANSCRIBE_2_NANO_LIGHT),
         GgufModel::GigaAmMultilingual => Some(&GIGAAM_MULTILINGUAL_LIGHT),
@@ -1169,6 +1210,7 @@ pub(crate) fn info(model: GgufModel) -> &'static GgufModelInfo {
         GgufModel::ParakeetTdtV3 => &PARAKEET_TDT_V3,
         GgufModel::ParakeetUltra => &PARAKEET_ULTRA,
         GgufModel::Qwen3Asr06B => &QWEN3_ASR_0_6B,
+        GgufModel::Qwen3Asr17B => &QWEN3_ASR_1_7B,
         GgufModel::CohereTranscribe => &COHERE_TRANSCRIBE,
         GgufModel::GigaAmV3 => &GIGAAM_V3,
         GgufModel::NbWhisperMedium => &NB_WHISPER_MEDIUM,

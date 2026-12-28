@@ -597,6 +597,7 @@ const LANGUAGE_DETECTING_MODELS = new Set([
   "gguf-parakeet-tdt-0.6b-v3",
   "gguf-parakeet-ultra",
   "gguf-qwen3-asr-0.6b",
+  "gguf-qwen3-asr-1.7b",
   "gguf-nemotron-3.5-asr",
   "gguf-whisper-small",
   "gguf-whisper-base",

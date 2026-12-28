@@ -47,6 +47,8 @@ pub enum GgufModel {
     ParakeetUltra,
     #[serde(rename = "gguf-qwen3-asr-0.6b")]
     Qwen3Asr06B,
+    #[serde(rename = "gguf-qwen3-asr-1.7b")]
+    Qwen3Asr17B,
     #[serde(rename = "gguf-cohere-transcribe")]
     CohereTranscribe,
     #[serde(rename = "gguf-gigaam-v3")]
@@ -275,6 +277,7 @@ impl GgufModel {
         GgufModel::ParakeetTdtV3,
         GgufModel::ParakeetUltra,
         GgufModel::Qwen3Asr06B,
+        GgufModel::Qwen3Asr17B,
         GgufModel::CohereTranscribe,
         GgufModel::GigaAmV3,
         GgufModel::NbWhisperMedium,
@@ -312,6 +315,7 @@ impl GgufModel {
             GgufModel::ParakeetTdtV3 => "gguf-parakeet-tdt-0.6b-v3",
             GgufModel::ParakeetUltra => "gguf-parakeet-ultra",
             GgufModel::Qwen3Asr06B => "gguf-qwen3-asr-0.6b",
+            GgufModel::Qwen3Asr17B => "gguf-qwen3-asr-1.7b",
             GgufModel::CohereTranscribe => "gguf-cohere-transcribe",
             GgufModel::GigaAmV3 => "gguf-gigaam-v3",
             GgufModel::NbWhisperMedium => "gguf-nb-whisper-medium",
