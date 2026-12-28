@@ -266,16 +266,32 @@ fn follow(
 
 pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, SpeechError> {
     let settings = Arc::new(Settings::load(db).await?);
+    let model = chosen_model(&settings, "current_stt");
+    recording_speech(db, keys, settings, model, note).await
+}
+
+/// How the settings say that the narration of an annotation is transcribed: with
+/// a model of its own, or else the one of the notes.
+pub async fn load_annotate_speech(db: &Db, keys: &Keys) -> Result<Speech, SpeechError> {
+    let settings = Arc::new(Settings::load(db).await?);
+    let model = own_model(&settings, "annotate_stt");
+    let speech = recording_speech(db, keys, settings, model, "").await?;
+    Ok(Speech {
+        speakers: Some(1),
+        ..speech
+    })
+}
+
+async fn recording_speech(
+    db: &Db,
+    keys: &Keys,
+    settings: Arc<Settings>,
+    model: (String, String),
+    note: &str,
+) -> Result<Speech, SpeechError> {
     let (keywords, keyword_boost, speakers) = keywords(db, &settings, note).await?;
     let (vocabulary, fuzzy) = spelling(&settings);
-    let (model, fallback) = find_models(
-        &settings,
-        keys,
-        chosen_model(&settings, "current_stt"),
-        languages(&settings),
-        true,
-    )
-    .await?;
+    let (model, fallback) = find_models(&settings, keys, model, languages(&settings), true).await?;
     Ok(Speech {
         model,
         fallback,
@@ -392,14 +408,18 @@ fn chosen_model(settings: &Settings, name: &str) -> (String, String) {
     )
 }
 
-/// Dictation's own model, or else the one of the notes.
-pub(super) fn dictation_model(settings: &Settings) -> (String, String) {
-    let own = chosen_model(settings, "dictation_stt");
-    let used = if own.0.is_empty() || own.1.is_empty() {
+/// The model that a setting names, or else the one of the notes.
+fn own_model(settings: &Settings, name: &str) -> (String, String) {
+    let own = chosen_model(settings, name);
+    if own.0.is_empty() || own.1.is_empty() {
         chosen_model(settings, "current_stt")
     } else {
         own
-    };
+    }
+}
+
+pub(super) fn dictation_model(settings: &Settings) -> (String, String) {
+    let used = own_model(settings, "dictation_stt");
     // The current app switches the model for the app in front, and says which
     // one to go back to.
     let switch: Value =

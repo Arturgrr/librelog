@@ -160,7 +160,7 @@ impl Overlays {
         self.show_notice(text, true, None, cx);
     }
 
-    fn show_notice(
+    pub fn show_notice(
         &mut self,
         text: SharedString,
         failed: bool,

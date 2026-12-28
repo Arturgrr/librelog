@@ -495,11 +495,11 @@ impl Mode {
     }
 }
 
-fn some(text: String) -> Option<String> {
+pub(super) fn some(text: String) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-fn strings(settings: &Settings, key: &str) -> Vec<String> {
+pub(super) fn strings(settings: &Settings, key: &str) -> Vec<String> {
     settings
         .list(key)
         .into_iter()
@@ -610,7 +610,7 @@ fn output_rules(settings: &Settings, languages: &[String]) -> OutputRules {
     }
 }
 
-fn exclusions(settings: &Settings) -> Option<ContextExclusions> {
+pub(super) fn exclusions(settings: &Settings) -> Option<ContextExclusions> {
     let Some(stored) = some(settings.text("dictation_context_exclusions")) else {
         return Some(ContextExclusions::default());
     };
@@ -733,7 +733,7 @@ fn strings_in_place(settings: &Settings, key: &str) -> Vec<String> {
 /// The keys of one shortcut: the first is in its setting and the others are
 /// beside it. A shortcut that is only held while dictating has its usual key
 /// when it has none.
-fn shortcuts_of(settings: &Settings, key: &str, held: bool) -> Vec<String> {
+pub(super) fn shortcuts_of(settings: &Settings, key: &str, held: bool) -> Vec<String> {
     let beside = object(settings, "shortcut_bindings").remove(key);
     let main = settings.text(key);
     if main.is_empty() && beside.as_ref().is_some_and(|it| it["off"].is_array()) {

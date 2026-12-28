@@ -26,11 +26,8 @@ tauri-plugin-shortcut = { workspace = true }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# Annotate records with Capture's Linux recorder.
+# Its selector picks the area of an annotation.
 tauri-plugin-capture = { workspace = true }
-hound = { workspace = true }
-image = { workspace = true, features = ["png"] }
-serde_json = { workspace = true }
 # The overlay's input shape, set through GTK.
 gtk = "0.18"
 raw-window-handle = "0.6"

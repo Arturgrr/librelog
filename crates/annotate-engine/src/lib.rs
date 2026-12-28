@@ -10,6 +10,8 @@ mod audio;
 #[cfg(target_os = "macos")]
 mod awake;
 mod bundle;
+#[cfg(target_os = "linux")]
+pub mod capture;
 mod error;
 mod events;
 mod native;

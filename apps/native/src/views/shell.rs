@@ -15,7 +15,7 @@ use super::{
     folders::{Dragged, FolderDrag, NoteDrag},
     note::{NoteView, NoteViewEvent},
     notes::{NotesEvent, NotesList, visible_folders},
-    overlays::Overlays,
+    overlays::{Action, Overlays},
     palette::{Offer, Offers, Palette},
     record, summary,
     tasks::{TasksEvent, TasksPage, due_count},
@@ -23,6 +23,7 @@ use super::{
     trash::TrashPage,
 };
 use crate::{
+    annotate::{self, Annotated, act_name, annotate},
     dictation::{Dictated, dictation},
     i18n::tr,
     library::Library,
@@ -94,6 +95,8 @@ pub struct Shell {
     creating: bool,
     /// Waits for a recording to be complete to close the window.
     closing: bool,
+    /// And for an annotation to be discarded.
+    discarding: bool,
     focus: gpui::FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -166,6 +169,21 @@ impl Shell {
                     Dictated::Failed(text) => overlays.say_failed(text.clone(), cx),
                 });
             }),
+            cx.subscribe(&annotate(cx), |this, _, event, cx| {
+                let Annotated::Notice(toast) = event else {
+                    return;
+                };
+                let action = toast.act.clone().map(|act| {
+                    let name = act_name(&act);
+                    let action: Action = Rc::new(move |_, cx| {
+                        annotate(cx).update(cx, |annotate, cx| annotate.act(act.clone(), cx));
+                    });
+                    (name, action)
+                });
+                this.overlays.update(cx, |overlays, cx| {
+                    overlays.show_notice(toast.text.clone(), toast.failed, action, cx);
+                });
+            }),
             cx.subscribe(&summarizer(cx), |this, _, event, cx| {
                 this.overlays.update(cx, |overlays, cx| match event {
                     SummarizerEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
@@ -221,6 +239,7 @@ impl Shell {
             rail: false,
             creating: false,
             closing: false,
+            discarding: false,
             focus,
             _subscriptions: subscriptions,
         }
@@ -238,6 +257,20 @@ impl Shell {
             let finished = recorder(cx).update(cx, |recorder, cx| recorder.finish(cx));
             cx.spawn_in(window, async move |this, cx| {
                 finished.await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if this.may_close(window, cx) {
+                        window.remove_window();
+                    }
+                });
+            })
+            .detach();
+            return false;
+        }
+        if annotate(cx).read(cx).phase() != annotate::Phase::Idle && !self.discarding {
+            self.discarding = true;
+            let discarded = annotate(cx).read(cx).finish(cx);
+            cx.spawn_in(window, async move |this, cx| {
+                discarded.await;
                 let _ = this.update_in(cx, |this, window, cx| {
                     if this.may_close(window, cx) {
                         window.remove_window();

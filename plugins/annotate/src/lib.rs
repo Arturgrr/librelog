@@ -5,11 +5,7 @@
 
 mod commands;
 mod events;
-#[cfg(target_os = "linux")]
-mod gstreamer;
 mod host;
-#[cfg(target_os = "linux")]
-mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod windows;
 

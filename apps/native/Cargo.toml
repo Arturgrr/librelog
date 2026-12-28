@@ -14,6 +14,8 @@ todo = "deny"
 too_many_arguments = "allow"
 
 [dependencies]
+anlg-annotate-engine = { path = "../../crates/annotate-engine", package = "annotate-engine", default-features = false, features = ["async-io"] }
+anlg-annotate-runtime = { path = "../../crates/annotate-runtime", package = "annotate-runtime" }
 anlg-audio = { path = "../../crates/audio", package = "audio" }
 anlg-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
 anlg-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" }
@@ -31,6 +33,7 @@ anlg-language = { path = "../../crates/language", package = "language", features
 anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 anlg-llm-client = { path = "../../crates/llm-client", package = "llm-client" }
 anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
+anlg-managed-policy = { path = "../../crates/managed-policy", package = "managed-policy" }
 anlg-meeting-runtime = { path = "../../crates/meeting-runtime", package = "meeting-runtime" }
 anlg-meeting-transcripts = { path = "../../crates/meeting-transcripts", package = "meeting-transcripts" }
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }

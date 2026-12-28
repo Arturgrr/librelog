@@ -244,6 +244,62 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4b46cbb362ab8752921c97e041f5e366ee6297bd428a31275b9fcf1e380f7299"
 
 [[package]]
+name = "annotate-core"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.27",
+]
+
+[[package]]
+name = "annotate-engine"
+version = "0.1.0"
+dependencies = [
+ "annotate-core",
+ "annotate-macos",
+ "audio",
+ "audio-device",
+ "capture-engine",
+ "desktop-portal",
+ "futures-util",
+ "hound",
+ "image",
+ "libc",
+ "managed-policy",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "screen-movie",
+ "serde",
+ "serde_json",
+ "specta",
+ "thiserror 2.0.27",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "windows 0.62.2",
+ "x11rb",
+]
+
+[[package]]
+name = "annotate-macos"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "swift-rs",
+]
+
+[[package]]
+name = "annotate-runtime"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "annotate-snippets"
 version = "0.11.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1439,6 +1495,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "capture-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "plist",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.27",
+ "uuid",
+]
+
+[[package]]
 name = "capture-editor"
 version = "0.1.0"
 dependencies = [
@@ -1447,6 +1515,32 @@ dependencies = [
  "serde",
  "sys-locale",
  "tiny-skia",
+]
+
+[[package]]
+name = "capture-engine"
+version = "0.1.0"
+dependencies = [
+ "annotate-macos",
+ "ashpd",
+ "base64 0.22.1",
+ "capture-core",
+ "desktop-portal",
+ "futures-util",
+ "gif",
+ "image",
+ "libc",
+ "objc2-foundation 0.3.2",
+ "plist",
+ "serde",
+ "serde_json",
+ "specta",
+ "thiserror 2.0.27",
+ "tokio",
+ "tracing",
+ "url",
+ "wl-clipboard-rs",
+ "x11rb",
 ]
 
 [[package]]
@@ -5110,6 +5204,8 @@ dependencies = [
 name = "librelog-native"
 version = "0.1.0"
 dependencies = [
+ "annotate-engine",
+ "annotate-runtime",
  "anyhow",
  "arboard",
  "audio",
@@ -5141,6 +5237,7 @@ dependencies = [
  "listener-core",
  "llm-client",
  "local-auth",
+ "managed-policy",
  "markup5ever_rcdom",
  "meeting-runtime",
  "meeting-transcripts",
@@ -5494,6 +5591,14 @@ name = "macro_rules_attribute-proc_macro"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
+
+[[package]]
+name = "managed-policy"
+version = "0.1.0"
+dependencies = [
+ "objc2-core-foundation",
+ "winreg 0.55.0",
+]
 
 [[package]]
 name = "markdown"
@@ -8645,6 +8750,15 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "screen-movie"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.27",
+ "tracing",
+ "windows 0.62.2",
+]
 
 [[package]]
 name = "screen-ocr"

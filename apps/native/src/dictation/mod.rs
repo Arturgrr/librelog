@@ -11,7 +11,7 @@ mod shortcuts;
 pub mod testing;
 #[cfg(test)]
 mod tests;
-mod words;
+pub(crate) mod words;
 
 use std::{
     collections::HashMap,
@@ -22,7 +22,10 @@ use std::{
 
 use anlg_audio::AudioProvider;
 use anlg_dictation_engine::{
-    hud::HudEvent, insertion, lid, preview::RecordingUpdate, recorder::Recorder,
+    hud::{HudEvent, HudPosition},
+    insertion, lid,
+    preview::RecordingUpdate,
+    recorder::Recorder,
     speech::set_vad_tuning,
 };
 use anlg_dictation_runtime::{
@@ -39,6 +42,7 @@ pub use desktop::{Desktop, Insertion, ThisComputer, copy_picture};
 pub use shortcuts::{GlobalKeys, Hold, Keyboard};
 
 use crate::{
+    annotate,
     i18n::{fill, tr},
     launch::APP_ID,
     recorder::{Phase, recorder},
@@ -73,7 +77,6 @@ pub enum Message {
     Sending(bool),
     Choices(Arc<DictationChoices>),
     Stopped(Instant),
-    OnMainThread(Box<dyn FnOnce() + Send>),
 }
 
 /// Why a step of a dictation did not give anything.
@@ -353,7 +356,14 @@ impl Dictation {
                 cx.emit(Dictated::Failed(words::in_language(&problem)));
             }
             Message::Heard(id, update) => self.heard(&id, update, cx),
-            Message::Show(event) => {
+            Message::Show(mut event) => {
+                // The capsule of an annotation has the top of the screen.
+                if let HudEvent::Started { position, .. } = &mut event
+                    && matches!(position, HudPosition::Top | HudPosition::Notch)
+                    && annotate::annotating(cx)
+                {
+                    *position = HudPosition::Bottom;
+                }
                 self.shows |= matches!(event, HudEvent::Started { .. });
                 self.show(event, cx);
             }
@@ -377,7 +387,6 @@ impl Dictation {
             }
             Message::Choices(choices) => self.choose(choices, cx),
             Message::Stopped(at) => self.stopped_at = Some(at),
-            Message::OnMainThread(work) => work(),
         }
     }
 

@@ -7,8 +7,8 @@ license.workspace = true
 [features]
 default = ["tokio"]
 # Which runtime D-Bus runs on: only one, the same in the whole app.
-async-io = ["anlg-desktop-portal/async-io"]
-tokio = ["anlg-desktop-portal/tokio"]
+async-io = ["anlg-capture-engine/async-io", "anlg-desktop-portal/async-io"]
+tokio = ["anlg-capture-engine/tokio", "anlg-desktop-portal/tokio"]
 # Reads TCC's private Screen Recording answer, which tells never-asked from
 # denied; only for builds outside the App Store.
 private-tcc = ["dep:anlg-tcc"]
@@ -36,6 +36,8 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The recorder of the screen and what runs GStreamer.
+anlg-capture-engine = { workspace = true }
 # Whether the desktop reports the shortcut's release.
 anlg-desktop-portal = { workspace = true }
 image = { workspace = true, features = ["png"] }

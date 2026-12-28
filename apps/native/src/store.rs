@@ -1,3 +1,4 @@
+mod annotate;
 mod contacts;
 mod dictation;
 mod dictations;
@@ -29,8 +30,13 @@ use chrono::{DateTime, Local, SecondsFormat, Utc};
 use gpui::Global;
 use serde_json::Value;
 use sqlx::Row as _;
-use tokio::{runtime::Runtime, sync::broadcast, task::JoinHandle};
+use tokio::{
+    runtime::{Handle, Runtime},
+    sync::broadcast,
+    task::JoinHandle,
+};
 
+pub use annotate::{AnnotateChoices, AnnotateKeys, AnnotateMicrophone, Kept};
 pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
     delete_contact, edit_contact, load_contacts, merge_people, order_pins, set_photo, toggle_pin,
@@ -59,8 +65,8 @@ pub use recordings::{
     settle_recording,
 };
 pub use speech::{
-    Keys, LiveModel, LiveSpeech, Speech, SpeechError, SpeechModel, load_dictation_speech,
-    load_live_speech, load_speech,
+    Keys, LiveModel, LiveSpeech, Speech, SpeechError, SpeechModel, load_annotate_speech,
+    load_dictation_speech, load_live_speech, load_speech,
 };
 pub use summary::{
     Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,
@@ -216,6 +222,10 @@ impl Store {
     /// For work that has threads of its own.
     pub fn db(&self) -> Arc<Db> {
         self.db.clone()
+    }
+
+    pub fn runtime(&self) -> Handle {
+        self.runtime.handle().clone()
     }
 
     pub fn spawn<T, F>(&self, work: impl FnOnce(Arc<Db>) -> F) -> JoinHandle<T>

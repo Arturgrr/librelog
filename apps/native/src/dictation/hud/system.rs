@@ -3,7 +3,7 @@
 //! Everything here is in the screen's own pixels.
 
 #[cfg(target_os = "linux")]
-pub use x11::Desktop;
+pub use x11::{Desktop, id};
 
 #[cfg(target_os = "windows")]
 pub use win32::Desktop;
@@ -17,9 +17,12 @@ mod x11 {
     use x11rb::{
         connection::Connection as _,
         protocol::{
-            randr::{ConnectionExt as _, MonitorInfo},
+            randr::ConnectionExt as _,
             shape::{ConnectionExt as _, SK, SO},
-            xproto::{AtomEnum, ClipOrdering, ConfigureWindowAux, ConnectionExt as _},
+            xproto::{
+                AtomEnum, ClipOrdering, ConfigureWindowAux, ConnectionExt as _, Rectangle,
+                StackMode,
+            },
         },
         rust_connection::RustConnection,
     };
@@ -45,15 +48,12 @@ mod x11 {
 
         /// The free room of the monitor that has `point`.
         pub fn work_area(&self, point: (i32, i32)) -> anyhow::Result<Area> {
-            let monitors = self
-                .x
-                .randr_get_monitors(self.root, true)?
-                .reply()?
-                .monitors;
-            let has = |monitor: &&MonitorInfo| {
-                let (x, y) = (i32::from(monitor.x), i32::from(monitor.y));
-                (x..x + i32::from(monitor.width)).contains(&point.0)
-                    && (y..y + i32::from(monitor.height)).contains(&point.1)
+            let monitors = self.monitors()?;
+            let has = |monitor: &&Monitor| {
+                let (x, y) = (point.0 as f32, point.1 as f32);
+                let area = monitor.whole;
+                (area.x..area.x + area.width).contains(&x)
+                    && (area.y..area.y + area.height).contains(&y)
             };
             let monitor = monitors
                 .iter()
@@ -61,12 +61,15 @@ mod x11 {
                 .or_else(|| monitors.iter().find(|monitor| monitor.primary))
                 .or_else(|| monitors.first())
                 .context("no monitor")?;
-            let whole = Area {
-                x: monitor.x.into(),
-                y: monitor.y.into(),
-                width: monitor.width.into(),
-                height: monitor.height.into(),
-            };
+            Ok(monitor.free)
+        }
+
+        pub fn monitors(&self) -> anyhow::Result<Vec<Monitor>> {
+            let monitors = self
+                .x
+                .randr_get_monitors(self.root, true)?
+                .reply()?
+                .monitors;
             // One rectangle for all the monitors, so it takes the panels off
             // the edges of the desktop only.
             let free = self.numbers("_NET_WORKAREA")?;
@@ -79,7 +82,25 @@ mod x11 {
                     height: height as f32,
                 },
             );
-            Ok(free.and_then(|free| common(whole, free)).unwrap_or(whole))
+            let monitors = monitors.into_iter().map(|monitor| {
+                let whole = Area {
+                    x: monitor.x.into(),
+                    y: monitor.y.into(),
+                    width: monitor.width.into(),
+                    height: monitor.height.into(),
+                };
+                Monitor {
+                    whole,
+                    free: free.and_then(|free| common(whole, free)).unwrap_or(whole),
+                    primary: monitor.primary,
+                }
+            });
+            Ok(monitors.collect())
+        }
+
+        /// How wide all the monitors are together.
+        pub fn width(&self) -> anyhow::Result<u16> {
+            Ok(self.x.get_geometry(self.root)?.reply()?.width)
         }
 
         fn numbers(&self, property: &str) -> anyhow::Result<Vec<u32>> {
@@ -101,7 +122,33 @@ mod x11 {
             Ok(())
         }
 
+        /// Puts the window over the others.
+        pub fn cover(
+            &self,
+            window: RawWindowHandle,
+            (x, y): (i32, i32),
+            (width, height): (u32, u32),
+        ) -> anyhow::Result<()> {
+            let place = ConfigureWindowAux::new()
+                .x(x)
+                .y(y)
+                .width(width)
+                .height(height)
+                .stack_mode(StackMode::ABOVE);
+            self.x.configure_window(id(window)?, &place)?.check()?;
+            Ok(())
+        }
+
         pub fn let_clicks_through(&self, window: RawWindowHandle) -> anyhow::Result<()> {
+            self.take_clicks(window, &[])
+        }
+
+        /// The window takes the pointer in these places only.
+        pub fn take_clicks(
+            &self,
+            window: RawWindowHandle,
+            places: &[Rectangle],
+        ) -> anyhow::Result<()> {
             self.x
                 .shape_rectangles(
                     SO::SET,
@@ -110,14 +157,21 @@ mod x11 {
                     id(window)?,
                     0,
                     0,
-                    &[],
+                    places,
                 )?
                 .check()?;
             Ok(())
         }
     }
 
-    fn id(window: RawWindowHandle) -> anyhow::Result<u32> {
+    /// A monitor, and the part of it without the desktop's panels.
+    pub struct Monitor {
+        pub whole: Area,
+        pub free: Area,
+        primary: bool,
+    }
+
+    pub fn id(window: RawWindowHandle) -> anyhow::Result<u32> {
         match window {
             RawWindowHandle::Xcb(window) => Ok(window.window.get()),
             _ => bail!("not an X11 window"),

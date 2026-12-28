@@ -118,7 +118,7 @@ anlg-buffer = { path = "crates/buffer", package = "buffer" }
 anlg-bundle = { path = "crates/bundle", package = "bundle" }
 anlg-capture-core = { path = "crates/capture-core", package = "capture-core" }
 anlg-capture-editor = { path = "crates/capture-editor", package = "capture-editor" }
-anlg-capture-engine = { path = "crates/capture-engine", package = "capture-engine" }
+anlg-capture-engine = { path = "crates/capture-engine", package = "capture-engine", default-features = false }
 anlg-capture-runtime = { path = "crates/capture-runtime", package = "capture-runtime" }
 anlg-claude = { path = "crates/claude", package = "claude" }
 anlg-cli-process = { path = "crates/cli-process", package = "cli-process" }

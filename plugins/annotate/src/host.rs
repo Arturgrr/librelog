@@ -78,6 +78,9 @@ impl Host for AppHost {
         &self,
         token_file: &std::path::Path,
     ) -> std::io::Result<anlg_annotate_engine::Recorder> {
-        crate::linux::recorder(&self.app, token_file)
+        let app = self.app.clone();
+        anlg_annotate_engine::capture::recorder(token_file, move || {
+            tauri_plugin_capture::recorder::area_picker(&app)
+        })
     }
 }

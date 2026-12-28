@@ -8,8 +8,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
-use anlg_annotate_engine::overlay::{Decoder, PERIOD_MS, SOUND_HZ};
-use tauri_plugin_capture::recorder::{Gst, first_frame_args, pipe, wait};
+use anlg_capture_engine::recorder::{Gst, Process, first_frame_args, pipe, wait};
+
+use crate::overlay::{Decoder, PERIOD_MS, SOUND_HZ};
 
 const SIZE_WITHIN: Duration = Duration::from_secs(15);
 /// More than any one frame's PNG.
@@ -79,13 +80,7 @@ impl Gstreamer {
         &self,
         video: &Path,
         args: impl FnOnce(RawFd, RawFd) -> Vec<String>,
-    ) -> Result<
-        (
-            Box<dyn tauri_plugin_capture::recorder::Process>,
-            std::fs::File,
-        ),
-        String,
-    > {
+    ) -> Result<(Box<dyn Process>, std::fs::File), String> {
         if !self.0.installed() {
             return Err(missing());
         }
