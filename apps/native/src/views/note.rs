@@ -1,19 +1,22 @@
-use std::{rc::Rc, sync::Arc, time::Duration};
+use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use futures::lock::Mutex;
 use gpui::{
-    AppContext as _, Context, Entity, EventEmitter, Focusable, Pixels, Point, Render, Subscription,
-    Task, Window, div, prelude::*, px,
+    AppContext as _, Context, ElementId, Entity, EventEmitter, Focusable, Pixels, Point, Render,
+    SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
 };
 use tokio::task::JoinHandle;
 
-use super::overlays::Anchor;
+use super::{
+    meeting::{MeetingEvent, MeetingView},
+    overlays::{Anchor, Overlays},
+};
 use crate::{
     editor::{EditorEvent, EditorPane},
-    i18n::tr,
+    i18n::{language, tr},
     library::{Library, LibraryEvent},
     lock::{self, Locks},
-    store::{self, NewFile, NoteFiles, NoteText, Page, PageKind, Store},
+    store::{self, NewFile, NoteFiles, NoteText, Page, PageKind, Store, Transcript},
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, empty_state, icon, primary_button},
@@ -56,6 +59,11 @@ pub struct NoteView {
     pages: Vec<OpenPage>,
     files: Rc<NoteFiles>,
     active: usize,
+    /// There is one once something was recorded or transcribed.
+    meeting: Option<(Entity<MeetingView>, Subscription)>,
+    /// Whether the meeting is on screen and not one of the pages.
+    in_meeting: bool,
+    overlays: Entity<Overlays>,
     fresh: bool,
     failed: bool,
     folders_anchor: Anchor,
@@ -63,6 +71,7 @@ pub struct NoteView {
     turn: Arc<Mutex<()>>,
     save_timer: Task<()>,
     load: Task<()>,
+    meeting_load: Task<()>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -74,6 +83,7 @@ impl NoteView {
         id: String,
         fresh: bool,
         library: Entity<Library>,
+        overlays: Entity<Overlays>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -92,6 +102,7 @@ impl NoteView {
             }),
             cx.subscribe_in(&library, window, |this, _, event, window, cx| match event {
                 LibraryEvent::PagesChanged => this.reload(window, cx),
+                LibraryEvent::TranscriptsChanged => this.reload_meeting(cx),
             }),
         ];
         let mut view = Self {
@@ -103,12 +114,16 @@ impl NoteView {
             pages: Vec::new(),
             files: Rc::default(),
             active: 0,
+            meeting: None,
+            in_meeting: false,
+            overlays,
             fresh,
             failed: false,
             folders_anchor: Anchor::default(),
             turn: Arc::default(),
             save_timer: Task::ready(()),
             load: Task::ready(()),
+            meeting_load: Task::ready(()),
             _subscriptions: subscriptions,
         };
         view.reload(window, cx);
@@ -122,6 +137,11 @@ impl NoteView {
     #[cfg(test)]
     pub(super) fn text(&self, cx: &gpui::App) -> Option<Arc<str>> {
         self.pages.get(self.active)?.pane.read(cx).body()
+    }
+
+    #[cfg(test)]
+    pub(super) fn meeting(&self) -> Option<&Entity<MeetingView>> {
+        self.meeting.as_ref().map(|(meeting, _)| meeting)
     }
 
     pub fn failed(&self) -> bool {
@@ -200,6 +220,9 @@ impl NoteView {
             }
             self.state = State::Locked;
             self.pages.clear();
+            self.meeting = None;
+            self.in_meeting = false;
+            self.meeting_load = Task::ready(());
             cx.notify();
             return;
         };
@@ -247,12 +270,64 @@ impl NoteView {
                 .position(|open| open.page.kind == PageKind::Summary),
         }
         .unwrap_or(0);
-        self.state = State::Open;
+        if !matches!(self.state, State::Open) {
+            self.state = State::Open;
+            self.reload_meeting(cx);
+        }
         if std::mem::take(&mut self.fresh) {
             self.title
                 .update(cx, |title, cx| title.focus_at_end(window, cx));
         }
         cx.notify();
+    }
+
+    fn reload_meeting(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.state, State::Open) {
+            return;
+        }
+        let revealed = cx.global::<Locks>().is_revealed(&self.id);
+        let (store, id) = (cx.global::<Store>(), self.id.clone());
+        let files = store.files();
+        let load = store.spawn(move |db| async move {
+            let transcript = store::load_transcript(&db, &id, revealed, language()).await?;
+            anyhow::Ok((transcript, store::recording(&files, &id)?))
+        });
+        self.meeting_load = cx.spawn(async move |this, cx| {
+            let (transcript, recording) = match load.await {
+                Ok(Ok(meeting)) => meeting,
+                Ok(Err(error)) => {
+                    tracing::error!(%error, "could not load a transcript");
+                    return;
+                }
+                Err(_) => return,
+            };
+            let _ = this.update(cx, |this, cx| {
+                if transcript.turns.is_empty() && recording.is_none() {
+                    this.meeting = None;
+                    this.in_meeting = false;
+                } else {
+                    this.show_meeting(transcript, recording, cx);
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    fn show_meeting(
+        &mut self,
+        transcript: Transcript,
+        recording: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        let (id, overlays) = (self.id.clone(), self.overlays.clone());
+        let (meeting, _) = self.meeting.get_or_insert_with(|| {
+            let meeting = cx.new(|cx| MeetingView::new(id, overlays, cx));
+            let events = cx.subscribe(&meeting, |this, _, event, cx| match event {
+                MeetingEvent::RecordingDeleted => this.reload_meeting(cx),
+            });
+            (meeting, events)
+        });
+        meeting.update(cx, |meeting, cx| meeting.show(transcript, recording, cx));
     }
 
     fn show_files(&mut self, files: NoteFiles, cx: &mut Context<Self>) {
@@ -506,45 +581,37 @@ impl NoteView {
     }
 
     fn render_tabs(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let colors = theme(window);
-        let tabs = self.pages.iter().enumerate().map(|(index, open)| {
-            let label = match open.page.kind {
-                PageKind::Note => tr("Memos"),
-                PageKind::Summary if open.page.title.trim().is_empty() => tr("Summary"),
-                PageKind::Summary if open.page.title == "Summary" => tr("Summary"),
-                PageKind::Summary => open.page.title.clone().into(),
-            };
-            let selected = index == self.active;
-            div()
-                .id(("page", index))
-                .a11y_tab(label.clone(), selected)
-                .h_6()
-                .px_2()
-                .max_w(px(200.))
-                .flex()
-                .items_center()
-                .rounded(radius::SM)
-                .border(px(0.5))
-                .text_size(TEXT_XS)
-                .font_weight(MEDIUM)
-                .cursor_pointer()
-                .map(|view| {
-                    if selected {
-                        view.bg(colors.bg_button_neutral)
-                            .border_color(colors.border_strong)
-                            .text_color(colors.text_base)
-                    } else {
-                        view.border_color(gpui::transparent_black())
-                            .text_color(colors.text_muted)
-                            .hover(|view| view.text_color(colors.text_base))
-                    }
-                })
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.active = index;
+        let mut tabs: Vec<_> = self
+            .pages
+            .iter()
+            .enumerate()
+            .map(|(index, open)| {
+                let label = match open.page.kind {
+                    PageKind::Note => tr("Memos"),
+                    PageKind::Summary if open.page.title.trim().is_empty() => tr("Summary"),
+                    PageKind::Summary if open.page.title == "Summary" => tr("Summary"),
+                    PageKind::Summary => open.page.title.clone().into(),
+                };
+                let selected = !self.in_meeting && index == self.active;
+                tab(("page", index), label, selected, window).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.active = index;
+                        this.in_meeting = false;
+                        cx.notify();
+                    },
+                ))
+            })
+            .collect();
+        if self.meeting.is_some() {
+            let transcript = tab("transcript", tr("Transcript"), self.in_meeting, window)
+                .debug_selector(|| "transcript".into())
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.in_meeting = true;
+                    window.focus(&this.focus_handle(cx), cx);
                     cx.notify();
-                }))
-                .child(div().truncate().child(label))
-        });
+                }));
+            tabs.push(transcript);
+        }
         div()
             .id("pages")
             .a11y_group(gpui::Role::TabList, tr("Notes"))
@@ -552,6 +619,40 @@ impl NoteView {
             .gap_1()
             .children(tabs)
     }
+}
+
+fn tab(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    selected: bool,
+    window: &Window,
+) -> Stateful<gpui::Div> {
+    let colors = theme(window);
+    div()
+        .id(id)
+        .a11y_tab(label.clone(), selected)
+        .h_6()
+        .px_2()
+        .max_w(px(200.))
+        .flex()
+        .items_center()
+        .rounded(radius::SM)
+        .border(px(0.5))
+        .text_size(TEXT_XS)
+        .font_weight(MEDIUM)
+        .cursor_pointer()
+        .map(|view| {
+            if selected {
+                view.bg(colors.bg_button_neutral)
+                    .border_color(colors.border_strong)
+                    .text_color(colors.text_base)
+            } else {
+                view.border_color(gpui::transparent_black())
+                    .text_color(colors.text_muted)
+                    .hover(|view| view.text_color(colors.text_base))
+            }
+        })
+        .child(div().truncate().child(label))
 }
 
 impl OpenPage {
@@ -691,16 +792,21 @@ impl Render for NoteView {
                     ),
             ),
         )
-        .children(
-            self.pages
-                .get(self.active)
-                .map(|open| div().flex_1().min_h_0().child(open.pane.clone())),
-        )
+        .child(div().flex_1().min_h_0().map(|view| {
+            match (&self.meeting, self.pages.get(self.active)) {
+                (Some((meeting, _)), _) if self.in_meeting => view.child(meeting.clone()),
+                (_, Some(open)) => view.child(open.pane.clone()),
+                _ => view,
+            }
+        }))
     }
 }
 
 impl Focusable for NoteView {
     fn focus_handle(&self, cx: &gpui::App) -> gpui::FocusHandle {
+        if let Some((meeting, _)) = self.meeting.as_ref().filter(|_| self.in_meeting) {
+            return meeting.focus_handle(cx);
+        }
         match self.pages.get(self.active) {
             Some(open) => open.pane.focus_handle(cx),
             None => self.title.focus_handle(cx),

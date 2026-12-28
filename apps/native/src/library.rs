@@ -19,7 +19,16 @@ const TABLES: &[&str] = &[
 pub enum LibraryEvent {
     /// Something wrote a note's text.
     PagesChanged,
+    /// Something wrote what was said in a meeting, or who said it.
+    TranscriptsChanged,
 }
+
+const TRANSCRIPT_TABLES: &[&str] = &[
+    "transcripts",
+    "transcript_live_deltas",
+    "session_participants",
+    "humans",
+];
 
 /// What the lists show, kept as the database is.
 pub struct Library {
@@ -67,6 +76,13 @@ impl Library {
         let all = tables.contains("");
         if all || tables.contains("session_documents") || tables.contains("sessions") {
             cx.emit(LibraryEvent::PagesChanged);
+        }
+        if all
+            || TRANSCRIPT_TABLES
+                .iter()
+                .any(|table| tables.contains(*table))
+        {
+            cx.emit(LibraryEvent::TranscriptsChanged);
         }
         if all || TABLES.iter().any(|table| tables.contains(*table)) {
             self.reload(cx);

@@ -12,15 +12,18 @@ on:
       - apps/native/**
       - apps/desktop/src/i18n/locales/**
       - packages/design-system/src/tokens.css
+      - crates/audio-utils/**
       - crates/db-app/**
       - crates/db-change/**
       - crates/db-core/**
       - crates/db-migrate/**
+      - crates/dictation-core/**
       - crates/fs-sync-core/**
       - crates/local-auth/**
       - crates/note-library/**
       - crates/template-app/**
       - crates/tiptap/**
+      - crates/transcript/**
       - Cargo.toml
   pull_request:
     paths:
@@ -28,15 +31,18 @@ on:
       - apps/native/**
       - apps/desktop/src/i18n/locales/**
       - packages/design-system/src/tokens.css
+      - crates/audio-utils/**
       - crates/db-app/**
       - crates/db-change/**
       - crates/db-core/**
       - crates/db-migrate/**
+      - crates/dictation-core/**
       - crates/fs-sync-core/**
       - crates/local-auth/**
       - crates/note-library/**
       - crates/template-app/**
       - crates/tiptap/**
+      - crates/transcript/**
       - Cargo.toml
 
 permissions:

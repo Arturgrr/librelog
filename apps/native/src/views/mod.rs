@@ -7,6 +7,7 @@ mod folders;
 mod format_page;
 mod icon_picker;
 mod list_column;
+mod meeting;
 mod menu;
 mod new_task;
 mod note;

@@ -277,6 +277,11 @@ impl Shell {
         cx.notify();
     }
 
+    #[cfg(test)]
+    pub(super) fn open_note_view(&self) -> Option<&Entity<NoteView>> {
+        self.note.as_ref()
+    }
+
     pub(super) fn close_note(&mut self, cx: &mut Context<Self>) {
         self.note = None;
         self.note_events = None;
@@ -320,7 +325,8 @@ impl Shell {
         self.recent.insert(0, id.clone());
         self.recent.truncate(MAX_RECENT);
         let library = self.library.clone();
-        let note = cx.new(|cx| NoteView::new(id.clone(), fresh, library, window, cx));
+        let overlays = self.overlays.clone();
+        let note = cx.new(|cx| NoteView::new(id.clone(), fresh, library, overlays, window, cx));
         self.notes
             .update(cx, |notes, cx| notes.select(Some(id), cx));
         let left = self.put_note(note, window, cx);

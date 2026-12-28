@@ -50,7 +50,7 @@ pub use refine::{
 };
 pub use replace::{Replacement, apply_replacements};
 pub use send_phrase::SendPhrase;
-pub use spoken::{SpokenRules, SpokenSymbol, SymbolTrigger, apply_spoken_rules};
+pub use spoken::{SpokenRules, SpokenSymbol, SymbolTrigger, apply_spoken_rules, is_hesitation};
 pub use stop_phrase::{StopPhrase, StopPhraseDetector};
 pub use style::{DictationStyle, StyleRules};
 pub use vocabulary::{VocabularyEntry, apply_dictionary};

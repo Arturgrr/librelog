@@ -3,12 +3,13 @@ mod files;
 pub mod folders;
 mod tasks;
 mod templates;
+mod transcript;
 mod trash;
 
 use std::{
     collections::{BTreeSet, HashMap},
     future::Future,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -40,6 +41,9 @@ pub use templates::{
     create_template, default_format, delete_template, export_template, import_template,
     load_templates, remove_template_folder, save_format, save_template, set_default_template,
     template_file_name, toggle_favorite,
+};
+pub use transcript::{
+    Speaker, Spoken, Transcript, Turn, delete_recording, load_transcript, recording,
 };
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
@@ -128,6 +132,7 @@ pub struct Store {
     runtime: Arc<Runtime>,
     db: Arc<Db>,
     files: Arc<FsSyncCore>,
+    cache: Arc<Path>,
 }
 
 impl Global for Store {}
@@ -152,11 +157,17 @@ impl Store {
             runtime: Arc::new(runtime),
             db: Arc::new(db.with_context(|| format!("open {}", database.display()))?),
             files: Arc::new(FsSyncCore::new(profile.to_owned())),
+            cache: profile.join("cache").into(),
         })
     }
 
     pub fn files(&self) -> Arc<FsSyncCore> {
         self.files.clone()
+    }
+
+    /// Where the shape of a note's recording is kept, to draw it at once.
+    pub fn waveform(&self, note: &str) -> PathBuf {
+        self.cache.join("audio-peaks").join(format!("{note}.json"))
     }
 
     pub fn spawn<T, F>(&self, work: impl FnOnce(Arc<Db>) -> F) -> JoinHandle<T>

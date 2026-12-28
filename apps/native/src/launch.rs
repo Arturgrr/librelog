@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::{
+    audio::OutputOf,
     i18n,
     i18n::tr,
     lock::Locks,
@@ -85,6 +86,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     }
     cx.set_global(store);
     cx.set_global(Locks::of_the_computer());
+    cx.set_global(OutputOf::the_computer());
     Ok(())
 }
 

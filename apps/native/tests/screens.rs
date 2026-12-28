@@ -8,6 +8,7 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
 };
 use librelog_native::{
+    audio::testing::write_call,
     i18n, launch,
     lock::Locks,
     store::Store,
@@ -42,6 +43,8 @@ fn main() {
     files
         .attachment_save(ILLUSTRATED, b"", "Orçamento.xlsx")
         .unwrap();
+    let folder = files.resolve_session_dir(ILLUSTRATED).unwrap();
+    write_call(&folder.join("audio.wav"), 72).unwrap();
 
     let mut cx = HeadlessAppContext::with_platform(
         gpui_platform::current_platform(true).text_system(),
@@ -79,6 +82,10 @@ fn main() {
         settle(&mut cx);
         hover(&mut cx, window, 700., 250.);
         picture(&mut cx, "note-files");
+        click(&mut cx, window, 585., 24.);
+        settle(&mut cx);
+        click(&mut cx, window, 800., 161.);
+        picture(&mut cx, "transcript");
         click(&mut cx, window, 340., LOCKED);
         picture(&mut cx, "note-locked");
         right_click(&mut cx, window, 340., LOCKED);

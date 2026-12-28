@@ -90,3 +90,15 @@ msgstr "Could not save the note."
 
 msgid "Image"
 msgstr "Image"
+
+msgid "Could not play the recording."
+msgstr "Could not play the recording."
+
+msgid "Could not delete the recording."
+msgstr "Could not delete the recording."
+
+msgid "The recording is deleted from this computer. The transcript stays."
+msgstr "The recording is deleted from this computer. The transcript stays."
+
+msgid "Playback speed"
+msgstr "Playback speed"

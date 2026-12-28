@@ -1,0 +1,693 @@
+use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
+
+use gpui::{
+    AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    HighlightStyle, Hsla, InteractiveText, KeyDownEvent, ListAlignment, ListState, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Rgba, SharedString,
+    StyledText, Subscription, Window, canvas, div, fill, list, point, prelude::*, px, size,
+};
+
+use super::{
+    dialog::Dialog,
+    menu::MenuItem,
+    overlays::{Anchor, Overlays, succeeded},
+};
+use crate::{
+    audio::{Player, PlayerEvent, State},
+    i18n::{self, tr},
+    store::{self, Store, Transcript, Turn},
+    ui::{
+        a11y::Accessible,
+        components::{TEXT, TEXT_XS, empty_state, icon},
+        theme::{MONO, is_dark, radius, theme},
+    },
+};
+
+const RATES: [f32; 9] = [0.5, 0.75, 1., 1.25, 1.5, 1.75, 2., 2.5, 3.];
+const BAR: f32 = 3.;
+const GAP: f32 = 2.;
+const WAVE: f32 = 24.;
+/// How far the arrow keys go in the recording.
+const JUMP: Duration = Duration::from_secs(5);
+
+pub enum MeetingEvent {
+    RecordingDeleted,
+}
+
+/// What was said in a meeting, and its recording.
+pub struct MeetingView {
+    note: String,
+    overlays: Entity<Overlays>,
+    transcript: Rc<Transcript>,
+    turns: ListState,
+    player: Option<Entity<Player>>,
+    wave: Rc<Cell<Bounds<Pixels>>>,
+    /// The part of the recording the pointer holds, before it is let go.
+    held: Option<f32>,
+    rates: Anchor,
+    focus: FocusHandle,
+    _player: Option<[Subscription; 2]>,
+}
+
+impl EventEmitter<MeetingEvent> for MeetingView {}
+
+impl Focusable for MeetingView {
+    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl MeetingView {
+    pub fn new(note: String, overlays: Entity<Overlays>, cx: &mut Context<Self>) -> Self {
+        Self {
+            note,
+            overlays,
+            transcript: Rc::default(),
+            turns: ListState::new(0, ListAlignment::Top, px(800.)),
+            player: None,
+            wave: Rc::default(),
+            held: None,
+            rates: Anchor::default(),
+            focus: cx.focus_handle(),
+            _player: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn player(&self) -> Option<&Entity<Player>> {
+        self.player.as_ref()
+    }
+
+    pub fn show(
+        &mut self,
+        transcript: Transcript,
+        recording: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        let (old, new) = (&self.transcript.turns, &transcript.turns);
+        let same = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+        if same < old.len() || same < new.len() {
+            self.turns.splice(same..old.len(), new.len() - same);
+            self.transcript = Rc::new(transcript);
+        }
+        let playing = self
+            .player
+            .as_ref()
+            .map(|player| player.read(cx).path().to_owned());
+        if playing != recording {
+            self.player = recording.map(|path| {
+                let waveform = cx.global::<Store>().waveform(&self.note);
+                cx.new(|cx| Player::new(path, waveform, cx))
+            });
+            self._player = self.player.as_ref().map(|player| {
+                [
+                    cx.observe(player, |_, _, cx| cx.notify()),
+                    cx.subscribe(player, |this, _, event, cx| match event {
+                        PlayerEvent::Failed => this.overlays.update(cx, |overlays, cx| {
+                            overlays.say_failed(tr("Could not play the recording."), cx);
+                        }),
+                    }),
+                ]
+            });
+        }
+        cx.notify();
+    }
+
+    fn with_player(
+        &self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Player, &mut Context<Player>),
+    ) {
+        if let Some(player) = &self.player {
+            player.update(cx, change);
+        }
+    }
+
+    fn play_from(&self, time: i64, cx: &mut Context<Self>) {
+        let place = Duration::from_millis(time.max(0) as u64);
+        self.with_player(cx, |player, cx| player.play_from(place, cx));
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.modifiers.modified() || self.player.is_none() {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "space" => self.with_player(cx, Player::toggle),
+            "left" => self.with_player(cx, |player, cx| {
+                player.seek(player.position().saturating_sub(JUMP), cx);
+            }),
+            "right" => self.with_player(cx, |player, cx| {
+                player.seek(player.position() + JUMP, cx);
+            }),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    fn open_turn_menu(
+        &self,
+        index: usize,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(turn) = self.transcript.turns.get(index) else {
+            return;
+        };
+        let mut items = Vec::new();
+        if let (Some(_), Some(first)) = (&self.player, turn.words.first()) {
+            let (view, start) = (cx.weak_entity(), first.start);
+            items.push(MenuItem::new(
+                "PlayIcon",
+                tr("Play from here"),
+                move |_, cx| {
+                    let _ = view.update(cx, |view, cx| view.play_from(start, cx));
+                },
+            ));
+        }
+        let text = written(turn);
+        items.push(MenuItem::new("CopyIcon", tr("Copy"), move |_, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+        }));
+        let transcript = self.transcript.clone();
+        items.push(MenuItem::new("CopyIcon", tr("Copy all"), move |_, cx| {
+            let turns: Vec<_> = transcript.turns.iter().map(written).collect();
+            cx.write_to_clipboard(ClipboardItem::new_string(turns.join("\n\n")));
+        }));
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_menu(items, position, window, cx);
+        });
+    }
+
+    fn open_player_menu(
+        &self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(player) = &self.player else {
+            return;
+        };
+        let item = |icon, label, change: fn(&mut Player, &mut Context<Player>)| {
+            let player = player.downgrade();
+            MenuItem::new(icon, label, move |_, cx| {
+                let _ = player.update(cx, change);
+            })
+        };
+        let state = player.read(cx).state();
+        let mut items = vec![match state {
+            State::Playing => item("PauseIcon", tr("Pause"), Player::pause),
+            State::Paused => item("PlayIcon", tr("Resume"), Player::play),
+            State::Stopped => item("PlayIcon", tr("Play"), Player::play),
+        }];
+        if state != State::Stopped {
+            items.push(item("SquareIcon", tr("Stop"), Player::stop));
+        }
+        let view = cx.weak_entity();
+        items.push(
+            MenuItem::new("TrashIcon", tr("Delete recording"), move |window, cx| {
+                let _ = view.update(cx, |view, cx| view.ask_delete(window, cx));
+            })
+            .danger()
+            .apart(),
+        );
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_menu(items, position, window, cx);
+        });
+    }
+
+    fn open_rates(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(player) = &self.player else {
+            return;
+        };
+        let chosen = player.read(cx).rate();
+        let items = RATES
+            .into_iter()
+            .map(|rate| {
+                let player = player.downgrade();
+                MenuItem::choice(rate_label(rate), rate == chosen, move |_, cx| {
+                    let _ = player.update(cx, |player, cx| player.set_rate(rate, cx));
+                })
+            })
+            .collect();
+        let position = self.rates.below();
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_menu(items, position, window, cx);
+        });
+    }
+
+    fn ask_delete(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let (note, view) = (self.note.clone(), cx.weak_entity());
+        let run = move |_: String, _: &mut Window, cx: &mut gpui::App| {
+            // An open file can't be deleted everywhere.
+            let _ = view.update(cx, |view, cx| view.with_player(cx, Player::stop));
+            let store = cx.global::<Store>();
+            let (files, waveform) = (store.files(), store.waveform(&note));
+            let (note, view) = (note.clone(), view.clone());
+            let work = store.spawn(move |db| async move {
+                store::delete_recording(&db, &files, &note).await?;
+                let _ = std::fs::remove_file(waveform);
+                anyhow::Ok(())
+            });
+            cx.spawn(async move |cx| {
+                if !succeeded(work).await {
+                    return Err(tr("Could not delete the recording."));
+                }
+                let _ = view.update(cx, |_, cx| cx.emit(MeetingEvent::RecordingDeleted));
+                Ok(())
+            })
+        };
+        let dialog = cx.new(|cx| {
+            Dialog::new(
+                tr("Delete recording"),
+                tr("The recording is deleted from this computer. The transcript stays."),
+                tr("Delete recording"),
+                Rc::new(run),
+                cx,
+            )
+            .danger()
+        });
+        self.overlays
+            .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
+    }
+
+    /// The part of the recording that is at a place of the window.
+    fn part_at(&self, position: Point<Pixels>) -> f32 {
+        let wave = self.wave.get();
+        ((position.x - wave.left()) / wave.size.width.max(px(1.))).clamp(0., 1.)
+    }
+
+    fn let_go(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(part) = self.held.take() {
+            self.with_player(cx, |player, cx| {
+                player.seek(player.duration().mul_f32(part), cx);
+            });
+            cx.notify();
+        }
+    }
+
+    fn render_player(
+        &self,
+        player: &Entity<Player>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme(window);
+        let player = player.read(cx);
+        let total = player.duration();
+        let position = match self.held {
+            Some(part) => total.mul_f32(part),
+            None => player.position(),
+        };
+        let (sign, action) = if player.state() == State::Playing {
+            ("PauseIcon", tr("Pause"))
+        } else {
+            ("PlayIcon", tr("Play"))
+        };
+        let part = if total.is_zero() {
+            0.
+        } else {
+            position.as_secs_f32() / total.as_secs_f32()
+        };
+        div()
+            .id("player")
+            .debug_selector(|| "player".into())
+            .w_full()
+            .max_w(px(704.))
+            .rounded(radius::LG)
+            .border(px(0.5))
+            .border_color(colors.border_base)
+            .bg(colors.card)
+            .py(px(6.))
+            .pl(px(6.))
+            .pr_3()
+            .flex()
+            .items_center()
+            .gap_2()
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_player_menu(event.position, window, cx);
+                }),
+            )
+            .child(
+                div()
+                    .id("play")
+                    .debug_selector(|| "play".into())
+                    .a11y_button(action)
+                    .size_7()
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(radius::MD)
+                    .border(px(0.5))
+                    .border_color(colors.border_strong)
+                    .bg(colors.bg_button_neutral)
+                    .cursor_pointer()
+                    .hover(|view| view.bg(colors.layer_2))
+                    .active(|view| view.bg(colors.layer_3))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        window.focus(&this.focus, cx);
+                        this.with_player(cx, Player::toggle);
+                    }))
+                    .child(icon(sign, px(14.), colors.icon_base)),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .font_family(MONO)
+                    .text_size(TEXT_XS)
+                    .text_color(colors.text_muted)
+                    .child(format!("{}/{}", clock(position), clock(total))),
+            )
+            .child(
+                div()
+                    .id("rate")
+                    .debug_selector(|| "rate".into())
+                    .a11y_button(tr("Playback speed"))
+                    .aria_value(rate_label(player.rate()))
+                    .relative()
+                    .h_6()
+                    .px(px(6.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .rounded(radius::MD)
+                    .border_1()
+                    .border_color(colors.border_base)
+                    .font_family(MONO)
+                    .text_size(TEXT_XS)
+                    .text_color(colors.text_muted)
+                    .cursor_pointer()
+                    .hover(|view| view.bg(colors.overlay_hover))
+                    .on_click(cx.listener(|this, _, window, cx| this.open_rates(window, cx)))
+                    .child(rate_label(player.rate()))
+                    .child(self.rates.track()),
+            )
+            .child(self.render_wave(player, part, window, cx))
+    }
+
+    fn render_wave(
+        &self,
+        player: &Player,
+        part: f32,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme(window);
+        let area = self.wave.clone();
+        let peaks = player.peaks().cloned();
+        div()
+            .id("wave")
+            .debug_selector(|| "wave".into())
+            .role(gpui::Role::Slider)
+            .aria_label(tr("Playback"))
+            .aria_value(clock(player.position()))
+            .flex_1()
+            .min_w_0()
+            .h(px(WAVE))
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    window.focus(&this.focus, cx);
+                    this.held = Some(this.part_at(event.position));
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::let_go))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::let_go))
+            .child(
+                canvas(
+                    move |bounds, _, _| area.set(bounds),
+                    move |bounds, _, window, _| {
+                        let Some(peaks) = peaks else {
+                            return;
+                        };
+                        let bars = bars(&peaks.channels, bounds.size.width / px(1.));
+                        let reached = bounds.left() + bounds.size.width * part;
+                        for (index, height) in bars.into_iter().enumerate() {
+                            let height = px((height * WAVE).max(2.));
+                            let origin = point(
+                                bounds.left() + px(index as f32 * (BAR + GAP)),
+                                bounds.center().y - height / 2.,
+                            );
+                            let color = if origin.x < reached {
+                                colors.text_muted
+                            } else {
+                                colors.layer_4
+                            };
+                            let bar = Bounds::new(origin, size(px(BAR), height));
+                            window.paint_quad(fill(bar, color).corner_radii(px(1.5)));
+                        }
+                        let line = Bounds::new(
+                            point(reached.min(bounds.right() - px(2.)), bounds.top()),
+                            size(px(2.), bounds.size.height),
+                        );
+                        window.paint_quad(fill(line, colors.icon_base));
+                    },
+                )
+                .size_full(),
+            )
+    }
+
+    fn render_turn(
+        &self,
+        index: usize,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let colors = theme(window);
+        let Some(turn) = self.transcript.turns.get(index) else {
+            return div().into_any_element();
+        };
+        let now = self.player.as_ref().and_then(|player| {
+            let player = player.read(cx);
+            (!player.position().is_zero()).then(|| player.position().as_millis() as i64)
+        });
+        let said_now = now.and_then(|now| turn.sentence_at(now)).map(|sentence| {
+            let style = HighlightStyle {
+                background_color: Some(colors.layer_2),
+                ..Default::default()
+            };
+            (sentence.range.clone(), style)
+        });
+        let text = StyledText::new(turn.text.clone()).with_highlights(said_now);
+        let text = if self.player.is_some() {
+            let ranges = turn.words.iter().map(|word| word.range.clone()).collect();
+            let (view, starts): (_, Vec<_>) = (
+                cx.weak_entity(),
+                turn.words.iter().map(|word| word.start).collect(),
+            );
+            InteractiveText::new(("said", index), text)
+                .on_click(ranges, move |word, window, cx| {
+                    let _ = view.update(cx, |view, cx| {
+                        window.focus(&view.focus, cx);
+                        view.play_from(starts[word], cx);
+                    });
+                })
+                .into_any_element()
+        } else {
+            text.into_any_element()
+        };
+        let dark = is_dark(window);
+        div()
+            .id(("turn", index))
+            .debug_selector(|| format!("turn-{index}"))
+            .w_full()
+            .px_6()
+            .flex()
+            .justify_center()
+            .when(index > 0, |view| view.pt_4())
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_turn_menu(index, event.position, window, cx);
+                }),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(704.))
+                    .children(turn.speaker.as_ref().map(|speaker| {
+                        div()
+                            .py_1()
+                            .text_size(TEXT_XS)
+                            .text_color(voice_color(speaker.hue, dark))
+                            .child(speaker_label(&speaker.label))
+                    }))
+                    .child(
+                        div()
+                            .text_size(TEXT)
+                            .line_height(gpui::relative(1.625))
+                            .child(text),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+impl Render for MeetingView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let player = self.player.clone();
+        div()
+            .id("meeting")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                if this.held.is_some() && event.pressed_button == Some(MouseButton::Left) {
+                    this.held = Some(this.part_at(event.position));
+                    cx.notify();
+                }
+            }))
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(player.map(|player| {
+                div()
+                    .flex_shrink_0()
+                    .flex()
+                    .justify_center()
+                    .px_6()
+                    .pb_4()
+                    .child(self.render_player(&player, window, cx))
+            }))
+            .child(if self.transcript.turns.is_empty() {
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .child(empty_state(
+                        "Mic01Icon",
+                        if self.player.is_some() {
+                            tr("Audio available")
+                        } else {
+                            tr("No transcript available")
+                        },
+                        None,
+                        window,
+                    ))
+                    .into_any_element()
+            } else {
+                list(
+                    self.turns.clone(),
+                    cx.processor(|this, index, window, cx| this.render_turn(index, window, cx)),
+                )
+                .flex_1()
+                .min_h_0()
+                .pb_6()
+                .into_any_element()
+            })
+    }
+}
+
+/// A turn as it is copied.
+fn written(turn: &Turn) -> String {
+    match &turn.speaker {
+        Some(speaker) => format!("{}: {}", speaker_label(&speaker.label), turn.text),
+        None => turn.text.clone(),
+    }
+}
+
+/// The transcript calls the voices without a name in English.
+fn speaker_label(label: &str) -> SharedString {
+    if label == "You" {
+        return tr("You");
+    }
+    match label.strip_prefix("Speaker ") {
+        Some(number) if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) => {
+            i18n::fill(tr("Speaker {speakerNumber}"), "speakerNumber", number)
+        }
+        _ => label.to_owned().into(),
+    }
+}
+
+fn clock(time: Duration) -> String {
+    let seconds = time.as_secs();
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn rate_label(rate: f32) -> SharedString {
+    format!("{rate}x").into()
+}
+
+/// How high each bar is, from 0 to 1, the loudest side of the call for each and
+/// the loudest bar at the top.
+fn bars(channels: &[Vec<f32>], width: f32) -> Vec<f32> {
+    let count = ((width + GAP) / (BAR + GAP)).max(0.) as usize;
+    let mut bars = vec![0_f32; count];
+    for channel in channels {
+        for (index, bar) in bars.iter_mut().enumerate() {
+            let start = index * channel.len() / count;
+            let end = ((index + 1) * channel.len() / count).max(start + 1);
+            for peak in channel.get(start..end.min(channel.len())).unwrap_or(&[]) {
+                *bar = bar.max(*peak);
+            }
+        }
+    }
+    let loudest = bars.iter().copied().fold(0., f32::max);
+    if loudest > 0. {
+        bars.iter_mut().for_each(|bar| *bar /= loudest);
+    }
+    bars
+}
+
+/// The color of a voice: OKLCH with the lightness and chroma of the current app.
+fn voice_color(hue: f32, dark: bool) -> Hsla {
+    let lightness: f32 = if dark { 0.72 } else { 0.55 };
+    let (a, b) = (0.15 * hue.to_radians().cos(), 0.15 * hue.to_radians().sin());
+    let l = (lightness + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
+    let m = (lightness - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
+    let s = (lightness - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    let channel = |linear: f32| {
+        let linear = linear.clamp(0., 1.);
+        if linear <= 0.003_130_8 {
+            linear * 12.92
+        } else {
+            1.055 * linear.powf(1. / 2.4) - 0.055
+        }
+    };
+    Rgba {
+        r: channel(4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s),
+        g: channel(-1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s),
+        b: channel(-0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s),
+        a: 1.,
+    }
+    .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bars_keep_the_loudest_side_and_fill_the_height() {
+        let quiet = vec![0.1; 100];
+        let mut other = vec![0.05; 100];
+        other[99] = 0.5;
+        let bars = bars(&[quiet, other], 48.);
+        assert_eq!(bars.len(), 10);
+        assert_eq!(bars[9], 1.);
+        assert!((bars[0] - 0.2).abs() < 1e-6);
+        assert!(super::bars(&[vec![0.; 10]], 0.).is_empty());
+    }
+
+    #[test]
+    fn voices_have_the_colors_of_the_current_app() {
+        // What chroma.oklch(0.72, 0.15, 10) gives there.
+        let color = Rgba::from(voice_color(10., true));
+        let bytes = [color.r, color.g, color.b].map(|part| (part * 255.).round() as u8);
+        assert_eq!(bytes, [242, 121, 143]);
+    }
+
+    #[test]
+    fn only_numbered_voices_are_translated() {
+        assert_eq!(speaker_label("Speaker 2"), "Speaker 2");
+        assert_eq!(speaker_label("Speaker Box"), "Speaker Box");
+    }
+}

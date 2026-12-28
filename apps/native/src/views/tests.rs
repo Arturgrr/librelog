@@ -8,6 +8,10 @@ use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, po
 
 use super::{Shell, bind_keys};
 use crate::{
+    audio::{
+        Player, State,
+        testing::{silent, write_call},
+    },
     lock::{Ask, Locks},
     store::{self, Page, Store, TemplateIcon},
     ui::theme::load_fonts,
@@ -36,6 +40,7 @@ fn open(
         cx.set_global(store.clone());
         let yes: Ask = Rc::new(|_, reply| reply(true));
         cx.set_global(Locks::new(Some(yes)));
+        cx.set_global(silent());
     });
     let (shell, cx) = cx.add_window_view(Shell::new);
     (folder, store, shell, cx)
@@ -553,4 +558,74 @@ fn files_dropped_and_pasted_stay_with_the_note(cx: &mut TestAppContext) {
         (!body(&store, &id).body.contains("Wall.png")).then_some(())
     });
     assert!(body(&store, &id).body.contains("Budget.csv"));
+}
+
+fn player(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Entity<Player>> {
+    shell.read_with(cx, |shell, cx| {
+        let meeting = shell.open_note_view()?.read(cx).meeting()?;
+        meeting.read(cx).player().cloned()
+    })
+}
+
+#[gpui::test]
+fn a_meeting_is_read_and_heard_again(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let id = write_note(cx, &store, &shell, "Weekly", "notes");
+    assert!(cx.debug_bounds("transcript").is_none());
+    let folder = store.files().resolve_session_dir(&id).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let recording = folder.join("audio.wav");
+    write_call(&recording, 20).unwrap();
+    let note = id.clone();
+    store.block_on(|db| async move {
+        sqlx::query(
+            r#"INSERT INTO transcripts (id, session_id, started_at_ms, words_json)
+               VALUES ('t1', ?, 1000, '[
+                 {"id":"a","text":"Hello","start_ms":10000,"end_ms":10400,"channel":0},
+                 {"id":"b","text":"everyone.","start_ms":10500,"end_ms":19900,"channel":0}]')"#,
+        )
+        .bind(note)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    });
+    let tab = center(cx, "transcript");
+    cx.simulate_click(tab, Modifiers::default());
+    let player = until(cx, "the recording", |cx| {
+        let player = player(&shell, cx)?;
+        player
+            .read_with(cx, |player, _| player.peaks().is_some())
+            .then_some(player)
+    });
+    let state = |cx: &mut VisualTestContext| {
+        player.read_with(cx, |player, _| (player.state(), player.position()))
+    };
+    let play = center(cx, "play");
+    cx.simulate_click(play, Modifiers::default());
+    until(cx, "the sound", |cx| {
+        (state(cx).1 > Duration::ZERO).then_some(())
+    });
+    cx.simulate_keystrokes("space");
+    assert_eq!(state(cx).0, State::Paused);
+
+    let turn = cx.debug_bounds("turn-0").unwrap();
+    let first_word = point(turn.center().x - px(340.), turn.bottom() - px(10.));
+    cx.simulate_click(first_word, Modifiers::default());
+    until(cx, "the word", |cx| {
+        let (state, position) = state(cx);
+        (state == State::Playing && position >= Duration::from_secs(10)).then_some(())
+    });
+    until(cx, "the end", |cx| {
+        (state(cx) == (State::Stopped, Duration::from_secs(20))).then_some(())
+    });
+
+    right_click(cx, play);
+    cx.simulate_keystrokes("up enter");
+    until(cx, "the question", |cx| cx.debug_bounds("dialog"));
+    cx.simulate_keystrokes("tab enter");
+    until(cx, "the player to go", |cx| {
+        cx.debug_bounds("player").is_none().then_some(())
+    });
+    assert!(!recording.exists());
+    assert!(cx.debug_bounds("turn-0").is_some());
 }
