@@ -145,15 +145,26 @@ impl Session {
         replace: bool,
         copy: bool,
     ) -> Result<CaptureEntry, Error> {
-        let image = decode_png(png_base64)?;
+        self.save_edited_png(id, from_base64(png_base64)?, replace, copy)
+    }
+
+    /// [`Session::save_edited`] with the bytes of the PNG.
+    pub fn save_edited_png(
+        self: &Arc<Self>,
+        id: &str,
+        png: Vec<u8>,
+        replace: bool,
+        copy: bool,
+    ) -> Result<CaptureEntry, Error> {
+        let picture = read_png(&png)?;
         let entry = self.entry(id)?;
         if entry.kind != Kind::Screenshot {
             return Err(Error::NotAScreenshot);
         }
         let format = ImageFormat::of(Path::new(&entry.path));
         let bytes = match format {
-            ImageFormat::Png => image.png,
-            ImageFormat::Jpeg => encode_jpeg(&image.picture)?,
+            ImageFormat::Png => png,
+            ImageFormat::Jpeg => encode_jpeg(&picture)?,
         };
         let (path, mut saved) = if replace {
             (PathBuf::from(&entry.path), entry.clone())
@@ -190,15 +201,15 @@ impl Session {
             write_atomic(&path, &bytes, false)?;
         }
         let thumbnail = self.layout.thumbnail_path(&saved.id);
-        saved.thumbnail_path = match write_thumbnail(&image.picture, &thumbnail) {
+        saved.thumbnail_path = match write_thumbnail(&picture, &thumbnail) {
             Ok(()) => thumbnail.to_string_lossy().into_owned(),
             Err(error) => {
                 tracing::warn!(%error, "capture thumbnail");
                 String::new()
             }
         };
-        saved.width = image.picture.width();
-        saved.height = image.picture.height();
+        saved.width = picture.width();
+        saved.height = picture.height();
         saved.bytes = bytes.len() as u64;
         if replace {
             let updated = saved.clone();
@@ -303,30 +314,31 @@ impl Session {
     }
 }
 
-struct Decoded {
-    png: Vec<u8>,
-    picture: image::DynamicImage,
-}
-
-fn decode_png(png_base64: &str) -> Result<Decoded, Error> {
-    let bad = |message: &str| Error::BadImage(message.to_owned());
+/// The bytes of a base64 PNG, with or without the prefix of a data URL.
+pub(crate) fn from_base64(png_base64: &str) -> Result<Vec<u8>, Error> {
     let text = png_base64.trim();
     let text = text.strip_prefix("data:image/png;base64,").unwrap_or(text);
     if text.len() / 4 * 3 > MAX_EDITED_BYTES + 3 {
-        return Err(bad("it is larger than 80 MB"));
+        return Err(too_large());
     }
-    let png = base64::engine::general_purpose::STANDARD
+    base64::engine::general_purpose::STANDARD
         .decode(text)
-        .map_err(|error| Error::BadImage(error.to_string()))?;
+        .map_err(|error| Error::BadImage(error.to_string()))
+}
+
+pub(crate) fn read_png(png: &[u8]) -> Result<image::DynamicImage, Error> {
     if png.len() > MAX_EDITED_BYTES {
-        return Err(bad("it is larger than 80 MB"));
+        return Err(too_large());
     }
     if !png.starts_with(PNG_SIGNATURE) {
-        return Err(bad("it is not a PNG"));
+        return Err(Error::BadImage("it is not a PNG".to_owned()));
     }
-    let picture = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
-        .map_err(|error| Error::BadImage(error.to_string()))?;
-    Ok(Decoded { png, picture })
+    image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .map_err(|error| Error::BadImage(error.to_string()))
+}
+
+fn too_large() -> Error {
+    Error::BadImage("it is larger than 80 MB".to_owned())
 }
 
 fn encode_jpeg(picture: &image::DynamicImage) -> Result<Vec<u8>, Error> {

@@ -6,56 +6,41 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anlg_capture_core::fs::write_atomic;
-use base64::Engine;
 
 use crate::Error;
+use crate::library::{from_base64, read_png};
 use crate::session::Session;
-
-/// The same limit as `save_edited`, decoded.
-const MAX_BYTES: usize = 80 * 1024 * 1024;
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 impl Session {
     /// Writes a base64 PNG of at most 80 MB to `dest`, an absolute file path,
     /// replacing what is there. Blocks.
     pub fn export_png(self: &Arc<Self>, dest: &Path, png_base64: &str) -> Result<(), Error> {
+        self.export_png_bytes(dest, from_base64(png_base64)?)
+    }
+
+    /// [`Session::export_png`] with the bytes of the PNG.
+    pub fn export_png_bytes(self: &Arc<Self>, dest: &Path, png: Vec<u8>) -> Result<(), Error> {
         let capture = if dest.is_absolute() {
             self.entry_at(dest)?
         } else {
             None
         };
         match capture {
-            Some(entry) if entry.kind == anlg_capture_core::Kind::Screenshot => self
-                .save_edited(&entry.id, png_base64, true, false)
-                .map(drop),
+            Some(entry) if entry.kind == anlg_capture_core::Kind::Screenshot => {
+                self.save_edited_png(&entry.id, png, true, false).map(drop)
+            }
             Some(_) => Err(Error::OverRecording),
-            None => write_png(dest, png_base64),
+            None => write_png(dest, &png),
         }
     }
 }
 
-fn write_png(dest: &Path, png_base64: &str) -> Result<(), Error> {
+fn write_png(dest: &Path, png: &[u8]) -> Result<(), Error> {
     if !dest.is_absolute() || dest.file_name().is_none() || dest.is_dir() {
         return Err(Error::BadDestination);
     }
-    let bad = |message: &str| Error::BadImage(message.to_owned());
-    let text = png_base64.trim();
-    let text = text.strip_prefix("data:image/png;base64,").unwrap_or(text);
-    if text.len() / 4 * 3 > MAX_BYTES + 3 {
-        return Err(bad("it is larger than 80 MB"));
-    }
-    let png = base64::engine::general_purpose::STANDARD
-        .decode(text)
-        .map_err(|error| Error::BadImage(error.to_string()))?;
-    if png.len() > MAX_BYTES {
-        return Err(bad("it is larger than 80 MB"));
-    }
-    if !png.starts_with(PNG_SIGNATURE) {
-        return Err(bad("it is not a PNG"));
-    }
-    image::load_from_memory_with_format(&png, image::ImageFormat::Png)
-        .map_err(|error| Error::BadImage(error.to_string()))?;
-    write_atomic(dest, &png, false)?;
+    read_png(png)?;
+    write_atomic(dest, png, false)?;
     Ok(())
 }
 
@@ -63,12 +48,12 @@ fn write_png(dest: &Path, png_base64: &str) -> Result<(), Error> {
 mod tests {
     use super::*;
 
-    fn png() -> String {
+    fn png() -> Vec<u8> {
         let mut bytes = std::io::Cursor::new(Vec::new());
         image::RgbaImage::new(2, 1)
             .write_to(&mut bytes, image::ImageFormat::Png)
             .unwrap();
-        base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())
+        bytes.into_inner()
     }
 
     #[test]
@@ -80,15 +65,14 @@ mod tests {
             write_png(Path::new("edited.png"), &png()),
             Err(Error::BadDestination)
         ));
-        let not_png = base64::engine::general_purpose::STANDARD.encode(b"GIF89a");
         assert!(matches!(
-            write_png(&dest, &not_png),
+            write_png(&dest, b"GIF89a"),
             Err(Error::BadImage(_))
         ));
         assert!(!dest.exists());
 
         write_png(&dest, &png()).unwrap();
         let written = std::fs::read(&dest).unwrap();
-        assert!(written.starts_with(PNG_SIGNATURE));
+        assert!(written.starts_with(b"\x89PNG"));
     }
 }
