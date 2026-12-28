@@ -579,6 +579,18 @@ fn kind_of(provider: &str) -> Option<BatchProvider> {
     }
 }
 
+/// The saved key called `name`. One that isn't needed doesn't stand in the way when
+/// the system's keychain can't be read.
+pub(super) fn read_key(keys: &Keys, name: &str, optional: bool) -> anyhow::Result<Option<String>> {
+    match keys(name) {
+        Err(error) if optional => {
+            tracing::warn!(%error, name, "going on without a key");
+            Ok(None)
+        }
+        key => key,
+    }
+}
+
 /// The address and the key of a provider.
 fn reach(
     settings: &Settings,
@@ -596,12 +608,13 @@ fn reach(
     let address = field("base_url")
         .or(own.map(|(_, address)| *address))
         .ok_or(SpeechError::NotSetUp)?;
-    let key = match keys(&format!("stt:{provider}"))? {
+    let keyless = KEYLESS.contains(&provider);
+    let key = match read_key(keys, &format!("stt:{provider}"), keyless)? {
         Some(key) => key.trim().to_owned(),
         // Older versions kept it beside the address.
         None => field("api_key").unwrap_or_default().to_owned(),
     };
-    if key.is_empty() && !KEYLESS.contains(&provider) {
+    if key.is_empty() && !keyless {
         return Err(SpeechError::NotSetUp);
     }
     let mut address = address.to_owned();

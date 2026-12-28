@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::{
     settings::Settings,
-    speech::{Keys, chosen},
+    speech::{Keys, chosen, read_key},
 };
 
 /// Where each provider answers unless the person chose another address. The
@@ -217,12 +217,13 @@ fn reach(
         .or(own.map(|(_, address)| *address))
         .ok_or(ModelError::NotSetUp)?
         .to_owned();
-    let key = match keys(&format!("llm:{provider}"))? {
+    let keyless = KEYLESS.contains(&&**provider);
+    let key = match read_key(keys, &format!("llm:{provider}"), keyless)? {
         Some(key) => key.trim().to_owned(),
         // Older versions kept it beside the address.
         None => field("api_key").unwrap_or_default().to_owned(),
     };
-    if key.is_empty() && !KEYLESS.contains(&&**provider) {
+    if key.is_empty() && !keyless {
         return Err(ModelError::NotSetUp);
     }
     // A subscription's sign-in is no key: it expires and has rules of its own.

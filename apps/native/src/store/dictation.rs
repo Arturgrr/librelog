@@ -231,7 +231,11 @@ impl DictationChoices {
                 on.then(|| DictationWriters::find(&settings, &keys))
                     .transpose()
             })
-            .await??
+            .await?
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "dictations are typed without an AI model");
+                None
+            })
             .unwrap_or_default()
         };
         Ok(Self::read(settings, keys.clone(), speech, live, writers))
@@ -968,6 +972,29 @@ mod tests {
         assert!(is_code_app(&app("Editor", Some("com.microsoft.VSCode"))));
         assert!(is_code_app(&app("Visual Studio 2022", None)));
         assert!(!is_code_app(&app("Barcode Reader", None)));
+    }
+
+    #[test]
+    fn a_closed_keychain_only_stops_the_providers_that_need_a_key() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let speaks = |provider: &'static str| {
+            store
+                .block_on(|db| async move {
+                    set_setting(&db, "dictation_enabled", true.into()).await?;
+                    set_setting(&db, "current_stt_provider", provider.into()).await?;
+                    set_setting(&db, "current_stt_model", "whisper-1".into()).await?;
+                    let address = json!({ "type": "stt", "base_url": "http://127.0.0.1:1/v1" });
+                    set_setting(&db, "ai_provider:stt:openai_compatible", address).await?;
+                    let keys: Keys = Arc::new(|_| anyhow::bail!("no keychain"));
+                    DictationChoices::load(&db, &keys).await
+                })
+                .unwrap()
+                .speech
+                .is_ok()
+        };
+        assert!(speaks("openai_compatible"));
+        assert!(!speaks("openai"));
     }
 
     #[test]

@@ -165,7 +165,10 @@ pub fn setup_text(error: &SpeechError) -> SharedString {
             "providerLabel",
             model,
         ),
-        SpeechError::Other(_) => tr("Transcription failed"),
+        SpeechError::Other(error) => {
+            tracing::error!(%error, "could not read how to transcribe");
+            tr("Transcription failed")
+        }
     }
 }
 
