@@ -1,4 +1,5 @@
 mod batch_refine;
+mod batch_words;
 mod call_sides;
 mod call_speakers;
 pub use call_sides::CallSides;
@@ -26,6 +27,10 @@ pub use batch_refine::{
     StoredTranscriptWord, normalize_legacy_batch_channels, normalize_stored_transcript,
     parse_stored_speaker_hints, parse_stored_transcript_words, reconcile_refined_speaker_clusters,
     refine_batch_transcript, render_input_from_stored,
+};
+pub use batch_words::{
+    BatchTranscriptSegment, BatchTranscriptWord, BatchWordMetadata, BatchWordTiming,
+    WordTimingSource, batch_response_words, batch_segment,
 };
 pub use label::{SpeakerLabelContext, SpeakerLabeler, render_speaker_label};
 pub use live_materialize::{
