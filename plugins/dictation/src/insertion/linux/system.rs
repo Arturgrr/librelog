@@ -338,7 +338,11 @@ fn xtest(chord: Chord) -> Result<(), String> {
 }
 
 /// Presses `keys` together, then releases them in reverse order.
-pub(super) fn xtest_press(connection: &impl Connection, root: u32, keys: &[u8]) -> Result<(), String> {
+pub(super) fn xtest_press(
+    connection: &impl Connection,
+    root: u32,
+    keys: &[u8],
+) -> Result<(), String> {
     let fake = |kind, code| {
         connection
             .xtest_fake_input(kind, code, x11rb::CURRENT_TIME, root, 0, 0, 0)
@@ -528,11 +532,14 @@ pub(super) fn window_names(
         atom(connection, b"UTF8_STRING"),
     )
     .map(|title| String::from_utf8_lossy(&title).into_owned());
-    let classes = text(Some(AtomEnum::WM_CLASS.into()), Some(AtomEnum::STRING.into()))
-        .unwrap_or_default()
-        .split(|byte| *byte == 0)
-        .map(|name| String::from_utf8_lossy(name).into_owned())
-        .collect();
+    let classes = text(
+        Some(AtomEnum::WM_CLASS.into()),
+        Some(AtomEnum::STRING.into()),
+    )
+    .unwrap_or_default()
+    .split(|byte| *byte == 0)
+    .map(|name| String::from_utf8_lossy(name).into_owned())
+    .collect();
     (title, classes)
 }
 

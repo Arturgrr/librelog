@@ -280,10 +280,7 @@ pub async fn finish(token: &str, text: Option<String>) -> LiveTypingEnd {
         Some(State::Off { .. }) | None => false,
     };
     if placed {
-        LiveTypingEnd {
-            placed,
-            rest: None,
-        }
+        LiveTypingEnd { placed, rest: None }
     } else {
         LiveTypingEnd::untouched(text)
     }

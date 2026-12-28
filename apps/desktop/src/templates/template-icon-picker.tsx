@@ -238,10 +238,7 @@ export function TemplateIconPicker({
     ].slice(0, 24);
     setRecentEmojiIds(nextRecent);
     try {
-      setWebviewState(
-        RECENT_EMOJIS_KEY,
-        JSON.stringify(nextRecent),
-      );
+      setWebviewState(RECENT_EMOJIS_KEY, JSON.stringify(nextRecent));
     } catch {
       // Recent emoji history is optional in restricted webviews.
     }

@@ -90,8 +90,8 @@ impl LiveCanvas {
             return Ended::Rest(wanted.to_owned());
         }
         if !self.stopped && canvas.released(true) && canvas.untouched() {
-            let whole = wanted.contains(['\n', '\r'])
-                || !canvas.can_type(edit(&self.typed, wanted).1);
+            let whole =
+                wanted.contains(['\n', '\r']) || !canvas.can_type(edit(&self.typed, wanted).1);
             let (erase, insert) = edit(&self.typed, if whole { "" } else { wanted });
             if (erase == 0 && insert.is_empty()) || canvas.retype(erase, insert) == Pressed::Done {
                 return if whole || text.is_none() {
@@ -166,13 +166,11 @@ fn editors_rewrite(text: &str) -> bool {
     let starts_list = words.clone().next().is_some_and(|first| {
         matches!(first, "-" | "*" | "+" | ">" | "[]")
             || first.chars().all(|c| c == '#')
-            || first
-                .strip_suffix(['.', ')'])
-                .is_some_and(|mark| {
-                    !mark.is_empty()
-                        && (mark.chars().all(|c| c.is_ascii_digit())
-                            || (mark.len() == 1 && mark.as_bytes()[0].is_ascii_alphabetic()))
-                })
+            || first.strip_suffix(['.', ')']).is_some_and(|mark| {
+                !mark.is_empty()
+                    && (mark.chars().all(|c| c.is_ascii_digit())
+                        || (mark.len() == 1 && mark.as_bytes()[0].is_ascii_alphabetic()))
+            })
     });
     starts_list
         || REWRITTEN.iter().any(|mark| lower.contains(mark))
@@ -327,9 +325,7 @@ const EDITORS: &[CanvasEditor] = &[
     },
     // Zoho Writer, in each of its regions.
     CanvasEditor {
-        page: |page| {
-            page.host.starts_with("writer.zoho.") && page.path.starts_with("writer/open/")
-        },
+        page: |page| page.host.starts_with("writer.zoho.") && page.path.starts_with("writer/open/"),
         titles: &[],
     },
     // ONLYOFFICE's document editor, on any server that hosts it.
@@ -381,7 +377,8 @@ mod tests {
         }
 
         fn can_type(&mut self, text: &str) -> bool {
-            self.no_key_for.is_none_or(|missing| !text.contains(missing))
+            self.no_key_for
+                .is_none_or(|missing| !text.contains(missing))
         }
 
         fn retype(&mut self, erase: usize, text: &str) -> Pressed {
@@ -509,7 +506,13 @@ mod tests {
         assert!(live.show(&mut document, "hello"));
         assert!(live.show(&mut document, "hello 👍🏽"));
         assert!(live.show(&mut document, "नमस्ते"));
-        for rewritten in ["1. hello", "- hello", "hello (c)", "hello -- you", "hello @ana"] {
+        for rewritten in [
+            "1. hello",
+            "- hello",
+            "hello (c)",
+            "hello -- you",
+            "hello @ana",
+        ] {
             assert!(live.show(&mut document, rewritten));
         }
         assert_eq!(document.text, "hello");

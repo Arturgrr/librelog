@@ -48,9 +48,7 @@ fn read(path: &Path) -> Result<Option<BTreeMap<String, String>>, String> {
 
 /// Leaves a file from a newer version as it is.
 fn write(path: &Path, values: BTreeMap<String, String>) -> Result<(), String> {
-    let _guard = WRITE_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
+    let _guard = WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     if read(path)?.as_ref() == Some(&values) {
         return Ok(());
     }
