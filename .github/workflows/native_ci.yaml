@@ -147,6 +147,6 @@ jobs:
         with:
           persist-credentials: false
       # For the Metal toolchain, which building the on-device models takes.
-      - uses: ./.github/actions/install_desktop_deps
+      - uses: $/.github/actions/install_desktop_deps
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo test --locked --lib
