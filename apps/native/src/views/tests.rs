@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
 use super::{Shell, bind_keys};
 use crate::{
@@ -26,7 +26,7 @@ fn open(
     &mut VisualTestContext,
 ) {
     let folder = tempfile::tempdir().unwrap();
-    let store = Store::open(&folder.path().join("app.db")).unwrap();
+    let store = Store::open(folder.path()).unwrap();
     cx.executor().allow_parking();
     cx.update(|cx| {
         load_fonts(cx).unwrap();
@@ -190,5 +190,143 @@ fn a_note_that_could_not_be_saved_comes_back(cx: &mut TestAppContext) {
         .detach();
     until(cx, "the save after the failure", |_| {
         body(&store, &first).body.contains("unsaved").then_some(())
+    });
+}
+
+fn contents(store: &Store) -> store::Contents {
+    store
+        .block_on(|db| async move { store::load(&db).await })
+        .unwrap()
+}
+
+fn center(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Point<gpui::Pixels> {
+    until(cx, selector, |cx| cx.debug_bounds(selector)).center()
+}
+
+fn right_click(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+}
+
+fn make_folders(store: &Store, paths: &'static [&'static str]) {
+    let files = store.files();
+    store.block_on(|db| async move {
+        for path in paths {
+            store::create_folder(&db, &files, path).await.unwrap();
+        }
+    });
+}
+
+#[gpui::test]
+fn a_folder_is_dragged_into_another_and_joined_only_after_asking(cx: &mut TestAppContext) {
+    let (_folder, store, _shell, cx) = open(cx);
+    make_folders(&store, &["a", "b", "b/a", "c"]);
+    let drag = |cx: &mut VisualTestContext, from, to| {
+        let (from, to) = (center(cx, from), center(cx, to));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(
+            from + point(px(8.), px(0.)),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    };
+    drag(cx, "folder-c", "folder-a");
+    until(cx, "the move", |_| {
+        (contents(&store).folders == ["a", "a/c", "b", "b/a"]).then_some(())
+    });
+    until(cx, "the row there", |cx| cx.debug_bounds("folder-a/c"));
+    drag(cx, "folder-a", "folder-b");
+    until(cx, "the question", |cx| cx.debug_bounds("dialog"));
+    assert_eq!(contents(&store).folders, ["a", "a/c", "b", "b/a"]);
+    cx.simulate_keystrokes("enter");
+    until(cx, "the two as one", |_| {
+        (contents(&store).folders == ["b", "b/a", "b/a/c"]).then_some(())
+    });
+}
+
+#[gpui::test]
+fn a_folder_is_renamed_and_deleted_from_its_menu(cx: &mut TestAppContext) {
+    let (_folder, store, _shell, cx) = open(cx);
+    make_folders(&store, &["work", "work/a"]);
+    let row = center(cx, "folder-work");
+    right_click(cx, row);
+    cx.simulate_keystrokes("down down enter");
+    until(cx, "the name", |cx| cx.debug_bounds("dialog"));
+    cx.simulate_input("x/y");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("dialog").is_some());
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    });
+    cx.simulate_input("job");
+    cx.simulate_keystrokes("enter");
+    until(cx, "the new name", |_| {
+        (contents(&store).folders == ["job", "job/a"]).then_some(())
+    });
+    let row = center(cx, "folder-job");
+    right_click(cx, row);
+    cx.simulate_keystrokes("up enter");
+    until(cx, "the warning", |cx| cx.debug_bounds("dialog"));
+    // Enter alone cancels what can't be undone.
+    cx.simulate_keystrokes("enter");
+    until(cx, "the warning to go", |cx| {
+        cx.debug_bounds("dialog").is_none().then_some(())
+    });
+    assert_eq!(contents(&store).folders.len(), 2);
+    right_click(cx, row);
+    cx.simulate_keystrokes("up enter");
+    until(cx, "the warning again", |cx| cx.debug_bounds("dialog"));
+    cx.simulate_keystrokes("tab enter");
+    until(cx, "the folder to go", |_| {
+        contents(&store).folders.is_empty().then_some(())
+    });
+}
+
+#[gpui::test]
+fn a_deleted_note_keeps_what_was_just_written(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let id = write_note(cx, &store, &shell, "Draft", "last words");
+    shell.update(cx, |shell, cx| shell.trash_note(&id, "Draft", cx));
+    until(cx, "the note to leave", |cx| {
+        let closed = shell.read_with(cx, |shell, _| shell.open_view().is_none());
+        (closed && contents(&store).trash.len() == 1).then_some(())
+    });
+    let undo = center(cx, "notice-action");
+    cx.simulate_click(undo, Modifiers::default());
+    until(cx, "the note to come back", |_| {
+        (notes(&store).len() == 1).then_some(())
+    });
+    assert!(body(&store, &id).body.contains("last words"));
+}
+
+#[gpui::test]
+fn a_task_is_edited_where_it_is(cx: &mut TestAppContext) {
+    let (_folder, store, _shell, cx) = open(cx);
+    store
+        .block_on(|db| async move { store::add_task(&db, "call", &store::Place::Nowhere).await })
+        .unwrap();
+    let edit = center(
+        cx,
+        format!("edit-0-{}", contents(&store).tasks[0].id).leak(),
+    );
+    cx.simulate_click(edit, Modifiers::default());
+    until(cx, "the form", |cx| cx.debug_bounds("task-edit"));
+    cx.simulate_input(" Lia");
+    let place = center(cx, "task-place");
+    cx.simulate_click(place, Modifiers::default());
+    cx.simulate_input("home/bills");
+    cx.simulate_keystrokes("enter");
+    until(cx, "the new folder", |_| {
+        (contents(&store).tasks[0].own_folders == ["home/bills"]).then_some(())
+    });
+    let save = center(cx, "task-save");
+    cx.simulate_click(save, Modifiers::default());
+    until(cx, "the new text", |_| {
+        (contents(&store).tasks[0].text == "call Lia").then_some(())
     });
 }

@@ -1,0 +1,15 @@
+[package]
+name = "note-library"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+anlg-db-app = { workspace = true }
+anlg-fs-sync-core = { workspace = true }
+
+chrono = { workspace = true }
+serde = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "sqlite-unbundled"] }
+tracing = { workspace = true }

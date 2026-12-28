@@ -1,3 +1,7 @@
+pub mod folders;
+mod tasks;
+mod trash;
+
 use std::{
     collections::{BTreeSet, HashMap},
     future::Future,
@@ -6,6 +10,7 @@ use std::{
 };
 
 use anlg_db_core::Db;
+use anlg_fs_sync_core::FsSyncCore;
 use anlg_tiptap::merge::{MergeSide, merge_documents};
 use anyhow::Context as _;
 use chrono::{DateTime, Local, SecondsFormat, Utc};
@@ -14,7 +19,20 @@ use serde_json::Value;
 use sqlx::Row as _;
 use tokio::{runtime::Runtime, sync::broadcast, task::JoinHandle};
 
+pub use folders::{
+    add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
+    remove_note_folder, set_folder_instructions,
+};
+pub use tasks::{
+    Place, Task, TaskEdit, add_task, delete_task, move_task, remove_task_folder, set_task_done,
+    update_task,
+};
+pub use trash::{
+    TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
+};
+
 pub const EMPTY_NOTE: &str = r#"{"type":"doc","content":[{"type":"paragraph"}]}"#;
+const DATABASE: &str = "app.db";
 /// Who owns what is written before the profile has an owner, as the current app
 /// names them.
 const DEFAULT_OWNER: &str = "00000000-0000-0000-0000-000000000000";
@@ -29,26 +47,12 @@ pub struct NoteItem {
     pub locked: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Task {
-    pub id: String,
-    pub note_id: String,
-    pub note_title: String,
-    pub text: String,
-    pub done: bool,
-    /// `YYYY-MM-DD`, or empty.
-    pub due: String,
-    pub date: String,
-    pub owner_id: String,
-    pub owner_name: String,
-    pub folders: Vec<String>,
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Contents {
     pub notes: Vec<NoteItem>,
     pub folders: Vec<String>,
     pub tasks: Vec<Task>,
+    pub trash: Vec<TrashedNote>,
     pub owner_id: String,
 }
 
@@ -109,12 +113,15 @@ pub struct NoteText {
 pub struct Store {
     runtime: Arc<Runtime>,
     db: Arc<Db>,
+    files: Arc<FsSyncCore>,
 }
 
 impl Global for Store {}
 
 impl Store {
-    pub fn open(database: &Path) -> anyhow::Result<Self> {
+    /// The files of the notes stay beside the database.
+    pub fn open(profile: &Path) -> anyhow::Result<Self> {
+        let database = &profile.join(DATABASE);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("librelog-store")
@@ -130,7 +137,12 @@ impl Store {
         Ok(Self {
             runtime: Arc::new(runtime),
             db: Arc::new(db.with_context(|| format!("open {}", database.display()))?),
+            files: Arc::new(FsSyncCore::new(profile.to_owned())),
         })
+    }
+
+    pub fn files(&self) -> Arc<FsSyncCore> {
+        self.files.clone()
     }
 
     pub fn spawn<T, F>(&self, work: impl FnOnce(Arc<Db>) -> F) -> JoinHandle<T>
@@ -193,6 +205,11 @@ fn paths(json: &str) -> Vec<String> {
     serde_json::from_str(json).unwrap_or_default()
 }
 
+fn sorted(mut paths: Vec<String>) -> Vec<String> {
+    paths.sort_by_cached_key(|path| folders::sort_key(path));
+    paths
+}
+
 pub async fn load(db: &Db) -> anyhow::Result<Contents> {
     let notes = sqlx::query(
         "SELECT id, title, created_at, folder_path, locked,
@@ -231,14 +248,16 @@ pub async fn load(db: &Db) -> anyhow::Result<Contents> {
         "SELECT item.id, COALESCE(note.id, '') AS note_id,
            COALESCE(note.title, '') AS note_title,
            COALESCE(NULLIF(note.started_at, ''), note.created_at, item.created_at) AS date,
-           item.text, item.status, item.due_at, item.assignee_human_id,
+           item.text, item.status, item.source_type, item.due_at, item.assignee_human_id,
            COALESCE(NULLIF(human.name, ''), item.assignee_name) AS owner_name,
            (SELECT json_group_array(path) FROM (
               SELECT folder_path AS path FROM item_folders
               WHERE item_type = 'task' AND item_id = item.id
               UNION SELECT note.folder_path WHERE note.folder_path <> ''
               UNION SELECT folder_path FROM session_extra_folders WHERE session_id = note.id
-            )) AS folders
+            )) AS folders,
+           (SELECT json_group_array(folder_path) FROM item_folders
+            WHERE item_type = 'task' AND item_id = item.id) AS own_folders
          FROM action_items AS item
          LEFT JOIN sessions AS note
            ON note.id = item.session_id AND note.deleted_at IS NULL AND note.sensitive = 0
@@ -263,7 +282,9 @@ pub async fn load(db: &Db) -> anyhow::Result<Contents> {
             date: row.try_get("date")?,
             owner_id: row.try_get("assignee_human_id")?,
             owner_name: row.try_get("owner_name")?,
-            folders: paths(&row.try_get::<String, _>("folders")?),
+            folders: sorted(paths(&row.try_get::<String, _>("folders")?)),
+            own_folders: sorted(paths(&row.try_get::<String, _>("own_folders")?)),
+            movable: row.try_get::<String, _>("source_type")? == "user",
         })
     })
     .collect::<Result<_, sqlx::Error>>()?;
@@ -275,13 +296,13 @@ pub async fn load(db: &Db) -> anyhow::Result<Contents> {
         }
         folders.insert(path);
     }
-    let mut folders: Vec<_> = folders.into_iter().collect();
-    folders.sort_by_cached_key(|path| path.split('/').map(str::to_lowercase).collect::<Vec<_>>());
+    let folders = sorted(folders.into_iter().collect());
 
     Ok(Contents {
         notes,
         folders,
         tasks,
+        trash: trash::list(db).await?,
         owner_id: owner(db).await?,
     })
 }
@@ -498,50 +519,6 @@ pub fn merged(base: &str, local: &str, stored: &str) -> anyhow::Result<Arc<str>>
     Ok(outcome.doc.to_string().into())
 }
 
-pub async fn add_task(db: &Db, text: &str, folder: &str) -> anyhow::Result<()> {
-    let id = uuid::Uuid::new_v4().to_string();
-    let owner = owner(db).await?;
-    let today = Local::now().format("%Y-%m-%d").to_string();
-    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
-    sqlx::query(
-        "INSERT INTO action_items
-           (id, source_type, session_id, assignee_human_id, text, due_at, created_by, updated_by)
-         VALUES (?1, 'user', '', ?2, ?3, ?4, ?2, ?2)",
-    )
-    .bind(&id)
-    .bind(&owner)
-    .bind(text)
-    .bind(today)
-    .execute(&mut *transaction)
-    .await?;
-    if !folder.is_empty() {
-        sqlx::query(
-            "INSERT OR IGNORE INTO item_folders (item_type, item_id, folder_path)
-             VALUES ('task', ?, ?)",
-        )
-        .bind(&id)
-        .bind(folder)
-        .execute(&mut *transaction)
-        .await?;
-    }
-    transaction.commit().await?;
-    Ok(())
-}
-
-pub async fn set_task_done(db: &Db, id: &str, done: bool) -> anyhow::Result<()> {
-    let now = now();
-    sqlx::query(
-        "UPDATE action_items SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?",
-    )
-    .bind(if done { "done" } else { "todo" })
-    .bind(done.then_some(&now))
-    .bind(&now)
-    .bind(id)
-    .execute(db.pool())
-    .await?;
-    Ok(())
-}
-
 pub async fn setting(db: &Db, key: &str) -> anyhow::Result<Option<Value>> {
     let json = anlg_db_app::get_app_setting_json(db.pool(), key).await?;
     Ok(json.and_then(|json| serde_json::from_str(&json).ok()))
@@ -567,7 +544,7 @@ mod tests {
 
     fn open() -> (tempfile::TempDir, Store) {
         let folder = tempfile::tempdir().unwrap();
-        let store = Store::open(&folder.path().join("app.db")).unwrap();
+        let store = Store::open(folder.path()).unwrap();
         (folder, store)
     }
 
@@ -678,7 +655,9 @@ mod tests {
     fn a_task_is_added_for_today_and_marked_done() {
         let (_folder, store) = open();
         store.block_on(|db| async move {
-            add_task(&db, "call the bank", "home").await.unwrap();
+            add_task(&db, "call the bank", &Place::Folder("home".into()))
+                .await
+                .unwrap();
             let task = load(&db).await.unwrap().tasks.remove(0);
             assert_eq!(task.text, "call the bank");
             assert_eq!(task.due, Local::now().format("%Y-%m-%d").to_string());

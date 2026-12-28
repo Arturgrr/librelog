@@ -5,7 +5,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use gpui::{
     AnyWindowHandle, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
 };
 use librelog_native::{
     i18n, launch,
@@ -26,7 +26,7 @@ fn main() {
     let out = Path::new(&out);
     std::fs::create_dir_all(out).unwrap();
     let profile = tempfile::tempdir().unwrap();
-    let store = Store::open(&profile.path().join("app.db")).unwrap();
+    let store = Store::open(profile.path()).unwrap();
     store
         .block_on(|db| async move { sqlx::raw_sql(SEED).execute(db.pool()).await })
         .unwrap();
@@ -66,8 +66,28 @@ fn main() {
         press(&mut cx, window, "end enter /");
         picture(&mut cx, "commands");
         press(&mut cx, window, "escape backspace backspace");
-        click(&mut cx, window, 80., 216.);
+        click(&mut cx, window, 80., 220.);
         picture(&mut cx, "folder");
+        right_click(&mut cx, window, 80., 250.);
+        picture(&mut cx, "folder-menu");
+        press(&mut cx, window, "up enter");
+        picture(&mut cx, "folder-delete");
+        press(&mut cx, window, "escape");
+        right_click(&mut cx, window, 80., 250.);
+        press(&mut cx, window, "down down down enter");
+        picture(&mut cx, "folder-move");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 80., 121.);
+        click(&mut cx, window, 390., 158.);
+        picture(&mut cx, "task-folders");
+        press(&mut cx, window, "escape");
+        hover(&mut cx, window, 500., 530.);
+        click(&mut cx, window, 830., 529.);
+        click(&mut cx, window, 400., 570.);
+        picture(&mut cx, "task-edit");
+        press(&mut cx, window, "escape escape");
+        click(&mut cx, window, 80., 700.);
+        picture(&mut cx, "trash");
     }
 }
 
@@ -87,9 +107,35 @@ fn capture(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, path: &Path
 }
 
 fn click(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32) {
+    press_mouse(cx, window, MouseButton::Left, x, y);
+}
+
+fn right_click(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32) {
+    press_mouse(cx, window, MouseButton::Right, x, y);
+}
+
+fn hover(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32) {
+    let moved = PlatformInput::MouseMove(MouseMoveEvent {
+        position: point(px(x), px(y)),
+        pressed_button: None,
+        modifiers: Modifiers::default(),
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        window.draw(cx).clear(cx);
+        window.dispatch_event(moved, cx);
+    })
+    .unwrap();
+}
+
+fn press_mouse(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<Shell>,
+    button: MouseButton,
+    x: f32,
+    y: f32,
+) {
     let position = point(px(x), px(y));
     let modifiers = Modifiers::default();
-    let button = MouseButton::Left;
     for input in [
         PlatformInput::MouseDown(MouseDownEvent {
             button,

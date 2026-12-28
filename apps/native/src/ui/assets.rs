@@ -12,7 +12,12 @@ macro_rules! icons {
 }
 
 const ICONS: &[(&str, &[u8])] = icons![
+    "ArrowDown01Icon",
+    "ArrowLeft01Icon",
     "ArrowRight01Icon",
+    "Building03Icon",
+    "Calendar03Icon",
+    "CheckIcon",
     "CodeIcon",
     "Folder01Icon",
     "Heading01Icon",
@@ -26,8 +31,10 @@ const ICONS: &[(&str, &[u8])] = icons![
     "LockPasswordIcon",
     "MinusIcon",
     "MoonIcon",
+    "MoreHorizontalIcon",
     "NoteEditIcon",
     "NoteIcon",
+    "PencilEdit01Icon",
     "PlusIcon",
     "QuotesIcon",
     "Search01Icon",
@@ -40,6 +47,8 @@ const ICONS: &[(&str, &[u8])] = icons![
     "TextItalicIcon",
     "TextStrikethroughIcon",
     "TextUnderlineIcon",
+    "TrashIcon",
+    "UserIcon",
     "ViewSidebarLeftIcon",
     "XIcon",
 ];

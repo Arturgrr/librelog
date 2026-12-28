@@ -24,7 +24,6 @@ use crate::{
 /// Its own folder: until this app has everything the current one has, they must
 /// not write to the same data.
 pub const APP_ID: &str = "com.arturgrr.librelog.native";
-const DATABASE: &str = "app.db";
 
 /// The data folders of the current app, one for each channel.
 const CURRENT_APPS: &[&str] = &[
@@ -38,7 +37,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> anyhow::Result<()> {
     let data = dirs::data_dir().context("this system has no data folder")?;
     let profile = profile(args, &data)?;
     std::fs::create_dir_all(&profile).with_context(|| format!("create {}", profile.display()))?;
-    let store = Store::open(&profile.join(DATABASE))?;
+    let store = Store::open(&profile)?;
     gpui_platform::application()
         .with_assets(Assets)
         .run(move |cx| {

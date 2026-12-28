@@ -16,6 +16,8 @@ on:
       - crates/db-change/**
       - crates/db-core/**
       - crates/db-migrate/**
+      - crates/fs-sync-core/**
+      - crates/note-library/**
       - crates/tiptap/**
       - Cargo.toml
   pull_request:
@@ -28,6 +30,8 @@ on:
       - crates/db-change/**
       - crates/db-core/**
       - crates/db-migrate/**
+      - crates/fs-sync-core/**
+      - crates/note-library/**
       - crates/tiptap/**
       - Cargo.toml
 
@@ -81,7 +85,7 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libfreetype-dev libwayland-dev libxcb1-dev libxkbcommon-dev \
+            libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libxcb1-dev libxkbcommon-dev \
             libxkbcommon-x11-dev mesa-vulkan-drivers
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings

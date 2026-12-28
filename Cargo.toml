@@ -156,6 +156,7 @@ anlg-meeting-import = { path = "crates/meeting-import", package = "meeting-impor
 anlg-meeting-runtime = { path = "crates/meeting-runtime", package = "meeting-runtime" }
 anlg-model-downloader = { path = "crates/model-downloader", package = "model-downloader" }
 anlg-mp3 = { path = "crates/mp3", package = "mp3" }
+anlg-note-library = { path = "crates/note-library", package = "note-library" }
 anlg-notification = { path = "crates/notification", package = "notification" }
 anlg-notification-interface = { path = "crates/notification-interface", package = "notification-interface" }
 anlg-observability = { path = "crates/observability", package = "observability" }

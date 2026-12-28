@@ -2,11 +2,12 @@ use std::{sync::Arc, time::Duration};
 
 use futures::lock::Mutex;
 use gpui::{
-    AppContext as _, Context, Entity, Focusable, Render, Subscription, Task, Window, div,
-    prelude::*, px,
+    AppContext as _, Context, Entity, EventEmitter, Focusable, Pixels, Point, Render, Subscription,
+    Task, Window, div, prelude::*, px,
 };
 use tokio::task::JoinHandle;
 
+use super::overlays::Anchor;
 use crate::{
     editor::{EditorEvent, EditorPane},
     i18n::tr,
@@ -14,7 +15,7 @@ use crate::{
     store::{self, NoteText, Page, PageKind, Store},
     ui::{
         a11y::Accessible,
-        components::{TEXT, TEXT_XS, empty_state, folder_line},
+        components::{TEXT, TEXT_XS, empty_state, icon},
         input::{InputEvent, TextInput},
         theme::{MEDIUM, radius, theme},
     },
@@ -38,6 +39,10 @@ struct OpenPage {
     _changes: Subscription,
 }
 
+pub enum NoteViewEvent {
+    ChooseFolders(Point<Pixels>),
+}
+
 /// An open note: its title, what the person wrote, and the summaries.
 pub struct NoteView {
     id: String,
@@ -49,12 +54,15 @@ pub struct NoteView {
     active: usize,
     fresh: bool,
     failed: bool,
+    folders_anchor: Anchor,
     /// One write or reload of this note at a time.
     turn: Arc<Mutex<()>>,
     save_timer: Task<()>,
     load: Task<()>,
     _subscriptions: [Subscription; 2],
 }
+
+impl EventEmitter<NoteViewEvent> for NoteView {}
 
 impl NoteView {
     /// `fresh` is for a note that was just made: the title takes the focus.
@@ -92,6 +100,7 @@ impl NoteView {
             active: 0,
             fresh,
             failed: false,
+            folders_anchor: Anchor::default(),
             turn: Arc::default(),
             save_timer: Task::ready(()),
             load: Task::ready(()),
@@ -320,6 +329,50 @@ impl NoteView {
         writes
     }
 
+    /// Where the note is, which opens the list to change it.
+    fn render_folders(
+        &self,
+        folders: &[String],
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme(window);
+        let label = if folders.is_empty() {
+            tr("Add folder")
+        } else {
+            folders
+                .iter()
+                .map(|path| path.replace('/', " / "))
+                .collect::<Vec<_>>()
+                .join(", ")
+                .into()
+        };
+        div().flex().child(
+            div()
+                .id("note-folders")
+                .a11y_button(label.clone())
+                .relative()
+                .max_w_full()
+                .h_6()
+                .px(px(6.))
+                .ml(px(-6.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(radius::SM)
+                .text_size(TEXT_XS)
+                .text_color(colors.text_muted)
+                .cursor_pointer()
+                .hover(|view| view.bg(colors.overlay_hover).text_color(colors.text_base))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.emit(NoteViewEvent::ChooseFolders(this.folders_anchor.below()));
+                }))
+                .child(icon("Folder01Icon", px(13.), colors.icon_muted))
+                .child(div().min_w_0().truncate().child(label))
+                .child(self.folders_anchor.track()),
+        )
+    }
+
     fn render_tabs(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme(window);
         let tabs = self.pages.iter().enumerate().map(|(index, open)| {
@@ -504,7 +557,7 @@ impl Render for NoteView {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .children(folder_line(&folders, colors))
+                    .child(self.render_folders(&folders, window, cx))
                     .child(
                         div()
                             .font_weight(gpui::FontWeight::SEMIBOLD)

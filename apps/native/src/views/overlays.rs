@@ -1,0 +1,293 @@
+use std::{cell::Cell, rc::Rc, time::Duration};
+
+use gpui::{
+    AnyElement, AnyView, App, Bounds, Context, Div, Entity, FocusHandle, Focusable as _,
+    ManagedView, Pixels, Point, Render, SharedString, Stateful, Subscription, Task, Window,
+    anchored, canvas, deferred, div, point, prelude::*, px,
+};
+
+use super::{NewNote, Search, ToggleSidebar};
+use crate::ui::{
+    a11y::Accessible,
+    components::{TEXT, floating, text_button},
+    theme::{MEDIUM, theme},
+};
+
+const NOTICE_TIME: Duration = Duration::from_secs(5);
+
+pub type Action = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// Where a view is drawn, to open something next to it.
+#[derive(Clone, Default)]
+pub struct Anchor(Rc<Cell<Bounds<Pixels>>>);
+
+impl Anchor {
+    /// Goes inside the view, which must be `relative`.
+    pub fn track(&self) -> impl IntoElement + use<> {
+        let bounds = self.0.clone();
+        canvas(move |area, _, _| bounds.set(area), |_, _, _, _| {})
+            .absolute()
+            .inset_0()
+    }
+
+    pub fn below(&self) -> Point<Pixels> {
+        self.0.get().bottom_left() + point(px(0.), px(4.))
+    }
+}
+
+struct Layer {
+    /// In the middle of the window when there is none.
+    position: Option<Point<Pixels>>,
+    view: AnyView,
+    _dismissed: Subscription,
+}
+
+struct Notice {
+    text: SharedString,
+    failed: bool,
+    action: Option<(SharedString, Action)>,
+    _timer: Task<()>,
+}
+
+/// What is over the window: one menu, list or dialog at a time, and a notice.
+#[derive(Default)]
+pub struct Overlays {
+    layer: Option<Layer>,
+    /// What had the focus before.
+    focus: Option<FocusHandle>,
+    notice: Option<Notice>,
+}
+
+impl Overlays {
+    /// Opens a menu or a list at a place of the window.
+    pub fn open_at<V: ManagedView>(
+        &mut self,
+        position: Point<Pixels>,
+        view: Entity<V>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open(Some(position), view, window, cx);
+    }
+
+    pub fn open_dialog<V: ManagedView>(
+        &mut self,
+        view: Entity<V>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open(None, view, window, cx);
+    }
+
+    fn open<V: ManagedView>(
+        &mut self,
+        position: Option<Point<Pixels>>,
+        view: Entity<V>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.layer.is_none() {
+            self.focus = window.focused(cx);
+        }
+        let id = view.entity_id();
+        let dismissed = cx.subscribe_in(&view, window, move |this, _, _, window, cx| {
+            if this
+                .layer
+                .as_ref()
+                .is_some_and(|layer| layer.view.entity_id() == id)
+            {
+                this.close(window, cx);
+            }
+        });
+        view.focus_handle(cx).focus(window, cx);
+        self.layer = Some(Layer {
+            position,
+            view: view.into(),
+            _dismissed: dismissed,
+        });
+        cx.notify();
+    }
+
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.layer.take().is_some() {
+            if let Some(focus) = self.focus.take() {
+                focus.focus(window, cx);
+            }
+            cx.notify();
+        }
+    }
+
+    pub fn say(
+        &mut self,
+        text: SharedString,
+        action: Option<(SharedString, Action)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_notice(text, false, action, cx);
+    }
+
+    pub fn say_failed(&mut self, text: SharedString, cx: &mut Context<Self>) {
+        self.show_notice(text, true, None, cx);
+    }
+
+    fn show_notice(
+        &mut self,
+        text: SharedString,
+        failed: bool,
+        action: Option<(SharedString, Action)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.notice = Some(Notice {
+            text,
+            failed,
+            action,
+            _timer: cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(NOTICE_TIME).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.notice = None;
+                    cx.notify();
+                });
+            }),
+        });
+        cx.notify();
+    }
+
+    /// Says `failed` when the work doesn't end well.
+    pub fn watch(
+        &mut self,
+        work: tokio::task::JoinHandle<anyhow::Result<()>>,
+        failed: SharedString,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this, cx| {
+            if !succeeded(work).await {
+                let _ = this.update(cx, |this, cx| this.say_failed(failed, cx));
+            }
+        })
+        .detach();
+    }
+
+    fn render_layer(
+        &self,
+        layer: &Layer,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let content = div()
+            .occlude()
+            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+            .child(layer.view.clone());
+        let content: AnyElement = match layer.position {
+            Some(position) => anchored()
+                .position(position)
+                .snap_to_window_with_margin(px(8.))
+                .child(content)
+                .into_any_element(),
+            None => content.into_any_element(),
+        };
+        div()
+            .id("overlay")
+            .w(window.viewport_size().width)
+            .h(window.viewport_size().height)
+            .occlude()
+            .when(layer.position.is_none(), |view| {
+                view.flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(theme(window).scrim)
+            })
+            .on_any_mouse_down(cx.listener(|this, _, window, cx| {
+                cx.stop_propagation();
+                this.close(window, cx);
+            }))
+            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    this.close(window, cx);
+                }
+            }))
+            // What is behind doesn't change while this is open.
+            .on_action(|_: &NewNote, _, _| {})
+            .on_action(|_: &Search, _, _| {})
+            .on_action(|_: &ToggleSidebar, _, _| {})
+            .child(content)
+    }
+
+    fn render_notice(
+        &self,
+        notice: &Notice,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let colors = theme(window);
+        floating(window)
+            .id("notice")
+            .a11y_status(notice.text.clone(), notice.failed)
+            .occlude()
+            .absolute()
+            .right_4()
+            .bottom_4()
+            .max_w(px(360.))
+            .px_3()
+            .py_2()
+            .flex()
+            .items_center()
+            .gap_3()
+            .text_size(TEXT)
+            .font_weight(MEDIUM)
+            .when(notice.failed, |view| view.text_color(colors.danger))
+            .child(div().min_w_0().child(notice.text.clone()))
+            .children(notice.action.clone().map(|(label, run)| {
+                text_button("notice-action", label, window)
+                    .flex_shrink_0()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.notice = None;
+                        cx.notify();
+                        let run = run.clone();
+                        window.defer(cx, move |window, cx| run(window, cx));
+                    }))
+            }))
+    }
+}
+
+/// Whether the work ended well. What went wrong goes to the log.
+pub async fn succeeded(work: tokio::task::JoinHandle<anyhow::Result<()>>) -> bool {
+    match work.await {
+        Ok(Ok(())) => true,
+        Ok(Err(error)) => {
+            tracing::error!(%error, "could not write a change");
+            false
+        }
+        Err(error) => {
+            tracing::error!(%error, "writing a change stopped");
+            false
+        }
+    }
+}
+
+impl Render for Overlays {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let layer = self
+            .layer
+            .as_ref()
+            .map(|layer| self.render_layer(layer, window, cx));
+        let notice = self
+            .notice
+            .as_ref()
+            .map(|notice| self.render_notice(notice, window, cx));
+        let size = window.viewport_size();
+        div()
+            .absolute()
+            .children(notice.map(|notice| {
+                deferred(
+                    anchored()
+                        .position(Point::default())
+                        .child(div().w(size.width).h(size.height).relative().child(notice)),
+                )
+                .with_priority(1)
+            }))
+            .children(layer.map(|layer| {
+                deferred(anchored().position(Point::default()).child(layer)).with_priority(2)
+            }))
+    }
+}

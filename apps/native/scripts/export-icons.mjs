@@ -5,7 +5,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import * as icons from "../../../packages/ui/node_modules/@hugeicons/core-free-icons/dist/esm/index.js";
 
 const names = [
+  "ArrowDown01Icon",
+  "ArrowLeft01Icon",
   "ArrowRight01Icon",
+  "Building03Icon",
+  "Calendar03Icon",
+  "CheckIcon",
   "CodeIcon",
   "Folder01Icon",
   "Heading01Icon",
@@ -19,8 +24,10 @@ const names = [
   "LockPasswordIcon",
   "MinusIcon",
   "MoonIcon",
+  "MoreHorizontalIcon",
   "NoteEditIcon",
   "NoteIcon",
+  "PencilEdit01Icon",
   "PlusIcon",
   "QuotesIcon",
   "Search01Icon",
@@ -32,6 +39,8 @@ const names = [
   "TextItalicIcon",
   "TextStrikethroughIcon",
   "TextUnderlineIcon",
+  "TrashIcon",
+  "UserIcon",
   "ViewSidebarLeftIcon",
   "XIcon",
 ];

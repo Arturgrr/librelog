@@ -1,19 +1,23 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    AnyElement, App, Context, Entity, KeyBinding, Render, SharedString, Subscription, Window,
-    actions, div, prelude::*, px, svg,
+    AnyElement, App, Context, Entity, KeyBinding, MouseButton, MouseDownEvent, Render,
+    SharedString, Subscription, Window, actions, div, prelude::*, px, svg,
 };
 
 use super::{
-    note::NoteView,
+    folder_page::{FolderPage, FolderPageEvent},
+    folders::{Dragged, FolderDrag, NoteDrag},
+    note::{NoteView, NoteViewEvent},
     notes::{NotesEvent, NotesList, visible_folders},
+    overlays::Overlays,
     tasks::{TasksEvent, TasksPage, due_count},
+    trash::TrashPage,
 };
 use crate::{
     i18n::tr,
     library::Library,
-    store::{self, Store, folder_counts},
+    store::{self, Store, folder_counts, folders},
     ui::{
         a11y::Accessible,
         components::{NavRow, count, empty_state, icon_button, nav_row, small_label},
@@ -42,19 +46,26 @@ enum Screen {
     Tasks,
     Notes,
     Folder(String),
+    Trash,
 }
 
 /// The window: the sidebar, the list of notes and what is open.
 pub struct Shell {
-    library: Entity<Library>,
+    pub(super) library: Entity<Library>,
+    pub(super) overlays: Entity<Overlays>,
     notes: Entity<NotesList>,
     tasks: Entity<TasksPage>,
+    trash: Entity<TrashPage>,
+    folder: Option<(Entity<FolderPage>, Subscription)>,
     screen: Screen,
-    note: Option<Entity<NoteView>>,
+    pub(super) note: Option<Entity<NoteView>>,
+    note_events: Option<Subscription>,
+    /// Shows the note over the page of the folder it was opened from.
+    reading: bool,
+    dragged: Option<String>,
     closed: HashSet<String>,
     rail: bool,
     creating: bool,
-    error: Option<SharedString>,
     focus: gpui::FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -63,11 +74,23 @@ impl Shell {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let library = Library::new(cx);
         let notes = cx.new(|cx| NotesList::new(library.clone(), cx));
-        let tasks = cx.new(|cx| TasksPage::new(library.clone(), cx));
+        let overlays = cx.new(|_| Overlays::default());
+        let tasks = cx.new(|cx| TasksPage::new(library.clone(), overlays.clone(), cx));
+        let trash = cx.new(|cx| TrashPage::new(library.clone(), overlays.clone(), cx));
+        let store = cx.global::<Store>();
+        let files = store.files();
+        store.spawn(|db| async move {
+            if let Err(error) = store::purge_expired(&db, &files).await {
+                tracing::error!(%error, "could not clean the Trash");
+            }
+        });
         let subscriptions = vec![
             cx.observe(&library, |_, _, cx| cx.notify()),
             cx.subscribe_in(&notes, window, |this, _, event, window, cx| match event {
                 NotesEvent::Open(id) => this.open_note(id.clone(), false, window, cx),
+                NotesEvent::Menu(note, position) => {
+                    this.note_menu(note, *position, window, cx);
+                }
             }),
             cx.subscribe_in(&tasks, window, |this, _, event, window, cx| match event {
                 TasksEvent::OpenNote(id) => {
@@ -83,8 +106,12 @@ impl Shell {
                     .as_ref()
                     .map(|note| note.update(cx, |note, cx| note.last_writes(cx)))
                     .unwrap_or_default();
+                let context = this.save_context(cx);
                 async move {
                     futures::future::join_all(writes).await;
+                    if let Some(context) = context {
+                        context.await;
+                    }
                 }
             }),
         ];
@@ -97,14 +124,19 @@ impl Shell {
         focus.focus(window, cx);
         Self {
             library,
+            overlays,
             notes,
             tasks,
+            trash,
+            folder: None,
             screen: Screen::Tasks,
             note: None,
+            note_events: None,
+            reading: false,
+            dragged: None,
             closed: HashSet::new(),
             rail: false,
             creating: false,
-            error: None,
             focus,
             _subscriptions: subscriptions,
         }
@@ -130,17 +162,105 @@ impl Shell {
         false
     }
 
+    fn save_context(&mut self, cx: &mut Context<Self>) -> Option<gpui::Task<()>> {
+        let (page, _) = self.folder.as_ref()?;
+        page.update(cx, |page, cx| page.save_context(cx))
+    }
+
     fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
         let folder = match &screen {
             Screen::Folder(path) => Some(path.clone()),
             _ => None,
         };
-        if screen != Screen::Tasks {
+        if matches!(screen, Screen::Notes | Screen::Folder(_)) {
             self.notes
                 .update(cx, |notes, cx| notes.show_folder(folder, cx));
         }
+        self.reading = false;
         self.screen = screen;
         cx.notify();
+    }
+
+    pub(super) fn show_folder(&mut self, path: String, cx: &mut Context<Self>) {
+        self.show(Screen::Folder(path), cx);
+    }
+
+    /// The page of the folder on screen, made when it is first drawn.
+    fn folder_page(
+        &mut self,
+        path: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<FolderPage> {
+        if let Some((page, _)) = &self.folder
+            && page.read(cx).path() == path
+        {
+            return page.clone();
+        }
+        if let Some(save) = self.save_context(cx) {
+            save.detach();
+        }
+        let (library, overlays) = (self.library.clone(), self.overlays.clone());
+        let page = cx.new(|cx| FolderPage::new(path.to_owned(), library, overlays, window, cx));
+        let events = cx.subscribe_in(&page, window, |this, page, event, window, cx| match event {
+            FolderPageEvent::OpenNote(id) => this.open_note(id.clone(), false, window, cx),
+            FolderPageEvent::OpenFolder(path) => this.show_folder(path.clone(), cx),
+            FolderPageEvent::NewNote => this.new_note(window, cx),
+            FolderPageEvent::Menu(position) => {
+                let path = page.read(cx).path().to_owned();
+                this.folder_menu(&path, *position, window, cx);
+            }
+        });
+        self.folder = Some((page.clone(), events));
+        page
+    }
+
+    /// What the screens say of a folder that moved, or that is gone.
+    pub(super) fn follow_folder(&mut self, from: &str, to: Option<&str>, cx: &mut Context<Self>) {
+        self.closed = self
+            .closed
+            .iter()
+            .filter_map(|path| folders::moved(path, from, to))
+            .collect();
+        self.tasks
+            .update(cx, |tasks, cx| tasks.follow_folder(from, to, cx));
+        if let Screen::Folder(path) = &self.screen
+            && store::is_under(path, from)
+        {
+            let reading = self.reading;
+            match folders::moved(path, from, to) {
+                Some(path) => self.show(Screen::Folder(path), cx),
+                None => self.show(Screen::Notes, cx),
+            }
+            self.reading = reading;
+        }
+        cx.notify();
+    }
+
+    pub(super) fn close_note(&mut self, cx: &mut Context<Self>) {
+        self.note = None;
+        self.note_events = None;
+        self.reading = false;
+        self.notes.update(cx, |notes, cx| notes.select(None, cx));
+        cx.notify();
+    }
+
+    fn put_note(
+        &mut self,
+        note: Entity<NoteView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<NoteView>> {
+        self.note_events = Some(
+            cx.subscribe_in(&note, window, |this, note, event, window, cx| match event {
+                NoteViewEvent::ChooseFolders(position) => {
+                    let id = note.read(cx).id().to_owned();
+                    this.choose_note_folders(&id, *position, window, cx);
+                }
+            }),
+        );
+        self.reading = true;
+        self.note.replace(note)
     }
 
     fn open_note(&mut self, id: String, fresh: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -149,21 +269,23 @@ impl Shell {
             .as_ref()
             .is_some_and(|note| note.read(cx).id() == id)
         {
+            self.reading = true;
+            cx.notify();
             return;
         }
         let library = self.library.clone();
         let note = cx.new(|cx| NoteView::new(id.clone(), fresh, library, window, cx));
         self.notes
             .update(cx, |notes, cx| notes.select(Some(id), cx));
-        let left = self.note.replace(note);
+        let left = self.put_note(note, window, cx);
         if let Some(left) = left.filter(|note| note.read(cx).unsaved(cx)) {
             let save = left.update(cx, |note, cx| note.save(cx));
-            cx.spawn(async move |this, cx| {
+            cx.spawn_in(window, async move |this, cx| {
                 if save.await {
                     return;
                 }
                 // It comes back to the screen, with what could not be stored.
-                let _ = this.update(cx, |this, cx| {
+                let _ = this.update_in(cx, |this, window, cx| {
                     let id = left.read(cx).id().to_owned();
                     let deleted = !this
                         .library
@@ -178,7 +300,7 @@ impl Shell {
                     this.show(Screen::Notes, cx);
                     this.notes
                         .update(cx, |notes, cx| notes.select(Some(id), cx));
-                    if let Some(other) = this.note.replace(left) {
+                    if let Some(other) = this.put_note(left, window, cx) {
                         other.update(cx, |note, cx| note.save(cx)).detach();
                     }
                 });
@@ -193,7 +315,6 @@ impl Shell {
             return;
         }
         self.creating = true;
-        self.error = None;
         let folder = match &self.screen {
             Screen::Folder(path) => path.clone(),
             _ => String::new(),
@@ -207,14 +328,16 @@ impl Shell {
                 this.creating = false;
                 match made {
                     Ok(Ok(id)) => {
-                        if this.screen == Screen::Tasks {
+                        if matches!(this.screen, Screen::Tasks | Screen::Trash) {
                             this.show(Screen::Notes, cx);
                         }
                         this.open_note(id, true, window, cx);
                     }
                     failed => {
                         tracing::error!(?failed, "could not create a note");
-                        this.error = Some(tr("Could not create the note."));
+                        this.overlays.update(cx, |overlays, cx| {
+                            overlays.say_failed(tr("Could not create the note."), cx);
+                        });
                     }
                 }
                 cx.notify();
@@ -300,6 +423,10 @@ impl Shell {
                     .children(toggle)
                     .child(count(counts.get(path).copied().unwrap_or(0), colors));
                 let screen = Screen::Folder(path.clone());
+                let (opened, menu, dropped) = (path.clone(), path.clone(), path.clone());
+                let (over, drag) = (path.clone(), FolderDrag(path.clone()));
+                let shell = cx.weak_entity();
+                let highlight = colors.overlay_pressed;
                 nav_row(
                     NavRow {
                         id: SharedString::from(format!("folder-{path}")).into(),
@@ -311,11 +438,94 @@ impl Shell {
                     },
                     Some(aside.into_any_element()),
                     window,
-                    cx.listener(move |this, _, _, cx| this.show(screen.clone(), cx)),
+                    cx.listener(move |this, _, _, cx| this.show_folder(opened.clone(), cx)),
                 )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        // The window would take the focus from the menu.
+                        cx.stop_propagation();
+                        this.folder_menu(&menu, event.position, window, cx);
+                    }),
+                )
+                .on_drag(drag, move |drag, _, _, cx| {
+                    let _ = shell.update(cx, |this, cx| {
+                        this.dragged = Some(drag.0.clone());
+                        cx.notify();
+                    });
+                    let label = folders::name(&drag.0).to_owned().into();
+                    cx.new(|_| Dragged {
+                        icon: "Folder01Icon",
+                        label,
+                    })
+                })
+                .drag_over::<FolderDrag>(move |style, drag, _, _| {
+                    if folders::drop_target(&drag.0, &over).is_some() {
+                        style.bg(highlight)
+                    } else {
+                        style
+                    }
+                })
+                .drag_over::<NoteDrag>(move |style, _, _, _| style.bg(highlight))
+                .on_drop(cx.listener({
+                    let path = dropped.clone();
+                    move |this, drag: &FolderDrag, window, cx| {
+                        this.drop_folder(&drag.0, &path, window, cx);
+                    }
+                }))
+                .on_drop(cx.listener(move |this, drag: &NoteDrag, _, cx| {
+                    this.move_note(&drag.id, &dropped, cx);
+                }))
                 .into_any_element()
             })
             .collect()
+    }
+
+    /// The title of the folders, where one of them goes to be on the top level.
+    fn render_folders_label(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let highlight = theme(window).overlay_pressed;
+        let leaves = self
+            .dragged
+            .as_ref()
+            .is_some_and(|path| cx.has_active_drag() && path.contains('/'));
+        div()
+            .id("folders-label")
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .rounded(radius::SM)
+            .drag_over::<FolderDrag>(move |style, drag, _, _| {
+                if folders::drop_target(&drag.0, "").is_some() {
+                    style.bg(highlight)
+                } else {
+                    style
+                }
+            })
+            .on_drop(cx.listener(|this, drag: &FolderDrag, window, cx| {
+                this.drop_folder(&drag.0, "", window, cx);
+            }))
+            .child(
+                small_label(
+                    if leaves {
+                        tr("Drop here for the top level")
+                    } else {
+                        tr("Folders")
+                    },
+                    window,
+                )
+                .flex_1(),
+            )
+            .child(
+                icon_button("new-folder", tr("New folder"), "PlusIcon", window)
+                    .size_6()
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.ask_new_folder("", window, cx)),
+                    ),
+            )
     }
 
     fn render_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -423,34 +633,40 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .gap(px(2.))
-                    .when(!folders.is_empty(), |view| {
-                        view.child(small_label(tr("Folders"), window))
+                    .when(!rail, |view| {
+                        view.child(self.render_folders_label(window, cx))
                     })
                     .children(folders),
             )
-            .children(self.error.clone().filter(|_| !rail).map(|error| {
-                div()
-                    .id("shell-error")
-                    .a11y_status(error.clone(), true)
-                    .p_2()
-                    .text_size(px(12.))
-                    .text_color(colors.danger)
-                    .child(error)
-            }))
-            .child(
-                div().flex().when(rail, |view| view.justify_center()).child(
-                    icon_button(
-                        "theme",
-                        if dark {
-                            tr("Use the light theme")
-                        } else {
-                            tr("Use the dark theme")
-                        },
-                        if dark { "Sun01Icon" } else { "MoonIcon" },
-                        window,
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| this.switch_theme(window, cx))),
+            .child(nav_row(
+                row(
+                    "nav-trash",
+                    tr("Trash"),
+                    "TrashIcon",
+                    self.screen == Screen::Trash,
                 ),
+                None,
+                window,
+                cx.listener(|this, _, _, cx| this.show(Screen::Trash, cx)),
+            ))
+            .child(
+                div()
+                    .pt_1()
+                    .flex()
+                    .when(rail, |view| view.justify_center())
+                    .child(
+                        icon_button(
+                            "theme",
+                            if dark {
+                                tr("Use the light theme")
+                            } else {
+                                tr("Use the dark theme")
+                            },
+                            if dark { "Sun01Icon" } else { "MoonIcon" },
+                            window,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.switch_theme(window, cx))),
+                    ),
             )
     }
 
@@ -492,8 +708,12 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
-        let content = match (&self.screen, &self.note) {
+        let content = match (self.screen.clone(), &self.note) {
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
+            (Screen::Trash, _) => self.trash.clone().into_any_element(),
+            (Screen::Folder(path), _) if !self.reading => {
+                self.folder_page(&path, window, cx).into_any_element()
+            }
             (_, Some(note)) => note.clone().into_any_element(),
             _ => div()
                 .size_full()
@@ -525,9 +745,10 @@ impl Render for Shell {
                 }
             }))
             .child(self.render_sidebar(window, cx))
-            .when(self.screen != Screen::Tasks, |view| {
-                view.child(self.notes.clone())
-            })
+            .when(
+                matches!(self.screen, Screen::Notes | Screen::Folder(_)),
+                |view| view.child(self.notes.clone()),
+            )
             .child(
                 div()
                     .flex_1()
@@ -538,5 +759,6 @@ impl Render for Shell {
                     .border_color(colors.border_muted)
                     .child(content),
             )
+            .child(self.overlays.clone())
     }
 }

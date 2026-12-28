@@ -36,3 +36,21 @@ msgstr "Usar o tema claro"
 
 msgid "Use the dark theme"
 msgstr "Usar o tema escuro"
+
+msgid "Remove {path}"
+msgstr "Remover {path}"
+
+msgid "Previous month"
+msgstr "Mês anterior"
+
+msgid "Next month"
+msgstr "Próximo mês"
+
+msgid "Could not delete the note."
+msgstr "Não foi possível excluir a nota."
+
+msgid "Could not restore the note."
+msgstr "Não foi possível restaurar a nota."
+
+msgid "Could not save the context."
+msgstr "Não foi possível salvar o contexto."

@@ -2,9 +2,11 @@ use std::{collections::HashSet, rc::Rc};
 
 use chrono::{DateTime, Datelike as _, Local};
 use gpui::{
-    App, Context, Entity, EventEmitter, Pixels, Render, SharedString, Subscription, Window, div,
-    list, prelude::*, px,
+    App, Context, Entity, EventEmitter, MouseButton, MouseDownEvent, Pixels, Point, Render,
+    SharedString, Subscription, Window, div, list, prelude::*, px,
 };
+
+use super::folders::{Dragged, NoteDrag};
 
 use crate::{
     i18n::{day, fill, tr},
@@ -22,6 +24,7 @@ pub const WIDTH: Pixels = px(252.);
 
 pub enum NotesEvent {
     Open(String),
+    Menu(Rc<NoteItem>, Point<Pixels>),
 }
 
 #[derive(Clone)]
@@ -138,7 +141,7 @@ impl NotesList {
     fn render_note(
         &self,
         index: usize,
-        note: &NoteItem,
+        note: &Rc<NoteItem>,
         when: SharedString,
         window: &Window,
         cx: &mut Context<Self>,
@@ -147,6 +150,11 @@ impl NotesList {
         let selected = self.selected.as_deref() == Some(&note.id);
         let id = note.id.clone();
         let title = title_or_untitled(&note.title);
+        let menu = note.clone();
+        let drag = NoteDrag {
+            id: note.id.clone(),
+            title: title.clone(),
+        };
         div()
             .pb(px(2.))
             .child(
@@ -171,6 +179,21 @@ impl NotesList {
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(NotesEvent::Open(id.clone()));
                     }))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |_, event: &MouseDownEvent, _, cx| {
+                            // The window would take the focus from the menu.
+                            cx.stop_propagation();
+                            cx.emit(NotesEvent::Menu(menu.clone(), event.position));
+                        }),
+                    )
+                    .on_drag(drag, |drag, _, _, cx| {
+                        let label = drag.title.clone();
+                        cx.new(|_| Dragged {
+                            icon: "NoteIcon",
+                            label,
+                        })
+                    })
                     .child(
                         div()
                             .min_w_0()

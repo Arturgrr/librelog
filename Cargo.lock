@@ -8050,6 +8050,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61807f77802ff30975e01f4f071c8ba10c022052f98b3294119f3e615d13e5be"
 
 [[package]]
+name = "note-library"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "db-app",
+ "fs-sync-core",
+ "serde",
+ "specta",
+ "sqlx",
+ "tracing",
+]
+
+[[package]]
 name = "notification"
 version = "0.1.0"
 dependencies = [
@@ -14329,6 +14342,7 @@ dependencies = [
  "db-app",
  "db-core",
  "fs-sync-core",
+ "note-library",
  "serde",
  "serde_json",
  "specta",
@@ -14341,7 +14355,6 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "tokio",
- "tracing",
  "uuid",
 ]
 

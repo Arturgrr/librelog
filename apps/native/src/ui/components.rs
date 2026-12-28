@@ -69,6 +69,74 @@ pub fn button(
         .child(div().min_w_0().truncate().child(label))
 }
 
+fn plain_button(id: impl Into<ElementId>, label: SharedString) -> Stateful<Div> {
+    let id = id.into();
+    div()
+        .debug_selector(|| id.to_string())
+        .id(id)
+        .a11y_button(label.clone())
+        .h_7()
+        .px(px(11.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(radius::MD)
+        .text_size(TEXT)
+        .font_weight(MEDIUM)
+        .cursor_pointer()
+        .hover(|view| view.opacity(0.85))
+        .child(div().min_w_0().truncate().child(label))
+}
+
+pub fn text_button(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    window: &Window,
+) -> Stateful<Div> {
+    let colors = theme(window);
+    raise(plain_button(id, label), window)
+        .bg(colors.bg_button_neutral)
+        .text_color(colors.text_base)
+}
+
+pub fn danger_button(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    window: &Window,
+) -> Stateful<Div> {
+    text_button(id, label, window).text_color(theme(window).danger)
+}
+
+/// The one action a form or a dialog is for.
+pub fn primary_button(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    window: &Window,
+) -> Stateful<Div> {
+    let colors = theme(window);
+    plain_button(id, label)
+        .bg(colors.bg_contrast)
+        .text_color(colors.text_contrast)
+}
+
+/// The surface of what floats over the window: menus, lists and dialogs.
+pub fn floating(window: &Window) -> Div {
+    let colors = theme(window);
+    div()
+        .rounded(radius::MD)
+        .bg(colors.popover)
+        .border_1()
+        .border_color(colors.border_base)
+        .text_color(colors.text_base)
+        .shadow(vec![BoxShadow {
+            color: gpui::rgba(0x00000040).into(),
+            offset: point(px(0.), px(8.)),
+            blur_radius: px(24.),
+            spread_radius: px(-4.),
+            inset: false,
+        }])
+}
+
 pub fn icon_button(
     id: impl Into<ElementId>,
     label: SharedString,
@@ -76,7 +144,9 @@ pub fn icon_button(
     window: &Window,
 ) -> Stateful<Div> {
     let colors = theme(window);
+    let id = id.into();
     div()
+        .debug_selector(|| id.to_string())
         .id(id)
         .a11y_button(label)
         .size_7()
@@ -109,6 +179,7 @@ pub fn nav_row(
 ) -> Stateful<Div> {
     let colors = theme(window);
     div()
+        .debug_selector(|| row.id.to_string())
         .id(row.id)
         .role(gpui::Role::Link)
         .aria_label(row.label.clone())

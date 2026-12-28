@@ -3,30 +3,33 @@ title: "Design: upgrading to a native app"
 description: "How the Tauri app could hand over to a native one as an ordinary update, with nothing lost and a way back, and the first piece of it: view state kept outside the webview."
 ---
 
-Status: **the native app has started and no release ships it.** `apps/native` has its [first stage](#the-native-app). Of the switch itself, one piece is built, [the view state outside the webview](#view-state-outside-the-webview). Everything under [The bridge](#the-bridge) is a plan, and it waits for a native app that does what this one does.
+Status: **the native app has started and no release ships it.** `apps/native` has its first stage and [part of the second](#the-native-app). Of the switch itself, one piece is built, [the view state outside the webview](#view-state-outside-the-webview). Everything under [The bridge](#the-bridge) is a plan, and it waits for a native app that does what this one does.
 
 ## The native app
 
-`apps/native` is a GPUI app with a Cargo workspace of its own. It uses `crates/db-app`, `crates/db-core` and `crates/tiptap`, takes its colors from `packages/design-system/src/tokens.css` and its text from the current app's translations, so a change there reaches both. The editor comes from Anarlog 2.0 (MIT).
+`apps/native` is a GPUI app with a Cargo workspace of its own. It uses `crates/db-app`, `crates/db-core`, `crates/tiptap` and `crates/note-library`, the folder and trash rules it shares with the current app, takes its colors from `packages/design-system/src/tokens.css` and its text from the current app's translations, so a change there reaches both. The editor comes from Anarlog 2.0 (MIT).
 
 Until it can replace the current app it keeps its own id and data folder, `com.arturgrr.librelog.native`. `--profile <folder>` opens a copy of another profile, and refuses the folders the current app uses.
 
 ### Stages
 
 1. **Base.** Done: the window, the sidebar, the notes list with search, the tasks, and the editor, which saves.
-2. **Library.** Editing folders and tasks, contacts, templates, the trash, full search, images and files in notes, unlocking locked notes.
+2. **Library.** Started: editing folders and tasks, and the trash. Still to do: contacts, templates, full search, images and files in notes, unlocking locked notes.
 3. **Meetings.** Recording, the live transcript, the player and the summary.
 4. **Dictation, Mostrar and captures.**
 5. **Settings.** Models, the first setup, shortcuts.
 6. **AI.** Chat, automations and insights.
 7. **Packaging and [the bridge](#the-bridge).**
 
-### What the first stage leaves out
+### What is left out so far
 
 - Images, files, callouts, toggles and equations show as text and can't be edited. They are kept as they are when the note is saved.
 - Renaming a note doesn't change the title a summary starts with, as the current app does.
 - Locked notes are listed and can't be opened.
 - A screen reader reads the interface but not the text of a note.
+- Moving or renaming a folder doesn't update the automations that use it, nor the folder where watched recordings go.
+- A folder's page has its notes, tasks and context, and not its materials, captures or dictations. Folder icons don't show.
+- Outside dialogs, Tab doesn't move between buttons.
 
 ## View state outside the webview
 

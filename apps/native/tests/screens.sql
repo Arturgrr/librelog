@@ -9,6 +9,11 @@ INSERT INTO sessions (id, title, folder_path, owner_user_id, created_at) VALUES
   ('s4', 'Reforma da cozinha', 'Casa', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-9 days')),
   ('s5', '', '', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-40 days'));
 
+INSERT INTO sessions (id, title, owner_user_id, created_at, deleted_at) VALUES
+  ('s6', 'Rascunho do convite', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')),
+  ('s7', '', '00000000-0000-0000-0000-000000000000', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-40 days'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-28 days'));
+UPDATE sessions SET trashed_at = deleted_at;
+
 UPDATE sessions SET locked = 1 WHERE id = 's4';
 
 INSERT INTO session_extra_folders (session_id, folder_path) VALUES ('s2', 'Trabalho/Aurora');

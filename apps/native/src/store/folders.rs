@@ -1,0 +1,317 @@
+use anlg_db_core::Db;
+use anlg_fs_sync_core::{FsSyncCore, path::normalize_folder_path};
+use anlg_note_library::folder_catalog::{
+    DeleteFolderCatalogRequest, RenameFolderCatalogRequest, delete_folder_catalog,
+    rename_folder_catalog,
+};
+use anyhow::Context as _;
+
+use super::{is_under, now};
+
+/// How folders are ordered: by their names at each level, whatever their case.
+pub fn sort_key(path: &str) -> Vec<String> {
+    path.split('/').map(str::to_lowercase).collect()
+}
+
+pub fn name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+pub fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(parent, _)| parent)
+}
+
+pub fn inside(parent: &str, name: &str) -> String {
+    if parent.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{parent}/{name}")
+    }
+}
+
+/// The path of a folder as someone writes it, or nothing when it names none.
+pub fn typed_path(text: &str) -> Option<String> {
+    let parts: Vec<_> = text
+        .trim()
+        .trim_start_matches('#')
+        .split('/')
+        .map(str::trim)
+        .collect();
+    normalize_folder_path(&parts.join("/"))
+        .ok()
+        .filter(|path| !path.is_empty())
+}
+
+/// Where a folder goes when it is dropped on `parent`, or on the top level when
+/// that is empty. Nothing when it can't go there or already is.
+pub fn drop_target(dragged: &str, parent: &str) -> Option<String> {
+    if !parent.is_empty() && is_under(parent, dragged) {
+        return None;
+    }
+    let target = inside(parent, name(dragged));
+    (target != dragged).then_some(target)
+}
+
+/// The folder already where another would go. A name that only differs in case
+/// is the same folder on most disks.
+pub fn in_the_way<'a>(folders: &'a [String], from: &str, to: &str) -> Option<&'a str> {
+    let wanted = to.to_lowercase();
+    folders
+        .iter()
+        .find(|folder| *folder == to)
+        .or_else(|| {
+            folders
+                .iter()
+                .find(|folder| *folder != from && folder.to_lowercase() == wanted)
+        })
+        .map(String::as_str)
+}
+
+/// `path` after the folder `from` went to `to`; nothing when it was deleted.
+pub fn moved(path: &str, from: &str, to: Option<&str>) -> Option<String> {
+    if !is_under(path, from) {
+        return Some(path.to_owned());
+    }
+    to.map(|to| format!("{to}{}", &path[from.len()..]))
+}
+
+/// Makes the folder and the ones above it, and returns its path as the folders
+/// already there are written.
+pub(super) async fn ensure(
+    conn: &mut sqlx::SqliteConnection,
+    path: &str,
+) -> anyhow::Result<String> {
+    let path = anlg_db_app::folder_as_written(conn, path).await?;
+    anlg_db_app::ensure_folder(conn, &path).await?;
+    Ok(path)
+}
+
+pub async fn create_folder(db: &Db, files: &FsSyncCore, path: &str) -> anyhow::Result<String> {
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    let path = ensure(&mut transaction, path).await?;
+    transaction.commit().await?;
+    files.create_folder(&path)?;
+    Ok(path)
+}
+
+/// Moves or renames the folder with everything in it. `join` allows it to go
+/// into a folder that is already there.
+pub async fn move_folder(
+    db: &Db,
+    files: &FsSyncCore,
+    from: &str,
+    to: &str,
+    join: bool,
+) -> anyhow::Result<()> {
+    let request = RenameFolderCatalogRequest {
+        old_path: from.to_owned(),
+        new_path: to.to_owned(),
+        merge: join,
+    };
+    rename_folder_catalog(db.pool(), files, request)
+        .await
+        .map_err(anyhow::Error::msg)
+}
+
+/// Deletes the folder and its subfolders. The notes and tasks in them stay.
+pub async fn delete_folder(db: &Db, files: &FsSyncCore, path: &str) -> anyhow::Result<()> {
+    let request = DeleteFolderCatalogRequest {
+        path: path.to_owned(),
+    };
+    delete_folder_catalog(db.pool(), files, request)
+        .await
+        .map_err(anyhow::Error::msg)
+}
+
+/// Makes `path` the main folder of the note.
+pub async fn move_note(db: &Db, note_id: &str, path: &str) -> anyhow::Result<()> {
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    let path = ensure(&mut transaction, path).await?;
+    let moved = sqlx::query(
+        "UPDATE sessions SET folder_path = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(&path)
+    .bind(now())
+    .bind(note_id)
+    .execute(&mut *transaction)
+    .await?;
+    anyhow::ensure!(moved.rows_affected() == 1, "the note is gone");
+    sqlx::query("DELETE FROM session_extra_folders WHERE session_id = ? AND folder_path = ?")
+        .bind(note_id)
+        .bind(&path)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Puts the note in one more folder. A note in none gets it as its main one.
+pub async fn add_note_folder(db: &Db, note_id: &str, path: &str) -> anyhow::Result<()> {
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    let path = ensure(&mut transaction, path).await?;
+    let main: String =
+        sqlx::query_scalar("SELECT folder_path FROM sessions WHERE id = ? AND deleted_at IS NULL")
+            .bind(note_id)
+            .fetch_optional(&mut *transaction)
+            .await?
+            .context("the note is gone")?;
+    if main.is_empty() {
+        sqlx::query("UPDATE sessions SET folder_path = ?, updated_at = ? WHERE id = ?")
+            .bind(&path)
+            .bind(now())
+            .bind(note_id)
+            .execute(&mut *transaction)
+            .await?;
+    } else if main != path {
+        anlg_db_app::add_session_extra_folder(&mut transaction, note_id, &path).await?;
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Takes the note out of the folder; the next one it is in becomes its main.
+pub async fn remove_note_folder(db: &Db, note_id: &str, path: &str) -> anyhow::Result<()> {
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    sqlx::query("DELETE FROM session_extra_folders WHERE session_id = ? AND folder_path = ?")
+        .bind(note_id)
+        .bind(path)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query(
+        "UPDATE sessions SET updated_at = ?1, folder_path = COALESCE((
+           SELECT MIN(folder_path) FROM session_extra_folders WHERE session_id = ?2), '')
+         WHERE id = ?2 AND folder_path = ?3",
+    )
+    .bind(now())
+    .bind(note_id)
+    .bind(path)
+    .execute(&mut *transaction)
+    .await?;
+    sqlx::query(
+        "DELETE FROM session_extra_folders WHERE session_id = ?1
+           AND folder_path = (SELECT folder_path FROM sessions WHERE id = ?1)",
+    )
+    .bind(note_id)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+pub async fn folder_instructions(db: &Db, path: &str) -> anyhow::Result<String> {
+    let instructions = sqlx::query_scalar(
+        "SELECT instructions FROM folders WHERE path = ? AND deleted_at IS NULL",
+    )
+    .bind(path)
+    .fetch_optional(db.pool())
+    .await?;
+    Ok(instructions.unwrap_or_default())
+}
+
+pub async fn set_folder_instructions(db: &Db, path: &str, text: &str) -> anyhow::Result<()> {
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    anlg_db_app::ensure_folder(&mut transaction, path).await?;
+    anlg_db_app::update_folder_instructions(&mut transaction, path, text).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{Store, create_note, load};
+
+    #[test]
+    fn a_folder_is_dropped_anywhere_but_in_itself_or_where_it_is() {
+        assert_eq!(drop_target("a/b", "c").as_deref(), Some("c/b"));
+        assert_eq!(drop_target("a/b", "").as_deref(), Some("b"));
+        assert_eq!(drop_target("a", "ab").as_deref(), Some("ab/a"));
+        for parent in ["a", "a/b", "a/b/c"] {
+            assert_eq!(drop_target("a/b", parent), None, "{parent}");
+        }
+        assert_eq!(drop_target("a", ""), None);
+    }
+
+    #[test]
+    fn a_name_that_only_differs_in_case_is_the_same_folder() {
+        let folders = ["Work", "home", "Home/a"].map(String::from);
+        assert_eq!(in_the_way(&folders, "x", "work"), Some("Work"));
+        assert_eq!(in_the_way(&folders, "Work", "work"), None);
+        assert_eq!(in_the_way(&folders, "x", "home"), Some("home"));
+        assert_eq!(in_the_way(&folders, "x", "a"), None);
+    }
+
+    #[test]
+    fn what_was_in_a_folder_follows_it() {
+        assert_eq!(moved("a/b", "a", Some("c/a")).as_deref(), Some("c/a/b"));
+        assert_eq!(moved("ab", "a", None).as_deref(), Some("ab"));
+        assert_eq!(moved("a/b", "a", None), None);
+    }
+
+    #[test]
+    fn a_typed_path_is_one_a_folder_can_have() {
+        assert_eq!(typed_path(" #Work / a ").as_deref(), Some("Work/a"));
+        for text in ["", " / ", "a//b", "../a", "#"] {
+            assert_eq!(typed_path(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn notes_go_along_with_a_folder_and_outlive_it() {
+        let profile = tempfile::tempdir().unwrap();
+        let store = Store::open(profile.path()).unwrap();
+        let files = store.files();
+        store.block_on(|db| async move {
+            let id = create_note(&db, "work/a").await.unwrap();
+            add_note_folder(&db, &id, "home").await.unwrap();
+            assert_eq!(
+                create_folder(&db, &files, "Home/b").await.unwrap(),
+                "home/b"
+            );
+            assert!(profile.path().join("sessions/home/b").is_dir());
+            assert!(
+                move_folder(&db, &files, "work/a", "home", false)
+                    .await
+                    .is_err()
+            );
+            move_folder(&db, &files, "work", "home/work", false)
+                .await
+                .unwrap();
+            let contents = load(&db).await.unwrap();
+            assert_eq!(contents.notes[0].folders, ["home/work/a", "home"]);
+            assert_eq!(
+                contents.folders,
+                ["home", "home/b", "home/work", "home/work/a"]
+            );
+
+            delete_folder(&db, &files, "home/work").await.unwrap();
+            let contents = load(&db).await.unwrap();
+            assert_eq!(contents.notes[0].folders, ["home"]);
+            assert_eq!(contents.folders, ["home", "home/b"]);
+            delete_folder(&db, &files, "home").await.unwrap();
+            let contents = load(&db).await.unwrap();
+            assert!(contents.notes[0].folders.is_empty() && contents.folders.is_empty());
+            assert!(!profile.path().join("sessions/home").exists());
+        });
+    }
+
+    #[test]
+    fn a_note_always_has_a_main_folder_while_it_is_in_one() {
+        let profile = tempfile::tempdir().unwrap();
+        let store = Store::open(profile.path()).unwrap();
+        store.block_on(|db| async move {
+            let id = create_note(&db, "").await.unwrap();
+            let folders = async || load(&db).await.unwrap().notes.remove(0).folders;
+            for path in ["b", "a", "c"] {
+                add_note_folder(&db, &id, path).await.unwrap();
+            }
+            assert_eq!(folders().await, ["b", "a", "c"]);
+            remove_note_folder(&db, &id, "b").await.unwrap();
+            assert_eq!(folders().await, ["a", "c"]);
+            move_note(&db, &id, "c").await.unwrap();
+            assert_eq!(folders().await, ["c"]);
+            remove_note_folder(&db, &id, "c").await.unwrap();
+            assert!(folders().await.is_empty());
+        });
+    }
+}

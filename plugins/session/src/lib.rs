@@ -1,11 +1,10 @@
+use anlg_note_library::{deletion, folder_catalog};
 use tauri::Wry;
 
 mod attachments;
 mod commands;
 mod conflicts;
 mod creation;
-mod deletion;
-mod folder_catalog;
 mod folder_materials;
 mod move_contents;
 mod participants;

@@ -1,22 +1,22 @@
-use std::collections::BTreeMap;
-
-use chrono::{Local, NaiveDate};
 use gpui::{
     Context, Entity, EventEmitter, Render, SharedString, Subscription, Window, div, prelude::*, px,
 };
 
+use super::{
+    new_task::{NewTask, NewTaskEvent},
+    overlays::{Anchor, Overlays},
+    page::{Page, page_title},
+    picker::{FolderChoices, Picker, folder_choices},
+    task_list::{Filter, GroupBy, TaskList, TaskListEvent, folder_chip, today, toggle_folder},
+};
 use crate::{
     i18n::{day, fill, tr, tr_in},
     library::Library,
-    store::{self, Contents, Store, Task},
+    store::{Contents, Place, folders, is_under},
     ui::{
         a11y::Accessible,
-        components::{
-            TEXT_XS, button, checkbox, chip, empty_state, field, segment, segments,
-            title_or_untitled,
-        },
-        input::{InputEvent, TextInput},
-        theme::{MEDIUM, MONO, radius, theme},
+        components::{TEXT_XS, chip, empty_state, segment, segments, title_or_untitled},
+        theme::{MEDIUM, radius, theme},
     },
 };
 
@@ -25,38 +25,6 @@ const RECENT_NOTES: usize = 4;
 pub enum TasksEvent {
     OpenNote(String),
     ShowNotes,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum Due {
-    Overdue,
-    Today,
-    Upcoming,
-    None,
-}
-
-impl Due {
-    pub fn of(due: &str, today: &str) -> Self {
-        match due {
-            "" => Self::None,
-            due if due < today => Self::Overdue,
-            due if due == today => Self::Today,
-            _ => Self::Upcoming,
-        }
-    }
-
-    fn label(self) -> SharedString {
-        match self {
-            Self::Overdue => tr("Overdue"),
-            Self::Today => tr("Due today"),
-            Self::Upcoming => tr("Upcoming"),
-            Self::None => tr("No due date"),
-        }
-    }
-}
-
-pub fn today() -> String {
-    Local::now().format("%Y-%m-%d").to_string()
 }
 
 pub fn due_count(contents: &Contents) -> usize {
@@ -70,215 +38,166 @@ pub fn due_count(contents: &Contents) -> usize {
 
 pub struct TasksPage {
     library: Entity<Library>,
-    input: Entity<TextInput>,
-    done: bool,
-    mine: bool,
-    error: Option<SharedString>,
-    _subscriptions: [Subscription; 2],
+    overlays: Entity<Overlays>,
+    new_task: Entity<NewTask>,
+    list: Entity<TaskList>,
+    folders_anchor: Anchor,
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<TasksEvent> for TasksPage {}
 
 impl TasksPage {
-    pub fn new(library: Entity<Library>, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| {
-            TextInput::new(tr("Add a task for today..."), cx)
-                .inline()
-                .text_size(px(13.))
-                .label(tr("New task"))
-        });
+    pub fn new(
+        library: Entity<Library>,
+        overlays: Entity<Overlays>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let new_task = cx.new(|cx| NewTask::new(library.clone(), overlays.clone(), None, cx));
+        let list =
+            cx.new(|cx| TaskList::new(library.clone(), overlays.clone(), Filter::default(), cx));
         let subscriptions = [
             cx.observe(&library, |_, _, cx| cx.notify()),
-            cx.subscribe(&input, |this, _, event, cx| {
-                if matches!(event, InputEvent::Submitted) {
-                    this.add(cx);
-                }
+            cx.observe(&list, |_, _, cx| cx.notify()),
+            cx.subscribe(&list, |_, _, event, cx| match event {
+                TaskListEvent::OpenNote(id) => cx.emit(TasksEvent::OpenNote(id.clone())),
+            }),
+            cx.subscribe(&new_task, |this, _, NewTaskEvent::Added(place), cx| {
+                // What was just written must not be hidden by the filter.
+                this.change_filter(cx, |filter| {
+                    filter.done = false;
+                    let shown = matches!(place, Place::Folder(path)
+                        if filter.folders.iter().any(|folder| is_under(path, folder)));
+                    if !shown {
+                        filter.folders.clear();
+                    }
+                });
             }),
         ];
         Self {
             library,
-            input,
-            done: false,
-            mine: false,
-            error: None,
+            overlays,
+            new_task,
+            list,
+            folders_anchor: Anchor::default(),
             _subscriptions: subscriptions,
         }
     }
 
-    fn add(&mut self, cx: &mut Context<Self>) {
-        let text = self.input.read(cx).buffer.text.trim().to_owned();
-        if text.is_empty() {
-            return;
-        }
-        self.done = false;
-        let kept = text.clone();
-        self.input
-            .update(cx, |input, cx| input.set_text(String::new(), cx));
-        self.write(
-            cx.global::<Store>()
-                .spawn(|db| async move { store::add_task(&db, &text, "").await }),
-            tr("Could not save the task."),
-            Some(kept),
-            cx,
-        );
+    fn change_filter(&self, cx: &mut Context<Self>, change: impl FnOnce(&mut Filter)) {
+        self.list
+            .update(cx, |list, cx| list.change_filter(change, cx));
     }
 
-    fn set_done(&mut self, id: String, done: bool, cx: &mut Context<Self>) {
-        self.write(
-            cx.global::<Store>()
-                .spawn(move |db| async move { store::set_task_done(&db, &id, done).await }),
-            tr("Could not update the task."),
-            None,
-            cx,
-        );
+    /// Goes on filtering by a folder that moved, and not by one that is gone.
+    pub fn follow_folder(&self, from: &str, to: Option<&str>, cx: &mut Context<Self>) {
+        self.change_filter(cx, |filter| {
+            let mut folders: Vec<String> = filter
+                .folders
+                .iter()
+                .filter_map(|path| folders::moved(path, from, to))
+                .collect();
+            folders.dedup();
+            filter.folders = folders;
+        });
     }
 
-    /// Says when a write failed, and gives back the text that would be lost.
-    fn write(
-        &mut self,
-        work: tokio::task::JoinHandle<anyhow::Result<()>>,
-        failed: SharedString,
-        text: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        self.error = None;
-        cx.spawn(async move |this, cx| {
-            if let Ok(Ok(())) = work.await {
-                return;
-            }
-            let _ = this.update(cx, |this, cx| {
-                this.error = Some(failed);
-                if let Some(text) = text {
-                    this.input.update(cx, |input, cx| {
-                        if input.buffer.text.is_empty() {
-                            input.set_text(text, cx);
-                        }
+    fn choose_folders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (library, list) = (self.library.clone(), self.list.clone());
+        let filtered = list.clone();
+        let picker = cx.new(|cx| {
+            Picker::new(
+                tr("Find a folder..."),
+                tr("No folder with this name."),
+                move |query, cx| {
+                    let options = FolderChoices {
+                        chosen: &filtered.read(cx).filter().folders,
+                        with_subfolders: true,
+                        ..Default::default()
+                    };
+                    folder_choices(&library.read(cx).contents().folders, query, options)
+                },
+                move |path, _, cx| {
+                    list.update(cx, |list, cx| {
+                        list.change_filter(|filter| toggle_folder(&mut filter.folders, path), cx);
                     });
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
+                },
+                cx,
+            )
+            .several()
+        });
+        let position = self.folders_anchor.below();
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_at(position, picker, window, cx);
+        });
     }
 
-    fn groups(&self, contents: &Contents) -> BTreeMap<Due, Vec<Task>> {
-        let today = today();
-        let mut groups: BTreeMap<Due, Vec<Task>> = BTreeMap::new();
-        for task in &contents.tasks {
-            if task.done == self.done && (!self.mine || task.owner_id == contents.owner_id) {
-                groups
-                    .entry(Due::of(&task.due, &today))
-                    .or_default()
-                    .push(task.clone());
-            }
-        }
-        for tasks in groups.values_mut() {
-            tasks.sort_by(|left, right| {
-                let due = if self.done {
-                    std::cmp::Ordering::Equal
-                } else {
-                    left.due.cmp(&right.due)
-                };
-                due.then_with(|| right.date.cmp(&left.date))
-            });
-        }
-        groups
-    }
-
-    fn render_task(
+    fn render_filters(
         &self,
-        task: &Task,
-        owner_id: &str,
+        filter: &Filter,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme(window);
-        let owner = if task.owner_id == owner_id {
-            Some(tr("Me"))
-        } else {
-            (!task.owner_name.is_empty()).then(|| task.owner_name.clone().into())
-        };
-        let due = NaiveDate::parse_from_str(&task.due, "%Y-%m-%d")
-            .ok()
-            .map(|date| fill(tr("Due {due}"), "due", &day(date, false)));
-        let overdue = !task.done && Due::of(&task.due, &today()) == Due::Overdue;
-        let folders = task
-            .folders
-            .iter()
-            .map(|path| path.replace('/', " / "))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let note = (!task.note_id.is_empty()).then(|| title_or_untitled(&task.note_title));
-        let toggle = (task.id.clone(), !task.done);
-        let note_id = task.note_id.clone();
-        let opens = !note_id.is_empty();
-        div()
-            .flex()
-            .items_start()
-            .gap_3()
-            .px_2()
-            .py_2()
-            .rounded(radius::LG)
-            .hover(|view| view.bg(colors.overlay_hover))
-            .child(
-                checkbox(
-                    SharedString::from(format!("done-{}", task.id)),
-                    if task.done {
-                        tr("Mark as open")
-                    } else {
-                        tr("Mark as done")
-                    },
-                    task.done,
-                    window,
-                )
-                .mt(px(3.))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.set_done(toggle.0.clone(), toggle.1, cx);
-                })),
+        let has_folders = !self.library.read(cx).contents().folders.is_empty();
+        let chosen = filter.folders.iter().map(|path| {
+            let left = path.clone();
+            folder_chip(
+                path,
+                fill(tr("Stop filtering by {path}"), "path", path),
+                true,
+                window,
+                cx.listener(move |this, _, _, cx| {
+                    this.change_filter(cx, |filter| toggle_folder(&mut filter.folders, &left));
+                }),
             )
+        });
+        let ways = [
+            ("group-due", tr("Due date"), GroupBy::Due),
+            ("group-folder", tr("Folder"), GroupBy::Folder),
+            ("group-note", tr("Note"), GroupBy::Note),
+        ]
+        .map(|(id, label, way)| {
+            chip(id, label, filter.group_by == way, window).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.change_filter(cx, |filter| filter.group_by = way);
+                },
+            ))
+        });
+        div()
+            .id("task-filters")
+            .a11y_group(gpui::Role::Group, tr("Filter tasks"))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                chip("only-mine", tr("Only mine"), filter.mine, window).on_click(cx.listener(
+                    |this, _, _, cx| this.change_filter(cx, |filter| filter.mine = !filter.mine),
+                )),
+            )
+            .when(has_folders, |view| {
+                view.child(
+                    chip(
+                        "task-folders",
+                        tr("Folders"),
+                        !filter.folders.is_empty(),
+                        window,
+                    )
+                    .relative()
+                    .child(self.folders_anchor.track())
+                    .on_click(cx.listener(|this, _, window, cx| this.choose_folders(window, cx))),
+                )
+            })
+            .children(chosen)
+            .child(div().mx_1().w(px(1.)).h_4().bg(colors.border_base))
             .child(
                 div()
-                    .id(SharedString::from(format!("task-{}", task.id)))
-                    .min_w_0()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .when(opens, |view| {
-                        view.a11y_button(task.text.clone())
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(TasksEvent::OpenNote(note_id.clone()));
-                            }))
-                    })
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .line_height(px(20.))
-                            .when(task.done, |view| {
-                                view.text_color(colors.text_muted).line_through()
-                            })
-                            .child(task.text.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_x_3()
-                            .text_size(TEXT_XS)
-                            .line_height(px(16.))
-                            .text_color(colors.text_muted)
-                            .children(owner.map(|owner: SharedString| div().child(owner)))
-                            .children(due.map(|due| {
-                                div()
-                                    .when(overdue, |view| view.text_color(colors.danger))
-                                    .child(due)
-                            }))
-                            .when(!folders.is_empty(), |view| view.child(div().child(folders)))
-                            .children(note.map(|note| div().child(note))),
-                    ),
+                    .text_size(TEXT_XS)
+                    .text_color(colors.text_muted)
+                    .child(tr("Group by")),
             )
+            .children(ways)
     }
 
     fn recent_notes(
@@ -378,186 +297,62 @@ impl TasksPage {
 
 impl Render for TasksPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = theme(window);
         let library = self.library.read(cx);
         let loaded = library.loaded();
         let contents = library.contents();
-        let groups = self.groups(&contents);
-        let wide = window.viewport_size().width >= px(1000.);
-        let sections: Vec<_> = groups
-            .iter()
-            .map(|(due, tasks)| {
-                let rows: Vec<_> = tasks
-                    .iter()
-                    .map(|task| self.render_task(task, &contents.owner_id, window, cx))
-                    .collect();
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .px_2()
-                            .flex()
-                            .gap_1()
-                            .text_size(TEXT_XS)
-                            .font_weight(MEDIUM)
-                            .text_color(if *due == Due::Overdue && !self.done {
-                                colors.danger
-                            } else {
-                                colors.text_muted
-                            })
-                            .child(due.label())
-                            .child(
-                                div()
-                                    .font_family(MONO)
-                                    .text_color(colors.text_faint)
-                                    .child(tasks.len().to_string()),
-                            ),
-                    )
-                    .children(rows)
-            })
-            .collect();
-        let empty = sections.is_empty().then(|| {
-            if self.done {
-                empty_state("ListChecksIcon", tr("Nothing done yet"), None, window)
-            } else if self.mine {
-                empty_state("ListChecksIcon", tr("Nothing with your name"), None, window)
+        let filter = self.list.read(cx).filter().clone();
+        let empty = (loaded && self.list.read(cx).is_empty(cx)).then(|| {
+            let (title, more) = if filter.done {
+                (tr("Nothing done yet"), None)
+            } else if !filter.folders.is_empty() {
+                (tr("No open task in these folders"), None)
+            } else if filter.mine && !contents.tasks.is_empty() {
+                (tr("Nothing with your name"), None)
             } else {
-                empty_state(
-                    "ListChecksIcon",
-                    tr("No open tasks"),
-                    Some(tr("Tasks from your meetings appear here on their own. You can also write one above.")),
-                    window,
-                )
-            }
+                let more = tr("Tasks from your meetings appear here on their own. You can also write one above.");
+                (tr("No open tasks"), Some(more))
+            };
+            empty_state("ListChecksIcon", title, more, window)
         });
-        div()
-            .id("tasks-page")
-            .size_full()
-            .overflow_y_scroll()
-            .flex()
-            .justify_center()
+        let wide = window.viewport_size().width >= px(1000.);
+        let states = [
+            ("tasks-open", tr_in("task status", "Open"), false),
+            ("tasks-done", tr_in("task status", "Done"), true),
+        ]
+        .map(|(id, label, done)| {
+            segment(id, label, filter.done == done, window).on_click(cx.listener(
+                move |this, _, _, cx| this.change_filter(cx, |filter| filter.done = done),
+            ))
+        });
+        Page::new("tasks-page")
+            .wide()
             .child(
                 div()
-                    .w_full()
-                    .max_w(px(1024.))
-                    .h_auto()
-                    .px_8()
-                    .py_10()
                     .flex()
-                    .flex_col()
-                    .gap_6()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .child(
-                                div()
-                                    .id("tasks-title")
-                                    .a11y_heading(tr("Tasks"), 1)
-                                    .flex_1()
-                                    .text_size(px(20.))
-                                    .line_height(px(28.))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .child(tr("Tasks")),
-                            )
-                            .child(
-                                segments(tr("Status"), window)
-                                    .child(
-                                        segment(
-                                            "tasks-open",
-                                            tr_in("task status", "Open"),
-                                            !self.done,
-                                            window,
-                                        )
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.done = false;
-                                                cx.notify();
-                                            }),
-                                        ),
-                                    )
-                                    .child(
-                                        segment(
-                                            "tasks-done",
-                                            tr_in("task status", "Done"),
-                                            self.done,
-                                            window,
-                                        )
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.done = true;
-                                                cx.notify();
-                                            }),
-                                        ),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_start()
-                            .gap_10()
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_5()
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .gap_2()
-                                            .child(field(self.input.clone(), None, window))
-                                            .child(
-                                                button("add-task", tr("Add"), "PlusIcon", window)
-                                                    .flex_shrink_0()
-                                                    .on_click(
-                                                        cx.listener(|this, _, _, cx| this.add(cx)),
-                                                    ),
-                                            ),
-                                    )
-                                    .children(self.error.clone().map(|error| {
-                                        div()
-                                            .id("tasks-error")
-                                            .a11y_status(error.clone(), true)
-                                            .text_size(px(13.))
-                                            .text_color(colors.danger)
-                                            .child(error)
-                                    }))
-                                    .child(
-                                        div().flex().child(
-                                            chip("only-mine", tr("Only mine"), self.mine, window)
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.mine = !this.mine;
-                                                    cx.notify();
-                                                })),
-                                        ),
-                                    )
-                                    .children(sections)
-                                    .children(empty.filter(|_| loaded)),
-                            )
-                            .when(wide, |view| {
-                                view.child(self.recent_notes(&contents, window, cx))
-                            }),
-                    ),
+                    .items_center()
+                    .child(page_title(tr("Tasks")).flex_1())
+                    .child(segments(tr("Status"), window).children(states)),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Due;
-
-    #[test]
-    fn due_dates_group_against_today() {
-        let of = |due| Due::of(due, "2026-12-28");
-        assert_eq!(of("2026-12-27"), Due::Overdue);
-        assert_eq!(of("2026-12-28"), Due::Today);
-        assert_eq!(of("2027-01-01"), Due::Upcoming);
-        assert_eq!(of(""), Due::None);
-        assert!(Due::Overdue < Due::Today && Due::Upcoming < Due::None);
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap_10()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap_5()
+                            .child(self.new_task.clone())
+                            .child(self.render_filters(&filter, window, cx))
+                            .child(self.list.clone())
+                            .children(empty),
+                    )
+                    .when(wide, |view| {
+                        view.child(self.recent_notes(&contents, window, cx))
+                    }),
+            )
     }
 }

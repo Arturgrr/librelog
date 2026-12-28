@@ -1,12 +1,19 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Mutex, PoisonError,
+    atomic::{AtomicUsize, Ordering},
+};
 
+use chrono::Locale;
 use gpui::SharedString;
+use intl_pluralrules::{PluralCategory, PluralRuleType, PluralRules};
 
 include!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
 
 const SOURCE: &str = "en";
 
 static ACTIVE: AtomicUsize = AtomicUsize::new(usize::MAX);
+/// How the names of days and months are written.
+static DATES: Mutex<Locale> = Mutex::new(Locale::en_US);
 
 /// Shows the interface in `language`, a tag such as `pt-BR`, or in English when
 /// there is no translation for it.
@@ -22,6 +29,52 @@ pub fn set_language(language: &str) {
         .or_else(|| CATALOGS.iter().position(|(locale, _)| *locale == SOURCE))
         .expect("the source catalog");
     ACTIVE.store(index, Ordering::Relaxed);
+    let tag = language
+        .split('.')
+        .next()
+        .unwrap_or(SOURCE)
+        .replace('-', "_");
+    *DATES.lock().unwrap_or_else(PoisonError::into_inner) =
+        [tag, format!("{base}_{}", base.to_uppercase())]
+            .iter()
+            .find_map(|name| Locale::try_from(name.as_str()).ok())
+            .unwrap_or(Locale::en_US);
+}
+
+fn dates() -> Locale {
+    *DATES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `December 2026`.
+pub fn month_name(date: chrono::NaiveDate) -> String {
+    date.format_localized("%B %Y", dates()).to_string()
+}
+
+/// `Mon`.
+pub fn weekday_name(date: chrono::NaiveDate) -> String {
+    date.format_localized("%a", dates()).to_string()
+}
+
+/// Whether calendars there start the week on Sunday.
+pub fn starts_on_sunday() -> bool {
+    let name = format!("{:?}", dates());
+    matches!(
+        name.rsplit('_').next(),
+        Some(
+            "US" | "BR"
+                | "CA"
+                | "MX"
+                | "CO"
+                | "PE"
+                | "JP"
+                | "KR"
+                | "TW"
+                | "HK"
+                | "IN"
+                | "IL"
+                | "ZA"
+        )
+    )
 }
 
 pub fn language() -> &'static str {
@@ -45,6 +98,41 @@ pub fn tr_in(context: &'static str, message: &'static str) -> SharedString {
 
 pub fn fill(message: SharedString, name: &str, value: &str) -> SharedString {
     message.replace(&format!("{{{name}}}"), value).into()
+}
+
+/// The form of a plural message for `count`, with `#` replaced by it.
+pub fn plural(message: SharedString, count: usize) -> SharedString {
+    let category = language()
+        .parse::<unic_langid::LanguageIdentifier>()
+        .ok()
+        .and_then(|language| PluralRules::create(language, PluralRuleType::CARDINAL).ok())
+        .and_then(|rules| rules.select(count).ok())
+        .unwrap_or(if count == 1 {
+            PluralCategory::ONE
+        } else {
+            PluralCategory::OTHER
+        });
+    let wanted = match category {
+        PluralCategory::ZERO => "zero",
+        PluralCategory::ONE => "one",
+        PluralCategory::TWO => "two",
+        PluralCategory::FEW => "few",
+        PluralCategory::MANY => "many",
+        PluralCategory::OTHER => "other",
+    };
+    let form = plural_form(&message, wanted)
+        .or_else(|| plural_form(&message, "other"))
+        .unwrap_or(&message);
+    form.replace('#', &count.to_string()).into()
+}
+
+/// The text of `name` in `{count, plural, one {…} other {…}}`.
+fn plural_form<'a>(message: &'a str, name: &str) -> Option<&'a str> {
+    let forms = message.split_once(" plural,")?.1;
+    forms.split('}').find_map(|form| {
+        let (form, text) = form.split_once('{')?;
+        (form.trim() == name).then_some(text)
+    })
 }
 
 /// A day in the order the language writes it, without the year when `short`.
@@ -88,6 +176,14 @@ mod tests {
         assert_eq!(text("Tasks"), Some("Tarefas"));
         assert_eq!(text("task status\u{4}Done"), Some("Concluídas"));
         assert!(CATALOGS.iter().all(|(_, messages)| messages.is_sorted()));
+    }
+
+    #[test]
+    fn a_plural_uses_the_form_of_the_count() {
+        let message = "{days, plural, one {# day left} other {# days left}}";
+        assert_eq!(plural(message.into(), 1), "1 day left");
+        assert_eq!(plural(message.into(), 30), "30 days left");
+        assert_eq!(plural_form(message, "few"), None);
     }
 
     #[test]
