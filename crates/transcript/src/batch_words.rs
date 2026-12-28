@@ -1,7 +1,7 @@
 //! The words of a batch transcription as a transcript keeps them: spaced as the transcript has
 //! them, in whole milliseconds, each saying where its timing comes from.
 
-use owhisper_interface::{batch, stream};
+use owhisper_interface::batch;
 use serde_json::Value;
 
 const SHARED_MIC_CHANNEL: i32 = 2;
@@ -9,9 +9,7 @@ const SYNTHETIC_WORD_SECONDS: f64 = 0.4;
 const MIN_WORD_SECONDS: f64 = 0.05;
 
 /// Where the timing of a word comes from.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum WordTimingSource {
     ProviderWord,
@@ -32,15 +30,10 @@ pub struct BatchWordTiming {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct BatchWordMetadata {
     pub timing: BatchWordTiming,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub confidence: Option<f64>,
     /// Said into the microphone of an in-person meeting, so a save keeps it on the shared
     /// channel instead of giving it back to the owner's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_mic: Option<bool>,
-    /// The language the model heard, where it says.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -55,15 +48,6 @@ pub struct BatchTranscriptWord {
     pub metadata: BatchWordMetadata,
 }
 
-/// The words of one stretch of a transcription still under way.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
-pub struct BatchTranscriptSegment {
-    pub channel: i32,
-    /// These are all the words of the channel, not only of their stretch of it.
-    pub whole_channel: bool,
-    pub words: Vec<BatchTranscriptWord>,
-}
-
 /// A word before its text is spaced.
 struct Entry {
     text: String,
@@ -71,7 +55,6 @@ struct Entry {
     end: f64,
     channel: i32,
     speaker: Option<i32>,
-    confidence: Option<f64>,
     timing: BatchWordTiming,
 }
 
@@ -112,7 +95,6 @@ pub fn batch_response_words(response: &batch::Response) -> Vec<BatchTranscriptWo
                     end: word.end,
                     channel: word.channel,
                     speaker: word.speaker.and_then(|speaker| i32::try_from(speaker).ok()),
-                    confidence: None,
                     timing: timing(source),
                 })
                 .collect()
@@ -138,71 +120,6 @@ pub fn batch_response_words(response: &batch::Response) -> Vec<BatchTranscriptWo
         all.append(&mut words);
     }
     all
-}
-
-/// What one update of a transcription under way adds; nothing when it holds no words.
-pub fn batch_segment(response: &stream::StreamResponse) -> Option<BatchTranscriptSegment> {
-    let stream::StreamResponse::TranscriptResponse {
-        start,
-        duration,
-        from_finalize,
-        channel,
-        channel_index,
-        ..
-    } = response
-    else {
-        return None;
-    };
-    let channel_index = *channel_index.first()?;
-    let alternative = channel.alternatives.first()?;
-    let entries = if alternative.words.is_empty() {
-        spread_words(
-            &alternative.transcript,
-            channel_index,
-            *start,
-            Some(*duration),
-            WordTimingSource::ProviderSegmentInterpolated,
-        )
-    } else {
-        alternative
-            .words
-            .iter()
-            .map(|word| Entry {
-                text: word
-                    .punctuated_word
-                    .as_ref()
-                    .unwrap_or(&word.word)
-                    .to_owned(),
-                start: word.start,
-                end: word.end,
-                channel: channel_index,
-                speaker: word.speaker,
-                confidence: known_confidence(word.confidence),
-                timing: timing(WordTimingSource::ProviderWord),
-            })
-            .collect()
-    };
-    let mut words = into_words(entries, &alternative.transcript);
-    if words.is_empty() {
-        return None;
-    }
-    // Dictation offers to switch to it.
-    let language = alternative.languages.first().or_else(|| {
-        alternative
-            .words
-            .iter()
-            .find_map(|word| word.language.as_ref().filter(|language| !language.is_empty()))
-    });
-    if let Some(language) = language.filter(|language| !language.is_empty()) {
-        for word in &mut words {
-            word.metadata.language = Some(language.clone());
-        }
-    }
-    Some(BatchTranscriptSegment {
-        channel: channel_index,
-        whole_channel: *from_finalize,
-        words,
-    })
 }
 
 fn timing(source: WordTimingSource) -> BatchWordTiming {
@@ -255,7 +172,6 @@ fn spread_words(
             end: start + ((index + 1) as f64 / count) * duration,
             channel,
             speaker: None,
-            confidence: None,
             timing: timing(source),
         })
         .collect()
@@ -268,7 +184,12 @@ fn attach_chunk_starts(entries: &mut [Entry], chunks: &Value, channel: i32) {
         .into_iter()
         .flatten()
         .filter(|chunk| chunk["channel"].as_f64() == Some(f64::from(channel)))
-        .filter_map(|chunk| Some((chunk["start_seconds"].as_f64()?, chunk["end_seconds"].as_f64()?)))
+        .filter_map(|chunk| {
+            Some((
+                chunk["start_seconds"].as_f64()?,
+                chunk["end_seconds"].as_f64()?,
+            ))
+        })
         .filter(|(start, end)| end > start)
         .collect();
     let mut ordered = chunks.clone();
@@ -325,19 +246,11 @@ fn into_words(entries: Vec<Entry>, transcript: &str) -> Vec<BatchTranscriptWord>
                 speaker_index: entry.speaker,
                 metadata: BatchWordMetadata {
                     timing: entry.timing,
-                    confidence: entry.confidence,
                     shared_mic: None,
-                    language: None,
                 },
             }
         })
         .collect()
-}
-
-/// Many providers send a placeholder (always 1, or always 0), so only what lies between them
-/// tells words apart.
-fn known_confidence(confidence: f64) -> Option<f64> {
-    (confidence > 0.0 && confidence < 1.0).then(|| (confidence * 100.0).round() / 100.0)
 }
 
 /// Halves round up, also below zero.

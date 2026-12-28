@@ -29,8 +29,7 @@ pub use batch_refine::{
     refine_batch_transcript, render_input_from_stored,
 };
 pub use batch_words::{
-    BatchTranscriptSegment, BatchTranscriptWord, BatchWordMetadata, BatchWordTiming,
-    WordTimingSource, batch_response_words, batch_segment,
+    BatchTranscriptWord, BatchWordMetadata, BatchWordTiming, WordTimingSource, batch_response_words,
 };
 pub use label::{SpeakerLabelContext, SpeakerLabeler, render_speaker_label};
 pub use live_materialize::{
