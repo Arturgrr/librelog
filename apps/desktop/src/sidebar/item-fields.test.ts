@@ -1,51 +1,34 @@
 import { describe, expect, it } from "vitest";
 
-import { parseSessionTagNames, resolveSidebarItemMeta } from "./item-fields";
+import { parseFolderList, sidebarItemFolders } from "./item-fields";
 
-describe("parseSessionTagNames", () => {
-  it("trims, dedupes, and sorts JSON tag names", () => {
+describe("parseFolderList", () => {
+  it("trims, dedupes, and sorts JSON folder names", () => {
     expect(
-      parseSessionTagNames(JSON.stringify(["prep", " launch", "prep"])),
+      parseFolderList(JSON.stringify(["prep", " launch", "prep"])),
     ).toEqual(["launch", "prep"]);
   });
 
-  it("keeps commas that belong to a tag name", () => {
-    expect(
-      parseSessionTagNames(JSON.stringify(["launch, prep", "design"])),
-    ).toEqual(["design", "launch, prep"]);
+  it("keeps commas that belong to a folder name", () => {
+    expect(parseFolderList(JSON.stringify(["launch, prep", "design"]))).toEqual(
+      ["design", "launch, prep"],
+    );
   });
 
-  it("returns no tags for empty or invalid input", () => {
-    expect(parseSessionTagNames(null)).toEqual([]);
-    expect(parseSessionTagNames("")).toEqual([]);
-    expect(parseSessionTagNames("not-json")).toEqual([]);
-    expect(parseSessionTagNames(JSON.stringify({ name: "launch" }))).toEqual(
-      [],
-    );
+  it("returns no folders for empty or invalid input", () => {
+    expect(parseFolderList(null)).toEqual([]);
+    expect(parseFolderList("")).toEqual([]);
+    expect(parseFolderList("not-json")).toEqual([]);
+    expect(parseFolderList(JSON.stringify({ name: "launch" }))).toEqual([]);
   });
 });
 
-describe("resolveSidebarItemMeta", () => {
-  it.each([
-    ["shows the folder by default", true, false, "date", "CS 101/week-3", []],
-    [
-      "hides the folder when grouped by folder",
-      true,
-      true,
-      "folder",
-      "",
-      ["launch"],
-    ],
-    ["omits fields the user turned off", false, false, "date", "", []],
-  ] as const)("%s", (_, showFolder, showTags, groupBy, folder, tags) => {
-    expect(
-      resolveSidebarItemMeta({
-        folderId: "CS 101/week-3",
-        tags: ["launch"],
-        showFolder,
-        showTags,
-        groupBy,
-      }),
-    ).toEqual({ folder, tags });
-  });
+it("lists the note's main folder before the others", () => {
+  expect(
+    sidebarItemFolders({ folder_id: "Work", extra_folder_ids: ["Client"] }),
+  ).toEqual(["Work", "Client"]);
+  expect(
+    sidebarItemFolders({ folder_id: "", extra_folder_ids: ["Client"] }),
+  ).toEqual(["Client"]);
+  expect(sidebarItemFolders({})).toEqual([]);
 });

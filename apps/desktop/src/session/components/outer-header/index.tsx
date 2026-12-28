@@ -12,8 +12,6 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { cn } from "@anlg/utils";
 
 import { Backlinks } from "../backlinks";
-import { FolderPicker } from "../folder-picker";
-import { FolderSuggestion } from "../folder-suggestion";
 import { RecordingIcon, useHasTranscript } from "../shared";
 import { TitleInput } from "../title-input";
 import { MeetingAudioSourcePicker } from "./audio-source";
@@ -52,10 +50,7 @@ export function OuterHeader({
   const showWindowControlsGutter = useWindowControlsGutter();
   const isRecording =
     sessionMode === "active" || sessionMode === "running_batch";
-  const isLiveMeeting = isRecording || sessionMode === "finalizing";
   const meetingOver = !isRecording && (hasTranscript || audioExists);
-  const showFolderBreadcrumb =
-    Boolean(tab) && !viewSwitcher && !isLiveMeeting && !meetingOver;
 
   return (
     <div
@@ -72,27 +67,10 @@ export function OuterHeader({
     >
       {viewSwitcher}
       {tab ? (
-        <div
-          className={cn([
-            "flex min-w-0 shrink items-center gap-1",
-            !showFolderBreadcrumb && "ml-2",
-          ])}
-        >
-          {showFolderBreadcrumb ? (
-            <>
-              <FolderPicker sessionId={sessionId} />
-              <span
-                aria-hidden="true"
-                className="text-muted-foreground shrink-0"
-              >
-                /
-              </span>
-            </>
-          ) : null}
+        <div className="ml-2 flex min-w-0 shrink items-center gap-1">
           <div className="max-w-56 min-w-0 shrink">
             <TitleInput key={tab.id} tab={tab} variant="breadcrumb" />
           </div>
-          <FolderSuggestion sessionId={sessionId} />
           <Backlinks sessionId={sessionId} />
         </div>
       ) : null}
@@ -105,9 +83,6 @@ export function OuterHeader({
         data-tauri-drag-region
         className="relative z-10 flex shrink-0 items-center pr-1"
       >
-        {!showFolderBreadcrumb && (
-          <FolderPicker sessionId={sessionId} align="end" />
-        )}
         <HeaderMeetingControl
           sessionId={sessionId}
           sessionMode={sessionMode}

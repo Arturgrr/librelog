@@ -23,35 +23,29 @@ export const SETTINGS_INDEX = {
     title: msg`What's new`,
     keywords: msg`release notes changelog version`,
   },
-  "suggest-tags": {
+  "suggest-folders": {
     tab: "notes",
-    section: "folders-and-tags",
-    title: msg`Suggest tags for each note`,
-    keywords: msg`tag tags label organize ai`,
+    section: "folders",
+    title: msg`Suggest folders for each note`,
+    keywords: msg`folder tag label organize move ai`,
   },
-  "suggest-new-tags": {
+  "suggest-new-folders": {
     tab: "notes",
-    section: "folders-and-tags",
-    title: msg`Suggest new tags too`,
-    keywords: msg`tag create`,
+    section: "folders",
+    title: msg`Suggest new folders too`,
+    keywords: msg`folder tag create`,
   },
-  "accept-suggested-tags": {
+  "accept-suggested-folders": {
     tab: "notes",
-    section: "folders-and-tags",
-    title: msg`Add suggested tags by itself`,
-    keywords: msg`tag automatic accept`,
+    section: "folders",
+    title: msg`Use suggested folders by itself`,
+    keywords: msg`folder tag automatic accept`,
   },
-  "tasks-inherit-tags": {
+  "folders-of-captures-and-dictations": {
     tab: "notes",
-    section: "folders-and-tags",
-    title: msg`Tasks take the tags of their note`,
-    keywords: msg`tag inherit task`,
-  },
-  "tag-captures-and-dictations": {
-    tab: "notes",
-    section: "folders-and-tags",
-    title: msg`Tags on captures and dictations`,
-    keywords: msg`tag screenshot dictation`,
+    section: "folders",
+    title: msg`Folders on captures and dictations`,
+    keywords: msg`folder tag screenshot dictation`,
   },
   "start-at-login": {
     tab: "app",
@@ -840,12 +834,6 @@ export const SETTINGS_INDEX = {
     section: "models",
     title: msg`Fallback summary model`,
     keywords: msg`backup second model summary title fails error retry`,
-  },
-  "suggest-folder": {
-    tab: "notes",
-    section: "folders-and-tags",
-    title: msg`Suggest a folder`,
-    keywords: msg`folder file organize summary AI move`,
   },
   "meeting-shortcut": {
     tab: "shortcuts",

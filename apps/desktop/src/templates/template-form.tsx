@@ -26,10 +26,14 @@ import {
 import { SectionsList } from "./sections-editor";
 import { TemplateIconPicker } from "./template-icon-picker";
 
+import {
+  addItemFolder,
+  removeItemFolder,
+  useItemFolders,
+} from "~/folders/membership";
+import { FolderPills } from "~/folders/picker";
 import { useSetSettingValue } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
-import { addItemTags, removeItemTag, useItemTags } from "~/tags/queries";
-import { TagRow } from "~/tags/tag-picker";
 
 function parseTargets(value: string) {
   return value
@@ -145,23 +149,23 @@ function TemplateTargetsInput({
   );
 }
 
-/** The tags whose notes start with this template, when no folder says otherwise. */
-function TemplateTags({ templateId }: { templateId: string }) {
+/** The folders whose notes follow this template, when none has its own. */
+function TemplateFolders({ templateId }: { templateId: string }) {
   const { t } = useLingui();
-  const tags = useItemTags("template").get(templateId) ?? [];
+  const folders = useItemFolders("template").get(templateId) ?? [];
   return (
     <div className="mt-4 flex flex-col gap-1.5">
       <h4 className="text-xs font-semibold">
-        <Trans>Use for notes with these tags</Trans>
+        <Trans>Use for notes in these folders</Trans>
       </h4>
-      <TagRow
-        label={t`Tags that use this template`}
-        tags={tags}
-        onAdd={(tag) => void addItemTags("template", templateId, [tag])}
-        onRemove={(tag) => void removeItemTag("template", templateId, tag)}
+      <FolderPills
+        label={t`Folders that use this template`}
+        folders={folders}
+        onAdd={(path) => void addItemFolder("template", templateId, path)}
+        onRemove={(path) => void removeItemFolder("template", templateId, path)}
       />
       <p className="text-muted-foreground text-xs">
-        <Trans>Their subtags count too.</Trans>
+        <Trans>Their subfolders count too.</Trans>
       </p>
     </div>
   );
@@ -363,7 +367,7 @@ export function TemplateForm({
             </form.Field>
           </div>
 
-          <TemplateTags templateId={id} />
+          <TemplateFolders templateId={id} />
 
           <form.Field name="sections">
             {(field) => (

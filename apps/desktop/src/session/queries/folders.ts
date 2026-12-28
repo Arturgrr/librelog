@@ -31,6 +31,9 @@ export const FOLDER_PATHS_SQL = `
     UNION
     SELECT folder_path
     FROM session_extra_folders
+    UNION
+    SELECT folder_path
+    FROM item_folders
   )
 `;
 

@@ -169,6 +169,10 @@ pub(crate) async fn restore_backup(
     )
     .await
     .map_err(Error::from)?;
+    // A backup from before tags became folders brings tags.
+    anlg_db_app::file_tags_into_folders(library.db.pool())
+        .await
+        .map_err(|error| error.to_string())?;
     for failure in &restored.failures {
         tracing::warn!(reason = %failure.reason, "not restored from the backup");
     }

@@ -1,10 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { platform } from "@tauri-apps/plugin-os";
-import { useState } from "react";
 
 import { commands as listenerCommands } from "@anlg/plugin-transcription";
-import { Hash } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import {
   Select,
@@ -57,7 +55,8 @@ import { SettingsPage, SettingsSection } from "./page";
 import { SettingToggle } from "./toggle";
 
 import { useFoldersWithDefaults } from "~/folders/defaults";
-import { EditFolderDialog } from "~/folders/edit-dialog";
+import { useFolderDialog } from "~/folders/dialog-state";
+import { FolderLine } from "~/folders/pill";
 import { folderDisplayName } from "~/session/folders";
 import { useSetSettingValue } from "~/settings/queries";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
@@ -65,8 +64,6 @@ import { useConfigValue } from "~/shared/config";
 import { RowButton, RowCard } from "~/shared/ui/page";
 import { ShortcutGroup } from "~/shortcuts/group";
 import { useTabs } from "~/store/zustand/tabs";
-import { useTagDialog } from "~/tags/dialogs";
-import { TagName } from "~/tags/tag";
 import { useUserTemplates } from "~/templates/queries";
 
 /** Everything about meetings and notes, from the models to where audio goes. */
@@ -75,7 +72,9 @@ export function SettingsNotes() {
   return (
     <SettingsPage
       title={<Trans>AI notes</Trans>}
-      lead={<Trans>From the recording to the summary, tags and tasks.</Trans>}
+      lead={
+        <Trans>From the recording to the summary, folders and tasks.</Trans>
+      }
       sections={[
         {
           id: "models",
@@ -83,9 +82,9 @@ export function SettingsNotes() {
           content: <ModelsAndSummary />,
         },
         {
-          id: "folders-and-tags",
-          label: t`Folders and tags`,
-          content: <FoldersAndTags />,
+          id: "folders",
+          label: t`Folders`,
+          content: <Folders />,
         },
         { id: "recording", label: t`Recording`, content: <Recording /> },
         {
@@ -215,93 +214,24 @@ function DefaultTemplateSetting() {
   );
 }
 
-function FoldersAndTags() {
+function Folders() {
   const suggest = useConfigValue("summary_suggest_tags");
-  const organize = useTagDialog((state) => state.show);
   const openNew = useTabs((state) => state.openNew);
-  const folders = useFoldersWithDefaults().filter(
-    ({ tags }) => tags.length > 0,
+  const showDialog = useFolderDialog((state) => state.show);
+  const withDefaults = useFoldersWithDefaults().filter(
+    ({ folders }) => folders.length > 0,
   );
-  const [editing, setEditing] = useState<string | null>(null);
 
   return (
     <>
       <SettingsSection
-        title={<Trans>Tags</Trans>}
+        title={<Trans>Folders of each note</Trans>}
         description={
           <Trans>
-            Write # in a note or use the row under its title. A slash makes a
-            subtag, as in project/checkout.
+            A note can be in several. Write # in it or use the row under its
+            title. A slash makes a subfolder, as in project/checkout.
           </Trans>
         }
-        action={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => organize({ kind: "organize" })}
-          >
-            <Hash size={14} />
-            <Trans>Organize tags</Trans>
-          </Button>
-        }
-      >
-        <SettingToggle
-          setting="summary_suggest_tags"
-          id="suggest-tags"
-          title={<Trans>Suggest tags for each note</Trans>}
-          description={
-            <Trans>
-              After the summary, your Intelligence model picks tags that fit.
-              You accept or dismiss each one.
-            </Trans>
-          }
-        />
-        {suggest ? (
-          <>
-            <SettingToggle
-              setting="summary_suggest_new_tags"
-              id="suggest-new-tags"
-              title={<Trans>Suggest new tags too</Trans>}
-              description={
-                <Trans>
-                  When off, only tags you already have are suggested.
-                </Trans>
-              }
-            />
-            <SettingToggle
-              setting="summary_accept_tags"
-              id="accept-suggested-tags"
-              title={<Trans>Add suggested tags by itself</Trans>}
-              description={
-                <Trans>Skips asking you. You can still remove them.</Trans>
-              }
-            />
-          </>
-        ) : null}
-        <SettingToggle
-          setting="tasks_inherit_note_tags"
-          id="tasks-inherit-tags"
-          title={<Trans>Tasks take the tags of their note</Trans>}
-          description={
-            <Trans>
-              A task shows its note's tags and is found by them. It can also
-              have its own.
-            </Trans>
-          }
-        />
-        <SettingToggle
-          setting="tag_captures_and_dictations"
-          id="tag-captures-and-dictations"
-          title={<Trans>Tags on captures and dictations</Trans>}
-          description={
-            <Trans>
-              Tag them too, so a tag's page gathers everything about a subject.
-            </Trans>
-          }
-        />
-      </SettingsSection>
-      <SettingsSection
-        title={<Trans>Folders</Trans>}
         action={
           <Button
             size="sm"
@@ -313,52 +243,77 @@ function FoldersAndTags() {
         }
       >
         <SettingToggle
-          setting="summary_suggest_folder"
-          id="suggest-folder"
-          title={<Trans>Suggest a folder</Trans>}
+          setting="summary_suggest_tags"
+          id="suggest-folders"
+          title={<Trans>Suggest folders for each note</Trans>}
           description={
             <Trans>
-              After the summary of a meeting in no folder, ask your Intelligence
-              model which of your folders fits it, and offer to move it there.
+              After the summary, your Intelligence model picks folders that fit.
+              You accept or dismiss each one.
             </Trans>
           }
         />
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">
-            <Trans>Tags of each folder</Trans>
-          </h3>
-          <p className="text-muted-foreground text-xs">
+        {suggest ? (
+          <>
+            <SettingToggle
+              setting="summary_suggest_new_tags"
+              id="suggest-new-folders"
+              title={<Trans>Suggest new folders too</Trans>}
+              description={
+                <Trans>
+                  When off, only folders you already have are suggested.
+                </Trans>
+              }
+            />
+            <SettingToggle
+              setting="summary_accept_tags"
+              id="accept-suggested-folders"
+              title={<Trans>Use suggested folders by itself</Trans>}
+              description={
+                <Trans>
+                  Skips asking you. You can still take the note out of them.
+                </Trans>
+              }
+            />
+          </>
+        ) : null}
+        <SettingToggle
+          setting="tag_captures_and_dictations"
+          id="folders-of-captures-and-dictations"
+          title={<Trans>Folders on captures and dictations</Trans>}
+          description={
             <Trans>
-              A new note in the folder starts with them. Choose them when you
-              edit a folder.
+              Put them in folders too, so a folder gathers everything about a
+              subject.
             </Trans>
-          </p>
-          {folders.length > 0 ? (
-            <RowCard>
-              {folders.map(({ path, tags }) => (
-                <RowButton key={path} onClick={() => setEditing(path)}>
-                  <span className="min-w-0 flex-1 truncate">
-                    {folderDisplayName(path)}
-                  </span>
-                  <span className="flex min-w-0 flex-wrap justify-end gap-1">
-                    {tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="bg-layer-2 text-foreground inline-flex h-6 max-w-full items-center rounded-sm px-1.5 text-xs"
-                      >
-                        <TagName tag={tag} />
-                      </span>
-                    ))}
-                  </span>
-                </RowButton>
-              ))}
-            </RowCard>
-          ) : null}
-        </div>
+          }
+        />
       </SettingsSection>
-      {editing ? (
-        <EditFolderDialog path={editing} onClose={() => setEditing(null)} />
-      ) : null}
+      <SettingsSection
+        title={<Trans>Notes that start in other folders</Trans>}
+        description={
+          <Trans>
+            A new note in one of these starts in the folders on the right too.
+            Choose them when you edit a folder.
+          </Trans>
+        }
+      >
+        {withDefaults.length > 0 ? (
+          <RowCard>
+            {withDefaults.map(({ path, folders }) => (
+              <RowButton
+                key={path}
+                onClick={() => showDialog({ kind: "edit", path })}
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {folderDisplayName(path)}
+                </span>
+                <FolderLine folders={folders} />
+              </RowButton>
+            ))}
+          </RowCard>
+        ) : null}
+      </SettingsSection>
     </>
   );
 }

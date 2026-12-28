@@ -62,6 +62,7 @@ beforeEach(() => {
     CREATE TABLE folder_attachments (folder_path TEXT, deleted_at TEXT);
     CREATE TABLE session_documents (id TEXT, session_id TEXT, body TEXT);
     CREATE TABLE session_extra_folders (session_id TEXT, folder_path TEXT);
+    CREATE TABLE item_folders (item_type TEXT, item_id TEXT, folder_path TEXT);
   `);
   mocks.execute.mockImplementation(async (sql: string, params: never[] = []) =>
     database.prepare(sql).all(...params),

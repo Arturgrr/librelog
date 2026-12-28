@@ -29,7 +29,6 @@ afterEach(cleanup);
 
 it.each([
   ["sessions", "notes"],
-  ["tag", "notes"],
   ["folders", "notes"],
   ["settings", "settings"],
   ["contacts", "contacts"],

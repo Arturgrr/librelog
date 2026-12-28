@@ -15,7 +15,8 @@ type SessionEmptySqlRow = {
   enhanced_note_count: number;
   meeting_chat_count: number;
   manual_participant_count: number;
-  tag_count: number;
+  extra_folder_count: number;
+  task_count: number;
 };
 
 export async function softDeleteSession(
@@ -81,9 +82,14 @@ export async function isSessionEmpty(sessionId: string): Promise<boolean> {
         ) AS manual_participant_count,
         (
           SELECT COUNT(*)
-          FROM session_tags
+          FROM session_extra_folders
+          WHERE session_id = sessions.id
+        ) AS extra_folder_count,
+        (
+          SELECT COUNT(*)
+          FROM action_items
           WHERE session_id = sessions.id AND deleted_at IS NULL
-        ) AS tag_count
+        ) AS task_count
       FROM sessions
       LEFT JOIN session_documents AS note
         ON note.id = sessions.id
@@ -104,7 +110,8 @@ export async function isSessionEmpty(sessionId: string): Promise<boolean> {
     Number(row.enhanced_note_count) === 0 &&
     Number(row.meeting_chat_count) === 0 &&
     Number(row.manual_participant_count) === 0 &&
-    Number(row.tag_count) === 0
+    Number(row.extra_folder_count) === 0 &&
+    Number(row.task_count) === 0
   );
 }
 

@@ -52,12 +52,14 @@ const deserializePinnedTabs = (data: string): PinnedTab[] => {
 
       const tabType = (tab as { type: string }).type;
       switch (tabType) {
+        // The page of a tag, from before tags became folders.
+        case "tag":
+          return [{ type: "folders", pinned: true }];
         case "sessions":
         case "automations":
         case "folders":
         case "tasks":
         case "notes":
-        case "tag":
         case "dictations":
         case "captures":
         case "screen_memory":

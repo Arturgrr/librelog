@@ -13,6 +13,8 @@ import {
 
 import { useCurrentDay } from "~/shared/hooks/useCurrentDay";
 
+const NO_FOLDERS: string[] = [];
+
 export function getFallbackIndicatorIndex(
   buckets: TimelineBucket[],
   nowMs: number,
@@ -75,7 +77,7 @@ function isFutureBucketLabel(label: string) {
 
 export function useTimelineData({
   folderFilter = null,
-  tagFilter = null,
+  folders = NO_FOLDERS,
   query = "",
   groupBy = "date",
   sortOrder = "newest",
@@ -83,7 +85,7 @@ export function useTimelineData({
   timezone,
 }: {
   folderFilter?: string | null;
-  tagFilter?: string | null;
+  folders?: readonly string[];
   query?: string;
   groupBy?: TimelineGroupBy;
   sortOrder?: TimelineSortOrder;
@@ -94,9 +96,9 @@ export function useTimelineData({
     () =>
       filterTimelineSessionsBySearch(
         filterTimelineSessionsByFolder(timelineSessionsTable, folderFilter),
-        { tag: tagFilter, query },
+        { folders, query },
       ),
-    [folderFilter, query, tagFilter, timelineSessionsTable],
+    [folderFilter, folders, query, timelineSessionsTable],
   );
   // Date bucket labels are relative to today, so rebuild them when the day changes.
   const currentDay = useCurrentDay(timezone);

@@ -299,3 +299,185 @@ pub(crate) async fn forget_tag_folders(
     .await?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use anlg_db_core::Db;
+
+    use super::*;
+
+    async fn test_db(sql: &str) -> Db {
+        let db = Db::connect_memory_plain().await.unwrap();
+        crate::prepare_schema(&db).await.unwrap();
+        run(&db, sql).await;
+        file_tags_into_folders(db.pool()).await.unwrap();
+        db
+    }
+
+    async fn run(db: &Db, sql: &str) {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_owned()))
+            .execute(db.pool())
+            .await
+            .unwrap();
+    }
+
+    async fn list(db: &Db, sql: &str) -> Vec<String> {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned()))
+            .fetch_all(db.pool())
+            .await
+            .unwrap()
+    }
+
+    const FOLDERS: &str = "SELECT path FROM folders WHERE deleted_at IS NULL ORDER BY path";
+    const NOTES: &str = "SELECT session_id || ':' || folder_path FROM session_extra_folders
+         ORDER BY session_id, folder_path";
+    const ITEMS: &str = "SELECT item_type || ' ' || item_id || ':' || folder_path
+         FROM item_folders ORDER BY item_type, item_id, folder_path";
+
+    #[tokio::test]
+    async fn tags_become_the_folders_they_match_or_new_ones() {
+        let db = test_db(
+            "INSERT INTO folders (id, path, default_tags_json) VALUES
+               ('f1', 'Client Work', '[\"client-work\",\"billing\"]'), ('f2', 'Ação', '[]');
+             INSERT INTO sessions (id, folder_path, deleted_at) VALUES
+               ('a', 'Client Work/ACME', NULL), ('b', '', NULL), ('trashed', '', '2026-12-01');
+             INSERT INTO tags (id, name) VALUES ('client-work', 'client-work'), ('ação', 'ação'),
+               ('acao', 'acao'), ('project', 'project'), ('project/check out', 'project/check-out');
+             INSERT INTO session_tags (id, session_id, tag_id, deleted_at) VALUES
+               ('1', 'a', 'client-work', NULL), ('2', 'b', 'project', NULL),
+               ('3', 'b', 'project/check out', NULL), ('4', 'b', 'ação', NULL),
+               ('5', 'b', 'acao', '2026-11-01'), ('6', 'trashed', 'acao', '2026-12-01');
+             INSERT INTO action_items (id) VALUES ('task');
+             INSERT INTO item_tags (item_type, item_id, tag_id) VALUES
+               ('task', 'task', 'client-work');",
+        )
+        .await;
+
+        assert_eq!(
+            list(&db, FOLDERS).await,
+            [
+                "Ação",
+                "Client Work",
+                "acao",
+                "billing",
+                "project",
+                "project/check-out"
+            ]
+        );
+        assert_eq!(
+            list(&db, NOTES).await,
+            ["b:Ação", "b:project/check-out", "trashed:acao"]
+        );
+        assert_eq!(list(&db, ITEMS).await, ["task task:Client Work"]);
+        assert_eq!(
+            list(
+                &db,
+                "SELECT default_folders_json FROM folders WHERE id = 'f1'"
+            )
+            .await,
+            ["[\"billing\"]"]
+        );
+    }
+
+    #[tokio::test]
+    async fn running_again_adds_only_what_an_older_build_tagged_since() {
+        let db = test_db(
+            "INSERT INTO sessions (id) VALUES ('a'), ('b'), ('c');
+             INSERT INTO tags (id, name) VALUES ('kept', 'kept'), ('gone', 'gone');
+             INSERT INTO session_tags (id, session_id, tag_id) VALUES
+               ('1', 'a', 'kept'), ('2', 'a', 'gone'), ('3', 'b', 'kept');",
+        )
+        .await;
+        let mut conn = db.pool().acquire().await.unwrap();
+        crate::delete_folder(&mut conn, "gone").await.unwrap();
+        crate::move_folder(&mut conn, "kept", "Clients/Kept")
+            .await
+            .unwrap();
+        crate::ensure_folder(&mut conn, "Clients/Kept")
+            .await
+            .unwrap();
+        drop(conn);
+        run(
+            &db,
+            "DELETE FROM session_extra_folders WHERE session_id = 'b'",
+        )
+        .await;
+        // From a backup: tagged before the folder was deleted.
+        run(
+            &db,
+            "INSERT INTO session_tags (id, session_id, tag_id, created_at, updated_at) VALUES
+               ('4', 'c', 'gone', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z'),
+               ('5', 'c', 'kept', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')",
+        )
+        .await;
+        for _ in 0..2 {
+            file_tags_into_folders(db.pool()).await.unwrap();
+            assert_eq!(list(&db, FOLDERS).await, ["Clients", "Clients/Kept"]);
+            assert_eq!(list(&db, NOTES).await, ["a:Clients/Kept", "c:Clients/Kept"]);
+        }
+
+        // An older build used the deleted folder's tag again.
+        run(
+            &db,
+            "UPDATE session_tags SET updated_at = '2999-01-01T00:00:00.000Z' WHERE id = '2'",
+        )
+        .await;
+        file_tags_into_folders(db.pool()).await.unwrap();
+        assert_eq!(
+            list(&db, FOLDERS).await,
+            ["Clients", "Clients/Kept", "gone"]
+        );
+    }
+
+    #[tokio::test]
+    async fn joining_and_deleting_folders_keeps_every_membership_right() {
+        let db = test_db(
+            "INSERT INTO folders (id, path, instructions, default_folders_json) VALUES
+               ('f1', 'Old', 'about old', '[]'), ('f2', 'Old/Sub', '', '[]'),
+               ('f3', 'New', 'about new', '[\"Old/Sub\"]'), ('f4', 'Older', '', '[]');
+             INSERT INTO sessions (id, folder_path) VALUES
+               ('a', 'Old'), ('b', 'New'), ('c', 'Older');
+             INSERT INTO session_extra_folders (session_id, folder_path) VALUES
+               ('a', 'New'), ('b', 'Old/Sub'), ('c', 'Old');
+             INSERT INTO action_items (id, session_id) VALUES ('t1', ''), ('t2', '');
+             INSERT INTO item_folders (item_type, item_id, folder_path) VALUES
+               ('task', 't1', 'Old'), ('task', 't1', 'New'), ('task', 't2', 'Old/Sub');",
+        )
+        .await;
+        let mut conn = db.pool().acquire().await.unwrap();
+        crate::move_folder(&mut conn, "Old", "New").await.unwrap();
+        assert_eq!(list(&db, FOLDERS).await, ["New", "New/Sub", "Older"]);
+        assert_eq!(list(&db, NOTES).await, ["b:New/Sub", "c:New"]);
+        assert_eq!(list(&db, ITEMS).await, ["task t1:New", "task t2:New/Sub"]);
+        assert_eq!(
+            list(
+                &db,
+                "SELECT default_folders_json || instructions FROM folders WHERE id = 'f3'"
+            )
+            .await,
+            ["[\"New/Sub\"]about new\n\nabout old"]
+        );
+
+        crate::delete_folder(&mut conn, "New").await.unwrap();
+        assert_eq!(list(&db, FOLDERS).await, ["Older"]);
+        assert_eq!(
+            list(
+                &db,
+                "SELECT id || ':' || folder_path FROM sessions ORDER BY id"
+            )
+            .await,
+            ["a:", "b:", "c:Older"]
+        );
+        assert!(list(&db, NOTES).await.is_empty());
+        assert!(list(&db, ITEMS).await.is_empty());
+        assert_eq!(list(&db, "SELECT id FROM action_items").await.len(), 2);
+
+        run(
+            &db,
+            "INSERT INTO item_folders VALUES ('task', 't1', 'Older', '')",
+        )
+        .await;
+        run(&db, "DELETE FROM action_items WHERE id = 't1'").await;
+        assert!(list(&db, ITEMS).await.is_empty());
+    }
+}

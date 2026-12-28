@@ -17,6 +17,8 @@ export function NavRow({
   dropping = false,
   onClick,
   onContextMenu,
+  onDragStart,
+  onDragEnd,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -31,6 +33,8 @@ export function NavRow({
   dropping?: boolean;
   onClick: () => void;
   onContextMenu?: (event: React.MouseEvent<HTMLElement>) => void;
+  onDragStart?: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd?: () => void;
   onDragOver?: (event: DragEvent<HTMLElement>) => void;
   onDragLeave?: () => void;
   onDrop?: (event: DragEvent<HTMLElement>) => void;
@@ -44,6 +48,9 @@ export function NavRow({
       aria-current={active ? "page" : undefined}
       onClick={onClick}
       onContextMenu={onContextMenu}
+      draggable={onDragStart ? true : undefined}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}

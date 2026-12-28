@@ -1,11 +1,11 @@
 import { liveQueryClient } from "~/db";
 import { loadInheritedDefaults } from "~/folders/defaults";
-import { isUnderTag } from "~/tags/names";
-import { loadSessionTags } from "~/tags/queries";
+import { loadSessionFolders } from "~/folders/membership";
+import { inFolder } from "~/folders/names";
 
 /**
- * The template a note's folder or tags ask for: the closest folder that has
- * one, or else the template made for the most specific of the note's tags.
+ * The template a note's folders ask for: the one of its main folder or the
+ * closest above it, or else the template made for the most specific folder.
  */
 export async function loadDefaultTemplateId(
   sessionId: string,
@@ -24,21 +24,19 @@ export async function loadDefaultTemplateId(
 
   const templates = await liveQueryClient.execute<{
     id: string;
-    tag: string;
+    folder_path: string;
   }>(`
-    SELECT link.item_id AS id, tag.name AS tag
-    FROM item_tags AS link
-    JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
+    SELECT link.item_id AS id, link.folder_path
+    FROM item_folders AS link
     JOIN templates AS template
       ON template.id = link.item_id AND template.deleted_at IS NULL
     WHERE link.item_type = 'template'
-    ORDER BY length(tag.name) DESC, tag.name, link.item_id
+    ORDER BY length(link.folder_path) DESC, link.folder_path, link.item_id
   `);
   if (templates.length === 0) return null;
-  const tags = await loadSessionTags(sessionId);
+  const folders = await loadSessionFolders(sessionId);
   return (
-    templates.find((template) =>
-      tags.some((tag) => isUnderTag(tag, template.tag)),
-    )?.id ?? null
+    templates.find((template) => inFolder(folders, template.folder_path))?.id ??
+    null
   );
 }

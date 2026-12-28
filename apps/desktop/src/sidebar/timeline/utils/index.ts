@@ -10,13 +10,11 @@ import {
   TZDate,
 } from "@anlg/utils";
 
-import {
-  folderPathMatchesFilter,
-  normalizeFolderPath,
-} from "~/session/folders";
-import { hasTag } from "~/tags/names";
+import { inFolder } from "~/folders/names";
+import { compareFolderPaths, folderPathMatchesFilter } from "~/session/folders";
+import { sidebarItemFolders } from "~/sidebar/item-fields";
 
-export type TimelineGroupBy = "date" | "folder" | "tag";
+export type TimelineGroupBy = "date" | "folder";
 export type TimelineSortOrder = "newest" | "oldest";
 
 function toTZ(date: Date, timezone?: string): Date {
@@ -30,7 +28,6 @@ export type TimelineSessionRow = {
   /** Folders the note is also filed in, besides its main `folder_id`. */
   extra_folder_ids?: string[];
   locked?: boolean | number | null;
-  tags?: string[];
 };
 
 export type TimelineSessionsTable =
@@ -222,23 +219,27 @@ export function filterTimelineSessionsByFolder(
   );
 }
 
-/** `query` finds words of the title, and tags when it starts with `#`. */
+/**
+ * `query` finds words of the title and folders, only folders when it starts
+ * with `#`. `folders` keeps the notes in any of them or their subfolders.
+ */
 export function filterTimelineSessionsBySearch(
   timelineSessionsTable: TimelineSessionsTable,
-  { tag, query }: { tag: string | null; query: string },
+  { folders, query }: { folders: readonly string[]; query: string },
 ): TimelineSessionsTable {
-  const wanted = query.trim().toLocaleLowerCase();
-  if ((!tag && !wanted) || !timelineSessionsTable) {
+  const onlyFolders = query.trim().startsWith("#");
+  const wanted = query.trim().replace(/^#/, "").toLocaleLowerCase();
+  if ((!folders.length && !wanted) || !timelineSessionsTable) {
     return timelineSessionsTable;
   }
 
   return Object.fromEntries(
     Object.entries(timelineSessionsTable).filter(([, row]) => {
-      if (tag && !hasTag(row.tags, tag)) return false;
-      const text = [
-        ...(wanted.startsWith("#") ? [] : [row.title ?? ""]),
-        ...(row.tags ?? []).map((name) => `#${name}`),
-      ];
+      const own = sidebarItemFolders(row);
+      if (folders.length && !folders.some((folder) => inFolder(own, folder))) {
+        return false;
+      }
+      const text = onlyFolders ? own : [row.title ?? "", ...own];
       return text.some((part) => part.toLocaleLowerCase().includes(wanted));
     }),
   );
@@ -284,54 +285,23 @@ function compareTimelineItems(
   );
 }
 
-function folderBucketKey(item: TimelineItem): string {
-  return normalizeFolderPath(item.data.folder_id ?? "") ?? "";
-}
-
+/** A note in several folders is listed under each of them. */
 function buildFolderBuckets(items: TimelineItem[]): TimelineBucket[] {
-  const bucketMap = new Map<string, TimelineItem[]>();
-
+  const buckets = new Map<string, TimelineItem[]>();
+  const unfiled: TimelineItem[] = [];
   for (const item of items) {
-    const key = folderBucketKey(item);
-    const bucketItems = bucketMap.get(key);
-    if (bucketItems) {
-      bucketItems.push(item);
-      continue;
+    const folders = sidebarItemFolders(item.data);
+    if (folders.length === 0) unfiled.push(item);
+    for (const path of folders) {
+      buckets.set(path, [...(buckets.get(path) ?? []), item]);
     }
-    bucketMap.set(key, [item]);
   }
-
-  return [...bucketMap.entries()]
-    .sort(([left], [right]) => {
-      if (left === "") {
-        return 1;
-      }
-      if (right === "") {
-        return -1;
-      }
-      return left.localeCompare(right);
-    })
-    .map(([key, bucketItems]) => ({
-      label: key === "" ? t`No folder` : key,
-      items: bucketItems,
-      precision: "date" as const,
-    }));
-}
-
-/** A note with several tags is listed under each of them. */
-function buildTagBuckets(items: TimelineItem[]): TimelineBucket[] {
-  const untagged = items.filter((item) => !item.data.tags?.length);
-  const tags = [...new Set(items.flatMap((item) => item.data.tags ?? []))];
   return [
-    ...tags
-      .sort((left, right) => left.localeCompare(right))
-      .map((tag) => ({
-        label: `#${tag}`,
-        items: items.filter((item) => item.data.tags?.includes(tag)),
-        precision: "date" as const,
-      })),
-    ...(untagged.length
-      ? [{ label: t`No tag`, items: untagged, precision: "date" as const }]
+    ...[...buckets]
+      .sort(([left], [right]) => compareFolderPaths(left, right))
+      .map(([label, items]) => ({ label, items, precision: "date" as const })),
+    ...(unfiled.length
+      ? [{ label: t`No folder`, items: unfiled, precision: "date" as const }]
       : []),
   ];
 }
@@ -420,10 +390,6 @@ export function buildTimelineBuckets({
 
   if (groupBy === "folder") {
     return buildFolderBuckets(items.map(({ item }) => item));
-  }
-
-  if (groupBy === "tag") {
-    return buildTagBuckets(items.map(({ item }) => item));
   }
 
   return buildDateBuckets({ items, sortOrder, timezone });

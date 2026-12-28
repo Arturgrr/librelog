@@ -28,7 +28,6 @@ export type TabInput =
   | { type: "folders" }
   | { type: "tasks" }
   | { type: "notes" }
-  | { type: "tag"; id: string }
   | { type: "dictations" }
   | { type: "captures" }
   | { type: "screen_memory" }
@@ -130,7 +129,6 @@ export type Tab =
   | (BaseTab & { type: "folders" })
   | (BaseTab & { type: "tasks" })
   | (BaseTab & { type: "notes" })
-  | (BaseTab & { type: "tag"; id: string })
   | (BaseTab & { type: "dictations" })
   | (BaseTab & { type: "captures" })
   | (BaseTab & { type: "screen_memory" })
@@ -199,8 +197,6 @@ export const getDefaultState = (tab: TabInput): Tab => {
     case "insights":
     case "trash":
       return { ...base, type: tab.type };
-    case "tag":
-      return { ...base, type: "tag", id: tab.id };
     case "coding_agent":
       return { ...base, type: "coding_agent" };
     case "humans":
@@ -269,8 +265,6 @@ export const uniqueIdfromTab = (tab: Tab): string => {
     case "insights":
     case "trash":
       return tab.type;
-    case "tag":
-      return `tag-${tab.id}`;
     case "coding_agent":
       return `coding_agent`;
     case "empty":

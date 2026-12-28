@@ -1365,12 +1365,6 @@ export const SETTING_DEFINITIONS = {
     default: true as boolean,
     synced: true,
   },
-  sidebar_show_tags: {
-    type: "boolean",
-    path: ["general", "sidebar_show_tags"],
-    default: false as boolean,
-    synced: true,
-  },
   save_recordings: {
     type: "boolean",
     path: ["general", "save_recordings"],
@@ -1784,38 +1778,25 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "note_full_width"],
     default: false as boolean,
   },
-  // After a summary of a meeting in no folder, asks the model which of the
-  // existing folders fits it and offers to move it there.
-  summary_suggest_folder: {
-    type: "boolean",
-    path: ["ai", "summary_suggest_folder"],
-    default: true as boolean,
-  },
-  // After a summary, asks the model for the note's tags and offers them.
+  // After a summary, asks the model which folders fit the note and offers them.
   summary_suggest_tags: {
     type: "boolean",
     path: ["ai", "summary_suggest_tags"],
     default: true as boolean,
   },
-  // Lets the suggested tags include ones that no note has yet.
+  // Lets the suggested folders include ones that do not exist yet.
   summary_suggest_new_tags: {
     type: "boolean",
     path: ["ai", "summary_suggest_new_tags"],
     default: false as boolean,
   },
-  // Adds the suggested tags without asking.
+  // Puts the note in the suggested folders without asking.
   summary_accept_tags: {
     type: "boolean",
     path: ["ai", "summary_accept_tags"],
     default: false as boolean,
   },
-  // Shows a note's tags on its tasks, and finds the tasks by them.
-  tasks_inherit_note_tags: {
-    type: "boolean",
-    path: ["general", "tasks_inherit_note_tags"],
-    default: true as boolean,
-  },
-  // Shows the tags of dictations and captures.
+  // Shows the folders of dictations and captures.
   tag_captures_and_dictations: {
     type: "boolean",
     path: ["general", "tag_captures_and_dictations"],

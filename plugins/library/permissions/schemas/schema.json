@@ -379,6 +379,18 @@
           "markdownDescription": "Denies the read_app_dictations command without any pre-configured scope."
         },
         {
+          "description": "Enables the read_app_vocabulary command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-app-vocabulary",
+          "markdownDescription": "Enables the read_app_vocabulary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_app_vocabulary command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-app-vocabulary",
+          "markdownDescription": "Denies the read_app_vocabulary command without any pre-configured scope."
+        },
+        {
           "description": "Enables the read_text_replacements command without any pre-configured scope.",
           "type": "string",
           "const": "allow-read-text-replacements",

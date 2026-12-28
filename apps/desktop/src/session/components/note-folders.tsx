@@ -7,77 +7,79 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
 
-import { useTagSuggestions } from "~/session/suggested-tags";
 import {
-  addSessionTags,
-  removeSessionTag,
-  useSessionTags,
-} from "~/tags/queries";
-import { TagName } from "~/tags/tag";
-import { TagRow } from "~/tags/tag-picker";
+  addSessionFolders,
+  removeSessionFolder,
+  useSessionFolders,
+} from "~/folders/membership";
+import { inFolder } from "~/folders/names";
+import { openFolderInMain } from "~/folders/open";
+import { FolderPills } from "~/folders/picker";
+import { useFolderSuggestions } from "~/session/suggested-folders";
 
 const NONE: string[] = [];
 
-/** The note's tags, and the ones the model suggested after the summary. */
-export function NoteTags({ sessionId }: { sessionId: string }) {
+/** The note's folders, and the ones the model suggested after the summary. */
+export function NoteFolders({ sessionId }: { sessionId: string }) {
   const { t } = useLingui();
-  const tags = useSessionTags(sessionId);
-  const suggested = useTagSuggestions(
+  const folders = useSessionFolders(sessionId);
+  const suggested = useFolderSuggestions(
     (state) => state.suggestions[sessionId] ?? NONE,
-  ).filter((tag) => !tags.includes(tag));
-  const suggest = useTagSuggestions((state) => state.suggest);
-  const onError = () => toast.error(t`Could not change the tag.`);
+  ).filter((path) => !inFolder(folders, path));
+  const suggest = useFolderSuggestions((state) => state.suggest);
+  const onError = () => toast.error(t`Could not change the folder.`);
   const add = useMutation({
-    mutationFn: (added: string[]) => addSessionTags(sessionId, added),
+    mutationFn: (added: string[]) => addSessionFolders(sessionId, added),
     onError,
   });
   const remove = useMutation({
-    mutationFn: (tag: string) => removeSessionTag(sessionId, tag),
+    mutationFn: (path: string) => removeSessionFolder(sessionId, path),
     onError,
   });
 
   return (
     <div className="note-column flex flex-col gap-1.5 pb-2 [--note-inset:0.25rem]">
-      <TagRow
-        label={t`Note tags`}
-        tags={tags}
-        onAdd={(tag) => add.mutate([tag])}
-        onRemove={(tag) => remove.mutate(tag)}
+      <FolderPills
+        label={t`Folders`}
+        folders={folders}
+        onAdd={(path) => add.mutate([path])}
+        onRemove={(path) => remove.mutate(path)}
+        onOpen={(path) => void openFolderInMain(path)}
       />
       {suggested.length ? (
         <div
           role="group"
-          aria-label={t`Suggested tags`}
+          aria-label={t`Suggested folders`}
           className="flex flex-wrap items-center gap-1"
         >
           <span className="text-faint flex items-center gap-1 pr-0.5 text-xs">
             <Sparkle size={12} aria-hidden />
             <Trans>Suggested</Trans>
           </span>
-          {suggested.map((tag) => (
+          {suggested.map((path) => (
             <span
-              key={tag}
+              key={path}
               className="border-border-std text-muted-foreground inline-flex h-6 max-w-full items-center rounded-sm border border-dashed text-xs"
             >
               <button
                 type="button"
-                title={t`Add #${tag}`}
-                onClick={() => add.mutate([tag])}
+                title={t`Put in ${path}`}
+                onClick={() => add.mutate([path])}
                 className={cn([
                   "hover:text-foreground flex h-6 min-w-0 items-center gap-1 rounded-sm pl-1.5",
                   focusRingClassName,
                 ])}
               >
                 <Plus size={11} className="shrink-0" />
-                <TagName tag={tag} />
+                <span className="truncate">{path.split("/").join(" / ")}</span>
               </button>
               <button
                 type="button"
-                aria-label={t`Dismiss #${tag}`}
+                aria-label={t`Dismiss ${path}`}
                 onClick={() =>
                   suggest(
                     sessionId,
-                    suggested.filter((item) => item !== tag),
+                    suggested.filter((item) => item !== path),
                   )
                 }
                 className={cn([

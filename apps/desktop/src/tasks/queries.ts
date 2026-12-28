@@ -1,14 +1,14 @@
-import { useMemo } from "react";
-
 import { SUMMARY_ACTION_ITEM_SOURCE } from "./sync";
 
 import { executeTransaction, liveQueryClient, useLiveQuery } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
-import { useConfigValue } from "~/shared/config";
+import { inFolder } from "~/folders/names";
+import { ensureFolderCatalog } from "~/session/folder-catalog";
+import { compareFolderPaths } from "~/session/folders";
 import { useCurrentDay } from "~/shared/hooks/useCurrentDay";
-import { parseTagList } from "~/tags/queries";
+import { parseFolderList } from "~/sidebar/item-fields";
 
-/** Tasks someone wrote, which belong to no note. */
+/** Tasks someone wrote, in a note, in a folder or in neither. */
 const USER_ACTION_ITEM_SOURCE = "user";
 
 export type ActionItem = {
@@ -22,18 +22,27 @@ export type ActionItem = {
   ownerHumanId: string;
   ownerName: string;
   sourceMs: number | null;
-  folderPath: string;
-  /** Its own tags; the ones it takes from its note are in `noteTags`. */
-  tags: string[];
-  noteTags: string[];
+  /** Its own folders; the ones it takes from its note are in `noteFolders`. */
+  folders: string[];
+  noteFolders: string[];
+  /** Someone wrote it, so it can go to another note or folder. */
+  movable: boolean;
 };
+
+/** Where a task is: in a note, in a folder, or in neither. */
+export type TaskPlace =
+  | { type: "note"; id: string; title: string }
+  | { type: "folder"; path: string }
+  | null;
 
 export type ActionItemFilter = {
   status: "open" | "done";
   mine: boolean;
+  /** Any of these folders or their subfolders; every task when empty. */
+  folders?: readonly string[];
 };
 
-export type ActionItemGroupBy = "due" | "folder" | "tag" | "note";
+export type ActionItemGroupBy = "due" | "folder" | "note";
 
 type ActionItemRow = {
   id: string;
@@ -46,9 +55,9 @@ type ActionItemRow = {
   assignee_human_id: string;
   owner_name: string;
   source_ms: number | null;
-  folder_path: string;
-  tags_json: string;
-  note_tags_json: string;
+  source_type: string;
+  folders_json: string;
+  note_folders_json: string;
 };
 
 const EMPTY: ActionItem[] = [];
@@ -57,7 +66,7 @@ const EMPTY: ActionItem[] = [];
 const ACTION_ITEM_SQL = `
   SELECT
     item.id,
-    item.session_id,
+    COALESCE(session.id, '') AS session_id,
     COALESCE(session.title, '') AS session_title,
     COALESCE(NULLIF(session.started_at, ''), session.created_at, item.created_at) AS session_date,
     item.text,
@@ -66,19 +75,19 @@ const ACTION_ITEM_SQL = `
     item.assignee_human_id,
     COALESCE(NULLIF(human.name, ''), item.assignee_name) AS owner_name,
     item.source_ms,
-    COALESCE(session.folder_path, '') AS folder_path,
+    item.source_type,
     (
-      SELECT json_group_array(tag.name)
-      FROM item_tags AS link
-      JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
-      WHERE link.item_type = 'task' AND link.item_id = item.id
-    ) AS tags_json,
+      SELECT json_group_array(own.folder_path) FROM item_folders AS own
+      WHERE own.item_type = 'task' AND own.item_id = item.id
+    ) AS folders_json,
     (
-      SELECT json_group_array(tag.name)
-      FROM session_tags AS link
-      JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
-      WHERE link.session_id = item.session_id AND link.deleted_at IS NULL
-    ) AS note_tags_json
+      SELECT json_group_array(folder_path) FROM (
+        SELECT session.folder_path AS folder_path WHERE session.folder_path <> ''
+        UNION
+        SELECT extra.folder_path FROM session_extra_folders AS extra
+        WHERE extra.session_id = session.id
+      )
+    ) AS note_folders_json
   FROM action_items AS item
   LEFT JOIN sessions AS session
     ON session.id = item.session_id
@@ -90,7 +99,7 @@ const ACTION_ITEM_SQL = `
   WHERE item.deleted_at IS NULL
     AND (
       (item.source_type = '${SUMMARY_ACTION_ITEM_SOURCE}' AND session.id IS NOT NULL)
-      OR (item.source_type = '${USER_ACTION_ITEM_SOURCE}' AND item.session_id = '')
+      OR item.source_type = '${USER_ACTION_ITEM_SOURCE}'
     )
 `;
 
@@ -109,23 +118,18 @@ function mapRow(row: ActionItemRow): ActionItem {
       row.source_ms === null || row.source_ms === undefined
         ? null
         : Number(row.source_ms),
-    folderPath: row.folder_path,
-    tags: parseTagList(row.tags_json),
-    noteTags: parseTagList(row.note_tags_json),
+    folders: parseFolderList(row.folders_json),
+    noteFolders: parseFolderList(row.note_folders_json),
+    movable: row.source_type === USER_ACTION_ITEM_SOURCE,
   };
 }
 
 export function useActionItems(): ActionItem[] {
-  const inheritTags = useConfigValue("tasks_inherit_note_tags");
   const { data = EMPTY } = useLiveQuery<ActionItemRow, ActionItem[]>({
     sql: `${ACTION_ITEM_SQL} ORDER BY session_date DESC, item.source_order, item.id`,
     mapRows: (rows) => rows.map(mapRow),
   });
-  return useMemo(
-    () =>
-      inheritTags ? data : data.map((item) => ({ ...item, noteTags: [] })),
-    [data, inheritTags],
-  );
+  return data;
 }
 
 export function useSessionActionItems(sessionId: string | null): ActionItem[] {
@@ -151,6 +155,13 @@ export function filterActionItems(
         !filter.mine ||
         (selfHumanId !== null && item.ownerHumanId === selfHumanId),
     )
+    .filter(
+      (item) =>
+        !filter.folders?.length ||
+        filter.folders.some((folder) =>
+          inFolder(actionItemFolders(item), folder),
+        ),
+    )
     .sort((left, right) => {
       if (filter.status === "open") {
         if (left.dueAt !== right.dueAt) {
@@ -171,34 +182,41 @@ export function dueGroup(dueAt: string, today: string): DueGroup {
   return dueAt === today ? "today" : "upcoming";
 }
 
-export function actionItemTags(item: ActionItem): string[] {
-  return [...new Set([...item.tags, ...item.noteTags])].sort();
+/** Every folder the task is in, its own and its note's. */
+export function actionItemFolders(item: ActionItem): string[] {
+  return [...new Set([...item.folders, ...item.noteFolders])].sort(
+    compareFolderPaths,
+  );
 }
 
 const DUE_GROUPS: DueGroup[] = ["overdue", "today", "upcoming", "none"];
 
-/** The items under what each group stands for; "" is the group with nothing. */
+/**
+ * The items under what each group stands for; "" is the group with nothing. A
+ * task in several folders is under each of them.
+ */
 export function groupActionItems(
   items: ActionItem[],
   by: ActionItemGroupBy,
   today: string,
 ): { key: string; items: ActionItem[] }[] {
-  const keyOf = (item: ActionItem) => {
+  const keysOf = (item: ActionItem): string[] => {
     switch (by) {
       case "due":
-        return dueGroup(item.dueAt, today);
-      case "folder":
-        return item.folderPath;
-      case "tag":
-        return actionItemTags(item)[0] ?? "";
+        return [dueGroup(item.dueAt, today)];
+      case "folder": {
+        const folders = actionItemFolders(item);
+        return folders.length ? folders : [""];
+      }
       case "note":
-        return item.sessionId;
+        return [item.sessionId];
     }
   };
   const groups = new Map<string, ActionItem[]>();
   for (const item of items) {
-    const key = keyOf(item);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+    for (const key of keysOf(item)) {
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
   }
   const keys =
     by === "due"
@@ -206,7 +224,7 @@ export function groupActionItems(
       : by === "note"
         ? [...groups.keys()].sort((a, b) => Number(!a) - Number(!b))
         : [...groups.keys()].sort(
-            (a, b) => Number(!a) - Number(!b) || a.localeCompare(b),
+            (a, b) => Number(!a) - Number(!b) || compareFolderPaths(a, b),
           );
   return keys.map((key) => ({ key, items: groups.get(key)! }));
 }
@@ -225,19 +243,33 @@ export function useDueTaskCount(): number {
   ).length;
 }
 
-export function addActionItem(
+export function placeOf(item: ActionItem): TaskPlace {
+  if (item.sessionId) {
+    return { type: "note", id: item.sessionId, title: item.sessionTitle };
+  }
+  return item.folders[0] ? { type: "folder", path: item.folders[0] } : null;
+}
+
+export async function addActionItem(
   text: string,
-  { dueAt, ownerHumanId }: { dueAt: string; ownerHumanId: string },
+  {
+    dueAt,
+    ownerHumanId,
+    place = null,
+  }: { dueAt: string; ownerHumanId: string; place?: TaskPlace },
 ) {
-  return enqueueDatabaseWrite("tasks", () =>
+  const id = crypto.randomUUID();
+  if (place?.type === "folder") await ensureFolderCatalog(place.path);
+  await enqueueDatabaseWrite("tasks", () =>
     executeTransaction([
       {
         sql: `INSERT INTO action_items
-          (id, source_type, assignee_human_id, text, due_at, created_by, updated_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          (id, source_type, session_id, assignee_human_id, text, due_at, created_by, updated_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
-          crypto.randomUUID(),
+          id,
           USER_ACTION_ITEM_SOURCE,
+          place?.type === "note" ? place.id : "",
           ownerHumanId,
           text,
           dueAt,
@@ -245,6 +277,38 @@ export function addActionItem(
           ownerHumanId,
         ],
       },
+      ...(place?.type === "folder" ? [insertFolder(id, place.path)] : []),
+    ]),
+  );
+}
+
+function insertFolder(id: string, path: string) {
+  return {
+    sql: `INSERT OR IGNORE INTO item_folders (item_type, item_id, folder_path) VALUES ('task', ?, ?)`,
+    params: [id, path],
+  };
+}
+
+/** Puts a task someone wrote in a note, in one folder, or in neither. */
+export async function moveActionItem(id: string, place: TaskPlace) {
+  if (place?.type === "folder") await ensureFolderCatalog(place.path);
+  await enqueueDatabaseWrite("tasks", () =>
+    executeTransaction([
+      {
+        sql: `UPDATE action_items SET session_id = ?, updated_at = ?
+          WHERE id = ? AND source_type = ?`,
+        params: [
+          place?.type === "note" ? place.id : "",
+          new Date().toISOString(),
+          id,
+          USER_ACTION_ITEM_SOURCE,
+        ],
+      },
+      {
+        sql: `DELETE FROM item_folders WHERE item_type = 'task' AND item_id = ?`,
+        params: [id],
+      },
+      ...(place?.type === "folder" ? [insertFolder(id, place.path)] : []),
     ]),
   );
 }
@@ -303,7 +367,7 @@ export function deleteActionItem(id: string) {
         params: [now, now, id],
       },
       {
-        sql: `DELETE FROM item_tags WHERE item_type = 'task' AND item_id = ?`,
+        sql: `DELETE FROM item_folders WHERE item_type = 'task' AND item_id = ?`,
         params: [id],
       },
     ]),

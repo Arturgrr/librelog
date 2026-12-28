@@ -18,7 +18,6 @@ export function listKindFor(
   switch (tab?.type) {
     case "sessions":
     case "notes":
-    case "tag":
     case "folders":
       return "notes";
     case "empty":

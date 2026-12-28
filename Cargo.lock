@@ -13921,6 +13921,7 @@ version = "0.1.0"
 dependencies = [
  "agent-access",
  "backup",
+ "db-app",
  "db-core",
  "meeting-import",
  "serde",
@@ -14295,6 +14296,7 @@ dependencies = [
  "chrono",
  "db-app",
  "db-core",
+ "fs-sync-core",
  "serde",
  "serde_json",
  "specta",
@@ -14303,8 +14305,11 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",
+ "tauri-plugin-settings",
  "tauri-specta",
+ "tempfile",
  "tokio",
+ "tracing",
  "uuid",
 ]
 

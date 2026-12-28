@@ -30,9 +30,14 @@ export async function createNamedFolder(folderPath: string): Promise<string> {
   return path;
 }
 
+/**
+ * Renames or moves a folder with everything in it, on disk too. `merge` joins
+ * it with the folder already at the new path.
+ */
 export async function renameNamedFolder(
   oldFolderPath: string,
   newFolderPath: string,
+  { merge = false } = {},
 ): Promise<string> {
   const oldPath = requireNamedFolderPath(oldFolderPath);
   const newPath = requireNamedFolderPath(newFolderPath);
@@ -40,16 +45,11 @@ export async function renameNamedFolder(
     return newPath;
   }
 
-  if (await folderNameTaken(newPath)) {
-    throw new Error("folder_target_exists");
-  }
-
-  await renameFolderOnDisk(oldPath, newPath);
-
   await enqueueDatabaseWrite("folders", async () => {
     const result = await commands.renameFolderCatalog({
       old_path: oldPath,
       new_path: newPath,
+      merge,
     });
     if (result.status === "error") {
       throw new Error(result.error);
@@ -59,52 +59,15 @@ export async function renameNamedFolder(
   return newPath;
 }
 
+/** Its notes and tasks stay, out of the folder; its materials are deleted. */
 export async function deleteNamedFolder(folderPath: string): Promise<void> {
   const path = requireNamedFolderPath(folderPath);
-  const sessions = await liveQueryClient.execute<{
-    id: string;
-    folder_path: string;
-  }>(
-    `
-      SELECT id, folder_path
-      FROM sessions
-      WHERE deleted_at IS NULL
-        AND (
-          folder_path = ?
-          OR substr(folder_path, 1, length(?) + 1) IN (? || '/', ? || '\\')
-        )
-    `,
-    [path, path, path, path],
-  );
-
-  for (const session of sessions) {
-    const moved = await fsSyncCommands.moveSession(
-      session.id,
-      session.folder_path,
-      "",
-    );
-    if (
-      moved.status === "error" &&
-      !String(moved.error).includes("session_source_missing")
-    ) {
-      throw new Error(moved.error);
-    }
-  }
-
   await enqueueDatabaseWrite("folders", async () => {
     const result = await commands.deleteFolderCatalog({ path });
     if (result.status === "error") {
       throw new Error(result.error);
     }
   });
-
-  const deleted = await fsSyncCommands.deleteFolder(path);
-  if (
-    deleted.status === "error" &&
-    !String(deleted.error).includes("folder_source_missing")
-  ) {
-    throw new Error(deleted.error);
-  }
 }
 
 export async function updateFolderInstructions(
@@ -228,51 +191,6 @@ export function useFolderWorkspaceId(folderPath: string): string {
     mapRows: (rows) => rows[0]?.workspace_id ?? "",
   });
   return data;
-}
-
-async function folderNameTaken(path: string): Promise<boolean> {
-  const rows = await liveQueryClient.execute<{ present: number }>(
-    `
-      SELECT 1 AS present
-      FROM (
-        SELECT path AS folder_path
-        FROM folders
-        WHERE deleted_at IS NULL
-          AND path = ?
-        UNION
-        SELECT folder_path
-        FROM folder_attachments
-        WHERE deleted_at IS NULL
-          AND folder_path = ?
-        UNION
-        SELECT folder_path
-        FROM sessions
-        WHERE deleted_at IS NULL
-          AND (
-            folder_path = ?
-            OR substr(folder_path, 1, length(?) + 1) IN (? || '/', ? || '\\')
-          )
-      )
-      LIMIT 1
-    `,
-    [path, path, path, path, path, path],
-  );
-  return rows.length > 0;
-}
-
-async function renameFolderOnDisk(oldPath: string, newPath: string) {
-  const renamed = await fsSyncCommands.renameFolder(oldPath, newPath);
-  if (renamed.status === "ok") {
-    return;
-  }
-  if (!String(renamed.error).includes("folder_source_missing")) {
-    throw new Error(renamed.error);
-  }
-
-  const created = await fsSyncCommands.createFolder(newPath);
-  if (created.status === "error") {
-    throw new Error(created.error);
-  }
 }
 
 function requireNamedFolderPath(value: string): string {

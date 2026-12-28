@@ -1,4 +1,5 @@
 use tauri::Manager;
+use tauri_plugin_settings::SettingsPluginExt;
 
 use crate::{
     attachments, conflicts, creation, deletion, folder_catalog, folder_materials, move_contents,
@@ -62,6 +63,15 @@ fn session_pool<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<sqlx::Sq
     app.try_state::<tauri_plugin_db::ManagedState>()
         .map(|state| state.inner().pool().clone())
         .ok_or_else(|| "database is not ready yet".to_string())
+}
+
+fn folder_files<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<anlg_fs_sync_core::FsSyncCore, String> {
+    app.settings()
+        .vault_base()
+        .map(|base| anlg_fs_sync_core::FsSyncCore::new(base.into_std_path_buf()))
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -186,20 +196,25 @@ session_write_command!(
     folder_catalog::EnsureFolderCatalogRequest,
     ()
 );
-session_write_command!(
-    rename_folder_catalog,
-    folder_catalog,
-    rename_folder_catalog,
-    folder_catalog::RenameFolderCatalogRequest,
-    ()
-);
-session_write_command!(
-    delete_folder_catalog,
-    folder_catalog,
-    delete_folder_catalog,
-    folder_catalog::DeleteFolderCatalogRequest,
-    ()
-);
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn rename_folder_catalog<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    request: folder_catalog::RenameFolderCatalogRequest,
+) -> Result<(), String> {
+    folder_catalog::rename_folder_catalog(&session_pool(&app)?, &folder_files(&app)?, request).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn delete_folder_catalog<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    request: folder_catalog::DeleteFolderCatalogRequest,
+) -> Result<(), String> {
+    folder_catalog::delete_folder_catalog(&session_pool(&app)?, &folder_files(&app)?, request).await
+}
+
 session_write_command!(
     update_folder_instructions,
     folder_catalog,

@@ -37,6 +37,12 @@ import {
   setDictationPinned,
 } from "./store";
 
+import {
+  addItemFolder,
+  removeItemFolder,
+  useItemFolders,
+} from "~/folders/membership";
+import { FolderPills } from "~/folders/picker";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { displayModelLabel } from "~/settings/ai/stt/shared";
 import {
@@ -50,8 +56,6 @@ import { Notice, Page, PageHeader } from "~/shared/ui/page";
 import { Segments } from "~/shared/ui/segments";
 import { useTabs } from "~/store/zustand/tabs";
 import { getTranscriptionLanguages } from "~/stt/capabilities";
-import { addItemTags, removeItemTag, useItemTags } from "~/tags/queries";
-import { TagRow } from "~/tags/tag-picker";
 
 function formatTime(format: Intl.DateTimeFormat, value: string) {
   const date = new Date(value);
@@ -360,8 +364,8 @@ export function DictationDetail({
 }) {
   const { t, i18n } = useLingui();
   const [version, setVersion] = useState<"final" | "raw">("final");
-  const tagged = useConfigValue("tag_captures_and_dictations");
-  const tags = useItemTags("dictation").get(entry.id) ?? [];
+  const showFolders = useConfigValue("tag_captures_and_dictations");
+  const folders = useItemFolders("dictation").get(entry.id) ?? [];
   const copy = useMutation({
     mutationFn: (text: string) => writeText(text),
     onSuccess: () => toast.success(t`Dictation copied`),
@@ -424,12 +428,14 @@ export function DictationDetail({
           <Trash size={15} />
         </IconButton>
       </PageHeader>
-      {tagged ? (
-        <TagRow
-          label={t`Tags of the dictation`}
-          tags={tags}
-          onAdd={(tag) => void addItemTags("dictation", entry.id, [tag])}
-          onRemove={(tag) => void removeItemTag("dictation", entry.id, tag)}
+      {showFolders ? (
+        <FolderPills
+          label={t`Folders of the dictation`}
+          folders={folders}
+          onAdd={(path) => void addItemFolder("dictation", entry.id, path)}
+          onRemove={(path) =>
+            void removeItemFolder("dictation", entry.id, path)
+          }
         />
       ) : null}
       {failed ? (

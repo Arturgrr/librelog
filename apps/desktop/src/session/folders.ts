@@ -2,6 +2,7 @@ export {
   ancestorFolderPaths,
   childFolderPath,
   collectFolderPaths,
+  compareFolderPaths,
   folderDisplayName,
   folderPathMatchesFilter,
   normalizeFolderPath,

@@ -61,7 +61,18 @@ export function collectFolderPaths(paths: Iterable<string>): string[] {
     }
   }
 
-  return [...collected].sort((left, right) => left.localeCompare(right));
+  return [...collected].sort(compareFolderPaths);
+}
+
+/** Name by name, so what is in a folder comes right after it. */
+export function compareFolderPaths(left: string, right: string): number {
+  const other = right.split("/");
+  for (const [index, name] of left.split("/").entries()) {
+    if (index >= other.length) return 1;
+    const order = name.localeCompare(other[index]);
+    if (order !== 0) return order;
+  }
+  return left.length - right.length;
 }
 
 export function folderPathMatchesFilter(

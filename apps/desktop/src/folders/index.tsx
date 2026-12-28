@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import {
+  ChatCircle,
   DotsThree,
   File,
   FolderSimple,
@@ -23,11 +24,13 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
 
-import { DeleteFolderDialog } from "./delete-dialog";
-import { EditFolderDialog } from "./edit-dialog";
+import { useFolderDialog } from "./dialog-state";
+import { FiledItems } from "./filed-items";
+import { inFolder } from "./names";
+import { useFolderNoteCounts } from "./note-counts";
 import { useActiveFolderPath, useFolderSelection } from "./selection";
 
-import { useFolderNoteCounts } from "~/main/folder-tree";
+import { useAskAboutFolder } from "~/chat/scope/ask";
 import { openFolder } from "~/main/nav";
 import { NoteRows } from "~/session/components/note-rows";
 import {
@@ -56,7 +59,8 @@ import { Segments } from "~/shared/ui/segments";
 import { useNewNote } from "~/shared/useNewNote";
 import { useTimelineSessionsTable } from "~/sidebar/timeline/queries";
 import { filterTimelineSessionsByFolder } from "~/sidebar/timeline/utils";
-import { useActionItems } from "~/tasks/queries";
+import { AddTaskForm } from "~/tasks/add-form";
+import { actionItemFolders, useActionItems } from "~/tasks/queries";
 import { TaskRow } from "~/tasks/task-row";
 import { TemplateIconGlyph } from "~/templates/template-icon";
 
@@ -84,9 +88,10 @@ export function TabContentFolders() {
 function FolderPage({ path, folders }: { path: string; folders: string[] }) {
   const { t } = useLingui();
   const [content, setContent] = useState<
-    "notes" | "tasks" | "materials" | "context"
+    "notes" | "tasks" | "items" | "materials" | "context"
   >("notes");
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const showDialog = useFolderDialog((state) => state.show);
+  const ask = useAskAboutFolder();
   const icons = useFolderIcons();
   const iconOverrides = useFolderSelection((state) => state.iconOverrides);
   const counts = useFolderNoteCounts();
@@ -95,9 +100,8 @@ function FolderPage({ path, folders }: { path: string; folders: string[] }) {
   const notes = Object.entries(
     filterTimelineSessionsByFolder(useTimelineSessionsTable(), path) ?? {},
   ).map(([id, note]) => ({ id, ...note }));
-  const noteIds = new Set(notes.map(({ id }) => id));
   const tasks = useActionItems().filter(
-    (item) => !item.done && noteIds.has(item.sessionId),
+    (item) => !item.done && inFolder(actionItemFolders(item), path),
   );
   const subfolders = folders.filter(
     (folder) =>
@@ -127,6 +131,10 @@ function FolderPage({ path, folders }: { path: string; folders: string[] }) {
           mark={glyph(path, "size-5 text-lg")}
           title={folderDisplayName(path)}
         >
+          <Button variant="outline" onClick={() => ask(path)}>
+            <ChatCircle size={14} />
+            <Trans>Ask about the folder</Trans>
+          </Button>
           <Button variant="outline" onClick={newNote}>
             <NotePencil size={14} />
             <Trans>New note here</Trans>
@@ -145,11 +153,27 @@ function FolderPage({ path, folders }: { path: string; folders: string[] }) {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setDialog("edit")}>
+              <DropdownMenuItem
+                onSelect={() => showDialog({ kind: "edit", path })}
+              >
                 <PencilSimple size={14} />
                 <Trans>Edit folder</Trans>
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setDialog("delete")}>
+              <DropdownMenuItem
+                onSelect={() => showDialog({ kind: "create", parent: path })}
+              >
+                <Plus size={14} />
+                <Trans>New subfolder</Trans>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => showDialog({ kind: "move", path })}
+              >
+                <FolderSimple size={14} />
+                <Trans>Move folder</Trans>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => showDialog({ kind: "delete", path })}
+              >
                 <Trash size={14} />
                 <Trans>Delete folder</Trans>
               </DropdownMenuItem>
@@ -181,6 +205,7 @@ function FolderPage({ path, folders }: { path: string; folders: string[] }) {
         items={[
           { value: "notes", label: t`Notes` },
           { value: "tasks", label: t`Tasks` },
+          { value: "items", label: t`Captures and dictations` },
           { value: "materials", label: t`Materials` },
           { value: "context", label: t`Context` },
         ]}
@@ -198,22 +223,29 @@ function FolderPage({ path, folders }: { path: string; folders: string[] }) {
           />
         )
       ) : content === "tasks" ? (
-        tasks.length ? (
-          <ul className="-mx-2">
-            {tasks.map((item) => (
-              <TaskRow
-                key={item.id}
-                item={item}
-                selfHumanId={selfHumanId}
-                showFolder={false}
-              />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground py-8 text-center text-sm">
-            <Trans>No open task in this folder.</Trans>
-          </p>
-        )
+        <div className="flex flex-col gap-4">
+          <AddTaskForm selfHumanId={selfHumanId} folder={path} />
+          {tasks.length ? (
+            <ul className="-mx-2">
+              {tasks.map((item) => (
+                <TaskRow
+                  key={item.id}
+                  item={item}
+                  selfHumanId={selfHumanId}
+                  showFolder={actionItemFolders(item).some(
+                    (folder) => folder !== path,
+                  )}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground py-8 text-center text-sm">
+              <Trans>No open task in this folder.</Trans>
+            </p>
+          )}
+        </div>
+      ) : content === "items" ? (
+        <FiledItems path={path} />
       ) : content === "materials" ? (
         <FolderMaterials path={path} />
       ) : (
@@ -229,11 +261,6 @@ function FolderPage({ path, folders }: { path: string; folders: string[] }) {
           <FolderInstructionsField folderPath={path} rows={4} />
         </div>
       )}
-      {dialog === "edit" ? (
-        <EditFolderDialog path={path} onClose={() => setDialog(null)} />
-      ) : dialog === "delete" ? (
-        <DeleteFolderDialog path={path} onClose={() => setDialog(null)} />
-      ) : null}
     </Page>
   );
 }

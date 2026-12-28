@@ -221,7 +221,7 @@ pub async fn insert_folder_if_missing(
 const DEFAULT_ICON: &str = r##"{"type":"icon","value":"folder","color":"#9ca3af"}"##;
 
 /// Folders with a row, notes, tasks or files, and every folder above them.
-pub(crate) async fn known_folder_paths(
+pub async fn known_folder_paths(
     conn: &mut SqliteConnection,
 ) -> Result<BTreeSet<String>, sqlx::Error> {
     let stored: Vec<String> = sqlx::query_scalar(
@@ -417,9 +417,29 @@ pub(crate) fn moved_path(path: &str, old_path: &str, new_path: &str) -> String {
 
 /// `is_under` in SQL, with the folder as the first parameter.
 pub(crate) fn under_path_sql(column: &str) -> String {
-    format!(
-        "({column} = ?1 OR substr({column}, 1, length(?1) + 1) IN (?1 || '/', ?1 || '\\'))"
+    format!("({column} = ?1 OR substr({column}, 1, length(?1) + 1) IN (?1 || '/', ?1 || '\\'))")
+}
+
+/// Follows a material that got another file name.
+pub async fn rename_folder_attachment(
+    conn: &mut SqliteConnection,
+    folder_path: &str,
+    from: &str,
+    to: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE folder_attachments
+         SET relative_path = 'materials/' || ?3,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE replace(folder_path, '\\', '/') = ?1
+           AND relative_path = 'materials/' || ?2 AND deleted_at IS NULL",
     )
+    .bind(folder_path)
+    .bind(from)
+    .bind(to)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 pub async fn rewrite_folder_attachment_paths(

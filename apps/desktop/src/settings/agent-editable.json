@@ -88,13 +88,6 @@
     "description": "Start without opening the window"
   },
   {
-    "key": "sidebar_show_tags",
-    "type": "boolean",
-    "synced": true,
-    "default": false,
-    "description": "Show tags in the sidebar"
-  },
-  {
     "key": "notification_detect",
     "type": "boolean",
     "default": true,
