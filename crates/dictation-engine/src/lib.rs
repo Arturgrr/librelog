@@ -9,6 +9,7 @@ mod error;
 pub mod focused_output;
 pub mod front_place;
 pub mod history;
+pub mod hud;
 pub mod insertion;
 #[cfg(target_os = "linux")]
 pub mod kwin;

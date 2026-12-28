@@ -38,7 +38,7 @@ tracing = { workspace = true }
 unicode-width = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-anlg-desktop-portal = { workspace = true }
+anlg-desktop-portal = { workspace = true, features = ["tokio"] }
 ashpd = { workspace = true, features = ["settings", "tokio"] }
 futures-util = { workspace = true }
 libloading = { workspace = true }

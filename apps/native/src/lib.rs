@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod dictation;
 pub mod editor;
 pub mod i18n;
 pub mod launch;

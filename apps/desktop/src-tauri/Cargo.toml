@@ -134,7 +134,7 @@ tauri-plugin-local-stt = { workspace = true, features = ["gguf-vulkan"] }
 tauri-plugin-local-stt = { workspace = true, features = ["gguf-vulkan"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-anlg-desktop-portal = { workspace = true }
+anlg-desktop-portal = { workspace = true, features = ["tokio"] }
 # Must match tao's gtk 0.18.
 gdk = "0.18"
 

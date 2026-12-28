@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2024"
 license.workspace = true
 
+[features]
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = ["anlg-desktop-portal/async-io", "anlg-wayland-input/async-io", "ashpd/async-io"]
+tokio = ["anlg-desktop-portal/tokio", "anlg-wayland-input/tokio", "ashpd/tokio"]
+
 [dependencies]
 global-hotkey = "0.8"
 serde = { workspace = true, features = ["derive"] }
@@ -18,7 +24,7 @@ anlg-shortcut-macos = { workspace = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 anlg-desktop-portal = { workspace = true }
 anlg-wayland-input = { workspace = true }
-ashpd = { workspace = true, features = ["global_shortcuts", "tokio"] }
+ashpd = { workspace = true, features = ["global_shortcuts"] }
 futures-util = { workspace = true }
 serde_json = { workspace = true }
 x11rb = { version = "0.13", features = ["xinput"] }

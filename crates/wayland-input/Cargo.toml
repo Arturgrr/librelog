@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2024"
 license.workspace = true
 
+[features]
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = ["zbus/async-io"]
+tokio = ["zbus/tokio"]
+
 [target.'cfg(target_os = "linux")'.dependencies]
 bitflags = "2"
 rustix = { version = "1", features = ["event"] }
@@ -14,7 +20,7 @@ wayland-backend = "0.3"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 wayland-scanner = "0.31"
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "5", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 wayland-protocols = { version = "0.32", features = ["client", "server", "unstable"] }

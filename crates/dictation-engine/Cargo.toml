@@ -5,6 +5,10 @@ edition = "2024"
 license.workspace = true
 
 [features]
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = ["anlg-desktop-portal/async-io", "anlg-recording-environment/async-io", "anlg-wayland-input/async-io", "ashpd/async-io", "atspi/async-std", "zbus/async-io"]
+tokio = ["anlg-desktop-portal/tokio", "anlg-recording-environment/tokio", "anlg-wayland-input/tokio", "ashpd/tokio", "atspi/tokio", "zbus/tokio"]
 # Lets "Pause media" pause a browser on macOS; direct distribution only.
 macos-private-api = ["anlg-recording-environment/macos-private-api"]
 
@@ -55,14 +59,14 @@ objc2-foundation = { workspace = true, features = ["NSString"] }
 anlg-desktop-portal = { workspace = true }
 anlg-wayland-input = { workspace = true }
 # remote_desktop does not build without screencast in ashpd 0.13.
-ashpd = { workspace = true, features = ["tokio", "remote_desktop", "screencast"] }
-atspi = { version = "0.25", default-features = false, features = ["tokio"] }
+ashpd = { workspace = true, features = ["remote_desktop", "screencast"] }
+atspi = { version = "0.25", default-features = false }
 x11rb = { version = "0.13", features = ["xinput", "xkb", "xtest"] }
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "5", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 tokio = { workspace = true, features = ["net"] }
-zbus = { version = "5", default-features = false, features = ["tokio", "p2p"] }
+zbus = { version = "5", default-features = false, features = ["p2p"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 anlg-detect = { workspace = true, features = ["list"] }

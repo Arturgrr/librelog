@@ -44,7 +44,8 @@ pub use recordings::{
     settle_recording,
 };
 pub use speech::{
-    Keys, LiveSpeech, Speech, SpeechError, SpeechModel, load_live_speech, load_speech,
+    Keys, LiveSpeech, Speech, SpeechError, SpeechModel, load_dictation_speech, load_live_speech,
+    load_speech,
 };
 pub use summary::{
     Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,

@@ -20,8 +20,11 @@ anlg-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" 
 anlg-db-app = { path = "../../crates/db-app", package = "db-app" }
 anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
 anlg-dictation-core = { path = "../../crates/dictation-core", package = "dictation-core" }
+anlg-dictation-engine = { path = "../../crates/dictation-engine", package = "dictation-engine", default-features = false, features = ["async-io"] }
+anlg-dictation-runtime = { path = "../../crates/dictation-runtime", package = "dictation-runtime" }
 anlg-embedding = { path = "../../crates/embedding", package = "embedding" }
 anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
+anlg-global-shortcuts = { path = "../../crates/global-shortcuts", package = "global-shortcuts", default-features = false, features = ["async-io"] }
 anlg-language = { path = "../../crates/language", package = "language", features = ["dominant"] }
 anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 anlg-llm-client = { path = "../../crates/llm-client", package = "llm-client" }
@@ -48,6 +51,7 @@ chrono = { version = "0.4", features = ["unstable-locales"] }
 dirs = "6"
 emojis = "0.7"
 futures = "0.3"
+global-hotkey = "0.8"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6" }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }
 html5ever = "=0.38.0"
@@ -81,6 +85,7 @@ gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe
 # Compiles the shaders when the app starts, so that building it doesn't need the
 # Metal toolchain, which Xcode no longer brings.
 [target.'cfg(target_os = "macos")'.dependencies]
+anlg-dictation-ui-macos = { path = "../../crates/dictation-ui-macos", package = "dictation-ui-macos" }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["runtime_shaders"] }
 
 [features]

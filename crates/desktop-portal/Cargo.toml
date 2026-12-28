@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2024"
 license.workspace = true
 
+[features]
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = ["ashpd/async-io"]
+tokio = ["ashpd/tokio"]
+
 [dev-dependencies]
 tempfile = { workspace = true }
 
@@ -11,7 +17,7 @@ tempfile = { workspace = true }
 tracing = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { workspace = true, features = ["tokio"] }
+ashpd = { workspace = true }
 futures-util = { workspace = true }
 raw-window-handle = "0.6"
 tokio = { workspace = true, features = ["sync", "time"] }

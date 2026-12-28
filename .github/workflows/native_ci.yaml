@@ -19,10 +19,13 @@ on:
       - crates/db-change/**
       - crates/db-core/**
       - crates/db-migrate/**
+      - crates/denoise/**
+      - crates/desktop-portal/**
       - crates/device-monitor/**
-      - crates/dictation-core/**
+      - crates/dictation-*/**
       - crates/embedding/**
       - crates/fs-sync-core/**
+      - crates/global-shortcuts/**
       - crates/language/**
       - crates/listener-core/**
       - crates/listener2-core/**
@@ -35,14 +38,19 @@ on:
       - crates/note-summaries/**
       - crates/owhisper-*/**
       - crates/pii/**
+      - crates/recording-environment/**
       - crates/resampler/**
+      - crates/screen-ocr/**
       - crates/secure-store/**
       - crates/settings-core/**
+      - crates/shortcut-macos/**
       - crates/storage/**
       - crates/summary/**
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcri*/**
+      - crates/voiceprint/**
+      - crates/wayland-input/**
       - Cargo.toml
   pull_request:
     paths:
@@ -57,10 +65,13 @@ on:
       - crates/db-change/**
       - crates/db-core/**
       - crates/db-migrate/**
+      - crates/denoise/**
+      - crates/desktop-portal/**
       - crates/device-monitor/**
-      - crates/dictation-core/**
+      - crates/dictation-*/**
       - crates/embedding/**
       - crates/fs-sync-core/**
+      - crates/global-shortcuts/**
       - crates/language/**
       - crates/listener-core/**
       - crates/listener2-core/**
@@ -73,14 +84,19 @@ on:
       - crates/note-summaries/**
       - crates/owhisper-*/**
       - crates/pii/**
+      - crates/recording-environment/**
       - crates/resampler/**
+      - crates/screen-ocr/**
       - crates/secure-store/**
       - crates/settings-core/**
+      - crates/shortcut-macos/**
       - crates/storage/**
       - crates/summary/**
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcri*/**
+      - crates/voiceprint/**
+      - crates/wayland-input/**
       - Cargo.toml
 
 permissions:

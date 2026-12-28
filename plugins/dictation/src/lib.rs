@@ -1,7 +1,6 @@
 mod autocomplete;
 mod commands;
 mod error;
-mod events;
 mod ext;
 mod handler;
 mod keyboard_layout;
@@ -12,15 +11,14 @@ mod suggestion;
 mod voice_command;
 mod wake;
 
-pub use anlg_dictation_engine::front_place;
 use anlg_dictation_engine::{
     audio_reset, environment, history, insertion, level, lid, microphone, modes, pieces, preview,
     recorder, return_to_app, screen_lock, speech, target_app, voice_turn,
 };
 #[cfg(target_os = "linux")]
 use anlg_dictation_engine::{focused_output, kwin};
+pub use anlg_dictation_engine::{front_place, hud::*};
 pub use error::*;
-pub use events::*;
 pub use ext::*;
 pub use keyboard_layout::{
     KeyboardLayout, KeyboardLayoutEvent, KeyboardLayoutSupport, KeyboardLayouts,

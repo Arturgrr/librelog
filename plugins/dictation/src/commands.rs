@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use crate::{
-    events::HudEvent,
+    HudEvent,
     ext::DictationPluginExt,
     level::{LevelSource, LevelUpdate},
     microphone::MicrophoneChoice,

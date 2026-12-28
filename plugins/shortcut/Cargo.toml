@@ -22,4 +22,4 @@ tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 tracing = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-anlg-desktop-portal = { workspace = true }
+anlg-desktop-portal = { workspace = true, features = ["tokio"] }

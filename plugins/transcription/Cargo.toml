@@ -26,7 +26,7 @@ anlg-language = { workspace = true }
 anlg-managed-policy = { workspace = true }
 anlg-meeting-runtime = { workspace = true }
 anlg-meeting-transcripts = { workspace = true }
-anlg-recording-environment = { workspace = true }
+anlg-recording-environment = { workspace = true, features = ["tokio"] }
 anlg-storage = { workspace = true }
 anlg-transcript = { workspace = true }
 anlg-transcription-core = { workspace = true, features = ["specta", "tauri-event"] }

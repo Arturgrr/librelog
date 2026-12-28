@@ -1,4 +1,4 @@
-use crate::{error::Error, events::HudEvent};
+use crate::{HudEvent, error::Error};
 
 #[cfg(target_os = "macos")]
 pub use self::macos::Handler;
@@ -54,7 +54,7 @@ mod webview {
     use tauri::{Emitter, Listener, Manager};
 
     use super::{Error, HudEvent};
-    use crate::events::HudPosition;
+    use crate::HudPosition;
 
     pub const LABEL: &str = "dictation-overlay";
     const URL: &str = "dictation-hud.html";
@@ -123,7 +123,7 @@ mod webview {
         pub position: HudPosition,
         pub follow_pointer: bool,
         pub bottom_gap: Option<u16>,
-        pub appearance: Option<crate::events::HudAppearance>,
+        pub appearance: Option<crate::HudAppearance>,
     }
 
     /// Where the window went: on which display, its corner, and whether the
@@ -471,7 +471,7 @@ mod webview {
 #[cfg(test)]
 mod tests {
     use super::webview::{Placing, window_origin};
-    use crate::events::HudPosition;
+    use crate::HudPosition;
 
     fn at(position: HudPosition, bottom_gap: Option<u16>) -> Placing {
         Placing {

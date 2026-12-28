@@ -249,26 +249,16 @@ fn follow(
 
 pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, SpeechError> {
     let settings = Arc::new(Settings::load(db).await?);
-    let languages = languages(&settings);
-    let find = |provider: &'static str, model: &'static str| {
-        let (settings, keys, languages) = (settings.clone(), keys.clone(), languages.clone());
-        async move {
-            let (provider, model) = (settings.text(provider), settings.text(model));
-            tokio::task::spawn_blocking(move || {
-                find_model(&settings, &keys, &provider, model, languages)
-            })
-            .await
-            .context("look for the model")?
-        }
-    };
-    let model = find("current_stt_provider", "current_stt_model").await?;
-    let fallback = find("stt_fallback_provider", "stt_fallback_model").await;
-    let fallback = fallback.ok().filter(|fallback| {
-        fallback.model != model.model || fallback.provider.to_string() != model.provider.to_string()
-    });
-
     let (keywords, keyword_boost, speakers) = keywords(db, &settings, note).await?;
     let (vocabulary, fuzzy) = spelling(&settings);
+    let (model, fallback) = find_models(
+        &settings,
+        keys,
+        chosen_model(&settings, "current_stt"),
+        languages(&settings),
+        true,
+    )
+    .await?;
     Ok(Speech {
         model,
         fallback,
@@ -279,6 +269,113 @@ pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, Spe
         vocabulary,
         fuzzy,
     })
+}
+
+/// How the settings say that a dictation is transcribed. The Dictionary is for
+/// the text it becomes, so it is left out.
+pub async fn load_dictation_speech(db: &Db, keys: &Keys) -> Result<Speech, SpeechError> {
+    let settings = Arc::new(Settings::load(db).await?);
+    dictation_speech(&settings, keys).await
+}
+
+pub(super) async fn dictation_speech(
+    settings: &Arc<Settings>,
+    keys: &Keys,
+) -> Result<Speech, SpeechError> {
+    let chosen_language = dictation_language(settings).and_then(|code| code.parse().ok());
+    let guesses = chosen_language.is_none();
+    let (model, fallback) = find_models(
+        settings,
+        keys,
+        dictation_model(settings),
+        chosen_language.map_or_else(|| languages(settings), |language| vec![language]),
+        guesses,
+    )
+    .await?;
+    let strength = settings.text("personalization_dictionary_strength");
+    Ok(Speech {
+        model,
+        fallback,
+        keywords: heard_terms(settings, &strength),
+        keyword_boost: chosen(&strength),
+        speakers: Some(1),
+        noise_cleanup: false,
+        vocabulary: Vec::new(),
+        fuzzy: FuzzySensitivity::default(),
+    })
+}
+
+/// The terms of the Dictionary that the model is told, best first.
+fn heard_terms(settings: &Settings, strength: &str) -> Vec<String> {
+    let mut terms: Vec<_> = dictionary(settings)
+        .into_iter()
+        .rev()
+        .filter(|_| strength != "off")
+        .map(|entry| entry.term)
+        .collect();
+    terms.truncate(MOST_KEYWORDS);
+    terms
+}
+
+/// The provider and the model that a setting names.
+fn chosen_model(settings: &Settings, name: &str) -> (String, String) {
+    (
+        settings.text(&format!("{name}_provider")),
+        settings.text(&format!("{name}_model")),
+    )
+}
+
+/// Dictation's own model, or else the one of the notes.
+fn dictation_model(settings: &Settings) -> (String, String) {
+    let own = chosen_model(settings, "dictation_stt");
+    if own.0.is_empty() || own.1.is_empty() {
+        return chosen_model(settings, "current_stt");
+    }
+    own
+}
+
+/// The one language that dictation was told to expect: that of the preset it
+/// was switched to, while its model is still the one in use, or the pinned one.
+pub(super) fn dictation_language(settings: &Settings) -> Option<String> {
+    let (provider, model) = dictation_model(settings);
+    let active = settings.text("dictation_preset_active");
+    let preset = settings
+        .list("dictation_presets")
+        .into_iter()
+        .find(|preset| {
+            preset["id"] == *active && preset["provider"] == *provider && preset["model"] == *model
+        });
+    let language = match preset {
+        Some(preset) => preset["language"].as_str().unwrap_or_default().to_owned(),
+        None => settings.text("dictation_language"),
+    };
+    (!language.is_empty()).then_some(language)
+}
+
+/// The model and the one that takes over when it fails.
+async fn find_models(
+    settings: &Arc<Settings>,
+    keys: &Keys,
+    model: (String, String),
+    languages: Vec<Language>,
+    guesses: bool,
+) -> Result<(SpeechModel, Option<SpeechModel>), SpeechError> {
+    let find = |(provider, model): (String, String)| {
+        let (settings, keys, languages) = (settings.clone(), keys.clone(), languages.clone());
+        async move {
+            tokio::task::spawn_blocking(move || {
+                find_model(&settings, &keys, &provider, model, languages, guesses)
+            })
+            .await
+            .context("look for the model")?
+        }
+    };
+    let model = find(model).await?;
+    let fallback = find(chosen_model(settings, "stt_fallback")).await;
+    let fallback = fallback.ok().filter(|fallback| {
+        fallback.model != model.model || fallback.provider.to_string() != model.provider.to_string()
+    });
+    Ok((model, fallback))
 }
 
 /// The Dictionary, when transcripts are spelled with it, and how close a word
@@ -331,6 +428,7 @@ fn find_model(
     provider: &str,
     model: String,
     languages: Vec<Language>,
+    guesses: bool,
 ) -> Result<SpeechModel, SpeechError> {
     let found = reach_model(settings, keys, provider, &model)?;
     let name = match &found.provider {
@@ -340,7 +438,7 @@ fn find_model(
     if !is_supported_languages_batch(&name, Some(&model), &languages).unwrap_or(true) {
         return Err(SpeechError::Languages(model));
     }
-    let leaves = leaves_language(settings, provider, on_device(&found.provider));
+    let leaves = guesses && leaves_language(settings, provider, on_device(&found.provider));
     Ok(SpeechModel {
         languages: if leaves { Vec::new() } else { languages },
         ..found
