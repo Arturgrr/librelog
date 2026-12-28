@@ -45,6 +45,21 @@ use crate::return_to_app::ReturnTarget;
 
 static LANE: Mutex<()> = Mutex::const_new(());
 
+/// Everything Librelog inserts or erases but what it types live into a canvas editor, such as an
+/// earlier dictation, which changes the text typed live as much as the person would.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+static OTHER_INSERTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn note_insertion() {
+    OTHER_INSERTIONS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn other_insertions() -> u64 {
+    OTHER_INSERTIONS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// How a dictation's live typing ended.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -57,6 +72,22 @@ pub struct LiveTypingEnd {
 }
 
 impl LiveTypingEnd {
+    /// How keys typed into a canvas editor for `text` ended.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn typed(ended: anlg_dictation_core::live_canvas::Ended, text: Option<&str>) -> Self {
+        use anlg_dictation_core::live_canvas::Ended;
+        match ended {
+            Ended::Placed => Self {
+                placed: true,
+                rest: None,
+            },
+            Ended::Rest(rest) => Self {
+                placed: false,
+                rest: text.map(|_| rest),
+            },
+        }
+    }
+
     /// Nothing of `text` is in the field.
     pub fn untouched(text: Option<String>) -> Self {
         Self {
@@ -338,7 +369,7 @@ async fn native_edit_key(key: EditKey, count: usize) -> Result<(), String> {
         EditKey::PageUp => (116, false),
         EditKey::Back => (33, true),
     };
-    mac_live::note_insertion();
+    note_insertion();
     tauri::async_runtime::spawn_blocking(move || {
         anlg_dictation_ui_macos::press_key(code, command, count)
     })
@@ -348,6 +379,7 @@ async fn native_edit_key(key: EditKey, count: usize) -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 async fn native_edit_key(key: EditKey, count: usize) -> Result<(), String> {
+    note_insertion();
     linux::press_edit_key(key, count).await
 }
 
@@ -649,7 +681,7 @@ impl Focus for Native {
     }
 
     async fn insert(&self, target: String, text: String) -> Result<(), String> {
-        mac_live::note_insertion();
+        note_insertion();
         tauri::async_runtime::spawn_blocking(move || {
             anlg_dictation_ui_macos::insert_text(&target, &text)
         })
@@ -710,6 +742,7 @@ impl Focus for Native {
         target: String,
         text: String,
     ) -> impl Future<Output = Result<(), String>> + Send {
+        note_insertion();
         linux::insert(target, text)
     }
 

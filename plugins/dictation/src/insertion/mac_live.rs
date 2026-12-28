@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use anlg_dictation_core::context::{WindowFacts, is_browser};
-use anlg_dictation_core::live_canvas::{Canvas, Ended, LiveCanvas, Pressed, is_canvas_editor};
+use anlg_dictation_core::live_canvas::{Canvas, LiveCanvas, Pressed, is_canvas_editor};
 use anlg_dictation_ui_macos as native;
 use anlg_shortcut_macos::{EventTap, TapEvent, own_presses};
 use tokio::sync::Mutex;
@@ -182,14 +182,7 @@ pub async fn finish(token: &str, text: Option<String>) -> LiveTypingEnd {
     })
     .await;
     match ended {
-        Some((_, Ended::Placed)) => LiveTypingEnd {
-            placed: true,
-            rest: None,
-        },
-        Some((_, Ended::Rest(rest))) => LiveTypingEnd {
-            placed: false,
-            rest: text.map(|_| rest),
-        },
+        Some((_, ended)) => LiveTypingEnd::typed(ended, text.as_deref()),
         None => LiveTypingEnd::untouched(text),
     }
 }

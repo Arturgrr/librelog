@@ -72,7 +72,7 @@ anlg-wayland-input = { workspace = true }
 # remote_desktop does not build without screencast in ashpd 0.13.
 ashpd = { workspace = true, features = ["tokio", "remote_desktop", "screencast"] }
 atspi = { version = "0.25", default-features = false, features = ["tokio"] }
-x11rb = { version = "0.13", features = ["xkb", "xtest"] }
+x11rb = { version = "0.13", features = ["xinput", "xkb", "xtest"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

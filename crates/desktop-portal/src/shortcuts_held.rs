@@ -2,9 +2,10 @@
 //! knows from the portal and dictation needs: a paste chord sent through the
 //! portal or `wtype` while the shortcut's Alt or Shift is still held reaches
 //! the app as another chord. Also whether the desktop reports releases at
-//! all, which Annotate needs.
+//! all, which Annotate needs, and how often one was pressed, which tells those presses from the
+//! person's typing.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 static HELD: AtomicUsize = AtomicUsize::new(0);
@@ -24,6 +25,17 @@ pub fn wait_until_no_shortcut_is_held(limit: Duration) -> bool {
         std::thread::sleep(Duration::from_millis(10));
     }
     true
+}
+
+static PRESSES: AtomicU64 = AtomicU64::new(0);
+
+/// Counts one press of a Librelog shortcut that the focused app never saw.
+pub fn note_shortcut_press() {
+    PRESSES.fetch_add(1, Ordering::SeqCst);
+}
+
+pub fn shortcut_presses() -> u64 {
+    PRESSES.load(Ordering::SeqCst)
 }
 
 static RELEASES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

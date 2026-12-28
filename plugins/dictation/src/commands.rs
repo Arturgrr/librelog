@@ -114,18 +114,7 @@ pub(crate) async fn finish_live_typing(
     token: String,
     text: Option<String>,
 ) -> crate::insertion::LiveTypingEnd {
-    #[cfg(target_os = "linux")]
-    {
-        if crate::insertion::finish_live_typing(&token, text.as_deref()).await {
-            crate::insertion::LiveTypingEnd {
-                placed: true,
-                rest: None,
-            }
-        } else {
-            crate::insertion::LiveTypingEnd::untouched(text)
-        }
-    }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         crate::insertion::finish_live_typing(&token, text).await
     }

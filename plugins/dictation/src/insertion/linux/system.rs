@@ -195,7 +195,7 @@ fn type_through<P: std::fmt::Debug>(
 }
 
 /// The X keysym that types `ch`: Latin-1 as itself, the rest as Unicode keysyms.
-fn keysym(ch: char) -> u32 {
+pub(super) fn keysym(ch: char) -> u32 {
     match ch {
         '\n' | '\r' => XK_RETURN,
         '\t' => 0xff09,
@@ -298,11 +298,11 @@ fn run_wtype(args: &[&str]) -> Result<(), String> {
 }
 
 const XK_CONTROL_L: u32 = 0xffe3;
-const XK_SHIFT_L: u32 = 0xffe1;
+pub(super) const XK_SHIFT_L: u32 = 0xffe1;
 const XK_V: u32 = 0x76;
 const XK_RETURN: u32 = 0xff0d;
 const XK_INSERT: u32 = 0xff63;
-const XK_BACKSPACE: u32 = 0xff08;
+pub(super) const XK_BACKSPACE: u32 = 0xff08;
 const XK_PAGE_DOWN: u32 = 0xff56;
 const XK_PAGE_UP: u32 = 0xff55;
 const XK_ALT_L: u32 = 0xffe9;
@@ -338,7 +338,7 @@ fn xtest(chord: Chord) -> Result<(), String> {
 }
 
 /// Presses `keys` together, then releases them in reverse order.
-fn xtest_press(connection: &impl Connection, root: u32, keys: &[u8]) -> Result<(), String> {
+pub(super) fn xtest_press(connection: &impl Connection, root: u32, keys: &[u8]) -> Result<(), String> {
     let fake = |kind, code| {
         connection
             .xtest_fake_input(kind, code, x11rb::CURRENT_TIME, root, 0, 0, 0)
@@ -407,7 +407,7 @@ fn xtest_type(text: &str) -> Result<(), Untyped> {
     connection.sync().map_err(|e| partial(e.to_string()))
 }
 
-fn keycode(connection: &impl Connection, keysym: u32) -> Result<u8, String> {
+pub(super) fn keycode(connection: &impl Connection, keysym: u32) -> Result<u8, String> {
     let setup = connection.setup();
     let (min, max) = (setup.min_keycode, setup.max_keycode);
     let mapping = connection
@@ -427,14 +427,19 @@ fn keycode(connection: &impl Connection, keysym: u32) -> Result<u8, String> {
 /// A Control+V sent while the user still holds Alt or Shift reaches the app
 /// as another chord.
 fn wait_for_modifiers(connection: &impl Connection) -> Result<(), String> {
+    modifiers_up(connection, MODIFIER_WAIT).map(drop)
+}
+
+/// Waits up to `limit` for every modifier key to be up; whether they are.
+pub(super) fn modifiers_up(connection: &impl Connection, limit: Duration) -> Result<bool, String> {
     let modifiers = connection
         .get_modifier_mapping()
         .map_err(|e| e.to_string())?
         .reply()
         .map_err(|e| e.to_string())?
         .keycodes;
-    let deadline = Instant::now() + MODIFIER_WAIT;
-    while Instant::now() < deadline {
+    let deadline = Instant::now() + limit;
+    loop {
         let down = connection
             .query_keymap()
             .map_err(|e| e.to_string())?
@@ -446,11 +451,13 @@ fn wait_for_modifiers(connection: &impl Connection) -> Result<(), String> {
             .filter(|&&code| code != 0)
             .any(|&code| down[code as usize / 8] & (1 << (code % 8)) != 0);
         if !held {
-            return Ok(());
+            return Ok(true);
+        }
+        if Instant::now() >= deadline {
+            return Ok(false);
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    Ok(())
 }
 
 /// Whether this is an X11 session: XWayland knows only its own windows.
@@ -484,7 +491,7 @@ fn window_pid(connection: &impl Connection, window: u32) -> Option<u32> {
         .next()
 }
 
-fn active_window(connection: &impl Connection, root: u32) -> Option<(u32, Option<u32>)> {
+pub(super) fn active_window(connection: &impl Connection, root: u32) -> Option<(u32, Option<u32>)> {
     let window = connection
         .get_property(
             false,
@@ -501,6 +508,32 @@ fn active_window(connection: &impl Connection, root: u32) -> Option<(u32, Option
         .next()
         .filter(|window| *window != 0)?;
     Some((window, window_pid(connection, window)))
+}
+
+/// A window's title, and its instance and class, as its app sets them.
+pub(super) fn window_names(
+    connection: &impl Connection,
+    window: u32,
+) -> (Option<String>, Vec<String>) {
+    let text = |name: Option<u32>, kind: Option<u32>| {
+        let reply = connection
+            .get_property(false, window, name?, kind?, 0, 1024)
+            .ok()?
+            .reply()
+            .ok()?;
+        (!reply.value.is_empty()).then_some(reply.value)
+    };
+    let title = text(
+        atom(connection, b"_NET_WM_NAME"),
+        atom(connection, b"UTF8_STRING"),
+    )
+    .map(|title| String::from_utf8_lossy(&title).into_owned());
+    let classes = text(Some(AtomEnum::WM_CLASS.into()), Some(AtomEnum::STRING.into()))
+        .unwrap_or_default()
+        .split(|byte| *byte == 0)
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .collect();
+    (title, classes)
 }
 
 /// The active window in an X11 session, with its process when it names one.
@@ -548,18 +581,9 @@ pub fn x11_active_app() -> Option<App> {
     }
     let (connection, screen) = x11rb::connect(None).ok()?;
     let (window, pid) = active_window(&connection, connection.setup().roots[screen].root)?;
-    let class = connection
-        .get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
-        .ok()
-        .and_then(|cookie| cookie.reply().ok())
-        .map(|reply| {
-            let value = reply.value;
-            let instance = value.split(|byte| *byte == 0).next().unwrap_or_default();
-            String::from_utf8_lossy(instance).into_owned()
-        })
-        .unwrap_or_default();
+    let (_, classes) = window_names(&connection, window);
     Some(App {
-        name: class,
+        name: classes.into_iter().next().unwrap_or_default(),
         pid,
         executable: pid.and_then(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).ok()),
         toolkit: None,

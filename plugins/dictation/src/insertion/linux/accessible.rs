@@ -284,6 +284,12 @@ pub struct FocusedField {
     focus: Focus,
 }
 
+impl FocusedField {
+    pub fn is_password(&self) -> bool {
+        matches!(self.focus, Focus::Password)
+    }
+}
+
 pub async fn focused_field() -> FocusedField {
     FocusedField {
         focus: focus().await,
@@ -468,7 +474,8 @@ impl crate::modes::FocusSource for FocusedField {
     }
 }
 
-/// The address of the web document `object` is in: Firefox names it `DocURL`, Chromium `URI`.
+/// The address of the web document `object` is in: Firefox names it `DocURL`, Chromium `URI`. A
+/// frame without one, such as Google Docs' `about:blank` that takes the keys, has its page's.
 /// Adapted from Hex at 96d8ed31 (`src/linux/atspi.rs`), MIT, Copyright (c) 2026 Christopher
 /// Langton.
 async fn page_url(object: &ObjectRef) -> Option<String> {
@@ -490,12 +497,14 @@ async fn page_url(object: &ObjectRef) -> Option<String> {
                 .get_attributes()
                 .await
                 .ok()?;
-            return ["DocURL", "URI"]
+            let url = ["DocURL", "URI"]
                 .iter()
                 .filter_map(|key| attributes.get(*key))
                 .map(|url| url.trim())
-                .find(|url| url.starts_with("https://") || url.starts_with("http://"))
-                .map(str::to_owned);
+                .find(|url| url.starts_with("https://") || url.starts_with("http://"));
+            if let Some(url) = url {
+                return Some(url.to_owned());
+            }
         }
         let parent = proxy.parent().await.ok()?;
         if parent == node {
