@@ -24,6 +24,7 @@ pub use types::*;
 
 use std::path::PathBuf;
 
+#[derive(Clone)]
 pub struct FsSyncCore {
     sessions_dir: PathBuf,
 }

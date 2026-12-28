@@ -2,6 +2,7 @@
 //! on disk. `apps/native` shares it with `plugins/session` and `plugins/contacts`.
 
 pub mod attachments;
+pub mod captures;
 pub mod contacts;
 pub mod deletion;
 pub mod folder_catalog;

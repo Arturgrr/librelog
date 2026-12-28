@@ -96,6 +96,7 @@ anlg-ai-task-runtime = { path = "crates/ai-task-runtime", package = "ai-task-run
 anlg-annotate-core = { path = "crates/annotate-core", package = "annotate-core" }
 anlg-annotate-engine = { path = "crates/annotate-engine", package = "annotate-engine" }
 anlg-annotate-macos = { path = "crates/annotate-macos", package = "annotate-macos" }
+anlg-annotate-runtime = { path = "crates/annotate-runtime", package = "annotate-runtime" }
 anlg-app-intents-macos = { path = "crates/app-intents-macos", package = "app-intents-macos" }
 anlg-apple-todo = { path = "crates/apple-todo", package = "apple-todo" }
 anlg-askama-utils = { path = "crates/askama-utils", package = "askama-utils" }
@@ -116,7 +117,9 @@ anlg-backup = { path = "crates/backup", package = "backup" }
 anlg-buffer = { path = "crates/buffer", package = "buffer" }
 anlg-bundle = { path = "crates/bundle", package = "bundle" }
 anlg-capture-core = { path = "crates/capture-core", package = "capture-core" }
+anlg-capture-editor = { path = "crates/capture-editor", package = "capture-editor" }
 anlg-capture-engine = { path = "crates/capture-engine", package = "capture-engine" }
+anlg-capture-runtime = { path = "crates/capture-runtime", package = "capture-runtime" }
 anlg-claude = { path = "crates/claude", package = "claude" }
 anlg-cli-process = { path = "crates/cli-process", package = "cli-process" }
 anlg-codex = { path = "crates/codex", package = "codex" }

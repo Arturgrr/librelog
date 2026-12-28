@@ -5925,6 +5925,7 @@ dependencies = [
  "serde_json",
  "specta",
  "sqlx",
+ "tokio",
  "tracing",
  "uuid",
 ]
