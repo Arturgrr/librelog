@@ -20,8 +20,8 @@ anlg-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" 
 anlg-db-app = { path = "../../crates/db-app", package = "db-app" }
 anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
 anlg-dictation-core = { path = "../../crates/dictation-core", package = "dictation-core" }
-anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
 anlg-embedding = { path = "../../crates/embedding", package = "embedding" }
+anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
 anlg-language = { path = "../../crates/language", package = "language" }
 anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
