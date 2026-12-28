@@ -2,8 +2,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::SqlitePool;
 
-use crate::contacts::{ContactKind, PinnedContactEntry, run_write};
-use crate::storage::transaction_utils::js_iso8601_timestamp;
+use super::{ContactKind, PinnedContactEntry, js_iso8601_timestamp, run_write};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct ToggleContactPinRequest {

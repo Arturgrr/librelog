@@ -1,5 +1,7 @@
-use std::{collections::BTreeSet, rc::Rc};
+use std::{collections::BTreeSet, rc::Rc, sync::Arc};
 
+use anlg_db_core::Db;
+use futures::future::BoxFuture;
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 
 use crate::store::{self, Contents, Store};
@@ -90,6 +92,71 @@ impl Library {
                     library.contents = Rc::new(contents);
                 }
                 cx.notify();
+            });
+        });
+    }
+}
+
+type Load<T> = fn(Arc<Db>) -> BoxFuture<'static, anyhow::Result<T>>;
+
+/// What a screen reads from the database, read again when one of its tables
+/// changes.
+pub struct Live<T> {
+    value: Rc<T>,
+    loaded: bool,
+    load: Load<T>,
+    refresh: Task<()>,
+    _changes: Task<()>,
+}
+
+impl<T: Default + PartialEq + Send + 'static> Live<T> {
+    pub fn new(tables: &'static [&'static str], load: Load<T>, cx: &mut App) -> Entity<Self> {
+        let mut changes = cx.global::<Store>().changes();
+        cx.new(|cx| {
+            let mut live = Self {
+                value: Rc::default(),
+                loaded: false,
+                load,
+                refresh: Task::ready(()),
+                _changes: cx.spawn(async move |live, cx| {
+                    while let Some(changed) = changes.recv().await {
+                        let ours = changed.contains("")
+                            || tables.iter().any(|table| changed.contains(*table));
+                        if ours && live.update(cx, Self::reload).is_err() {
+                            return;
+                        }
+                    }
+                }),
+            };
+            live.reload(cx);
+            live
+        })
+    }
+
+    pub fn value(&self) -> Rc<T> {
+        self.value.clone()
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.loaded
+    }
+
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        let load = cx.global::<Store>().spawn(self.load);
+        self.refresh = cx.spawn(async move |live, cx| {
+            let value = match load.await {
+                Ok(Ok(value)) => value,
+                failed => {
+                    tracing::error!(error = ?failed.map(|loaded| loaded.err()), "could not load");
+                    return;
+                }
+            };
+            let _ = live.update(cx, |live, cx| {
+                if !live.loaded || *live.value != value {
+                    live.loaded = true;
+                    live.value = Rc::new(value);
+                    cx.notify();
+                }
             });
         });
     }

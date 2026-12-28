@@ -13,7 +13,9 @@ use crate::ui::{
 #[derive(Clone)]
 pub struct MenuItem {
     label: SharedString,
-    icon: &'static str,
+    icon: Option<&'static str>,
+    /// Whether it is the one in use, for a choice between a few.
+    chosen: bool,
     danger: bool,
     /// The first of a group, after a line.
     apart: bool,
@@ -28,10 +30,24 @@ impl MenuItem {
     ) -> Self {
         Self {
             label,
-            icon,
+            icon: Some(icon),
+            chosen: false,
             danger: false,
             apart: false,
             run: std::rc::Rc::new(run),
+        }
+    }
+
+    /// One of a few values to choose from.
+    pub fn choice(
+        label: SharedString,
+        chosen: bool,
+        run: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            icon: None,
+            chosen,
+            ..Self::new("", label, run)
         }
     }
 
@@ -132,8 +148,11 @@ impl Render for Menu {
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.run(index, window, cx);
                         }))
-                        .child(icon(item.icon, px(14.), image))
-                        .child(item.label.clone()),
+                        .children(item.icon.map(|name| icon(name, px(14.), image)))
+                        .child(div().flex_1().child(item.label.clone()))
+                        .when(item.chosen, |view| {
+                            view.child(icon("CheckIcon", px(14.), colors.icon_base))
+                        }),
                 )
         });
         floating(window)

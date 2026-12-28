@@ -11,7 +11,7 @@ use gpui::{
 use super::{
     Shell,
     dialog::{Confirm, Dialog},
-    menu::{Menu, MenuItem},
+    menu::MenuItem,
     overlays::succeeded,
     picker::{FolderChoices, Picker, folder_choices},
 };
@@ -80,9 +80,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let menu = cx.new(|cx| Menu::new(items, cx));
         self.overlays.update(cx, |overlays, cx| {
-            overlays.open_at(position, menu, window, cx);
+            overlays.open_menu(items, position, window, cx);
         });
     }
 

@@ -1,5 +1,6 @@
 pub mod a11y;
 pub mod assets;
+pub mod avatar;
 pub mod caret;
 pub mod components;
 pub mod input;

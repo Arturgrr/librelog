@@ -3568,6 +3568,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "arboard",
+ "base64",
  "chrono",
  "db-app",
  "db-core",
@@ -3592,6 +3593,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unic-langid",
+ "unicode-normalization",
  "unicode-segmentation",
  "uuid",
 ]
@@ -4049,6 +4051,7 @@ dependencies = [
  "db-app",
  "fs-sync-core",
  "serde",
+ "serde_json",
  "specta",
  "sqlx",
  "tracing",

@@ -330,3 +330,42 @@ fn a_task_is_edited_where_it_is(cx: &mut TestAppContext) {
         (contents(&store).tasks[0].text == "call Lia").then_some(())
     });
 }
+
+#[gpui::test]
+fn a_person_is_added_and_stored_as_the_fields_are_written(cx: &mut TestAppContext) {
+    let (_folder, store, _shell, cx) = open(cx);
+    let people = || {
+        store
+            .block_on(|db| async move { store::load_contacts(&db).await })
+            .unwrap()
+    };
+    let nav = center(cx, "nav-contacts");
+    cx.simulate_click(nav, Modifiers::default());
+    let add = center(cx, "contacts-add");
+    cx.simulate_click(add, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_input("Rafa");
+    cx.simulate_keystrokes("enter");
+    let add_email = center(cx, "add-email");
+    cx.simulate_click(add_email, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_input("rafa@aurora.com");
+    // Leaving the page is enough, without a pause to store it.
+    let company = center(cx, "contact-company");
+    let tasks = center(cx, "nav-tasks");
+    cx.simulate_click(tasks, Modifiers::default());
+    until(cx, "the address", |_| {
+        (people().people.first()?.more_emails == ["rafa@aurora.com"]).then_some(())
+    });
+    cx.simulate_click(nav, Modifiers::default());
+    until(cx, "the page", |cx| cx.debug_bounds("contact-company"));
+    cx.simulate_click(company, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_input("Aurora");
+    cx.simulate_keystrokes("enter");
+    until(cx, "the company", |_| {
+        let contacts = people();
+        let organization = contacts.organizations.first()?;
+        (contacts.people[0].organization_id == organization.id).then_some(())
+    });
+}

@@ -88,6 +88,11 @@ fn main() {
         press(&mut cx, window, "escape escape");
         click(&mut cx, window, 80., 700.);
         picture(&mut cx, "trash");
+        click(&mut cx, window, 80., 401.);
+        click(&mut cx, window, 330., 103.);
+        picture(&mut cx, "person");
+        click(&mut cx, window, 330., 150.);
+        picture(&mut cx, "organization");
     }
 }
 

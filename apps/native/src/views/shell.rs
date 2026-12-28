@@ -6,6 +6,7 @@ use gpui::{
 };
 
 use super::{
+    contacts::{ContactsEvent, ContactsView},
     folder_page::{FolderPage, FolderPageEvent},
     folders::{Dragged, FolderDrag, NoteDrag},
     note::{NoteView, NoteViewEvent},
@@ -46,6 +47,7 @@ enum Screen {
     Tasks,
     Notes,
     Folder(String),
+    Contacts,
     Trash,
 }
 
@@ -56,6 +58,7 @@ pub struct Shell {
     notes: Entity<NotesList>,
     tasks: Entity<TasksPage>,
     trash: Entity<TrashPage>,
+    contacts: Entity<ContactsView>,
     folder: Option<(Entity<FolderPage>, Subscription)>,
     screen: Screen,
     pub(super) note: Option<Entity<NoteView>>,
@@ -77,6 +80,7 @@ impl Shell {
         let overlays = cx.new(|_| Overlays::default());
         let tasks = cx.new(|cx| TasksPage::new(library.clone(), overlays.clone(), cx));
         let trash = cx.new(|cx| TrashPage::new(library.clone(), overlays.clone(), cx));
+        let contacts = cx.new(|cx| ContactsView::new(library.clone(), overlays.clone(), cx));
         let store = cx.global::<Store>();
         let files = store.files();
         store.spawn(|db| async move {
@@ -99,6 +103,11 @@ impl Shell {
                 }
                 TasksEvent::ShowNotes => this.show(Screen::Notes, cx),
             }),
+            cx.subscribe_in(&contacts, window, |this, _, event, window, cx| {
+                let ContactsEvent::OpenNote(id) = event;
+                this.show(Screen::Notes, cx);
+                this.open_note(id.clone(), false, window, cx);
+            }),
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
             cx.on_app_quit(|this, cx| {
                 let writes = this
@@ -107,11 +116,10 @@ impl Shell {
                     .map(|note| note.update(cx, |note, cx| note.last_writes(cx)))
                     .unwrap_or_default();
                 let context = this.save_context(cx);
+                let contact = this.contacts.update(cx, |contacts, cx| contacts.save(cx));
                 async move {
                     futures::future::join_all(writes).await;
-                    if let Some(context) = context {
-                        context.await;
-                    }
+                    futures::future::join_all(context.into_iter().chain(contact)).await;
                 }
             }),
         ];
@@ -128,6 +136,7 @@ impl Shell {
             notes,
             tasks,
             trash,
+            contacts,
             folder: None,
             screen: Screen::Tasks,
             note: None,
@@ -175,6 +184,11 @@ impl Shell {
         if matches!(screen, Screen::Notes | Screen::Folder(_)) {
             self.notes
                 .update(cx, |notes, cx| notes.show_folder(folder, cx));
+        }
+        if self.screen == Screen::Contacts
+            && let Some(save) = self.contacts.update(cx, |contacts, cx| contacts.save(cx))
+        {
+            save.detach();
         }
         self.reading = false;
         self.screen = screen;
@@ -328,7 +342,7 @@ impl Shell {
                 this.creating = false;
                 match made {
                     Ok(Ok(id)) => {
-                        if matches!(this.screen, Screen::Tasks | Screen::Trash) {
+                        if !matches!(this.screen, Screen::Notes | Screen::Folder(_)) {
                             this.show(Screen::Notes, cx);
                         }
                         this.open_note(id, true, window, cx);
@@ -636,7 +650,23 @@ impl Shell {
                     .when(!rail, |view| {
                         view.child(self.render_folders_label(window, cx))
                     })
-                    .children(folders),
+                    .children(folders)
+                    .child(if rail {
+                        div().h(px(1.)).my_1().bg(colors.border_muted)
+                    } else {
+                        small_label(tr("Library"), window).mt_3()
+                    })
+                    .child(nav_row(
+                        row(
+                            "nav-contacts",
+                            tr("Contacts"),
+                            "UsersIcon",
+                            self.screen == Screen::Contacts,
+                        ),
+                        None,
+                        window,
+                        cx.listener(|this, _, _, cx| this.show(Screen::Contacts, cx)),
+                    )),
             )
             .child(nav_row(
                 row(
@@ -711,6 +741,7 @@ impl Render for Shell {
         let content = match (self.screen.clone(), &self.note) {
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
             (Screen::Trash, _) => self.trash.clone().into_any_element(),
+            (Screen::Contacts, _) => self.contacts.clone().into_any_element(),
             (Screen::Folder(path), _) if !self.reading => {
                 self.folder_page(&path, window, cx).into_any_element()
             }
@@ -754,9 +785,12 @@ impl Render for Shell {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .bg(colors.bg_base)
-                    .border_l_1()
-                    .border_color(colors.border_muted)
+                    // The other screens with a list draw this around their page.
+                    .when(self.screen != Screen::Contacts, |view| {
+                        view.bg(colors.bg_base)
+                            .border_l_1()
+                            .border_color(colors.border_muted)
+                    })
                     .child(content),
             )
             .child(self.overlays.clone())

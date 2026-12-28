@@ -10,6 +10,11 @@ anlg-fs-sync-core = { workspace = true }
 
 chrono = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 specta = { workspace = true, features = ["derive"] }
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "sqlite-unbundled"] }
 tracing = { workspace = true }
+
+[dev-dependencies]
+anlg-db-core = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }

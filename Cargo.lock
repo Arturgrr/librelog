@@ -8055,10 +8055,13 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "db-app",
+ "db-core",
  "fs-sync-core",
  "serde",
+ "serde_json",
  "specta",
  "sqlx",
+ "tokio",
  "tracing",
 ]
 
@@ -13599,22 +13602,17 @@ name = "tauri-plugin-contacts"
 version = "0.1.0"
 dependencies = [
  "block2",
- "chrono",
- "db-app",
- "db-core",
+ "note-library",
  "objc2",
  "objc2-contacts",
  "objc2-foundation",
  "serde",
- "serde_json",
  "specta",
  "specta-typescript",
- "sqlx",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",
  "tauri-specta",
- "tokio",
 ]
 
 [[package]]

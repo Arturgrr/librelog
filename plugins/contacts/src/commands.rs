@@ -19,53 +19,53 @@ macro_rules! contacts_command {
 
 contacts_command!(
     create_human,
-    crate::contacts::CreateHumanRequest,
-    crate::contacts::create_human
+    anlg_note_library::contacts::CreateHumanRequest,
+    anlg_note_library::contacts::create_human
 );
 contacts_command!(
     create_organization,
-    crate::contacts::CreateOrganizationRequest,
-    crate::contacts::create_organization
+    anlg_note_library::contacts::CreateOrganizationRequest,
+    anlg_note_library::contacts::create_organization
 );
 contacts_command!(
     update_human,
-    crate::contacts::UpdateHumanRequest,
-    crate::contacts::update_human
+    anlg_note_library::contacts::UpdateHumanRequest,
+    anlg_note_library::contacts::update_human
 );
 contacts_command!(
     update_organization,
-    crate::contacts::UpdateOrganizationRequest,
-    crate::contacts::update_organization
+    anlg_note_library::contacts::UpdateOrganizationRequest,
+    anlg_note_library::contacts::update_organization
 );
 contacts_command!(
     soft_delete_contact,
-    crate::contacts::SoftDeleteContactRequest,
-    crate::contacts::soft_delete_contact
+    anlg_note_library::contacts::SoftDeleteContactRequest,
+    anlg_note_library::contacts::soft_delete_contact
 );
 contacts_command!(
     update_contact_avatar,
-    crate::contacts::UpdateContactAvatarRequest,
-    crate::contacts::update_contact_avatar
+    anlg_note_library::contacts::UpdateContactAvatarRequest,
+    anlg_note_library::contacts::update_contact_avatar
 );
 contacts_command!(
     update_human_contact_summary,
-    crate::contacts::UpdateHumanContactSummaryRequest,
-    crate::contacts::update_human_contact_summary
+    anlg_note_library::contacts::UpdateHumanContactSummaryRequest,
+    anlg_note_library::contacts::update_human_contact_summary
 );
 contacts_command!(
     toggle_contact_pin,
-    crate::contacts::ToggleContactPinRequest,
-    crate::contacts::toggle_contact_pin
+    anlg_note_library::contacts::ToggleContactPinRequest,
+    anlg_note_library::contacts::toggle_contact_pin
 );
 contacts_command!(
     reorder_pinned_contacts,
-    crate::contacts::ReorderPinnedContactsRequest,
-    crate::contacts::reorder_pinned_contacts
+    anlg_note_library::contacts::ReorderPinnedContactsRequest,
+    anlg_note_library::contacts::reorder_pinned_contacts
 );
 contacts_command!(
     merge_humans,
-    crate::contacts::MergeHumansRequest,
-    crate::contacts::merge_humans
+    anlg_note_library::contacts::MergeHumansRequest,
+    anlg_note_library::contacts::merge_humans
 );
 
 /// People in the macOS Contacts app whose name matches `query`, for adding

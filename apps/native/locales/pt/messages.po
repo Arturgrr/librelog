@@ -54,3 +54,21 @@ msgstr "Não foi possível restaurar a nota."
 
 msgid "Could not save the context."
 msgstr "Não foi possível salvar o contexto."
+
+msgid "Remove the company"
+msgstr "Remover a empresa"
+
+msgid "Could not save the contact."
+msgstr "Não foi possível salvar o contato."
+
+msgid "Could not delete the contact."
+msgstr "Não foi possível excluir o contato."
+
+msgid "The notes they are in stay."
+msgstr "As notas em que a pessoa aparece ficam."
+
+msgid "Its people stay."
+msgstr "As pessoas dela ficam."
+
+msgid "No contacts yet."
+msgstr "Nenhum contato ainda."

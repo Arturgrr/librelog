@@ -3,8 +3,7 @@ use serde_json::Value;
 use specta::Type;
 use sqlx::{SqliteConnection, SqlitePool};
 
-use crate::contacts::run_write;
-use crate::storage::transaction_utils::js_iso8601_timestamp;
+use super::{js_iso8601_timestamp, run_write};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct MergeHumansRequest {

@@ -6,7 +6,10 @@ use gpui::{
     anchored, canvas, deferred, div, point, prelude::*, px,
 };
 
-use super::{NewNote, Search, ToggleSidebar};
+use super::{
+    NewNote, Search, ToggleSidebar,
+    menu::{Menu, MenuItem},
+};
 use crate::ui::{
     a11y::Accessible,
     components::{TEXT, floating, text_button},
@@ -68,6 +71,17 @@ impl Overlays {
         cx: &mut Context<Self>,
     ) {
         self.open(Some(position), view, window, cx);
+    }
+
+    pub fn open_menu(
+        &mut self,
+        items: Vec<MenuItem>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let menu = cx.new(|cx| Menu::new(items, cx));
+        self.open_at(position, menu, window, cx);
     }
 
     pub fn open_dialog<V: ManagedView>(

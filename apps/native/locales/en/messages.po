@@ -54,3 +54,21 @@ msgstr "Could not restore the note."
 
 msgid "Could not save the context."
 msgstr "Could not save the context."
+
+msgid "Remove the company"
+msgstr "Remove the company"
+
+msgid "Could not save the contact."
+msgstr "Could not save the contact."
+
+msgid "Could not delete the contact."
+msgstr "Could not delete the contact."
+
+msgid "The notes they are in stay."
+msgstr "The notes they are in stay."
+
+msgid "Its people stay."
+msgstr "Its people stay."
+
+msgid "No contacts yet."
+msgstr "No contacts yet."

@@ -21,8 +21,6 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::SqlitePool;
 
-use crate::storage::transaction_utils::rollback_error;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ContactKind {
@@ -48,7 +46,7 @@ pub struct PinnedContactEntry {
 type WriteFut<'a> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>>;
 
-pub(crate) async fn run_write<F>(pool: &SqlitePool, write: F) -> Result<(), String>
+async fn run_write<F>(pool: &SqlitePool, write: F) -> Result<(), String>
 where
     F: for<'a> FnOnce(&'a mut sqlx::SqliteConnection) -> WriteFut<'a>,
 {
@@ -58,11 +56,16 @@ where
         .map_err(|error| error.to_string())?;
 
     if let Err(error) = write(&mut transaction).await {
-        return Err(rollback_error(transaction, error).await);
+        let _ = transaction.rollback().await;
+        return Err(error);
     }
 
     transaction
         .commit()
         .await
         .map_err(|error| error.to_string())
+}
+
+fn js_iso8601_timestamp() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }

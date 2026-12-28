@@ -2,10 +2,9 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::SqlitePool;
 
-use crate::contacts::{ContactKind, run_write};
-use crate::storage::transaction_utils::js_iso8601_timestamp;
+use super::{ContactKind, js_iso8601_timestamp, run_write};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct UpdateHumanRequest {
     pub human_id: String,
     pub name: Option<String>,
@@ -108,7 +107,7 @@ pub async fn update_human(pool: &SqlitePool, request: UpdateHumanRequest) -> Res
     .await
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct UpdateOrganizationRequest {
     pub organization_id: String,
     pub name: Option<String>,

@@ -7,14 +7,14 @@ Status: **the native app has started and no release ships it.** `apps/native` ha
 
 ## The native app
 
-`apps/native` is a GPUI app with a Cargo workspace of its own. It uses `crates/db-app`, `crates/db-core`, `crates/tiptap` and `crates/note-library`, the folder and trash rules it shares with the current app, takes its colors from `packages/design-system/src/tokens.css` and its text from the current app's translations, so a change there reaches both. The editor comes from Anarlog 2.0 (MIT).
+`apps/native` is a GPUI app with a Cargo workspace of its own. It uses `crates/db-app`, `crates/db-core`, `crates/tiptap` and `crates/note-library`, the folder, trash and contact rules it shares with the current app, takes its colors from `packages/design-system/src/tokens.css` and its text from the current app's translations, so a change there reaches both. The editor comes from Anarlog 2.0 (MIT).
 
 Until it can replace the current app it keeps its own id and data folder, `com.arturgrr.librelog.native`. `--profile <folder>` opens a copy of another profile, and refuses the folders the current app uses.
 
 ### Stages
 
 1. **Base.** Done: the window, the sidebar, the notes list with search, the tasks, and the editor, which saves.
-2. **Library.** Started: editing folders and tasks, and the trash. Still to do: contacts, templates, full search, images and files in notes, unlocking locked notes.
+2. **Library.** Started: editing folders and tasks, the trash and contacts. Still to do: templates, full search, images and files in notes, unlocking locked notes.
 3. **Meetings.** Recording, the live transcript, the player and the summary.
 4. **Dictation, Mostrar and captures.**
 5. **Settings.** Models, the first setup, shortcuts.
@@ -29,6 +29,7 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 - A screen reader reads the interface but not the text of a note.
 - Moving or renaming a folder doesn't update the automations that use it, nor the folder where watched recordings go.
 - A folder's page has its notes, tasks and context, and not its materials, captures or dictations. Folder icons don't show.
+- A contact shows the summary the AI wrote, and doesn't write one. The Mac's own contacts aren't searched.
 - Outside dialogs, Tab doesn't move between buttons.
 
 ## View state outside the webview

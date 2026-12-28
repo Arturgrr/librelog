@@ -21,12 +21,14 @@ anlg-note-library = { path = "../../crates/note-library", package = "note-librar
 anlg-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
 anyhow = "1"
 arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
+base64 = "0.22"
 chrono = { version = "0.4", features = ["unstable-locales"] }
 dirs = "6"
 futures = "0.3"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6" }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }
 html5ever = "=0.38.0"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 intl_pluralrules = "7"
 markup5ever_rcdom = "=0.38.0"
 serde = { version = "1", features = ["derive"] }
@@ -38,6 +40,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unic-langid = "0.9"
+unicode-normalization = "0.1"
 unicode-segmentation = "1"
 uuid = { version = "1", features = ["v4"] }
 
@@ -61,7 +64,6 @@ required-features = ["test-support"]
 [dev-dependencies]
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["test-support"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit", "test-support"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
 tempfile = "3"
 
 [profile.dev.package."*"]

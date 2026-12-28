@@ -1,5 +1,6 @@
-//! What notes and folders go through as a whole, in the database and on disk.
-//! `plugins/session` and `apps/native` share it.
+//! What notes, folders and contacts go through as a whole, in the database and
+//! on disk. `apps/native` shares it with `plugins/session` and `plugins/contacts`.
 
+pub mod contacts;
 pub mod deletion;
 pub mod folder_catalog;

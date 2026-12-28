@@ -54,3 +54,17 @@ INSERT INTO action_items (id, session_id, source_type, text, due_at, status, ass
   ('t5', 's2', 'meeting_summary', 'Mandar a proposta', date('now', '-1 day'), 'done', '00000000-0000-0000-0000-000000000000', '', 0);
 
 INSERT INTO item_folders (item_type, item_id, folder_path) VALUES ('task', 't4', 'Casa');
+
+INSERT INTO organizations (id, name, owner_user_id, created_at, pinned, pin_order) VALUES
+  ('o1', 'Estúdio Aurora', '00000000-0000-0000-0000-000000000000', '2026-01-01T00:00:00Z', 0, NULL),
+  ('o2', 'Reformas Lima', '00000000-0000-0000-0000-000000000000', '2026-01-02T00:00:00Z', 0, NULL);
+
+INSERT INTO humans (id, name, email, phone, job_title, linkedin_username, memo, organization_id, owner_user_id, created_at, pinned, pin_order, metadata_json) VALUES
+  ('h1', 'Rafa Lima', 'rafa@aurora.example', '+55 11 5555-0101', 'Design', 'rafalima', 'Prefere conversar de manhã.', 'o1', '00000000-0000-0000-0000-000000000000', '2026-01-01T00:00:00Z', 1, 1,
+    '{"additionalEmails":["rafa@casa.example"],"contactSummary":{"facts":["Cuida do lançamento da Aurora.","Escolhe o primeiro grupo de pessoas.","Espera o texto final do anúncio."]}}'),
+  ('h2', 'Lia Moura', 'lia@aurora.example', '', 'Contratações', '', '', 'o1', '00000000-0000-0000-0000-000000000000', '2026-01-02T00:00:00Z', 0, NULL, '{}'),
+  ('h3', 'Beto Lima', 'beto@reformas.example', '', '', '', '', 'o2', '00000000-0000-0000-0000-000000000000', '2026-01-03T00:00:00Z', 0, NULL, '{}'),
+  ('h4', '', 'rafa@casa.example', '', '', '', '', '', '00000000-0000-0000-0000-000000000000', '2026-01-04T00:00:00Z', 0, NULL, '{}');
+
+INSERT INTO session_participants (id, session_id, human_id, source) VALUES
+  ('p1', 's1', 'h1', 'manual'), ('p2', 's3', 'h1', 'manual'), ('p3', 's2', 'h2', 'manual');
