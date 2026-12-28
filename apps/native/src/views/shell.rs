@@ -10,6 +10,7 @@ use gpui::{
 
 use super::{
     contacts::{ContactsEvent, ContactsView},
+    dictations::{DictationsEvent, DictationsView},
     folder_page::{FolderPage, FolderPageEvent},
     folders::{Dragged, FolderDrag, NoteDrag},
     note::{NoteView, NoteViewEvent},
@@ -61,6 +62,7 @@ pub fn bind_keys(cx: &mut App) {
 enum Screen {
     Tasks,
     Notes,
+    Dictations,
     Folder(String),
     Contacts,
     Templates,
@@ -74,6 +76,7 @@ pub struct Shell {
     notes: Entity<NotesList>,
     tasks: Entity<TasksPage>,
     trash: Entity<TrashPage>,
+    dictations: Entity<DictationsView>,
     contacts: Entity<ContactsView>,
     templates: Entity<TemplatesView>,
     folder: Option<(Entity<FolderPage>, Subscription)>,
@@ -101,6 +104,7 @@ impl Shell {
         let notes = cx.new(|cx| NotesList::new(library.clone(), overlays.clone(), cx));
         let tasks = cx.new(|cx| TasksPage::new(library.clone(), overlays.clone(), cx));
         let trash = cx.new(|cx| TrashPage::new(library.clone(), overlays.clone(), cx));
+        let dictations = cx.new(|cx| DictationsView::new(library.clone(), overlays.clone(), cx));
         let contacts = cx.new(|cx| ContactsView::new(library.clone(), overlays.clone(), cx));
         let templates = cx.new(|cx| TemplatesView::new(library.clone(), overlays.clone(), cx));
         let store = cx.global::<Store>();
@@ -108,6 +112,12 @@ impl Shell {
         store.spawn(|db| async move {
             if let Err(error) = store::purge_expired(&db, &files).await {
                 tracing::error!(%error, "could not clean the Trash");
+            }
+        });
+        let folder = store.profile().to_owned();
+        store.spawn(move |db| async move {
+            if let Err(error) = store::purge_dictations(&db, &folder).await {
+                tracing::error!(%error, "could not clean the dictations");
             }
         });
         let subscriptions = vec![
@@ -125,6 +135,11 @@ impl Shell {
                 }
                 TasksEvent::ShowNotes => this.show(Screen::Notes, cx),
             }),
+            cx.subscribe_in(&dictations, window, |this, _, event, window, cx| {
+                let DictationsEvent::OpenNote(id) = event;
+                this.show(Screen::Notes, cx);
+                this.open_note(id.clone(), false, window, cx);
+            }),
             cx.subscribe_in(&contacts, window, |this, _, event, window, cx| {
                 let ContactsEvent::OpenNote(id) = event;
                 this.show(Screen::Notes, cx);
@@ -141,7 +156,7 @@ impl Shell {
                 this.overlays.update(cx, |overlays, cx| match event {
                     TranscriberEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
                     TranscriberEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
-                    TranscriberEvent::Done { .. } => {}
+                    TranscriberEvent::Done { .. } | TranscriberEvent::Dictated { .. } => {}
                 });
             }),
             cx.subscribe(&summarizer(cx), |this, _, event, cx| {
@@ -185,6 +200,7 @@ impl Shell {
             notes,
             tasks,
             trash,
+            dictations,
             contacts,
             templates,
             folder: None,
@@ -507,6 +523,9 @@ impl Shell {
                 offer(tr("Notes"), none(), "NoteIcon", |shell, _, cx| {
                     shell.show(Screen::Notes, cx);
                 }),
+                offer(tr("Dictations"), none(), "Mic01Icon", |shell, _, cx| {
+                    shell.show(Screen::Dictations, cx);
+                }),
                 offer(tr("Contacts"), none(), "UsersIcon", |shell, _, cx| {
                     shell.show(Screen::Contacts, cx);
                 }),
@@ -800,6 +819,17 @@ impl Shell {
                         None,
                         window,
                         cx.listener(|this, _, _, cx| this.show(Screen::Notes, cx)),
+                    ))
+                    .child(nav_row(
+                        row(
+                            "nav-dictations",
+                            tr("Dictations"),
+                            "Mic01Icon",
+                            self.screen == Screen::Dictations,
+                        ),
+                        None,
+                        window,
+                        cx.listener(|this, _, _, cx| this.show(Screen::Dictations, cx)),
                     )),
             )
             .child(
@@ -952,6 +982,10 @@ impl Shell {
         self.note.clone()
     }
 
+    pub(super) fn dictations(&self) -> &Entity<DictationsView> {
+        &self.dictations
+    }
+
     pub(super) fn library(&self) -> &Entity<Library> {
         &self.library
     }
@@ -967,6 +1001,7 @@ impl Render for Shell {
         let content = match (self.screen.clone(), &self.note) {
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
             (Screen::Trash, _) => self.trash.clone().into_any_element(),
+            (Screen::Dictations, _) => self.dictations.clone().into_any_element(),
             (Screen::Contacts, _) => self.contacts.clone().into_any_element(),
             (Screen::Templates, _) => self.templates.clone().into_any_element(),
             (Screen::Folder(path), _) if !self.reading => {
@@ -1016,7 +1051,10 @@ impl Render for Shell {
                     .h_full()
                     // The other screens with a list draw this around their page.
                     .when(
-                        !matches!(self.screen, Screen::Contacts | Screen::Templates),
+                        !matches!(
+                            self.screen,
+                            Screen::Contacts | Screen::Dictations | Screen::Templates
+                        ),
                         |view| {
                             view.bg(colors.bg_base)
                                 .border_l_1()

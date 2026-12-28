@@ -6,7 +6,7 @@ use std::{
 };
 
 use anlg_audio_utils::{Source as _, open_default_playback_sink, source_from_path};
-use anlg_fs_sync_core::audio::{AudioPeaks, cached_peaks};
+use anlg_fs_sync_core::audio::{AudioPeaks, PEAKS_PER_CHANNEL, cached_peaks, compute_peaks};
 use gpui::{Context, EventEmitter, Global, Task};
 use rodio::mixer::Mixer;
 
@@ -74,10 +74,20 @@ pub struct Player {
 impl EventEmitter<PlayerEvent> for Player {}
 
 impl Player {
-    pub fn new(path: PathBuf, waveform: PathBuf, cx: &mut Context<Self>) -> Self {
+    /// The shape of the recording is kept in the `waveform` file, if there is one.
+    pub fn new(
+        path: PathBuf,
+        waveform: impl Into<Option<PathBuf>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let waveform = waveform.into();
         let recording = path.clone();
         let read = cx.global::<Store>().spawn(move |_| async move {
-            tokio::task::spawn_blocking(move || cached_peaks(&recording, &waveform)).await
+            tokio::task::spawn_blocking(move || match waveform {
+                Some(waveform) => cached_peaks(&recording, &waveform),
+                None => compute_peaks(&recording, PEAKS_PER_CHANNEL),
+            })
+            .await
         });
         Self {
             path,

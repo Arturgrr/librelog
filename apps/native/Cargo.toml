@@ -81,6 +81,10 @@ uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["x11", "wayland"] }
+x11rb = { version = "0.13", features = ["randr", "shape"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+raw-window-handle = "0.6"
 
 # Compiles the shaders when the app starts, so that building it doesn't need the
 # Metal toolchain, which Xcode no longer brings.

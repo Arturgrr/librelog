@@ -12,6 +12,7 @@ use std::{
     time::Duration,
 };
 
+use anlg_dictation_engine::hud::{HudAppearance, HudEvent, HudPosition};
 use gpui::{
     AnyWindowHandle, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
@@ -20,6 +21,7 @@ use librelog_native::{
     audio::testing::{
         Answer, FakeSound, say_live, serve_live, serve_model, serve_speech, write_call,
     },
+    dictation::hud::indicator::Indicator,
     i18n, launch,
     lock::Locks,
     recorder::{self, recorder},
@@ -40,6 +42,9 @@ const ILLUSTRATED: &str = "5b0c1a52-3f0e-4a52-9d0e-0d5b8b0f9a33";
 const SUMMARY: &str = "# Tela inicial\n\n- A equipe escolheu a tela que abre nas **tarefas**.\n\
     - Os números do orçamento ficam na planilha.\n\n# Próximos passos\n\n- Ana manda o texto";
 const SEED: &str = include_str!("screens.sql");
+/// The dictation without a text.
+const FAILED: &str = "00000002-0000-4000-8000-000000000000";
+const DICTATIONS: &str = include_str!("screens-dictations.sql");
 
 fn main() {
     let Some(out) = std::env::var_os("LIBRELOG_SCREENS_DIR") else {
@@ -203,14 +208,14 @@ fn main() {
         press(&mut cx, window, "end enter /");
         picture(&mut cx, "commands");
         press(&mut cx, window, "escape backspace backspace");
-        click(&mut cx, window, 80., 220.);
+        click(&mut cx, window, 80., 250.);
         picture(&mut cx, "folder");
-        right_click(&mut cx, window, 80., 250.);
+        right_click(&mut cx, window, 80., 280.);
         picture(&mut cx, "folder-menu");
         press(&mut cx, window, "up enter");
         picture(&mut cx, "folder-delete");
         press(&mut cx, window, "escape");
-        right_click(&mut cx, window, 80., 250.);
+        right_click(&mut cx, window, 80., 280.);
         press(&mut cx, window, "down down down enter");
         picture(&mut cx, "folder-move");
         press(&mut cx, window, "escape");
@@ -225,18 +230,21 @@ fn main() {
         press(&mut cx, window, "escape escape");
         click(&mut cx, window, 80., 700.);
         picture(&mut cx, "trash");
-        click(&mut cx, window, 80., 401.);
+        click(&mut cx, window, 80., 431.);
         click(&mut cx, window, 330., 103.);
         picture(&mut cx, "person");
         click(&mut cx, window, 330., 150.);
         picture(&mut cx, "organization");
-        click(&mut cx, window, 80., 430.);
+        click(&mut cx, window, 80., 460.);
         picture(&mut cx, "format");
         click(&mut cx, window, 330., 137.);
         picture(&mut cx, "template");
         click(&mut cx, window, 517., 84.);
         picture(&mut cx, "template-icon");
         press(&mut cx, window, "escape");
+        click(&mut cx, window, 80., 151.);
+        click(&mut cx, window, 340., 150.);
+        dictations(&mut cx, window, picture);
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         let transcribe_with = |cx: &mut HeadlessAppContext, provider: &'static str| {
@@ -275,6 +283,137 @@ fn main() {
         std::thread::sleep(Duration::from_millis(800));
         settle(&mut cx);
         transcribe_with(&mut cx, "openai_compatible");
+        dictation(&mut cx, appearance, out);
+    }
+}
+
+/// The history of what was dictated.
+fn dictations(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<Shell>,
+    picture: impl Fn(&mut HeadlessAppContext, &str),
+) {
+    let run = |cx: &mut HeadlessAppContext, sql: &'static str| {
+        let store = cx.update(|cx| cx.global::<Store>().clone());
+        store
+            .block_on(|db| async move { sqlx::raw_sql(sql).execute(db.pool()).await })
+            .unwrap();
+    };
+    click(cx, window, 80., 181.);
+    picture(cx, "dictations-empty");
+    // Cleaning at the start removed what no dictation had.
+    let kept = cx.update(|cx| cx.global::<Store>().profile().join("dictation-history"));
+    std::fs::create_dir_all(&kept).unwrap();
+    for (id, seconds) in [(1, 9), (2, 6), (3, 4)] {
+        let name = format!("{id:08}-0000-4000-8000-000000000000.wav");
+        write_call(&kept.join(name), seconds).unwrap();
+    }
+    run(cx, DICTATIONS);
+    picture(cx, "dictations");
+    click(cx, window, 340., 150.);
+    picture(cx, "dictation");
+    click(cx, window, 340., 217.);
+    picture(cx, "dictation-failed");
+    click(cx, window, 340., 217.);
+    cx.update(|cx| {
+        transcriber(cx).update(cx, |transcriber, cx| {
+            transcriber.transcribe_dictation(FAILED.into(), cx);
+        });
+    });
+    picture(cx, "dictation-working");
+    cx.update(|cx| {
+        transcriber(cx).update(cx, |transcriber, cx| transcriber.stop_dictation(FAILED, cx));
+    });
+    for y in [330., 440.] {
+        let held = Modifiers::control();
+        press_mouse(cx, window, MouseButton::Left, held, 340., y);
+    }
+    picture(cx, "dictations-selected");
+    run(
+        cx,
+        "DELETE FROM dictation_history; DELETE FROM item_folders WHERE item_type = 'dictation';",
+    );
+}
+
+/// What shows over the other apps while the person dictates.
+fn dictation(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
+    let started = |look: Option<HudAppearance>| HudEvent::Started {
+        position: HudPosition::Top,
+        follow_pointer: false,
+        bottom_gap: None,
+        appearance: look,
+    };
+    let preview = HudEvent::Preview {
+        stable: "Bom dia, pessoal. A data continua dia 15 de janeiro, falta só o time de \
+            lançamento aprovar o texto"
+            .into(),
+        tentative: " e eu mando a versão final".into(),
+    };
+    let short = HudEvent::Preview {
+        stable: "Bom dia, pessoal.".into(),
+        tentative: " A data continua".into(),
+    };
+    let own = HudAppearance {
+        scale: 125,
+        opacity: 80,
+        color: Some(0x3b82f6),
+        reduce_motion: false,
+    };
+    let copied = HudEvent::Copied {
+        label: "Copiado".into(),
+    };
+    let failed = HudEvent::Failed {
+        reason: Some("Não foi possível transcrever o áudio".into()),
+    };
+    // Each step is what is told and for how long it goes on.
+    let pictures: [(&str, Vec<(HudEvent, f64)>); 6] = [
+        ("recording", vec![(started(None), 1.5), (preview, 0.5)]),
+        ("look", vec![(started(Some(own)), 1.5), (short, 0.5)]),
+        (
+            "processing",
+            vec![(started(None), 1.), (HudEvent::Processing, 0.8)],
+        ),
+        (
+            "wipe",
+            vec![
+                (started(None), 1.),
+                (HudEvent::Processing, 0.8),
+                (HudEvent::Completed, 0.15),
+            ],
+        ),
+        (
+            "copied",
+            vec![
+                (started(None), 1.),
+                (HudEvent::Processing, 0.8),
+                (copied, 0.18),
+            ],
+        ),
+        ("failed", vec![(started(None), 1.), (failed, 0.6)]),
+    ];
+    for (name, steps) in pictures {
+        let window = cx
+            .open_window(size(px(700.), px(125.)), |_, cx| {
+                cx.new(|_| Indicator::default())
+            })
+            .unwrap();
+        for (event, seconds) in steps {
+            window
+                .update(cx, |indicator, _, cx| {
+                    indicator.tell(&event, cx);
+                    for frame in 0..(seconds * 60.) as i32 {
+                        let voice = -35. + 15. * (f64::from(frame) / 3.).sin();
+                        indicator.hear(10_f64.powf(voice / 20.) as f32);
+                        indicator.advance(1. / 60., cx);
+                    }
+                })
+                .unwrap();
+        }
+        capture(
+            cx,
+            window,
+            &out.join(format!("dictation-hud-{name}-{}.png", appearance.name())),
+        );
     }
 }
 
@@ -286,19 +425,19 @@ fn settle(cx: &mut HeadlessAppContext) {
     }
 }
 
-fn capture(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, path: &Path) {
-    let window: AnyWindowHandle = window.into();
+fn capture(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, path: &Path) {
+    let window = window.into();
     cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
     cx.capture_screenshot(window).unwrap().save(path).unwrap();
 }
 
 fn click(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32) {
-    press_mouse(cx, window, MouseButton::Left, x, y);
+    press_mouse(cx, window, MouseButton::Left, Modifiers::default(), x, y);
 }
 
 fn right_click(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32) {
-    press_mouse(cx, window, MouseButton::Right, x, y);
+    press_mouse(cx, window, MouseButton::Right, Modifiers::default(), x, y);
 }
 
 fn hover(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32) {
@@ -318,11 +457,11 @@ fn press_mouse(
     cx: &mut HeadlessAppContext,
     window: WindowHandle<Shell>,
     button: MouseButton,
+    modifiers: Modifiers,
     x: f32,
     y: f32,
 ) {
     let position = point(px(x), px(y));
-    let modifiers = Modifiers::default();
     for input in [
         PlatformInput::MouseDown(MouseDownEvent {
             button,

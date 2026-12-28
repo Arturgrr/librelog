@@ -841,7 +841,7 @@ fn put(input: &Entity<TextInput>, text: &str, cx: &mut Context<TemplatePage>) {
     }
 }
 
-fn add_chip(id: &'static str, label: SharedString, window: &Window) -> Stateful<Div> {
+pub fn add_chip(id: &'static str, label: SharedString, window: &Window) -> Stateful<Div> {
     let colors = theme(window);
     div()
         .id(id)

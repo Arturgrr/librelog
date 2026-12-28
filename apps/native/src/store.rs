@@ -1,4 +1,5 @@
 mod contacts;
+mod dictations;
 mod files;
 pub mod folders;
 mod intelligence;
@@ -32,6 +33,13 @@ use tokio::{runtime::Runtime, sync::broadcast, task::JoinHandle};
 pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
     delete_contact, edit_contact, load_contacts, merge_people, order_pins, set_photo, toggle_pin,
+};
+pub use dictations::{
+    Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
+    RecentDictation, add_dictation_folder, clear_dictations, delete_dictations, dictation_audio,
+    dictation_note, load_dictation, load_dictations, pin_dictation, purge_dictations,
+    recent_dictations, record_dictation, remove_dictation_folder, replace_dictation_text,
+    restore_dictation,
 };
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
@@ -401,13 +409,17 @@ pub fn is_under(path: &str, folder: &str) -> bool {
 }
 
 pub async fn create_note(db: &Db, folder: &str) -> anyhow::Result<String> {
+    write_note(db, folder, "", EMPTY_NOTE).await
+}
+
+async fn write_note(db: &Db, folder: &str, title: &str, body: &str) -> anyhow::Result<String> {
     let id = uuid::Uuid::new_v4().to_string();
     let participant = uuid::Uuid::new_v4().to_string();
     let owner = owner(db).await?;
     let now = now();
     let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
-    anlg_db_app::insert_session(&mut transaction, &id, "", &owner, "", folder, &now).await?;
-    anlg_db_app::insert_empty_session_note(&mut transaction, &id, EMPTY_NOTE, &now).await?;
+    anlg_db_app::insert_session(&mut transaction, &id, title, &owner, "", folder, &now).await?;
+    anlg_db_app::insert_empty_session_note(&mut transaction, &id, body, &now).await?;
     anlg_db_app::upsert_session_owner_human(&mut transaction, &id, &now).await?;
     anlg_db_app::insert_owner_session_participant(&mut transaction, &participant, &id, &now)
         .await?;

@@ -1,3 +1,5 @@
+mod dictations;
+
 use std::{
     rc::Rc,
     sync::Arc,

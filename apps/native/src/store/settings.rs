@@ -57,6 +57,14 @@ impl Settings {
         }
     }
 
+    /// Zero when it is not one, and never less.
+    pub fn number(&self, key: &str) -> f64 {
+        self.get(key)
+            .and_then(|value| value.as_f64())
+            .unwrap_or(0.)
+            .max(0.)
+    }
+
     pub fn list(&self, key: &str) -> Vec<Value> {
         serde_json::from_str(&self.text(key)).unwrap_or_default()
     }

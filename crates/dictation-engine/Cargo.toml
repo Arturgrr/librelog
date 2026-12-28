@@ -7,8 +7,22 @@ license.workspace = true
 [features]
 default = ["tokio"]
 # Which runtime D-Bus runs on: only one, the same in the whole app.
-async-io = ["anlg-desktop-portal/async-io", "anlg-recording-environment/async-io", "anlg-wayland-input/async-io", "ashpd/async-io", "atspi/async-std", "zbus/async-io"]
-tokio = ["anlg-desktop-portal/tokio", "anlg-recording-environment/tokio", "anlg-wayland-input/tokio", "ashpd/tokio", "atspi/tokio", "zbus/tokio"]
+async-io = [
+  "anlg-desktop-portal/async-io",
+  "anlg-recording-environment/async-io",
+  "anlg-wayland-input/async-io",
+  "ashpd/async-io",
+  "atspi/async-std",
+  "zbus/async-io",
+]
+tokio = [
+  "anlg-desktop-portal/tokio",
+  "anlg-recording-environment/tokio",
+  "anlg-wayland-input/tokio",
+  "ashpd/tokio",
+  "atspi/tokio",
+  "zbus/tokio",
+]
 # Lets "Pause media" pause a browser on macOS; direct distribution only.
 macos-private-api = ["anlg-recording-environment/macos-private-api"]
 

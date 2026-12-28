@@ -5127,6 +5127,7 @@ dependencies = [
  "owhisper-interface",
  "pii",
  "ractor",
+ "raw-window-handle",
  "reqwest",
  "rodio",
  "secure-store",
@@ -5154,6 +5155,7 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "uuid",
+ "x11rb",
 ]
 
 [[package]]

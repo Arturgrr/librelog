@@ -118,7 +118,7 @@ impl Library {
     }
 }
 
-type Load<T> = fn(Arc<Db>) -> BoxFuture<'static, anyhow::Result<T>>;
+type Load<T> = Rc<dyn Fn(Arc<Db>) -> BoxFuture<'static, anyhow::Result<T>>>;
 
 /// What a screen reads from the database, read again when one of its tables
 /// changes.
@@ -133,7 +133,12 @@ pub struct Live<T> {
 }
 
 impl<T: Default + PartialEq + Send + 'static> Live<T> {
-    pub fn new(tables: &'static [&'static str], load: Load<T>, cx: &mut App) -> Entity<Self> {
+    pub fn new(
+        tables: &'static [&'static str],
+        load: impl Fn(Arc<Db>) -> BoxFuture<'static, anyhow::Result<T>> + 'static,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let load: Load<T> = Rc::new(load);
         let mut changes = cx.global::<Store>().changes();
         cx.new(|cx| {
             let mut live = Self {
@@ -157,6 +162,16 @@ impl<T: Default + PartialEq + Send + 'static> Live<T> {
         })
     }
 
+    /// Reads something else from now on. The value stays until it is there.
+    pub fn read_with(
+        &mut self,
+        load: impl Fn(Arc<Db>) -> BoxFuture<'static, anyhow::Result<T>> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.load = Rc::new(load);
+        self.reload(cx);
+    }
+
     pub fn value(&self) -> Rc<T> {
         self.value.clone()
     }
@@ -171,7 +186,7 @@ impl<T: Default + PartialEq + Send + 'static> Live<T> {
 
     fn reload(&mut self, cx: &mut Context<Self>) {
         let read_at = Instant::now();
-        let load = cx.global::<Store>().spawn(self.load);
+        let load = cx.global::<Store>().spawn(|db| (self.load)(db));
         self.refresh = cx.spawn(async move |live, cx| {
             let value = match load.await {
                 Ok(Ok(value)) => value,

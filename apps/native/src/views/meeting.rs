@@ -1,5 +1,6 @@
 use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
+use anlg_fs_sync_core::audio::AudioPeaks;
 use gpui::{
     AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
     FollowMode, HighlightStyle, Hsla, InteractiveText, KeyDownEvent, ListAlignment, ListState,
@@ -22,16 +23,16 @@ use crate::{
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, button, empty_state, icon, icon_button, mono},
-        theme::{MONO, is_dark, radius, theme},
+        theme::{MONO, Theme, is_dark, radius, theme},
     },
 };
 
 const RATES: [f32; 9] = [0.5, 0.75, 1., 1.25, 1.5, 1.75, 2., 2.5, 3.];
 const BAR: f32 = 3.;
 const GAP: f32 = 2.;
-const WAVE: f32 = 24.;
+pub(super) const WAVE: f32 = 24.;
 /// How far the arrow keys go in the recording.
-const JUMP: Duration = Duration::from_secs(5);
+pub(super) const JUMP: Duration = Duration::from_secs(5);
 
 pub enum MeetingEvent {
     RecordingDeleted,
@@ -486,38 +487,7 @@ impl MeetingView {
             )
             .on_mouse_up(MouseButton::Left, cx.listener(Self::let_go))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::let_go))
-            .child(
-                canvas(
-                    move |bounds, _, _| area.set(bounds),
-                    move |bounds, _, window, _| {
-                        let Some(peaks) = peaks else {
-                            return;
-                        };
-                        let bars = bars(&peaks.channels, bounds.size.width / px(1.));
-                        let reached = bounds.left() + bounds.size.width * part;
-                        for (index, height) in bars.into_iter().enumerate() {
-                            let height = px((height * WAVE).max(2.));
-                            let origin = point(
-                                bounds.left() + px(index as f32 * (BAR + GAP)),
-                                bounds.center().y - height / 2.,
-                            );
-                            let color = if origin.x < reached {
-                                colors.text_muted
-                            } else {
-                                colors.layer_4
-                            };
-                            let bar = Bounds::new(origin, size(px(BAR), height));
-                            window.paint_quad(fill(bar, color).corner_radii(px(1.5)));
-                        }
-                        let line = Bounds::new(
-                            point(reached.min(bounds.right() - px(2.)), bounds.top()),
-                            size(px(2.), bounds.size.height),
-                        );
-                        window.paint_quad(fill(line, colors.icon_base));
-                    },
-                )
-                .size_full(),
-            )
+            .child(wave(peaks, part, area, colors).size_full())
     }
 
     /// What the meeting shows while its recording is transcribed.
@@ -790,6 +760,45 @@ impl Render for MeetingView {
     }
 }
 
+/// The shape of a recording, up to where it was played in another color. `area`
+/// gets the place where it is.
+pub(super) fn wave(
+    peaks: Option<AudioPeaks>,
+    part: f32,
+    area: Rc<Cell<Bounds<Pixels>>>,
+    colors: Theme,
+) -> gpui::Canvas<()> {
+    canvas(
+        move |bounds, _, _| area.set(bounds),
+        move |bounds, _, window, _| {
+            let Some(peaks) = peaks else {
+                return;
+            };
+            let bars = bars(&peaks.channels, bounds.size.width / px(1.));
+            let reached = bounds.left() + bounds.size.width * part;
+            for (index, height) in bars.into_iter().enumerate() {
+                let height = px((height * WAVE).max(2.));
+                let origin = point(
+                    bounds.left() + px(index as f32 * (BAR + GAP)),
+                    bounds.center().y - height / 2.,
+                );
+                let color = if origin.x < reached {
+                    colors.text_muted
+                } else {
+                    colors.layer_4
+                };
+                let bar = Bounds::new(origin, size(px(BAR), height));
+                window.paint_quad(fill(bar, color).corner_radii(px(1.5)));
+            }
+            let line = Bounds::new(
+                point(reached.min(bounds.right() - px(2.)), bounds.top()),
+                size(px(2.), bounds.size.height),
+            );
+            window.paint_quad(fill(line, colors.icon_base));
+        },
+    )
+}
+
 /// A turn as it is copied.
 fn written(turn: &Turn) -> String {
     match &turn.speaker {
@@ -811,7 +820,7 @@ fn speaker_label(label: &str) -> SharedString {
     }
 }
 
-fn clock(time: Duration) -> String {
+pub(super) fn clock(time: Duration) -> String {
     let seconds = time.as_secs();
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }

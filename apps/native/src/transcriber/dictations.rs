@@ -1,0 +1,135 @@
+use std::path::PathBuf;
+
+use anlg_dictation_core::credits::drop_ghost_text;
+
+use super::*;
+use crate::store::NewText;
+
+/// How transcribing a dictation again goes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Again {
+    Working,
+    Failed(SharedString),
+}
+
+pub(super) struct Attempt {
+    state: Again,
+    stopped: Arc<AtomicBool>,
+    _work: Task<()>,
+}
+
+impl Failure {
+    fn dictation_text(&self) -> Option<SharedString> {
+        match self {
+            Self::NoSpeech => Some(tr("No speech detected. Please try again.")),
+            _ => self.text(),
+        }
+    }
+}
+
+impl Transcriber {
+    pub fn again(&self, dictation: &str) -> Option<&Again> {
+        self.dictations.get(dictation).map(|attempt| &attempt.state)
+    }
+
+    /// Transcribes the kept recording of a dictation, which gets the new text.
+    pub fn transcribe_dictation(&mut self, id: String, cx: &mut Context<Self>) {
+        self.stop_dictation(&id, cx);
+        let stopped = Arc::new(AtomicBool::new(false));
+        let (steps, mut taken) = mpsc::unbounded();
+        let link = Arc::new(Link {
+            stopped: stopped.clone(),
+            steps,
+        });
+        let store = cx.global::<Store>();
+        let (db, folder, keys) = (store.db(), store.profile().to_owned(), self.keys.clone());
+        let work = {
+            let id = id.clone();
+            self.runtime
+                .spawn(async move { transcribe(&db, folder, keys, &link, &id).await })
+        };
+        let of = id.clone();
+        let work = cx.spawn(async move |this, cx| {
+            while let Some(step) = taken.next().await {
+                if let Step::Fallback { failed, next } = step {
+                    let _ = this.update(cx, |_, cx| say_fallback(&failed, &next, cx));
+                }
+            }
+            let outcome = work
+                .await
+                .unwrap_or_else(|error| Err(Failure::Other(error.into())));
+            let _ = this.update(cx, |this, cx| {
+                match outcome {
+                    Ok(text) => {
+                        this.dictations.remove(&of);
+                        cx.emit(TranscriberEvent::Dictated { id: of, text });
+                    }
+                    Err(failure) => {
+                        tracing::warn!(%failure, "a dictation was not transcribed");
+                        match (failure.dictation_text(), this.dictations.get_mut(&of)) {
+                            (Some(text), Some(attempt)) => attempt.state = Again::Failed(text),
+                            _ => {
+                                this.dictations.remove(&of);
+                            }
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        });
+        self.dictations.insert(
+            id,
+            Attempt {
+                state: Again::Working,
+                stopped,
+                _work: work,
+            },
+        );
+        cx.notify();
+    }
+
+    pub fn stop_dictation(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(attempt) = self.dictations.remove(id) {
+            attempt.stopped.store(true, Ordering::Relaxed);
+            cx.notify();
+        }
+    }
+}
+
+async fn transcribe(
+    db: &Db,
+    folder: PathBuf,
+    keys: Keys,
+    link: &Arc<Link>,
+    id: &str,
+) -> Result<String, Failure> {
+    let entry = store::load_dictation(db, id).await?;
+    let audio = entry
+        .and_then(|entry| entry.audio)
+        .ok_or(Failure::Stopped)?;
+    let path = store::dictation_audio(&folder, &audio)?;
+    let speech = store::load_dictation_speech(db, &keys)
+        .await
+        .map_err(Failure::Setup)?;
+    let recording = path.to_string_lossy();
+    let (used, mut words) = hear_with_any(link, id, &recording, &speech).await?;
+    words.sort_by_key(|word| word.start_ms);
+    let text: String = words.iter().map(|word| word.text.as_str()).collect();
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let spoken = tokio::task::spawn_blocking(move || audio::has_speech(&path).unwrap_or(false));
+    let text = drop_ghost_text(&text, spoken.await.unwrap_or(false));
+    if text.is_empty() {
+        return Err(Failure::NoSpeech);
+    }
+    let new = NewText {
+        text: text.clone(),
+        provider: Some(used.provider.to_string()),
+        model: Some(used.model.clone()),
+    };
+    // Stopped while the recording was looked at.
+    if link.is_cancelled() {
+        return Err(Failure::Stopped);
+    }
+    store::replace_dictation_text(db, &folder, id, new).await?;
+    Ok(text)
+}

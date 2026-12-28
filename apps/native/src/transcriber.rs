@@ -1,3 +1,5 @@
+mod dictations;
+
 use std::{
     collections::HashMap,
     sync::{
@@ -22,6 +24,8 @@ use crate::{
     store::{self, Capture, Keys, Saved, Speech, SpeechError, SpeechModel, Store},
 };
 
+pub use dictations::Again;
+
 /// The room for what a provider says went wrong.
 const LONGEST_REASON: usize = 240;
 
@@ -33,6 +37,11 @@ pub enum TranscriberEvent {
     Done {
         note: String,
         summary: Option<SummaryMode>,
+    },
+    /// A dictation has the text of its recording.
+    Dictated {
+        id: String,
+        text: String,
     },
 }
 
@@ -49,6 +58,7 @@ pub struct Transcriber {
     runtime: Runtime,
     keys: Keys,
     jobs: HashMap<String, Job>,
+    dictations: HashMap<String, dictations::Attempt>,
 }
 
 impl EventEmitter<TranscriberEvent> for Transcriber {}
@@ -95,6 +105,7 @@ pub fn install(keys: Keys, cx: &mut App) -> anyhow::Result<()> {
             runtime,
             keys,
             jobs: HashMap::new(),
+            dictations: HashMap::new(),
         }
     });
     cx.set_global(Transcribing(transcriber));
@@ -261,19 +272,16 @@ impl Transcriber {
                     cx.notify();
                 }
             }
-            Step::Fallback { failed, next } => {
-                let text = tr(
-                    "{failedLabel} could not transcribe this recording. Trying {fallbackLabel} instead.",
-                );
-                let text = fill(text, "failedLabel", &failed);
-                cx.emit(TranscriberEvent::Fallback(fill(
-                    text,
-                    "fallbackLabel",
-                    &next,
-                )));
-            }
+            Step::Fallback { failed, next } => say_fallback(&failed, &next, cx),
         }
     }
+}
+
+fn say_fallback(failed: &str, next: &str, cx: &mut Context<Transcriber>) {
+    let text =
+        tr("{failedLabel} could not transcribe this recording. Trying {fallbackLabel} instead.");
+    let text = fill(fill(text, "failedLabel", failed), "fallbackLabel", next);
+    cx.emit(TranscriberEvent::Fallback(text));
 }
 
 async fn transcribe(
@@ -310,8 +318,24 @@ async fn transcribe(
         .await
         .map_err(Failure::Setup)?;
     let path = path.to_string_lossy().into_owned();
+    let (used, heard) = hear_with_any(link, note, &path, &speech).await?;
+    match store::save_transcription(db, note, used, &speech, &heard, capture).await? {
+        Saved::Yes => Ok(()),
+        Saved::NothingNew => Err(Failure::NoSpeech),
+        Saved::MuchLess => Err(Failure::MuchLess),
+    }
+}
+
+/// Hears a recording with the model of the settings, or with the other one when
+/// it fails.
+async fn hear_with_any<'a>(
+    link: &Arc<Link>,
+    id: &str,
+    path: &str,
+    speech: &'a Speech,
+) -> Result<(&'a SpeechModel, Vec<anlg_transcript::BatchTranscriptWord>), Failure> {
     let mut used = &speech.model;
-    let mut heard = hear(link, note, &path, &speech, used).await;
+    let mut heard = hear(link, id, path, speech, used).await;
     if let (Err(Failure::Provider(reason)), Some(fallback)) = (&heard, &speech.fallback) {
         tracing::warn!(reason, model = used.model, "a model failed");
         let _ = link.steps.unbounded_send(Step::Fallback {
@@ -319,18 +343,14 @@ async fn transcribe(
             next: fallback.model.clone(),
         });
         used = fallback;
-        heard = hear(link, note, &path, &speech, used).await;
+        heard = hear(link, id, path, speech, used).await;
     }
     let heard = heard?;
     // Another one, of a longer recording, may have taken its place.
     if link.is_cancelled() {
         return Err(Failure::Stopped);
     }
-    match store::save_transcription(db, note, used, &speech, &heard, capture).await? {
-        Saved::Yes => Ok(()),
-        Saved::NothingNew => Err(Failure::NoSpeech),
-        Saved::MuchLess => Err(Failure::MuchLess),
-    }
+    Ok((used, heard))
 }
 
 async fn hear(
