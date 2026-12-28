@@ -13,7 +13,7 @@ use anlg_dictation_ui_macos as native;
 use anlg_shortcut_macos::{EventTap, TapEvent, own_presses};
 use tokio::sync::Mutex;
 
-use super::{LANE, LiveTypingEnd};
+use super::{LANE, LiveTypingEnd, other_insertions};
 use crate::return_to_app::{ReturnTarget, front_now};
 
 /// How long a finished dictation waits for the shortcut's modifiers to come up, and how long the
@@ -22,14 +22,6 @@ const RELEASE_WAIT: Duration = Duration::from_secs(2);
 const BRIEF_WAIT: Duration = Duration::from_millis(200);
 /// How long a shortcut the tap heard may take to be counted as Librelog's own.
 const OWN_PRESS_WAIT: Duration = Duration::from_millis(80);
-
-/// Everything else Librelog inserts or erases, such as an earlier dictation, which changes the text
-/// typed live as much as the person would.
-static OTHER_INSERTIONS: AtomicU64 = AtomicU64::new(0);
-
-pub fn note_insertion() {
-    OTHER_INSERTIONS.fetch_add(1, Ordering::SeqCst);
-}
 
 struct Session {
     token: String,
@@ -84,7 +76,7 @@ impl Editor {
             keys,
             clicked,
             own_presses,
-            insertions: OTHER_INSERTIONS.load(Ordering::SeqCst),
+            insertions: other_insertions(),
             _tap: tap,
         })
     }
@@ -95,18 +87,24 @@ impl Editor {
 }
 
 impl Canvas for Editor {
+    /// Asks for nothing to be pressed, which still waits for the modifiers.
+    fn released(&mut self, wait: bool) -> bool {
+        let wait = if wait { RELEASE_WAIT } else { BRIEF_WAIT };
+        native::retype(0, "", wait) != native::Retyped::ModifierHeld
+    }
+
     fn untouched(&mut self) -> bool {
         if self.typed() {
             std::thread::sleep(OWN_PRESS_WAIT);
         }
         !self.typed()
             && !self.clicked.load(Ordering::SeqCst)
-            && OTHER_INSERTIONS.load(Ordering::SeqCst) == self.insertions
+            && other_insertions() == self.insertions
             && front_now().as_ref() == Some(&self.front)
     }
 
-    fn retype(&mut self, erase: usize, text: &str, wait: bool) -> Pressed {
-        match native::retype(erase, text, if wait { RELEASE_WAIT } else { BRIEF_WAIT }) {
+    fn retype(&mut self, erase: usize, text: &str) -> Pressed {
+        match native::retype(erase, text, BRIEF_WAIT) {
             native::Retyped::Done => Pressed::Done,
             native::Retyped::ModifierHeld => Pressed::Held,
             native::Retyped::Refused => Pressed::Refused,
