@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::UnavailableReason;
+use crate::engine::UnavailableReason;
 
 /// The bundled server's name. Not `librelog-sidecar-*`: debug builds pass
 /// those through a legacy shim, and the app's exit sweep kills every

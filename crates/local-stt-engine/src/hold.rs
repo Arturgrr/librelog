@@ -16,7 +16,7 @@ pub const MAX_HOLD: Duration = Duration::from_secs(30 * 60);
 /// How long an idle model stays loaded, from the `local_model_unload`
 /// setting: `"immediately"`, `"<minutes>m"`, or `"never"` (`None`). Anything
 /// else is the default minute.
-pub(crate) fn parse_idle_unload(value: &str) -> Option<Duration> {
+pub fn parse_idle_unload(value: &str) -> Option<Duration> {
     const DEFAULT: Duration = Duration::from_secs(60);
     match value.trim() {
         "never" => None,
@@ -33,7 +33,7 @@ pub(crate) fn parse_idle_unload(value: &str) -> Option<Duration> {
 }
 
 /// Tells every engine how long an idle model stays loaded.
-pub(crate) fn set_idle_unload(after: Option<Duration>) {
+pub fn set_idle_unload(after: Option<Duration>) {
     #[cfg(feature = "gguf")]
     anlg_transcribe_gguf_local::set_idle_unload(after);
     if let Err(error) = anlg_transcribe_soniqo::set_idle_unload(after) {

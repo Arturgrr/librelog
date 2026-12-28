@@ -53,11 +53,11 @@ impl From<anlg_model_downloader::Error> for LlmError {
     }
 }
 
-impl From<anlg_local_llm::ServerError> for LlmError {
-    fn from(error: anlg_local_llm::ServerError) -> Self {
+impl From<crate::ServerError> for LlmError {
+    fn from(error: crate::ServerError) -> Self {
         let kind = match error {
-            anlg_local_llm::ServerError::StartFailed(_) => LlmErrorKind::StartFailed,
-            anlg_local_llm::ServerError::GaveUp(_) => LlmErrorKind::GaveUp,
+            crate::ServerError::StartFailed(_) => LlmErrorKind::StartFailed,
+            crate::ServerError::GaveUp(_) => LlmErrorKind::GaveUp,
         };
         Self::new(kind, error.to_string())
     }

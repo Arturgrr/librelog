@@ -1,38 +1,15 @@
-use anlg_model_downloader::ModelDownloadManager;
-use anlg_supervisor::dynamic::DynamicSupervisorMsg;
-use ractor::{ActorCell, ActorRef};
+use std::sync::Arc;
+
+use ractor::ActorCell;
 use tauri::{Manager, Wry};
 
 mod commands;
-mod custom_model;
-mod download_pollers;
-mod error;
 mod ext;
-mod found_models;
-mod foundry;
-mod hold;
-mod model;
-mod server;
 mod types;
 
-pub use error::*;
-pub use ext::*;
-pub use found_models::FoundSttModel;
-pub use model::*;
-pub use server::supervisor::{SUPERVISOR_NAME, SupervisorRef};
-pub use server::*;
+pub use anlg_local_stt_engine::*;
+pub use ext::LocalSttPluginExt;
 pub use types::*;
-
-pub type SharedState = std::sync::Arc<tokio::sync::Mutex<State>>;
-pub type SupervisorHandle = tokio::task::JoinHandle<()>;
-
-pub struct State {
-    pub stt_supervisor: Option<ActorRef<DynamicSupervisorMsg>>,
-    pub supervisor_handle: Option<SupervisorHandle>,
-    pub model_downloader: ModelDownloadManager<LocalModel>,
-    pub(crate) download_pollers: download_pollers::DownloadPollers,
-    pub(crate) holds: hold::Holds,
-}
 
 #[derive(Default)]
 pub struct InitOptions {
@@ -85,39 +62,23 @@ pub fn init<R: tauri::Runtime>(options: InitOptions) -> tauri::plugin::TauriPlug
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
 
-            let model_downloader = ext::create_model_downloader(app.app_handle());
-            #[cfg(feature = "gguf")]
             {
                 use tauri_plugin_settings::SettingsPluginExt;
                 let state_dir = app.settings().global_base().ok();
-                anlg_transcribe_gguf::configure(
+                anlg_local_stt_engine::configure(
                     state_dir.as_ref().map(|dir| dir.as_std_path()),
                     &app.package_info().version.to_string(),
                 );
             }
 
-            let state = std::sync::Arc::new(tokio::sync::Mutex::new(State {
-                stt_supervisor: None,
-                supervisor_handle: None,
-                model_downloader,
-                download_pollers: download_pollers::DownloadPollers::default(),
-                holds: hold::Holds::default(),
-            }));
-
-            app.manage(state.clone());
+            let models = LocalStt::new(Arc::new(ext::Host(app.app_handle().clone())));
+            app.manage(models.clone());
 
             let parent = options.parent_supervisor.clone();
             tauri::async_runtime::spawn(async move {
-                match server::supervisor::spawn_stt_supervisor(parent).await {
-                    Ok((supervisor, handle)) => {
-                        let mut guard = state.lock().await;
-                        guard.stt_supervisor = Some(supervisor);
-                        guard.supervisor_handle = Some(handle);
-                        tracing::info!("stt_supervisor_spawned");
-                    }
-                    Err(e) => {
-                        tracing::error!("failed_to_spawn_stt_supervisor: {:?}", e);
-                    }
+                match models.start(parent).await {
+                    Ok(()) => tracing::info!("stt_supervisor_spawned"),
+                    Err(e) => tracing::error!("failed_to_spawn_stt_supervisor: {:?}", e),
                 }
             });
 

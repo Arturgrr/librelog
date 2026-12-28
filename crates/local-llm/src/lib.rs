@@ -6,13 +6,21 @@
 
 pub mod admission;
 pub mod args;
+mod binary;
 mod catalog;
+mod engine;
+mod error;
 #[cfg(windows)]
 mod job;
 mod process;
 mod server;
 
 pub use admission::{Admission, Fit};
+pub use binary::{SERVER_NAME, SERVER_OVERRIDE_ENV};
 pub use catalog::{License, LlmArtifact, LlmModel, LlmModelInfo, UnknownLlmModel};
+pub use engine::{
+    Config, Host, LlmModelEntry, LlmModelLicense, LocalLlm, RuntimeStatus, UnavailableReason,
+};
+pub use error::{LlmError, LlmErrorKind};
 pub use process::{reap_stale_server, stop_process};
 pub use server::{Endpoint, LaunchRequest, ServerConfig, ServerError, ServerManager, ServerState};
