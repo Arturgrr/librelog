@@ -403,24 +403,13 @@ export function isStoppedTranscriptionError(error: unknown) {
   );
 }
 
-function isTranscriptionAuthenticationError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return /authentication failed|invalid_token|unauthorized|\b401\b/i.test(
-    message,
-  );
-}
-
-export function isTerminalTranscriptionError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
+/** The transcription ended, but its result can't be used, now or on another try. */
+export function isUnusableTranscriptionResult(error: unknown) {
   return (
     error instanceof BatchResponseProcessingError ||
-    message === EMPTY_CURRENT_CAPTURE_TRANSCRIPT_ERROR_MESSAGE ||
-    message === INCOMPLETE_BATCH_TRANSCRIPT_ERROR_MESSAGE ||
-    isTranscriptionAuthenticationError(error) ||
-    /corrupt or unsupported|unsupported (?:audio|data)|invalid audio|no speech|empty transcript/i.test(
-      message,
-    ) ||
-    /\b(?:400|403|404|413|415|422)\b|bad request|invalid api key/i.test(message)
+    (error instanceof Error &&
+      (error.message === EMPTY_CURRENT_CAPTURE_TRANSCRIPT_ERROR_MESSAGE ||
+        error.message === INCOMPLETE_BATCH_TRANSCRIPT_ERROR_MESSAGE))
   );
 }
 
@@ -891,12 +880,7 @@ export const useRunBatch = (
           await deleteProcessedAudioForRetention(audioRetention, sessionId);
         }
       } catch (error) {
-        if (
-          error instanceof BatchResponseProcessingError ||
-          (error instanceof Error &&
-            (error.message === EMPTY_CURRENT_CAPTURE_TRANSCRIPT_ERROR_MESSAGE ||
-              error.message === INCOMPLETE_BATCH_TRANSCRIPT_ERROR_MESSAGE))
-        ) {
+        if (isUnusableTranscriptionResult(error)) {
           throw error;
         }
         throw new BatchResponseProcessingError(error);

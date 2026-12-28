@@ -152,6 +152,7 @@ anlg-local-stt-core = { path = "crates/local-stt-core", package = "local-stt-cor
 anlg-managed-policy = { path = "crates/managed-policy", package = "managed-policy" }
 anlg-mcp-client = { path = "crates/mcp-client", package = "mcp-client" }
 anlg-meeting-import = { path = "crates/meeting-import", package = "meeting-import" }
+anlg-meeting-runtime = { path = "crates/meeting-runtime", package = "meeting-runtime" }
 anlg-model-downloader = { path = "crates/model-downloader", package = "model-downloader" }
 anlg-mp3 = { path = "crates/mp3", package = "mp3" }
 anlg-notification = { path = "crates/notification", package = "notification" }

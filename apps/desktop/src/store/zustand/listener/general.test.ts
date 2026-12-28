@@ -469,7 +469,11 @@ describe("General Listener Slice", () => {
         phase: "refining_speakers",
       });
 
-      const empty = { words: [], language: null, speaker_separation_error: null };
+      const empty = {
+        words: [],
+        language: null,
+        speaker_separation_error: null,
+      };
       expect(handleBatchResult(sessionId, empty)).toBe(false);
       expect(getSessionMode(sessionId)).toBe("running_batch");
 
@@ -527,8 +531,7 @@ describe("General Listener Slice", () => {
 
     test("late progress cannot restart a stopped batch", () => {
       const sessionId = "session-batch-stopped";
-      const { handleBatchProgress, handleBatchStopped } =
-        store.getState();
+      const { handleBatchProgress, handleBatchStopped } = store.getState();
 
       handleBatchStopped(sessionId);
       handleBatchProgress(sessionId, 0.5);

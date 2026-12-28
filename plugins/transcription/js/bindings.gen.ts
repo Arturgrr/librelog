@@ -496,9 +496,9 @@ async spellMeetingText(texts: string[], vocabulary: VocabularyEntry[], fuzzy: Fu
     else return { status: "error", error: e  as any };
 }
 },
-async startTranscription(params: TranscriptionParams) : Promise<Result<null, string>> {
+async startTranscription(params: TranscriptionParams, resume: boolean) : Promise<Result<TranscriptionStart, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|start_transcription", { params }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|start_transcription", { params, resume }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -520,9 +520,13 @@ async listTranscriptionSessions() : Promise<Result<TranscriptionSession[], strin
     else return { status: "error", error: e  as any };
 }
 },
-async getCompletedTranscription(sessionId: string) : Promise<Result<CompletedTranscription | null, string>> {
+/**
+ * Whether the session has another transcription, running or finished and not taken yet, of
+ * another file or by another model.
+ */
+async transcriptionConflicts(params: TranscriptionParams) : Promise<Result<boolean, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|get_completed_transcription", { sessionId }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|transcription_conflicts", { params }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -531,6 +535,36 @@ async getCompletedTranscription(sessionId: string) : Promise<Result<CompletedTra
 async acknowledgeCompletedTranscription(sessionId: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|acknowledge_completed_transcription", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * What to do with a recording that stopped, before its summary.
+ */
+async planAfterStop(meeting: StoppedMeeting) : Promise<Result<AfterStopPlan, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|plan_after_stop", { meeting }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async afterRepairFailure(failure: RepairFailure) : Promise<Result<RepairFailureOutcome, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|after_repair_failure", { failure }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Whether the transcript is complete, which summary follows and what may be let go.
+ */
+async meetingOutcome(progress: MeetingProgress) : Promise<Result<MeetingOutcome, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|meeting_outcome", { progress }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -686,19 +720,35 @@ transcriptionEvent: "plugin:transcription:transcription-event"
 
 /** user-defined types **/
 
-export type BatchAlternatives = { transcript: string; confidence: number; words?: BatchWord[] }
-export type BatchChannel = { alternatives: BatchAlternatives[] }
+export type AfterStopAction = 
+/**
+ * The transcript misses something and nothing can add it now.
+ */
+"none" | "enhance_only" | "batch_then_enhance"
+export type AfterStopPlan = { action: AfterStopAction; reasons: RepairReason[] }
 export type BatchErrorCode = "unknown" | "timed_out" | "audio_metadata_join_failed" | "audio_metadata_read_failed" | "batch_capability_unsupported" | "direct_batch_unsupported" | "progressive_batch_unsupported" | "direct_request_failed" | "progressive_actor_spawn_failed" | "progressive_start_cancelled" | "progressive_stopped_without_completion_signal" | "progressive_finished_without_status" | "progressive_start_failed" | "progressive_stream_error" | "progressive_stream_timeout"
 export type BatchProvider = "whispercpp" | "deepgram" | "soniox" | "assemblyai" | "fireworks" | "openai" | "openai_compatible" | "openrouter" | "siliconflow" | "zai" | "gladia" | "elevenlabs" | "pyannote" | "dashscope" | "mistral" | "meta" | "soniqo" | "applespeech" | "aquavoice" | "cartesia" | "cohere" | "aws_transcribe" | "azure_speech" | "google_cloud" | "google_generative_ai" | "groq" | "revai" | "speechmatics" | "together" | "xai" | "smallestai" | "wisprflow" | "scaleway" | "tinfoil" | "fishaudio" | "sarvam" | "zoom_scribe" | "corti" | "speechify" | "local_diarization"
 export type BatchRefinementOutcome = { status: "ready"; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[]; replace_session: boolean; replace_transcript_id: string | null; started_at: number | null } | { status: "empty_current_capture" } | { status: "truncated" }
 export type BatchRefinementRequest = { words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; previous_transcripts: BatchRefinementSource[] }
 export type BatchRefinementSource = { id: string; started_at: number; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[] }
-export type BatchResponse = { metadata: JsonValue; results: BatchResults }
-export type BatchResults = { channels: BatchChannel[] }
-export type BatchRunMode = "direct" | "streamed"
-export type BatchStreamEvent = { type: "progress"; percentage: number; partial_text?: string | null } | { type: "segment"; response: StreamResponse; percentage: number } | { type: "terminal"; request_id: string; created: string; duration: number; channels: number } | { type: "result"; response: BatchResponse } | { type: "error"; error_code: number | null; error_message: string; provider: string }
 export type BatchTranscriptPromotion = { scope: "preserve_existing" } | { scope: "whole_session" } | { scope: "current_capture"; audio_offset_ms: number; replace_transcript_id?: string | null; started_at: number }
+export type BatchTranscriptWord = { text: string; start_ms: number; end_ms: number; channel: number; 
+/**
+ * The provider's number for who said it, within its channel.
+ */
+speaker_index?: number | null; metadata: BatchWordMetadata }
 export type BatchWord = { word: string; start: number; end: number; confidence: number; channel?: number; speaker: number | null; punctuated_word: string | null }
+export type BatchWordMetadata = { timing: BatchWordTiming; 
+/**
+ * Said into the microphone of an in-person meeting, so a save keeps it on the shared
+ * channel instead of giving it back to the owner's.
+ */
+shared_mic?: boolean | null }
+export type BatchWordTiming = { source: WordTimingSource; 
+/**
+ * Where the piece of audio a made-up timing belongs to starts.
+ */
+chunk_start_ms?: number | null }
 /**
  * Someone else on the call and when the call app showed them speaking, in
  * the time of the recording: Unix milliseconds with pauses taken out.
@@ -760,7 +810,6 @@ export type CaptureStatusEvent = { type: "audio_initializing"; session_id: strin
  */
 export type ChannelLanguages = { mic?: string[]; remote?: string[] }
 export type ChannelProfile = "DirectMic" | "RemoteParty" | "MixedCapture"
-export type CompletedTranscription = { session_id: string; response: BatchResponse }
 export type DegradedError = { type: "authentication_failed"; provider: string } | { type: "upstream_unavailable"; message: string } | { type: "connection_timeout" } | { type: "provider_configuration"; provider: string; message: string } | { type: "stream_error"; message: string }
 export type FinalizedWord = { id: string; text: string; start_ms: number; end_ms: number; channel: number; state: WordState; speaker_index?: number | null }
 /**
@@ -820,6 +869,55 @@ export type MeetingAudioSource = {
  */
 value: string; kind: MeetingAudioSourceKind; name: string }
 export type MeetingAudioSourceKind = "device" | "app"
+export type MeetingOutcome = { 
+/**
+ * The transcript has all there is, so the meeting can go on to its summary.
+ */
+transcript_complete: boolean; 
+/**
+ * There is text to summarize.
+ */
+has_transcript: boolean; summary: SummaryMode | null; 
+/**
+ * Nothing has to be tried again, so the recording's recovery state can go.
+ */
+recovery_complete: boolean; 
+/**
+ * The audio has given all its text, so the retention setting may delete it.
+ */
+audio_processed: boolean }
+/**
+ * What is known once the repair ended, or was not needed.
+ */
+export type MeetingProgress = { action: AfterStopAction; 
+/**
+ * The recording was transcribed again.
+ */
+repaired: boolean; 
+/**
+ * The summary that was left when the app closed.
+ */
+summary_pending: SummaryMode | null; 
+/**
+ * This recording added text to the transcript.
+ */
+transcript_touched: boolean; 
+/**
+ * The note had a transcript before this recording.
+ */
+had_transcript: boolean; transcript_write_failed: boolean; has_audio: boolean; retain_audio: boolean; 
+/**
+ * The app closed since the recording started.
+ */
+recovered: boolean; chunked_audio: boolean; needs_batch_repair: boolean; 
+/**
+ * A summary was made from a transcript that was still missing something.
+ */
+refresh_summary: boolean; 
+/**
+ * Nothing is left to do for the summary.
+ */
+summary_scheduled: boolean }
 export type MeetingWords = { words: StoredTranscriptWord[]; hints: StoredSpeakerHint[] }
 export type MicrophoneCheck = { 
 /**
@@ -841,6 +939,36 @@ export type RenderTranscriptRequest = { speaker_context?: SpeakerContext | null;
 export type RenderTranscriptWordInput = { id: string; text: string; start_ms: number; end_ms: number; channel: number; speaker_index?: number | null; synthetic_timing?: SyntheticTiming | null }
 export type RenderedSessionTranscript = { segments: RenderedTranscriptSegment[]; started_at: number | null; ended_at: number | null }
 export type RenderedTranscriptSegment = { provisional_speaker?: ProvisionalSpeakerLabel | null; id: string; key: SegmentKey; speaker_label: string; start_ms: number; end_ms: number; text: string; words: SegmentWord[] }
+/**
+ * A transcription of the stopped recording that did not give a transcript.
+ */
+export type RepairFailure = { error: string; stopped: boolean; 
+/**
+ * The transcription ended, but its result can't be used, now or on another try.
+ */
+result_unusable: boolean; 
+/**
+ * It only told the speakers of a complete live transcript apart.
+ */
+refining: boolean; 
+/**
+ * It gave way to another recording.
+ */
+superseded: boolean }
+export type RepairFailureOutcome = 
+/**
+ * The live transcript is complete and was not replaced, so the meeting ends with it.
+ */
+{ type: "keep_live_transcript"; warn: boolean } | 
+/**
+ * Stopped by the person: the recording stays and is not transcribed again by itself.
+ */
+{ type: "cancelled" } | 
+/**
+ * Another try would fail the same way; the recording stays for the person to try.
+ */
+{ type: "give_up" } | { type: "retry" }
+export type RepairReason = "live_transcription_unavailable" | "live_stream_incomplete" | "settled_speaker_diarization" | "transcript_persistence_failed"
 export type SaveBatchTranscriptOutcome = { status: "saved"; transcript_id: string | null } | { status: "empty_current_capture" } | { status: "truncated" }
 export type SaveBatchTranscriptRequest = { session_id: string; transcript_id: string | null; owner_user_id: string; created_at: string; started_at: number; memo: string; provider: string; model: string; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; mark_audio_complete: boolean; 
 /**
@@ -880,6 +1008,30 @@ export type SpeakerResolutionReason = "personal_microphone" | "virtual_meeting_m
  */
 "call_app"
 export type StoppedCapture = { session_id: string; stopped_at_ms: number; duration_seconds: number; chunked_audio: boolean; audio_path: string | null; requested_live_transcription: boolean; live_transcription_active: boolean; error: string | null }
+/**
+ * What is known when the recording stopped and its live transcript was saved.
+ */
+export type StoppedMeeting = { has_audio: boolean; 
+/**
+ * The live transcription was still running when the recording stopped.
+ */
+live_transcription_active: boolean; 
+/**
+ * The live text misses something the audio has.
+ */
+needs_batch_repair: boolean; transcript_write_failed: boolean; 
+/**
+ * The recording is worth reading again to tell its speakers apart.
+ */
+refine_speakers: boolean; 
+/**
+ * The whole recording may be transcribed again.
+ */
+can_run_batch: boolean; 
+/**
+ * Only the summary was left when the app closed.
+ */
+summary_pending: boolean }
 export type StorageUsage = { 
 /**
  * Meeting recordings, with recordings kept for crash recovery.
@@ -895,13 +1047,6 @@ folder_bytes: number[];
 free_bytes: number | null }
 export type StoredSpeakerHint = { id: string; word_id?: string | null; type: string; value?: JsonValue }
 export type StoredTranscriptWord = { id: string; text?: string | null; start_ms?: number | null; end_ms?: number | null; channel?: number | null; speaker?: string | null; metadata?: JsonValue | null }
-export type StreamAlternatives = { transcript: string; words: StreamWord[]; confidence: number; languages?: string[] }
-export type StreamChannel = { alternatives: StreamAlternatives[] }
-export type StreamExtra = { started_unix_millis: number }
-export type StreamMetadata = { request_id: string; model_info: StreamModelInfo; model_uuid: string; extra?: StreamExtra }
-export type StreamModelInfo = { name: string; version: string; arch: string }
-export type StreamResponse = { type: "Results"; start: number; duration: number; is_final: boolean; speech_final: boolean; from_finalize: boolean; channel: StreamChannel; metadata: StreamMetadata; channel_index: number[] } | { type: "Metadata"; request_id: string; created: string; duration: number; channels: number } | { type: "SpeechStarted"; channel: number[]; timestamp: number } | { type: "UtteranceEnd"; channel: number[]; last_word_end: number } | { type: "Error"; error_code: number | null; error_message: string; provider: string }
-export type StreamWord = { word: string; start: number; end: number; confidence: number; speaker: number | null; punctuated_word: string | null; language: string | null }
 export type Subtitle = { tokens: Token[] }
 export type SummaryMode = "regenerate" | "if_empty" | "refresh"
 export type SyntheticTiming = { chunk_start_ms?: number | null }
@@ -915,7 +1060,7 @@ export type SystemAudioCheck = "heard" |
  */
 "unavailable"
 export type Token = { text: string; start_time: number; end_time: number; speaker: string | null }
-export type TranscriptionEvent = { type: "started"; session_id: string } | { type: "progress"; session_id: string; event: BatchStreamEvent } | { type: "completed"; session_id: string; response: BatchResponse; mode: BatchRunMode } | { type: "stopped"; session_id: string } | { type: "failed"; session_id: string; code: BatchErrorCode; error: string }
+export type TranscriptionEvent = { type: "started"; session_id: string } | { type: "progress"; session_id: string; percentage: number } | { type: "completed"; session_id: string; result: TranscriptionResult } | { type: "stopped"; session_id: string } | { type: "failed"; session_id: string; code: BatchErrorCode; error: string }
 export type TranscriptionMode = "live" | "batch"
 export type TranscriptionParams = { session_id: string; provider: BatchProvider; file_path: string; model?: string | null; base_url: string; api_key: string; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; resume_context?: string | null; diarize_words?: BatchWord[]; 
 /**
@@ -926,7 +1071,33 @@ noise_cleanup?: boolean;
  * Whose voice the transcription keeps to on the microphone.
  */
 own_voice_of?: string | null }
+/**
+ * What a finished transcription gives the transcript; no words when nothing was said.
+ */
+export type TranscriptionResult = { words: BatchTranscriptWord[]; 
+/**
+ * The language most of the words were heard in, when the model says.
+ */
+language: string | null; 
+/**
+ * Why the step that tells speakers apart failed: the words are kept, but everyone on each
+ * side is one speaker.
+ */
+speaker_separation_error: string | null }
 export type TranscriptionSession = { session_id: string; file_path: string; provider: BatchProvider | null; model: string | null; started_at_ms: number; resume_context: string | null; completed: boolean }
+/**
+ * How a transcription that was asked for goes on.
+ */
+export type TranscriptionStart = { type: "started" } | 
+/**
+ * The same one is already running, for a window that was closed or reloaded since: its
+ * events tell how it ends.
+ */
+{ type: "following" } | 
+/**
+ * The same one had finished with nobody there to take the result.
+ */
+{ type: "completed"; result: TranscriptionResult }
 export type VirtualMicrophoneConfig = { enabled: boolean; mode: string; 
 /**
  * The real microphone, or the default one.
@@ -956,6 +1127,18 @@ export type VttWord = { text: string; start_ms: number; end_ms: number; speaker:
  * replaced when the correction resolves via `TranscriptDelta::replaced_ids`.
  */
 export type WordState = "final" | "pending"
+/**
+ * Where the timing of a word comes from.
+ */
+export type WordTimingSource = "provider_word" | 
+/**
+ * Spread over the segment it was said in.
+ */
+"provider_segment_interpolated" | 
+/**
+ * Made up: the provider gave only text.
+ */
+"synthetic_text"
 
 /** tauri-specta globals **/
 

@@ -7,6 +7,7 @@ Librelog is a pnpm and Rust workspace. Read the nearest `AGENTS.md` before chang
 - `apps/site/`: the public website, a Next.js, React and Tailwind static export in English and Portuguese (`@anlg/site`); see `apps/site/AGENTS.md`.
 - `crates/db-app/`: canonical SQLite schema and migrations shared by desktop and the CLI. `db-core` owns runtime initialization, `db-migrate` owns migration execution, and `plugins/db/` exposes the desktop transport. React consumes these through `packages/db-runtime`, `packages/db-react`, and `packages/db-tauri`; `packages/db` is the Drizzle adapter.
 - `crates/dictation-runtime/`, `crates/automation-runtime/`: pure reducers that own dictation's and the automations' state, without Tauri. A plugin holds each one, and the main window only carries out its effects (`dictation/controller.ts`, `automations/executor.ts`), so a change of order, timing or state goes in the reducer. See `docs/design/gpui-runtime-split.mdx`.
+- `crates/meeting-runtime/`: the decisions after a recording stops (transcribe again, retry, summary, when the audio may go), pure and without state. `stt/capture-lifecycle.ts` asks for them through `plugins/transcription` and carries them out; `stt/after-stop-test-core.ts` stands in for the crate in vitest and must agree with its `tests/vectors.jsonl`.
 
 Sessions are the core entity: all notes are backed by sessions. ProseMirror powers the editor (`packages/editor`, via `@handlewithcare/react-prosemirror`); documents use TipTap-dialect ProseMirror JSON, with converters/validation in `crates/tiptap`.
 

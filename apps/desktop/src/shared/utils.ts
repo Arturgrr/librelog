@@ -2,7 +2,6 @@ import { getIdentifier } from "@tauri-apps/api/app";
 
 // export * from "../shared/config/configure-pro-settings";
 // export * from "~/sidebar/timeline/utils";
-// export * from "~/stt/segment";
 
 export const id = () => crypto.randomUUID() as string;
 

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-meeting-outcome"
+description = "Enables the meeting_outcome command without any pre-configured scope."
+commands.allow = ["meeting_outcome"]
+
+[[permission]]
+identifier = "deny-meeting-outcome"
+description = "Denies the meeting_outcome command without any pre-configured scope."
+commands.deny = ["meeting_outcome"]

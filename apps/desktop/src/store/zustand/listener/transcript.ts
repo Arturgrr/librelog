@@ -47,7 +47,10 @@ export type TranscriptActions = {
     callback?: LiveTranscriptPersistCallback,
   ) => void;
   setOnStopped: (sessionId: string, callback?: OnStoppedCallback) => void;
-  handleTranscriptDelta: (sessionId: string, delta: LiveTranscriptDelta) => void;
+  handleTranscriptDelta: (
+    sessionId: string,
+    delta: LiveTranscriptDelta,
+  ) => void;
   handleTranscriptSegmentDelta: (delta: LiveTranscriptSegmentDelta) => void;
   takeOnStopped: (sessionId: string) => OnStoppedCallback | undefined;
   resetTranscript: () => void;

@@ -9,7 +9,7 @@ import {
   getBatchFallbackTarget,
   getBatchProvider,
   getSessionSpeakerCount,
-  isTerminalTranscriptionError,
+  isUnusableTranscriptionResult,
 } from "./useRunBatch";
 import { useRunBatch } from "./useRunBatch";
 
@@ -198,33 +198,14 @@ describe("canRunBatchTranscription", () => {
   });
 });
 
-describe("isTerminalTranscriptionError", () => {
-  test("stops retries after a provider response cannot be processed", () => {
-    expect(
-      isTerminalTranscriptionError(
-        new BatchResponseProcessingError(new Error("database is locked")),
-      ),
-    ).toBe(true);
-  });
-
+describe("isUnusableTranscriptionResult", () => {
   test.each([
-    "Bad Request: failed to process audio: corrupt or unsupported data",
-    "No speech detected",
-    "Authentication failed: 401 Unauthorized",
-    EMPTY_CURRENT_CAPTURE_TRANSCRIPT_ERROR_MESSAGE,
-  ])("classifies permanent failures: %s", (message) => {
-    expect(isTerminalTranscriptionError(new Error(message))).toBe(true);
-  });
-
-  test.each([
-    "request timed out",
-    "429 Too Many Requests",
-    "503 Service Unavailable",
-    "database is locked",
-    "nova-3 is not available for batch transcription",
-    "STT connection is not available",
-  ])("leaves transient failures retryable: %s", (message) => {
-    expect(isTerminalTranscriptionError(new Error(message))).toBe(false);
+    [new BatchResponseProcessingError(new Error("database is locked")), true],
+    [new Error(EMPTY_CURRENT_CAPTURE_TRANSCRIPT_ERROR_MESSAGE), true],
+    [new Error("database is locked"), false],
+    [new Error("No speech detected"), false],
+  ])("%s: %s", (error, expected) => {
+    expect(isUnusableTranscriptionResult(error)).toBe(expected);
   });
 });
 
@@ -662,7 +643,7 @@ describe("useRunBatch", () => {
     });
 
     expect(processingError).toBeInstanceOf(BatchResponseProcessingError);
-    expect(isTerminalTranscriptionError(processingError)).toBe(true);
+    expect(isUnusableTranscriptionResult(processingError)).toBe(true);
     expect(startTranscriptionMock).toHaveBeenCalledOnce();
     expect(deleteProcessedAudioForRetentionMock).not.toHaveBeenCalled();
   });
@@ -700,8 +681,20 @@ describe("useRunBatch", () => {
     startTranscriptionMock.mockImplementation(async (_params, options) => {
       options.handlePersist(
         [
-          { text: "old", start_ms: 10_000, end_ms: 10_500, channel: 0, speaker_index: 0 },
-          { text: "new", start_ms: 60_100, end_ms: 60_500, channel: 0, speaker_index: 1 },
+          {
+            text: "old",
+            start_ms: 10_000,
+            end_ms: 10_500,
+            channel: 0,
+            speaker_index: 0,
+          },
+          {
+            text: "new",
+            start_ms: 60_100,
+            end_ms: 60_500,
+            channel: 0,
+            speaker_index: 1,
+          },
         ],
         null,
       );
@@ -842,7 +835,7 @@ describe("useRunBatch", () => {
         message:
           "The new transcription returned much less text. Your saved transcript and recording were kept. Try transcribing again.",
       });
-      expect(isTerminalTranscriptionError(error)).toBe(true);
+      expect(isUnusableTranscriptionResult(error)).toBe(true);
       expect(saveBatchTranscriptMock).toHaveBeenCalledWith(
         expect.objectContaining({
           promotion:

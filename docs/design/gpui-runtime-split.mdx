@@ -3,7 +3,7 @@ title: "Design: a Rust core under the React app"
 description: "Moving app logic out of React into Rust crates, so the desktop UI becomes a thin view and another front end, such as GPUI, can share the same core."
 ---
 
-Status: under way. Dictation's state machine, the automations' scheduling and the live transcription watch run in Rust since 0.22; the rest of the meeting listener, the AI tasks and the settings schema do not. [What moved](#what-moved) and [What has not](#what-has-not) are the current state; the rest is the plan.
+Status: under way. Dictation's state machine, the automations' scheduling and the live transcription watch run in Rust since 0.22, and a meeting's batch transcription and the decisions after its recording stops since 0.26; the live meeting's store, the AI tasks and the settings schema do not. [What moved](#what-moved) and [What has not](#what-has-not) are the current state; the rest is the plan.
 
 ## What moved
 
@@ -12,6 +12,8 @@ Status: under way. Dictation's state machine, the automations' scheduling and th
 | Dictation: presses, hands-free, the queue of recordings, order of insertion, cancelling, failures | `crates/dictation-runtime` | `plugins/dictation/src/orchestration.rs` | `dictation/controller.ts` carries out the effects: recorder, transcription, cleanup, insertion, overlay |
 | Automations: the queue of runs, note conditions, step order and failures, digest schedule, pace of the profile and knowledge updates | `crates/automation-runtime` | `plugins/local-api/src/automations.rs` | `automations/executor.ts` and `steps.ts`: settings and note reads, the steps, AI SDK calls |
 | Live transcription watch: when it stalled, and whether the stopped recording needs a batch repair | `TranscriptionHealth` in `crates/listener-core` | `plugins/transcription/src/listener/runtime.rs` | the warning, and starting the repair |
+| Batch transcription: words, times and speakers out of the provider's response, the language it heard, progress and its estimate, following a run that already exists | `crates/transcript` (`batch_words`), `crates/listener2-core` (`batch/estimate.rs`) | `plugins/transcription/src/listener2` | `general-batch.ts` runs the caller's `handlePersist`; `batch.ts` mirrors progress and errors for the window |
+| After a recording stops: whether to transcribe it again and why, what a failure of that means, which summary follows, when the recovery state and the audio may go | `crates/meeting-runtime` | `plan_after_stop`, `after_repair_failure` and `meeting_outcome` in `plugins/transcription` | `stt/capture-lifecycle.ts` gathers the facts and carries the decisions out |
 
 Each was replaced outright: there is no setting that brings the old path back, because two owners of one state are what the split removes.
 
@@ -26,12 +28,18 @@ Each was replaced outright: there is no setting that brings the old path back, b
 
 Dictation costs one more round trip to Rust per step, about a millisecond. The time of a press is taken when the key goes down, so none of it is lost from the recording.
 
-CI for the webview has no Rust, so the dictation tests there run on a small TypeScript stand-in of the reducer. `crates/dictation-runtime/tests/vectors.jsonl`, written by the Rust tests, holds random walks both must agree on; refresh it with `UPDATE_VECTORS=1 cargo test -p dictation-runtime --test vectors`.
+CI for the webview has no Rust, so the dictation tests there run on a small TypeScript stand-in of the reducer. `crates/dictation-runtime/tests/vectors.jsonl`, written by the Rust tests, holds random walks both must agree on; refresh it with `UPDATE_VECTORS=1 cargo test -p dictation-runtime --test vectors`. The decisions after a recording stops have the same: `stt/after-stop-test-core.ts` and `crates/meeting-runtime/tests/vectors.jsonl`.
+
+`meeting-runtime` has no state, so nothing attaches to it: each command answers from the facts it is given. The window asks again at each step, because the transcript may still be saving. A command that fails counts as an unfinished recording: its recovery state stays, and it is tried again.
 
 ## What has not
 
-- **The rest of the meeting listener** (`store/zustand/listener`). The recorder, its lifecycle, the live transcript and its journal are already in Rust; the store holds what the window shows and the work after a stop. That work starts from closures given by React, and components rely on `start` and `canStartLiveSession` answering at once, so a move changes how recording starts and needs testing on real devices first.
-- **Batch transcription's progress** (`batch.ts`, `general-batch.ts`), for the same reason. Rust already owns the running jobs and their results.
+- **The live meeting's store** (`general-live.ts`, `general-shared.ts`). Rust already owns the recording, its lifecycle, the live transcript and its journal; the store holds what the window shows of them. These parts stay:
+  - **The status and the start guards.** Components call `canStartLiveSession` and `getSessionMode` while they render, and `start` reads the guard and marks the session as starting in one step, with nothing in between. A guard behind a command would answer a moment later, so two quick presses could both pass. Rust refuses a second recording by itself, but the first one's window state would already be overwritten. This order depends on real capture timing, which the tests replace with mocks.
+  - **What follows native events**: attaching to a recording after a reload, joining its snapshot with the events that arrive meanwhile, and buffering segments. They exist because the webview receives events; a native front end reads the state directly and needs none of them.
+  - **The seconds counter, warnings and toasts**, which are what the window shows.
+  - **Who muted the microphone**, you or the call app. Rust keeps only the resulting mute. It could move, together with a check in real calls.
+- **What `stt/capture-lifecycle.ts` does.** `onStopped` and `handlePersist` are closures given by React. They save the notes still open in the editor, read settings, call the AI SDK and show errors. Their order protects the recording: a marker is saved before each step that can be lost. Moving it needs crash and restart tests on a device.
 - **`dictation/refine.ts` and `dictation/learning.ts`.** Their text rules were already in `crates/dictation-core`. What is left reads settings, calls the AI SDK and shows results.
 - **Dictation's effects** in `dictation/lifecycle.tsx`: microphone choice, sounds, history, insertion.
 - **AI tasks, chat tools and the settings schema.**
@@ -40,7 +48,7 @@ CI for the webview has no Rust, so the dictation tests there run on a small Type
 
 Librelog's behavior is split between Rust and the React app in `apps/desktop/src`. Recording, transcription, the database, dictation text rules (`crates/dictation-core`), document conversion (`crates/tiptap`) and model management are already in Rust. Much of the orchestration is still TypeScript:
 
-- the meeting listener state machine in `store/zustand/listener/` (`general-live.ts`, `general-batch.ts`, `batch.ts`, `transcript.ts`, about 3,700 lines not counting tests);
+- the live meeting's store in `store/zustand/listener/` (`general-live.ts`, `general-shared.ts`) and the work after a stop in `stt/capture-lifecycle.ts`;
 - the dictation effects and cleanup flow in `dictation/lifecycle.tsx`, `dictation/refine.ts` and `dictation/learning.ts`;
 - AI task workflows in `store/zustand/ai-task/` (summaries, titles), chat tools in `chat/tools/` and retention timers;
 - settings normalization (`settings/schema.ts` and the many `normalize*` helpers).
@@ -83,7 +91,7 @@ Move one slice at a time, keeping the TypeScript API surface stable so React com
 
 1. **Settings schema.** Generate `schema.ts` defaults and the CLI's editable list from a Rust table. Lowest risk; removes the first duplication.
 2. **AI task scheduling.** Move the queue, retries and deadlines of summaries and titles out of `ai-task`; the model call itself can stay in TypeScript behind an effect at first.
-3. **Meeting listener.** Port `store/zustand/listener` to a reducer in Rust next to `listener2-core`, keeping the zustand store as a mirror fed by events. Port the existing `general*.test.ts` cases as reducer tests first, then switch.
+3. **Meeting listener.** Batch transcription and the decisions after a stop are done. What is left waits for tests on real devices; see [What has not](#what-has-not).
 4. **Dictation orchestration.** Done, but for the effects listed above.
 5. **Chat tools and automations.** Automations are done. Once the above exist, chat tools call core commands instead of reaching into stores.
 

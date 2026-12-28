@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-transcription-conflicts"
+description = "Enables the transcription_conflicts command without any pre-configured scope."
+commands.allow = ["transcription_conflicts"]
+
+[[permission]]
+identifier = "deny-transcription-conflicts"
+description = "Denies the transcription_conflicts command without any pre-configured scope."
+commands.deny = ["transcription_conflicts"]

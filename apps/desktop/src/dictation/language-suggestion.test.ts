@@ -21,10 +21,7 @@ vi.mock("~/shared/config", () => ({
   resolveConfigValue: vi.fn(),
 }));
 
-import {
-  languageToOffer,
-  useLanguageSuggestion,
-} from "./language-suggestion";
+import { languageToOffer, useLanguageSuggestion } from "./language-suggestion";
 
 describe("dictation language suggestion", () => {
   it("offers the language most words were heard in unless it was chosen or turned down", () => {

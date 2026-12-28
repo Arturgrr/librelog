@@ -31,7 +31,10 @@ export type BatchActions = {
   handleBatchRecovered: (sessionId: string) => void;
   handleBatchCompleted: (sessionId: string) => void;
   /** Hands the words over; `false` when there are none, and nothing is done. */
-  handleBatchResult: (sessionId: string, result: TranscriptionResult) => boolean;
+  handleBatchResult: (
+    sessionId: string,
+    result: TranscriptionResult,
+  ) => boolean;
   handleBatchProgress: (sessionId: string, percentage: number) => void;
   handleBatchFailed: (
     sessionId: string,
@@ -49,7 +52,7 @@ export type BatchActions = {
 export const EMPTY_BATCH_TRANSCRIPT_ERROR =
   "No speech was detected in the audio.";
 
-export const createBatchSlice = <T extends BatchState>(
+export const createBatchSlice = <T extends BatchState & BatchActions>(
   set: StoreApi<T>["setState"],
   get: StoreApi<T>["getState"],
 ): BatchState & BatchActions => ({
