@@ -1,8 +1,5 @@
-use crate::{
-    error::Error,
-    events::{HotKey, Options},
-    handler::Handler,
-};
+use anlg_global_shortcuts::{Error, HotKey, Options, Shortcuts};
+use tauri::Manager;
 
 pub struct Shortcut<'a, R: tauri::Runtime, M: tauri::Manager<R>> {
     manager: &'a M,
@@ -11,48 +8,22 @@ pub struct Shortcut<'a, R: tauri::Runtime, M: tauri::Manager<R>> {
 
 impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Shortcut<'a, R, M> {
     pub fn register(&self, hotkey: HotKey, options: Options) -> Result<(), Error> {
-        let handler = self.manager.state::<Handler>();
-        handler.register(self.manager.app_handle().clone(), hotkey, options)
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn register_triggers(
-        &self,
-        triggers: Vec<(usize, anlg_shortcut_macos::Trigger)>,
-        chords: Vec<(usize, crate::chord::Chord)>,
-        caps_lock: Option<usize>,
-        active: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> Result<(), Error> {
-        let handler = self.manager.state::<Handler>();
-        handler.register_triggers(
-            self.manager.app_handle().clone(),
-            triggers,
-            chords,
-            caps_lock,
-            active,
-        )
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    pub(crate) fn register_chords(
-        &self,
-        chords: Vec<(usize, crate::chord::Chord)>,
-    ) -> Result<(), Error> {
-        let handler = self.manager.state::<Handler>();
-        handler.register_chords(self.manager.app_handle().clone(), chords)
+        self.manager
+            .state::<Shortcuts>()
+            .register_hotkey(hotkey, options)
     }
 
     pub fn unregister(&self) -> Result<(), Error> {
-        self.manager.state::<Handler>().unregister()
+        self.manager.state::<Shortcuts>().unregister_native()
     }
 
     /// Whether every Librelog shortcut is paused from the tray.
     pub fn paused(&self) -> bool {
-        crate::pause::paused(self.manager.app_handle())
+        self.manager.state::<Shortcuts>().paused()
     }
 
     pub fn set_paused(&self, paused: bool) {
-        crate::pause::set_paused(self.manager.app_handle(), paused);
+        self.manager.state::<Shortcuts>().set_paused(paused);
     }
 }
 
@@ -71,5 +42,24 @@ impl<R: tauri::Runtime, T: tauri::Manager<R>> ShortcutPluginExt<R> for T {
             manager: self,
             _runtime: std::marker::PhantomData,
         }
+    }
+}
+
+/// Holds the pen shortcut while an Annotate recording runs and lets it go
+/// when it ends, so it types as usual the rest of the time. The Annotate
+/// plugin calls this as its session starts and stops recording.
+pub async fn set_annotate_pen(app: &tauri::AppHandle, recording: bool) -> Result<(), String> {
+    match app.try_state::<Shortcuts>() {
+        Some(shortcuts) => shortcuts.set_annotate_pen(recording).await,
+        None => Ok(()),
+    }
+}
+
+/// Takes Escape from other apps while Annotate's ink is on, to turn it off.
+/// The Annotate plugin calls this as its session's ink changes.
+pub async fn set_annotate_escape(app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    match app.try_state::<Shortcuts>() {
+        Some(shortcuts) => shortcuts.set_annotate_escape(enabled).await,
+        None => Ok(()),
     }
 }

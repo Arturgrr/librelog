@@ -1,40 +1,24 @@
-mod audio_reset;
 mod autocomplete;
 mod commands;
-mod environment;
 mod error;
 mod events;
 mod ext;
-#[cfg(target_os = "linux")]
-mod focused_output;
-pub mod front_place;
 mod handler;
-mod history;
-mod insertion;
 mod keyboard_layout;
-#[cfg(target_os = "linux")]
-mod kwin;
 mod language;
-mod level;
-mod lid;
-mod microphone;
-mod modes;
 mod orchestration;
-mod pieces;
-mod preview;
-mod recorder;
-mod return_to_app;
-mod screen_lock;
 mod scripts;
-mod speech;
 mod suggestion;
-mod tail;
-mod target_app;
 mod voice_command;
-mod voice_turn;
 mod wake;
-mod warm;
 
+pub use anlg_dictation_engine::front_place;
+use anlg_dictation_engine::{
+    audio_reset, environment, history, insertion, level, lid, microphone, modes, pieces, preview,
+    recorder, return_to_app, screen_lock, speech, target_app, voice_turn,
+};
+#[cfg(target_os = "linux")]
+use anlg_dictation_engine::{focused_output, kwin};
 pub use error::*;
 pub use events::*;
 pub use ext::*;
@@ -151,7 +135,9 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             specta_builder.mount_events(app);
             app.manage(Handler::new(app.clone()));
             app.manage(keyboard_layout::Watching::default());
-            app.manage(Recorder::new());
+            app.manage(Recorder::new(
+                tauri::async_runtime::handle().inner().clone(),
+            ));
             app.manage(orchestration::Orchestration::default());
             app.manage(wake::Wake::default());
             app.manage(autocomplete::Completer::default());
