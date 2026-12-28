@@ -7,6 +7,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { describeActivity } from "./agent-activity";
 
+import { setWebviewState } from "~/shared/webview-state";
 import { useTabs } from "~/store/zustand/tabs";
 
 const EVERY_MS = 30_000;
@@ -81,7 +82,7 @@ export function AgentNotices() {
         const changes = await agentChangesSince(seen);
         if (changes.length === 0) return;
         seen = changes[changes.length - 1]!.at;
-        localStorage.setItem(SEEN_KEY, String(seen));
+        setWebviewState(SEEN_KEY, String(seen));
         void queryClient.invalidateQueries({ queryKey: ["annotate"] });
         tell(changes);
       } catch (error) {

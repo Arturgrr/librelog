@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { setWebviewState } from "~/shared/webview-state";
 import type { Tab, TabInput } from "~/store/zustand/tabs";
 
 const STORAGE_KEY = "librelog.last-screen";
@@ -22,7 +23,7 @@ export function saveLastScreen(tab: Tab | null) {
   const { active, slotId, pinned, returnToSlotId, returnToTabId, ...input } =
     tab;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(input));
+    setWebviewState(STORAGE_KEY, JSON.stringify(input));
   } catch (error) {
     console.error("Failed to save the last screen", error);
   }

@@ -25,6 +25,7 @@ import {
 import { useNativeContextMenu } from "~/shared/hooks/useNativeContextMenu";
 import { IconButton } from "~/shared/ui/icon-button";
 import { NAV_INDENT_PX, NavLabel, NavRow } from "~/shared/ui/nav-row";
+import { setWebviewState } from "~/shared/webview-state";
 import { FolderNameDialog } from "~/sidebar/folder-name-dialog";
 import { useSidebarNotes } from "~/sidebar/note-filter";
 import { useTimelineSessionsTable } from "~/sidebar/timeline/queries";
@@ -43,7 +44,7 @@ const useCollapsedFolders = create<{
       const paths = state.paths.includes(path)
         ? state.paths.filter((item) => item !== path)
         : [...state.paths, path];
-      window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(paths));
+      setWebviewState(COLLAPSED_KEY, JSON.stringify(paths));
       return { paths };
     }),
 }));

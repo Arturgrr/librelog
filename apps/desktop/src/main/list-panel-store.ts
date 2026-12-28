@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import { setWebviewState } from "~/shared/webview-state";
+
 const WIDTH_KEY = "librelog:list-width";
 export const DEFAULT_LIST_WIDTH_PX = 252;
 export const LIST_PANEL_MIN_WIDTH_PX = 200;
@@ -21,7 +23,7 @@ function storedWidth() {
 
 export function saveListWidth(width: number) {
   useListPanel.setState({ width });
-  window.localStorage.setItem(WIDTH_KEY, String(width));
+  setWebviewState(WIDTH_KEY, String(width));
 }
 
 export function clampListWidth(width: number): number | null {

@@ -5,6 +5,7 @@ import { commands as store2Commands } from "@anlg/plugin-store2";
 import { flushDatabaseWritesWithin } from "~/db/write-queue";
 import { flushAllCanonicalSessionEditors } from "~/session/editor-activity";
 import { flushNoteWindowsWithin } from "~/shared/note-window-flush";
+import { flushWebviewState } from "~/shared/webview-state";
 import { commands } from "~/types/tauri.gen";
 
 const APP_EXIT_REQUESTED_EVENT = "app-exit-requested";
@@ -38,6 +39,7 @@ async function flushApplicationStateWithin(timeoutMs: number): Promise<void> {
       Promise.allSettled([
         flushDatabaseWritesWithin(timeoutMs),
         store2Commands.save(),
+        flushWebviewState(),
       ]),
       new Promise<never>((_, reject) => {
         timeout = setTimeout(
