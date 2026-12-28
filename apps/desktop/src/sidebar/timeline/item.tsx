@@ -11,12 +11,7 @@ import {
 
 import { commands as fsSyncCommands } from "@anlg/plugin-fs-sync";
 import { commands as openerCommands } from "@anlg/plugin-opener2";
-import {
-  FolderSimple,
-  Lock,
-  LockOpen,
-  Square,
-} from "@anlg/ui/components/icons";
+import { Lock, LockOpen, Square } from "@anlg/ui/components/icons";
 import { DancingSticks } from "@anlg/ui/components/ui/dancing-sticks";
 import { Spinner } from "@anlg/ui/components/ui/spinner";
 import { cn, format, getYear, safeParseDate, TZDate } from "@anlg/utils";
@@ -24,6 +19,7 @@ import { cn, format, getYear, safeParseDate, TZDate } from "@anlg/utils";
 import type { TimelineItem, TimelinePrecision } from "./utils";
 
 import { writeSessionContextDragData } from "~/chat/context/session-drag";
+import { FolderLine } from "~/folders/pill";
 import { formatMonthDay } from "~/i18n/format";
 import { DEVICE_AUTH_REASON } from "~/lock/auth";
 import { isLockedFlag } from "~/lock/flag";
@@ -38,10 +34,7 @@ import type { MenuItemDef } from "~/shared/hooks/useNativeContextMenu";
 import { useTimeFormat } from "~/shared/hooks/useTimeFormat";
 import { InteractiveButton } from "~/shared/ui/interactive-button";
 import { openEditNote } from "~/shared/useEditNote";
-import {
-  formatSidebarItemTags,
-  resolveSidebarItemMeta,
-} from "~/sidebar/item-fields";
+import { sidebarItemFolders } from "~/sidebar/item-fields";
 import { useSidebarNotes } from "~/sidebar/note-filter";
 import { useSessionTitle } from "~/store/zustand/live-title";
 import { useTabs } from "~/store/zustand/tabs";
@@ -53,8 +46,7 @@ const EMPTY_TIMELINE_ITEM_KEYS: string[] = [];
 type ItemBaseProps = {
   title: string;
   displayTime: string;
-  folder?: string;
-  tags?: string[];
+  folders: string[];
   isLive?: boolean;
   amplitude?: number;
   showSpinner?: boolean;
@@ -115,8 +107,7 @@ export const TimelineItemComponent = memo(
 const ItemBase = memo(function ItemBase({
   title,
   displayTime,
-  folder,
-  tags,
+  folders,
   isLive,
   amplitude,
   showSpinner,
@@ -139,9 +130,6 @@ const ItemBase = memo(function ItemBase({
   const { t } = useLingui();
   const hasSelection = useTimelineSelection((s) => s.selectedIds.length > 0);
   const showLiveStop = isLive && onStop;
-  const folderLabel = folder ?? "";
-  const tagLine = formatSidebarItemTags(tags ?? []);
-  const extraRows = Number(Boolean(folderLabel)) + Number(Boolean(tagLine));
 
   return (
     <div
@@ -151,11 +139,9 @@ const ItemBase = memo(function ItemBase({
       onPointerDown={onPreload}
       className={cn([
         "group/sidebar-live-item relative [content-visibility:auto]",
-        extraRows === 2
-          ? "[contain-intrinsic-size:auto_88px]"
-          : extraRows === 1
-            ? "[contain-intrinsic-size:auto_72px]"
-            : "[contain-intrinsic-size:auto_56px]",
+        folders.length
+          ? "[contain-intrinsic-size:auto_72px]"
+          : "[contain-intrinsic-size:auto_56px]",
       ])}
     >
       <InteractiveButton
@@ -180,19 +166,13 @@ const ItemBase = memo(function ItemBase({
       >
         <div className="flex items-center gap-2">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            {folderLabel ? (
-              <div
-                className={cn([
-                  "pointer-events-none flex min-w-0 items-center gap-1 text-[11px] leading-4",
-                  isLive
-                    ? "text-primary-foreground/65"
-                    : "text-muted-foreground",
-                ])}
-              >
-                <FolderSimple className="size-3 shrink-0" aria-hidden />
-                <span className="min-w-0 truncate">{folderLabel}</span>
-              </div>
-            ) : null}
+            <FolderLine
+              folders={folders}
+              className={cn([
+                "pointer-events-none",
+                isLive && "text-primary-foreground/65",
+              ])}
+            />
             <div className="font-ui-medium pointer-events-none min-w-0 truncate text-sm">
               {title || t`Untitled`}
             </div>
@@ -208,18 +188,6 @@ const ItemBase = memo(function ItemBase({
                 {displayTime}
               </div>
             )}
-            {tagLine ? (
-              <div
-                className={cn([
-                  "pointer-events-none min-w-0 truncate text-[11px] leading-4",
-                  isLive
-                    ? "text-primary-foreground/65"
-                    : "text-muted-foreground",
-                ])}
-              >
-                {tagLine}
-              </div>
-            ) : null}
           </div>
           {isLocked ? (
             isLockRevealed ? (
@@ -287,8 +255,7 @@ function itemBasePropsAreEqual(prev: ItemBaseProps, next: ItemBaseProps) {
   return (
     prev.title === next.title &&
     prev.displayTime === next.displayTime &&
-    prev.folder === next.folder &&
-    (prev.tags ?? []).join("\u001f") === (next.tags ?? []).join("\u001f") &&
+    prev.folders.join("\n") === next.folders.join("\n") &&
     prev.isLive === next.isLive &&
     prev.amplitude === next.amplitude &&
     prev.showSpinner === next.showSpinner &&
@@ -336,14 +303,8 @@ const SessionItem = memo(
     const title = useSessionTitle(sessionId, item.data.title ?? undefined);
     const groupBy = useSidebarNotes((state) => state.groupBy);
     const showFolder = useConfigValue("sidebar_show_folder");
-    const showTags = useConfigValue("sidebar_show_tags");
-    const { folder, tags } = resolveSidebarItemMeta({
-      folderId: item.data.folder_id,
-      tags: item.data.tags,
-      showFolder,
-      showTags,
-      groupBy,
-    });
+    const folders =
+      showFolder && groupBy !== "folder" ? sidebarItemFolders(item.data) : [];
     const noteLocked = isLockedFlag(item.data.locked);
     const noteRevealed = useAppLock((state) =>
       Boolean(state.revealedNoteIds[sessionId]),
@@ -511,8 +472,7 @@ const SessionItem = memo(
       <ItemBase
         title={title}
         displayTime={displayTime}
-        folder={folder}
-        tags={tags}
+        folders={folders}
         isLive={isLive}
         amplitude={Math.max(
           0.25,

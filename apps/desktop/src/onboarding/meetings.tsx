@@ -33,9 +33,11 @@ export function MeetingsStep({ onContinue }: { onContinue: () => void }) {
       />
       <SettingToggle
         setting="summary_suggest_tags"
-        title={<Trans>Suggest tags for each note</Trans>}
+        title={<Trans>Suggest folders for each note</Trans>}
         description={
-          <Trans>Such as #client/aurora. You accept or dismiss each one.</Trans>
+          <Trans>
+            Such as Client / Aurora. You accept or dismiss each one.
+          </Trans>
         }
       />
       <p className="text-muted-foreground text-xs">

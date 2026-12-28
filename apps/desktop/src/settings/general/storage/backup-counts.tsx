@@ -12,7 +12,6 @@ export function BackupCounts({ counts }: { counts: Counts }) {
     [t`Attachments`, counts.attachments],
     [t`Folders`, counts.folders],
     [t`Contacts`, counts.contacts],
-    [t`Tags`, counts.tags],
     [t`Tasks`, counts.tasks],
     [t`Templates`, counts.templates],
     [t`Note types`, counts.noteTypes],

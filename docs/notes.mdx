@@ -83,17 +83,24 @@ Only the rows you changed are written. If Librelog split one person's voice into
 
 Naming the last unnamed speaker, here or in the transcript, can start an [automation](/automations#run-a-workflow-when-speakers-are-named).
 
-## Tags
+## Folders
 
-Tags bring together notes, tasks, captures and dictations about the same subject. A slash makes a subtag: `#client/aurora` is inside `#client`.
+Folders bring together notes, tasks, captures and dictations about the same subject. A slash makes a subfolder: `client/aurora` is inside `client`, and subfolders can have their own subfolders. Tags are folders: writing `#client/aurora` in a note puts it in that folder.
 
-- **Add a tag** in the row under the note's title, or type `#` in the note.
-- **Accept suggestions.** After a summary, your Intelligence model suggests tags that fit the note, and you accept or dismiss each one. In **Settings → AI notes**, under **Folders and tags**, turn suggestions off, let it suggest tags you don't have yet, or add them without asking.
-- **Browse them** in the **Tags** list beside your notes. A tag's page shows everything that has it or one of its subtags, and **Ask about the tag** opens Chat with its notes.
-- **Organize them** with **Rename or move…**, **Join with another…** and **Delete tag…** in a tag's menu, or drag a tag onto another to make it a subtag. The change reaches everything that has the tag.
-- **Start with tags.** **Edit folder** gives a folder tags that its new notes start with, and a note template can be used for notes with the tags you choose.
+- **Put a note in folders** in the row under the note's title, or type `#` in the note. A note can be in several.
+- **Accept suggestions.** After a summary, your Intelligence model suggests folders that fit the note, and you accept or dismiss each one. In **Settings → AI notes**, under **Folders of each note**, turn suggestions off, let it suggest folders you don't have yet, or use them without asking.
+- **Browse them** in the sidebar. A folder's page shows everything in it and in its subfolders, and **Ask about the folder** opens Chat with its notes.
+- **Move them** by dragging a folder onto another in the sidebar, or onto the **Folders** heading to bring it back to the top level. You can also drag a note onto a folder, or use **Move to…** in a folder's menu.
+- **Organize them** by right-clicking a folder in the sidebar: create a subfolder, rename, edit, move or delete it. When a folder with the new name already exists, Librelog offers to join them.
+- **Start in other folders.** **Edit folder** chooses other folders that its new notes start in too, and a note template can be used for the notes of the folders you choose.
 
-A tag can also start an [automation](/automations#build-a-custom-workflow).
+Deleting a folder also deletes its subfolders, but never what is in them: notes, tasks, captures and dictations stay in Librelog, out of those folders.
+
+To see the notes of only some folders, choose them in the filter of the notes list. Choosing a folder includes its subfolders.
+
+Tags from earlier versions became folders with the same names, and subtags became subfolders.
+
+A folder can also start an [automation](/automations#build-a-custom-workflow).
 
 ## Group notes by type
 

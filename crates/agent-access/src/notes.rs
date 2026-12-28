@@ -76,18 +76,9 @@ pub(crate) async fn ensure_folders(conn: &mut SqliteConnection, path: &str) -> R
     .fetch_one(&mut *conn)
     .await
     .map_err(database("look up the folder"))?;
-    let mut end = 0;
-    for segment in path.split('/') {
-        end += segment.len();
-        let ancestor = &path[..end];
-        end += 1;
-        anlg_db_app::revive_folder(conn, ancestor)
-            .await
-            .map_err(database("create the folder"))?;
-        anlg_db_app::insert_folder_if_missing(conn, &uuid::Uuid::new_v4().to_string(), ancestor)
-            .await
-            .map_err(database("create the folder"))?;
-    }
+    anlg_db_app::ensure_folder(conn, path)
+        .await
+        .map_err(database("create the folder"))?;
     Ok(!existed)
 }
 

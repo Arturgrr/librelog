@@ -44,11 +44,11 @@ import { useListener } from "~/stt/contexts";
 
 export const TimelineView = memo(function TimelineView({
   folderFilter = null,
-  tagFilter = null,
+  folders,
   query = "",
 }: {
   folderFilter?: string | null;
-  tagFilter?: string | null;
+  folders?: readonly string[];
   query?: string;
 } = {}) {
   const { t } = useLingui();
@@ -61,7 +61,7 @@ export const TimelineView = memo(function TimelineView({
 
   const buckets = useTimelineData({
     folderFilter,
-    tagFilter,
+    folders,
     query,
     groupBy,
     sortOrder,
@@ -145,7 +145,7 @@ export const TimelineView = memo(function TimelineView({
         keys.push(`${item.type}-${item.id}`);
       }
     }
-    // Grouped by tag, a note is listed once under each of its tags.
+    // Grouped by folder, a note is listed once under each of its folders.
     return [...new Set(keys)];
   }, [buckets]);
   const dateRailEntries = useMemo(() => {

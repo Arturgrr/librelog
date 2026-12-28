@@ -1,8 +1,6 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
-import { X } from "@anlg/ui/components/icons";
-import { Button } from "@anlg/ui/components/ui/button";
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
 
@@ -16,16 +14,14 @@ import {
   filterTimelineSessionsBySearch,
 } from "./timeline/utils";
 
+import { FolderFilterChips } from "~/folders/filter";
 import { useFolderSelection } from "~/folders/selection";
 import { openFolder } from "~/main/nav";
 import { resolvedFolderIcon } from "~/session/folder-icon";
 import { folderDisplayName } from "~/session/folders";
 import { useFolderIcons, useFolderPaths } from "~/session/queries";
-import { openSettingsPage } from "~/settings/links";
 import { SearchBox } from "~/shared/ui/search-box";
-import { Segments } from "~/shared/ui/segments";
 import { useTabs } from "~/store/zustand/tabs";
-import { TagTree } from "~/tags/tag-tree";
 import { TemplateIconGlyph } from "~/templates/template-icon";
 
 export function NotesNav() {
@@ -39,9 +35,8 @@ export function NotesNav() {
 
 function AllNotes() {
   const { t } = useLingui();
-  const list = useSidebarNotes((state) => state.list);
-  const setList = useSidebarNotes((state) => state.setList);
-  const tagFilter = useSidebarNotes((state) => state.tagFilter);
+  const folders = useSidebarNotes((state) => state.folders);
+  const setFolders = useSidebarNotes((state) => state.setFolders);
   const [query, setQuery] = useState("");
 
   return (
@@ -50,83 +45,42 @@ function AllNotes() {
         <SidebarNoteFilterMenu />
       </ListHeader>
       <div className="flex flex-col gap-2 px-px pb-2">
-        <Segments
-          fill
-          label={t`List`}
-          items={[
-            { value: "notes", label: t`Notes` },
-            { value: "tags", label: t`Tags` },
-          ]}
-          value={list}
-          onChange={(next) => {
-            setList(next);
-            setQuery("");
-            // A tag's page belongs to the tags list.
-            const { currentTab, openNew } = useTabs.getState();
-            if (next === "notes" && currentTab?.type === "tag") {
-              openNew({ type: "notes" });
-            }
-          }}
-        />
         <SearchBox
           value={query}
           onChange={setQuery}
-          placeholder={
-            list === "tags" ? t`Search tags...` : t`Search notes or #tag...`
-          }
+          placeholder={t`Search notes or folders...`}
         />
-        {list === "notes" && tagFilter ? (
-          <TagFilterChip tag={tagFilter} query={query} />
+        {folders.length ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <FolderFilterChips folders={folders} onChange={setFolders} />
+            <FilteredCount folders={folders} query={query} />
+          </div>
         ) : null}
       </div>
-      {list === "tags" ? (
-        <div className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-4">
-          <TagTree query={query} />
-          <Button
-            variant="ghost"
-            size="sm"
-            className="self-start"
-            onClick={() => openSettingsPage("notes", "folders-and-tags")}
-          >
-            <Trans>Tag settings</Trans>
-          </Button>
-        </div>
-      ) : (
-        <div className="relative min-h-0 flex-1">
-          <TimelineView query={query} tagFilter={tagFilter} />
-        </div>
-      )}
+      <div className="relative min-h-0 flex-1">
+        <TimelineView query={query} folders={folders} />
+      </div>
     </div>
   );
 }
 
-function TagFilterChip({ tag, query }: { tag: string; query: string }) {
-  const { t } = useLingui();
-  const setTagFilter = useSidebarNotes((state) => state.setTagFilter);
-  const sessions = useTimelineSessionsTable();
+function FilteredCount({
+  folders,
+  query,
+}: {
+  folders: string[];
+  query: string;
+}) {
   const count = Object.keys(
-    filterTimelineSessionsBySearch(sessions, { tag, query }) ?? {},
+    filterTimelineSessionsBySearch(useTimelineSessionsTable(), {
+      folders,
+      query,
+    }) ?? {},
   ).length;
   return (
-    <div className="flex items-center gap-1.5">
-      <span className="bg-foreground text-card inline-flex h-6 min-w-0 items-center gap-1 rounded-sm pl-1.5 text-xs">
-        <span className="truncate">#{tag}</span>
-        <button
-          type="button"
-          aria-label={t`Clear filter`}
-          onClick={() => setTagFilter(null)}
-          className={cn([
-            "flex size-6 items-center justify-center rounded-sm",
-            focusRingClassName,
-          ])}
-        >
-          <X size={11} />
-        </button>
-      </span>
-      <span className="text-muted-foreground text-xs">
-        <Plural value={count} one="# note" other="# notes" />
-      </span>
-    </div>
+    <span className="text-muted-foreground text-xs">
+      <Plural value={count} one="# note" other="# notes" />
+    </span>
   );
 }
 

@@ -43,9 +43,6 @@ const TabContentTemplate = lazy(async () => ({
 const TabContentNotes = lazy(async () => ({
   default: (await import("~/main/notes-home")).TabContentNotes,
 }));
-const TabContentTag = lazy(async () => ({
-  default: (await import("~/tags/page")).TabContentTag,
-}));
 const TabContentDictations = lazy(async () => ({
   default: (await import("~/dictation/history/screen")).TabContentDictations,
 }));
@@ -111,9 +108,6 @@ function LazyTabContent({ tab }: { tab: Tab }) {
   }
   if (tab.type === "notes") {
     return <TabContentNotes />;
-  }
-  if (tab.type === "tag") {
-    return <TabContentTag tab={tab} />;
   }
   if (tab.type === "dictations") {
     return <TabContentDictations />;

@@ -146,11 +146,6 @@ pub static EDITABLE: &[Editable] = &[
         "Start without opening the window",
     ),
     editable(
-        "sidebar_show_tags",
-        Rule::Toggle,
-        "Show tags in the sidebar",
-    ),
-    editable(
         "notification_detect",
         Rule::Toggle,
         "Notify when a meeting is detected",

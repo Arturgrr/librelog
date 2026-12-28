@@ -6,9 +6,7 @@ import { useConfigValue } from "~/shared/config";
 
 export function SidebarItemFieldsSettings() {
   const showFolder = useConfigValue("sidebar_show_folder");
-  const showTags = useConfigValue("sidebar_show_tags");
   const setShowFolder = useSetSettingValue("sidebar_show_folder");
-  const setShowTags = useSetSettingValue("sidebar_show_tags");
 
   return (
     <section className="flex flex-col gap-4">
@@ -22,16 +20,10 @@ export function SidebarItemFieldsSettings() {
       </div>
       <div className="flex flex-col gap-4">
         <SettingSwitchRow
-          title={<Trans>Folder</Trans>}
-          description={<Trans>Show the folder above the title.</Trans>}
+          title={<Trans>Folders</Trans>}
+          description={<Trans>Show the folders above the title.</Trans>}
           checked={showFolder}
           onChange={setShowFolder}
-        />
-        <SettingSwitchRow
-          title={<Trans>Tags</Trans>}
-          description={<Trans>Show tags under the date and time.</Trans>}
-          checked={showTags}
-          onChange={setShowTags}
         />
       </div>
     </section>

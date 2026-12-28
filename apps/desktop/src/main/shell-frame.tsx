@@ -4,11 +4,11 @@ import { ClassicMainBody } from "./body";
 import { WindowsTitleBar } from "./windows-title-bar";
 
 import { DevtoolsStatusBar } from "~/devtools-bar";
+import { FolderDialogs } from "~/folders/dialogs";
 import { usesWindowsStyleTitleBar } from "~/shared/hooks/useWindowControlsGutter";
 import { MainShellBodyFrame, MainShellScaffold } from "~/shared/main";
 import { ToastNotifications } from "~/sidebar/toast";
 import { useTabs } from "~/store/zustand/tabs";
-import { TagDialogs } from "~/tags/dialogs";
 
 export function ClassicMainShellFrame() {
   const isOnboarding = useTabs(
@@ -22,7 +22,7 @@ export function ClassicMainShellFrame() {
         <MainShellScaffold edgeToEdge={isOnboarding}>
           <ClassicMainBodyHost />
           <ToastNotifications />
-          <TagDialogs />
+          <FolderDialogs />
         </MainShellScaffold>
       </div>
       <DevtoolsStatusBar />

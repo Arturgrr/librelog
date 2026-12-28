@@ -25,6 +25,12 @@ import { captureOnLinux } from "./system";
 import { annotateVideo, revealAnnotation } from "~/annotate/lifecycle";
 import { useAnnotateStatus } from "~/annotate/state";
 import { annotateAvailable } from "~/annotate/system";
+import {
+  addItemFolder,
+  removeItemFolder,
+  useItemFolders,
+} from "~/folders/membership";
+import { FolderPills } from "~/folders/picker";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useConfigValue } from "~/shared/config";
 import { useDateTimeText } from "~/shared/hooks/useDateTimeText";
@@ -33,8 +39,6 @@ import { IconButton } from "~/shared/ui/icon-button";
 import { EmptyState, Page, PageHeader } from "~/shared/ui/page";
 import { useCaptureText } from "~/sidebar/captures";
 import { useLibrarySelection } from "~/sidebar/library-selection";
-import { addItemTags, removeItemTag, useItemTags } from "~/tags/queries";
-import { TagRow } from "~/tags/tag-picker";
 
 export function TabContentCaptures() {
   const { items, version, error } = useCaptureLibrary();
@@ -74,8 +78,8 @@ function CaptureDetail({
   const { t } = useLingui();
   const dateText = useDateTimeText();
   const { title, type } = useCaptureText()(item);
-  const tagged = useConfigValue("tag_captures_and_dictations");
-  const tags = useItemTags("capture").get(item.id) ?? [];
+  const showFolders = useConfigValue("tag_captures_and_dictations");
+  const folders = useItemFolders("capture").get(item.id) ?? [];
   const seconds =
     item.kind === "annotation"
       ? Math.max(1, Math.round(item.annotation.durationMs / 1000))
@@ -99,12 +103,12 @@ function CaptureDetail({
           <CaptureActions entry={item.capture} />
         )}
       </PageHeader>
-      {tagged ? (
-        <TagRow
-          label={t`Tags of the capture`}
-          tags={tags}
-          onAdd={(tag) => void addItemTags("capture", item.id, [tag])}
-          onRemove={(tag) => void removeItemTag("capture", item.id, tag)}
+      {showFolders ? (
+        <FolderPills
+          label={t`Folders of the capture`}
+          folders={folders}
+          onAdd={(path) => void addItemFolder("capture", item.id, path)}
+          onRemove={(path) => void removeItemFolder("capture", item.id, path)}
         />
       ) : null}
       {item.kind === "annotation" ? (

@@ -2,16 +2,19 @@ import type { ToolSet } from "ai";
 import { create } from "zustand";
 
 import { liveQueryClient } from "~/db";
+import { findFolder } from "~/folders/names";
+import { loadFolderPaths } from "~/session/queries/folders";
 
 /**
- * The meetings a chat question may read: the chosen meetings, folders and tags
+ * The meetings a chat question may read: the chosen meetings and folders
  * (any of them), within the time range when there is one. Sensitive and
  * deleted meetings never count, even when chosen.
  */
 export type QuestionScope = {
   meetings: Array<{ id: string; title: string }>;
   folders: string[];
-  tags: string[];
+  /** Only on questions from when notes had tags besides folders. */
+  tags?: string[];
   /** ISO timestamps; `to` is exclusive. */
   range: { from: string; to: string } | null;
 };
@@ -19,16 +22,18 @@ export type QuestionScope = {
 export const EMPTY_SCOPE: QuestionScope = {
   meetings: [],
   folders: [],
-  tags: [],
   range: null,
 };
+
+function scopeFolders(scope: QuestionScope): string[] {
+  return [...scope.folders, ...(scope.tags ?? [])];
+}
 
 export function isScopeEmpty(scope: QuestionScope | undefined | null) {
   return (
     !scope ||
     (scope.meetings.length === 0 &&
-      scope.folders.length === 0 &&
-      scope.tags.length === 0 &&
+      scopeFolders(scope).length === 0 &&
       scope.range === null)
   );
 }
@@ -56,20 +61,18 @@ const SCOPE_MEETINGS_SQL = `
   SELECT id FROM sessions
   WHERE deleted_at IS NULL AND sensitive = 0
     AND (
-      (? = 0 AND ? = 0 AND ? = 0)
+      (? = 0 AND ? = 0)
       OR id IN (SELECT value FROM json_each(?))
       OR EXISTS (
         SELECT 1 FROM json_each(?) AS folder
-        WHERE sessions.folder_path = folder.value
-          OR sessions.folder_path LIKE folder.value || '/%'
-      )
-      OR EXISTS (
-        SELECT 1 FROM session_tags AS link
-        JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
-        JOIN json_each(?) AS wanted
-          ON tag.name = wanted.value
-          OR substr(tag.name, 1, length(wanted.value) + 1) = wanted.value || '/'
-        WHERE link.session_id = sessions.id AND link.deleted_at IS NULL
+        JOIN (
+          SELECT sessions.folder_path AS path
+          UNION ALL
+          SELECT extra.folder_path FROM session_extra_folders AS extra
+          WHERE extra.session_id = sessions.id
+        ) AS own
+          ON own.path = folder.value
+          OR substr(own.path, 1, length(folder.value) + 1) = folder.value || '/'
       )
     )
     AND (? IS NULL OR COALESCE(NULLIF(started_at, ''), created_at) >= ?)
@@ -79,17 +82,19 @@ const SCOPE_MEETINGS_SQL = `
 export async function loadScopeMeetingIds(
   scope: QuestionScope,
 ): Promise<Set<string>> {
+  const chosen = scopeFolders(scope);
+  const known = chosen.length ? await loadFolderPaths() : [];
+  // One that names no folder stays, so the scope never opens up.
+  const folders = chosen.map((path) => findFolder(known, path) ?? path);
   const from = scope.range?.from ?? null;
   const to = scope.range?.to ?? null;
   const rows = await liveQueryClient.execute<{ id: string }>(
     SCOPE_MEETINGS_SQL,
     [
       scope.meetings.length,
-      scope.folders.length,
-      scope.tags.length,
+      folders.length,
       JSON.stringify(scope.meetings.map((meeting) => meeting.id)),
-      JSON.stringify(scope.folders),
-      JSON.stringify(scope.tags),
+      JSON.stringify(folders),
       from,
       from,
       to,
@@ -219,8 +224,9 @@ export function describeScope(scope: QuestionScope, count: number) {
         .join(", ")}`,
     );
   }
-  if (scope.folders.length > 0) {
-    parts.push(`folders: ${scope.folders.join(", ")}`);
+  const folders = scopeFolders(scope);
+  if (folders.length > 0) {
+    parts.push(`folders: ${folders.join(", ")}`);
   }
   if (scope.range) {
     parts.push(`from ${scope.range.from} until ${scope.range.to}`);

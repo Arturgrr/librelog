@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use sqlx::SqliteConnection;
 
 #[allow(clippy::too_many_arguments)]
@@ -163,6 +165,19 @@ pub async fn revive_folder(conn: &mut SqliteConnection, path: &str) -> Result<u6
     Ok(result.rows_affected())
 }
 
+/// The folder and the ones above it, listed even while nothing is in them.
+pub async fn ensure_folder(conn: &mut SqliteConnection, path: &str) -> Result<(), sqlx::Error> {
+    for end in path
+        .match_indices('/')
+        .map(|(end, _)| end)
+        .chain([path.len()])
+    {
+        revive_folder(conn, &path[..end]).await?;
+        insert_folder_if_missing(conn, &uuid::Uuid::new_v4().to_string(), &path[..end]).await?;
+    }
+    Ok(())
+}
+
 pub async fn insert_folder_if_missing(
     conn: &mut SqliteConnection,
     id: &str,
@@ -203,25 +218,228 @@ pub async fn insert_folder_if_missing(
     Ok(result.rows_affected())
 }
 
-pub async fn rename_folder_row(
+const DEFAULT_ICON: &str = r##"{"type":"icon","value":"folder","color":"#9ca3af"}"##;
+
+/// Folders with a row, notes, tasks or files, and every folder above them.
+pub async fn known_folder_paths(
     conn: &mut SqliteConnection,
-    new_path: &str,
-    old_path: &str,
-) -> Result<u64, sqlx::Error> {
-    let result = sqlx::query(
-        "UPDATE folders
-        SET
-          path = ?,
-          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-          deleted_at = NULL
-        WHERE path = ?
-          AND deleted_at IS NULL",
+) -> Result<BTreeSet<String>, sqlx::Error> {
+    let stored: Vec<String> = sqlx::query_scalar(
+        "SELECT path FROM folders WHERE deleted_at IS NULL
+         UNION SELECT folder_path FROM sessions WHERE deleted_at IS NULL
+         UNION SELECT folder_path FROM folder_attachments WHERE deleted_at IS NULL
+         UNION SELECT folder_path FROM session_extra_folders
+         UNION SELECT folder_path FROM item_folders",
     )
-    .bind(new_path)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut paths = BTreeSet::new();
+    for path in stored {
+        let path = path.replace('\\', "/");
+        for (end, _) in path.match_indices('/') {
+            paths.insert(path[..end].to_owned());
+        }
+        paths.insert(path);
+    }
+    paths.remove("");
+    Ok(paths)
+}
+
+/// The catalog rows of `old_path` and its subfolders, moved to `new_path`. One
+/// that is already there keeps its own settings and gets what it lacks.
+async fn move_folder_rows(
+    conn: &mut SqliteConnection,
+    old_path: &str,
+    new_path: &str,
+) -> Result<(), sqlx::Error> {
+    let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT id, path FROM folders
+         WHERE deleted_at IS NULL AND {} ORDER BY path, id",
+        under_path_sql("path")
+    )))
     .bind(old_path)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (id, path) in rows {
+        let moved = moved_path(&path, old_path, new_path);
+        let joined = sqlx::query(
+            "UPDATE folders SET
+               instructions = CASE
+                 WHEN source.instructions = '' OR source.instructions = folders.instructions
+                   THEN folders.instructions
+                 WHEN folders.instructions = '' THEN source.instructions
+                 ELSE folders.instructions || char(10) || char(10) || source.instructions END,
+               icon_json = CASE WHEN folders.icon_json = ?3
+                 THEN source.icon_json ELSE folders.icon_json END,
+               default_template_id = CASE WHEN folders.default_template_id = ''
+                 THEN source.default_template_id ELSE folders.default_template_id END,
+               default_folders_json = (
+                 SELECT json_group_array(value) FROM (
+                   SELECT value FROM json_each(folders.default_folders_json)
+                   UNION SELECT value FROM json_each(source.default_folders_json))),
+               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             FROM (SELECT * FROM folders WHERE id = ?1) AS source
+             WHERE folders.path = ?2 AND folders.deleted_at IS NULL AND folders.id <> ?1",
+        )
+        .bind(&id)
+        .bind(&moved)
+        .bind(DEFAULT_ICON)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
+        sqlx::query(
+            "UPDATE folders SET
+               path = CASE WHEN ?3 THEN path ELSE ?2 END,
+               deleted_at = CASE WHEN ?3 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END,
+               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE id = ?1",
+        )
+        .bind(&id)
+        .bind(&moved)
+        .bind(joined > 0)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Turns `old_path` and its subfolders into `new_path` on everything that is
+/// in them. When `new_path` exists the two become one.
+pub async fn move_folder(
+    conn: &mut SqliteConnection,
+    old_path: &str,
+    new_path: &str,
+) -> Result<(), sqlx::Error> {
+    move_folder_rows(conn, old_path, new_path).await?;
+    rewrite_folder_attachment_paths(conn, old_path, new_path).await?;
+    rewrite_session_folder_paths(conn, old_path, new_path).await?;
+    crate::rewrite_session_extra_folder_paths(conn, old_path, new_path).await?;
+    crate::rewrite_item_folder_paths(conn, old_path, new_path).await?;
+    change_folder_lists(conn, "folders", "default_folders_json", None, |path| {
+        Some(moved_path(path, old_path, new_path))
+    })
+    .await?;
+    change_folder_lists(
+        conn,
+        "agent_connections",
+        "scope_json",
+        Some("folders"),
+        |path| Some(moved_path(path, old_path, new_path)),
+    )
+    .await?;
+    let (old_key, new_key) = (crate::folder_key(old_path), crate::folder_key(new_path));
+    change_folder_lists(
+        conn,
+        "agent_connections",
+        "scope_json",
+        Some("tags"),
+        |tag| Some(moved_path(tag, &old_key, &new_key)),
+    )
+    .await?;
+    crate::move_tag_folders(conn, old_path, new_path).await
+}
+
+/// Removes the folder and its subfolders. Their notes and tasks stay, out of
+/// the folder.
+pub async fn delete_folder(conn: &mut SqliteConnection, path: &str) -> Result<(), sqlx::Error> {
+    tombstone_folders_under(conn, path).await?;
+    tombstone_folder_attachments_under(conn, path).await?;
+    clear_session_folder_paths(conn, path).await?;
+    crate::remove_session_extra_folders_under(conn, path).await?;
+    crate::remove_item_folders_under(conn, path).await?;
+    change_folder_lists(conn, "folders", "default_folders_json", None, |other| {
+        (!is_under(other, path)).then(|| other.to_owned())
+    })
+    .await?;
+    crate::forget_tag_folders(conn, path).await
+}
+
+/// Changes the paths in a column that holds a JSON list of them, or an object
+/// with that list under `key`.
+async fn change_folder_lists(
+    conn: &mut SqliteConnection,
+    table: &'static str,
+    column: &'static str,
+    key: Option<&str>,
+    change: impl Fn(&str) -> Option<String>,
+) -> Result<(), sqlx::Error> {
+    let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT id, {column} FROM {table} WHERE {column} NOT IN ('', '[]', '{{}}')"
+    )))
+    .fetch_all(&mut *conn)
+    .await?;
+    for (id, json) in rows {
+        let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&json) else {
+            continue;
+        };
+        let list = match key {
+            Some(key) => value.get_mut(key),
+            None => Some(&mut value),
+        };
+        let Some(list) = list.and_then(serde_json::Value::as_array_mut) else {
+            continue;
+        };
+        let mut next: Vec<String> = Vec::new();
+        for path in list.iter().filter_map(serde_json::Value::as_str) {
+            if let Some(path) = change(path).filter(|path| !next.contains(path)) {
+                next.push(path);
+            }
+        }
+        if list.iter().filter_map(serde_json::Value::as_str).eq(&next) {
+            continue;
+        }
+        *list = next.into_iter().map(serde_json::Value::String).collect();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET {column} = ? WHERE id = ?"
+        )))
+        .bind(value.to_string())
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Whether `path` is `folder` or inside it.
+pub(crate) fn is_under(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '\\']))
+}
+
+/// `path` with `old_path` at its start turned into `new_path`.
+pub(crate) fn moved_path(path: &str, old_path: &str, new_path: &str) -> String {
+    if is_under(path, old_path) {
+        format!("{new_path}{}", &path[old_path.len()..])
+    } else {
+        path.to_owned()
+    }
+}
+
+/// `is_under` in SQL, with the folder as the first parameter.
+pub(crate) fn under_path_sql(column: &str) -> String {
+    format!("({column} = ?1 OR substr({column}, 1, length(?1) + 1) IN (?1 || '/', ?1 || '\\'))")
+}
+
+/// Follows a material that got another file name.
+pub async fn rename_folder_attachment(
+    conn: &mut SqliteConnection,
+    folder_path: &str,
+    from: &str,
+    to: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE folder_attachments
+         SET relative_path = 'materials/' || ?3,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE replace(folder_path, '\\', '/') = ?1
+           AND relative_path = 'materials/' || ?2 AND deleted_at IS NULL",
+    )
+    .bind(folder_path)
+    .bind(from)
+    .bind(to)
     .execute(&mut *conn)
     .await?;
-    Ok(result.rows_affected())
+    Ok(())
 }
 
 pub async fn rewrite_folder_attachment_paths(
@@ -253,6 +471,7 @@ pub async fn rewrite_folder_attachment_paths(
     Ok(result.rows_affected())
 }
 
+/// Notes in the trash follow too, for when they are restored.
 pub async fn rewrite_session_folder_paths(
     conn: &mut SqliteConnection,
     old_path: &str,
@@ -266,8 +485,7 @@ pub async fn rewrite_session_folder_paths(
             ELSE ? || substr(folder_path, length(?) + 1)
           END,
           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-        WHERE deleted_at IS NULL
-          AND (folder_path = ? OR substr(folder_path, 1, length(?) + 1) IN (? || '/', ? || '\\'))",
+        WHERE (folder_path = ? OR substr(folder_path, 1, length(?) + 1) IN (? || '/', ? || '\\'))",
     )
     .bind(old_path)
     .bind(new_path)
@@ -333,8 +551,7 @@ pub async fn clear_session_folder_paths(
         SET
           folder_path = '',
           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-        WHERE deleted_at IS NULL
-          AND (folder_path = ? OR substr(folder_path, 1, length(?) + 1) IN (? || '/', ? || '\\'))",
+        WHERE (folder_path = ? OR substr(folder_path, 1, length(?) + 1) IN (? || '/', ? || '\\'))",
     )
     .bind(path)
     .bind(path)

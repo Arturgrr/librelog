@@ -1,38 +1,41 @@
 import { useMemo } from "react";
 
+import { addSessionFolders } from "./membership";
+import { inFolder } from "./names";
+
 import { executeTransaction, liveQueryClient, useLiveQuery } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
 import { ensureFolderCatalog } from "~/session/folder-catalog";
 import { ancestorFolderPaths } from "~/session/folders";
-import { addSessionTags, parseTagList } from "~/tags/queries";
+import { parseFolderList } from "~/sidebar/item-fields";
 
-/** What a folder gives to its notes: tags they start with, and a template. */
+/** What a folder gives to its notes: folders they start in too, and a template. */
 export type FolderDefaults = {
   path: string;
-  tags: string[];
+  folders: string[];
   templateId: string;
 };
 
 type FolderDefaultsRow = {
   path: string;
-  default_tags_json: string;
+  default_folders_json: string;
   default_template_id: string;
 };
 
 const NONE: FolderDefaults[] = [];
 
 const FOLDER_DEFAULTS_SQL = `
-  SELECT path, default_tags_json, default_template_id
+  SELECT path, default_folders_json, default_template_id
   FROM folders
   WHERE deleted_at IS NULL
-    AND (default_tags_json <> '[]' OR default_template_id <> '')
+    AND (default_folders_json <> '[]' OR default_template_id <> '')
   ORDER BY path
 `;
 
 function mapRow(row: FolderDefaultsRow): FolderDefaults {
   return {
     path: row.path,
-    tags: parseTagList(row.default_tags_json),
+    folders: parseFolderList(row.default_folders_json),
     templateId: row.default_template_id,
   };
 }
@@ -52,7 +55,7 @@ export function useFolderDefaults(path: string): FolderDefaults {
     () =>
       folders.find((folder) => folder.path === path) ?? {
         path,
-        tags: [],
+        folders: [],
         templateId: "",
       },
     [folders, path],
@@ -71,7 +74,7 @@ export async function loadInheritedDefaults(
 
 export async function setFolderDefaults({
   path,
-  tags,
+  folders,
   templateId,
 }: FolderDefaults): Promise<void> {
   await ensureFolderCatalog(path);
@@ -79,10 +82,10 @@ export async function setFolderDefaults({
     executeTransaction([
       {
         sql: `UPDATE folders
-              SET default_tags_json = ?, default_template_id = ?, updated_at = ?
+              SET default_folders_json = ?, default_template_id = ?, updated_at = ?
               WHERE path = ? AND deleted_at IS NULL`,
         params: [
-          JSON.stringify(tags),
+          JSON.stringify(folders),
           templateId,
           new Date().toISOString(),
           path,
@@ -92,10 +95,13 @@ export async function setFolderDefaults({
   );
 }
 
-/** Gives a new note the tags its folder, and the ones above, start with. */
-export async function addFolderTags(sessionId: string, path: string) {
-  const tags = (await loadInheritedDefaults(path)).flatMap(
-    (folder) => folder.tags,
+/** Puts a new note in the folders its own, and the ones above, start with. */
+export async function addDefaultFolders(sessionId: string, path: string) {
+  const folders = (await loadInheritedDefaults(path)).flatMap(
+    (folder) => folder.folders,
   );
-  if (tags.length) await addSessionTags(sessionId, [...new Set(tags)]);
+  await addSessionFolders(
+    sessionId,
+    [...new Set(folders)].filter((folder) => !inFolder([path], folder)),
+  );
 }

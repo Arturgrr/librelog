@@ -1142,12 +1142,6 @@ export const SETTING_DEFINITIONS = {
     default: true as boolean,
     synced: true,
   },
-  sidebar_show_tags: {
-    type: "boolean",
-    path: ["general", "sidebar_show_tags"],
-    default: false as boolean,
-    synced: true,
-  },
   save_recordings: {
     type: "boolean",
     path: ["general", "save_recordings"],
@@ -1498,11 +1492,6 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "note_full_width"],
     default: false as boolean,
   },
-  summary_suggest_folder: {
-    type: "boolean",
-    path: ["ai", "summary_suggest_folder"],
-    default: true as boolean,
-  },
   summary_suggest_tags: {
     type: "boolean",
     path: ["ai", "summary_suggest_tags"],
@@ -1517,11 +1506,6 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["ai", "summary_accept_tags"],
     default: false as boolean,
-  },
-  tasks_inherit_note_tags: {
-    type: "boolean",
-    path: ["general", "tasks_inherit_note_tags"],
-    default: true as boolean,
   },
   tag_captures_and_dictations: {
     type: "boolean",

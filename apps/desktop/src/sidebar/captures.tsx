@@ -14,6 +14,8 @@ import { useLibrarySelection } from "./library-selection";
 import { ListHeader } from "./list-header";
 
 import { type CaptureLibraryItem, useCaptureLibrary } from "~/capture/library";
+import { useItemFolders } from "~/folders/membership";
+import { FolderLine } from "~/folders/pill";
 import { openSettingsPage } from "~/settings/links";
 import { useConfigValue } from "~/shared/config";
 import { useTimeText } from "~/shared/hooks/useDateTimeText";
@@ -22,8 +24,6 @@ import { IconButton } from "~/shared/ui/icon-button";
 import { ListEmpty, ListRow } from "~/shared/ui/list-row";
 import { NavLabel } from "~/shared/ui/nav-row";
 import { SearchBox } from "~/shared/ui/search-box";
-import { useItemTags } from "~/tags/queries";
-import { TagLine } from "~/tags/tag";
 
 const KIND_ICONS = {
   annotation: Highlighter,
@@ -65,17 +65,15 @@ export function CapturesNav() {
   const [query, setQuery] = useState("");
   const { items, version, isLoading } = useCaptureLibrary();
   const describe = useCaptureText();
-  const tagged = useConfigValue("tag_captures_and_dictations");
-  const tags = useItemTags("capture");
+  const showFolders = useConfigValue("tag_captures_and_dictations");
+  const folders = useItemFolders("capture");
   const openedId = useLibrarySelection((state) => state.captureId);
   const wanted = query.trim().toLocaleLowerCase();
   const visible = items.filter((item) => {
     const { title, type } = describe(item);
-    return [
-      title,
-      type,
-      ...(tags.get(item.id) ?? []).map((tag) => `#${tag}`),
-    ].some((text) => text.toLocaleLowerCase().includes(wanted));
+    return [title, type, ...(folders.get(item.id) ?? [])].some((text) =>
+      text.toLocaleLowerCase().includes(wanted),
+    );
   });
   const groups = useDayGroups(visible, (item) => item.time);
 
@@ -125,9 +123,9 @@ export function CapturesNav() {
                       <span className="shrink-0 font-mono">
                         {timeText(item.time)}
                       </span>
-                      {tagged ? (
-                        <TagLine
-                          tags={tags.get(item.id) ?? []}
+                      {showFolders ? (
+                        <FolderLine
+                          folders={folders.get(item.id) ?? []}
                           max={1}
                           className="leading-[inherit]"
                         />

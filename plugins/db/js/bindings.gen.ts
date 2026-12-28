@@ -324,7 +324,8 @@ export type AgentScope = ({ all_meetings?: boolean;
  */
 folders?: string[]; 
 /**
- * Tag names, compared without case.
+ * Folders by the name they had as tags, compared without case and with
+ * spaces as `-`. Their subfolders are not included.
  */
 tags?: string[]; 
 /**
@@ -404,7 +405,12 @@ chapters?: MeetingChapter[];
 /**
  * Transcript moments the user highlighted, in meeting order.
  */
-highlights?: MeetingHighlight[]; tags?: string[] }
+highlights?: MeetingHighlight[]; 
+/**
+ * The other folders the meeting is in, besides `folder_path`. They were
+ * its tags.
+ */
+tags?: string[] }
 /**
  * One topic of a meeting, from `start_ms` (on the meeting's transcript
  * timeline) to the next chapter's start.

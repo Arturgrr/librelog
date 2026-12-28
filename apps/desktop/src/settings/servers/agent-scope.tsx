@@ -58,10 +58,8 @@ export function useAccessSummary() {
     const parts: string[] = [];
     if (access.allMeetings) parts.push(t`All meetings`);
     else {
-      if (access.folders.length > 0)
-        parts.push(t`Folders: ${access.folders.join(", ")}`);
-      if (access.tags.length > 0)
-        parts.push(t`Tags: ${access.tags.join(", ")}`);
+      const folders = [...access.folders, ...access.tags];
+      if (folders.length > 0) parts.push(t`Folders: ${folders.join(", ")}`);
     }
     if (access.annotations) parts.push(t`Annotations`);
     if (access.writeNotes) parts.push(t`Writes notes`);
@@ -92,11 +90,6 @@ export function AgentAccessEditor({
     params: [],
     mapRows: (rows) => rows.map((row) => row.path),
   });
-  const { data: tags = [] } = useLiveQuery<{ name: string }, string[]>({
-    sql: "SELECT DISTINCT name FROM tags WHERE deleted_at IS NULL AND name <> '' ORDER BY name",
-    params: [],
-    mapRows: (rows) => rows.map((row) => row.name),
-  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -116,7 +109,7 @@ export function AgentAccessEditor({
             });
           }}
           options={[
-            { value: "some", label: t`Folders and tags` },
+            { value: "some", label: t`Folders` },
             { value: "all", label: t`All` },
             { value: "none", label: t`None` },
           ]}
@@ -127,15 +120,15 @@ export function AgentAccessEditor({
               label={<Trans>Folders, with their subfolders</Trans>}
               placeholder={t`Add a folder…`}
               known={folders}
-              value={value.folders}
-              onChange={(next) => onChange({ ...value, folders: next })}
-            />
-            <NameList
-              label={<Trans>Tags</Trans>}
-              placeholder={t`Add a tag…`}
-              known={tags}
-              value={value.tags}
-              onChange={(next) => onChange({ ...value, tags: next })}
+              // Access given to a tag, from before folders took their place.
+              value={[...value.folders, ...value.tags]}
+              onChange={(next) =>
+                onChange({
+                  ...value,
+                  folders: next.filter((name) => !value.tags.includes(name)),
+                  tags: value.tags.filter((name) => next.includes(name)),
+                })
+              }
             />
           </div>
         )}
@@ -157,7 +150,7 @@ export function AgentAccessEditor({
         description={
           <Trans>
             Also rename them, move them between folders and propose items in a
-            live meeting. Only in the folders and tags above. Every change is in
+            live meeting. Only in the folders above. Every change is in
             the history, and changes to notes can be undone.
           </Trans>
         }

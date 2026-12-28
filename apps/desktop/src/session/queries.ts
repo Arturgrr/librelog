@@ -25,10 +25,6 @@ export {
   createSessionReportingFolder,
 } from "./queries/creation";
 export {
-  setSessionExtraFolder,
-  useSessionExtraFolders,
-} from "./queries/extra-folders";
-export {
   loadSessionSummariesByFolder,
   useFolderIcons,
   useFolderPaths,

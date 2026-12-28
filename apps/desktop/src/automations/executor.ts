@@ -27,10 +27,10 @@ import {
   workflowMatchesNote,
 } from "./workflows";
 
+import { loadSessionFolders } from "~/folders/membership";
+import { folderKey, inFolder } from "~/folders/names";
 import { getSessionNoteType } from "~/note-types/queries";
 import { getStoredSettingValues } from "~/settings/queries";
-import { isUnderTag } from "~/tags/names";
-import { loadSessionTags } from "~/tags/queries";
 
 const RETRY_MS = 1000;
 
@@ -256,8 +256,10 @@ async function matchesNote(
 ): Promise<boolean> {
   if (
     workflow.trigger === "tagged" &&
-    !(await loadSessionTags(sessionId)).some((tag) =>
-      isUnderTag(tag, workflow.tag),
+    // By key, as an automation from before kept a tag's name.
+    !inFolder(
+      (await loadSessionFolders(sessionId)).map(folderKey),
+      folderKey(workflow.tag),
     )
   ) {
     return false;

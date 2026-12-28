@@ -210,14 +210,9 @@ pub async fn import_meeting(pool: &SqlitePool, meeting: &ImportedMeeting) -> Res
         .await
         .map_err(&failed)?;
         for path in folders.iter().skip(1) {
-            sqlx::query(
-                "INSERT OR IGNORE INTO session_extra_folders (session_id, folder_path) VALUES (?, ?)",
-            )
-            .bind(&id)
-            .bind(path)
-            .execute(&mut *conn)
-            .await
-            .map_err(&failed)?;
+            anlg_db_app::add_session_extra_folder(conn, &id, path)
+                .await
+                .map_err(&failed)?;
         }
         anlg_db_app::insert_empty_session_note(conn, &id, &note, &created_at)
             .await

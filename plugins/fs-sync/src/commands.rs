@@ -13,9 +13,7 @@ use crate::FsSyncPluginExt;
 use crate::frontmatter::ParsedDocument;
 use crate::session::find_session_dir;
 use crate::session_content::load_session_content as load_session_content_from_fs;
-use crate::types::{
-    ListFoldersResult, MoveSessionResult, RenameFolderResult, ScanResult, SessionContentData,
-};
+use crate::types::{ListFoldersResult, ScanResult, SessionContentData};
 
 macro_rules! spawn_blocking {
     ($body:expr) => {
@@ -209,48 +207,12 @@ pub(crate) async fn list_folders<R: tauri::Runtime>(
 
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn move_session<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    session_id: String,
-    from_folder_path: String,
-    target_folder_path: String,
-) -> Result<MoveSessionResult, String> {
-    app.fs_sync()
-        .move_session(&session_id, &from_folder_path, &target_folder_path)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-#[specta::specta]
 pub(crate) async fn create_folder<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     folder_path: String,
 ) -> Result<(), String> {
     app.fs_sync()
         .create_folder(&folder_path)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn rename_folder<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    old_path: String,
-    new_path: String,
-) -> Result<RenameFolderResult, String> {
-    app.fs_sync()
-        .rename_folder(&old_path, &new_path)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn delete_folder<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    folder_path: String,
-) -> Result<(), String> {
-    app.fs_sync()
-        .delete_folder(&folder_path)
         .map_err(|e| e.to_string())
 }
 

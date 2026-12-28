@@ -60,6 +60,17 @@ describe("settings links", () => {
 
     mocks.takePendingSettingsLink.mockResolvedValueOnce({
       status: "ok",
+      data: { page: "notes", setting: "suggest-tags" },
+    });
+    await takeSettingsLink();
+    expect(mocks.openNew).toHaveBeenLastCalledWith({
+      type: "settings",
+      state: { tab: "notes", section: "folders" },
+    });
+    expect(useSettingTarget.getState().target).toBe("suggest-folders");
+
+    mocks.takePendingSettingsLink.mockResolvedValueOnce({
+      status: "ok",
       data: null,
     });
     mocks.openNew.mockClear();

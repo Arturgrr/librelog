@@ -16,7 +16,7 @@ export async function runNoteEnhancedAutomations(
   sessionId: string,
 ): Promise<void> {
   await trigger("note_enhanced", sessionId);
-  // The summary's own hashtags became tags of the note.
+  // The summary's own hashtags put the note in folders.
   await trigger("tagged", sessionId);
 }
 

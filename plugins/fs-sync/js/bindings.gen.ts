@@ -46,33 +46,9 @@ async listFolders() : Promise<Result<ListFoldersResult, string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async moveSession(sessionId: string, fromFolderPath: string, targetFolderPath: string) : Promise<Result<MoveSessionResult, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|move_session", { sessionId, fromFolderPath, targetFolderPath }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
 async createFolder(folderPath: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|create_folder", { folderPath }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-async renameFolder(oldPath: string, newPath: string) : Promise<Result<RenameFolderResult, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|rename_folder", { oldPath, newPath }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-async deleteFolder(folderPath: string) : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|delete_folder", { folderPath }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -391,12 +367,9 @@ export type AudioImportEvent = { type: "audioImportStarted"; session_id: string 
 export type AudioPeaks = { duration: number; channels: number[][] }
 export type AudioSourceMetadata = { createdAt: string | null; modifiedAt: string | null; durationMs: number | null }
 export type FolderInfo = { name: string; parent_folder_id: string | null }
-export type FolderSessionUpdate = { sessionId: string; folderId: string }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
 export type ListFoldersResult = { folders: Partial<{ [key in string]: FolderInfo }>; session_folder_map: Partial<{ [key in string]: string }> }
-export type MoveSessionResult = { sessionId: string; folderId: string }
 export type ParsedDocument = { frontmatter: Partial<{ [key in string]: JsonValue }>; content: string }
-export type RenameFolderResult = { updates: FolderSessionUpdate[] }
 export type ScanResult = { files: Partial<{ [key in string]: string }>; dirs: string[] }
 export type SessionContentData = { sessionId: string; meta: SessionMetaData | null; rawMemoTiptapJson: JsonValue | null; rawMemoMarkdown: string | null; transcript: TranscriptJson | null; notes: SessionNoteData[] }
 export type SessionMetaData = { id: string; userId: string; createdAt: string | null; title: string | null; event: JsonValue | null; eventId: string | null; participants: SessionMetaParticipant[]; tags: string[] }

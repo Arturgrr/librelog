@@ -4,13 +4,34 @@
 
 use sqlx::{SqliteConnection, SqlitePool};
 
-/// The path under `old_path` rewritten to sit under `new_path`, as SQL.
-const REWRITTEN_PATH_SQL: &str = "CASE
-    WHEN folder_path = ?1 THEN ?2
-    ELSE ?2 || substr(folder_path, length(?1) + 1)
-  END";
-const UNDER_PATH_SQL: &str =
-    "(folder_path = ?1 OR substr(folder_path, 1, length(?1) + 1) IN (?1 || '/', ?1 || '\\'))";
+use crate::folder_catalog_ops::{is_under, moved_path, under_path_sql};
+
+/// Files a note in `folder_path`, in the trash or not, unless it is already
+/// there or in a subfolder of it.
+pub async fn file_session_in_folder(
+    conn: &mut SqliteConnection,
+    session_id: &str,
+    folder_path: &str,
+) -> Result<(), sqlx::Error> {
+    let current: Vec<String> = sqlx::query_scalar(
+        "SELECT folder_path FROM sessions WHERE id = ?1
+         UNION ALL SELECT folder_path FROM session_extra_folders WHERE session_id = ?1",
+    )
+    .bind(session_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    if current.is_empty() || current.iter().any(|path| is_under(path, folder_path)) {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT OR IGNORE INTO session_extra_folders (session_id, folder_path) VALUES (?, ?)",
+    )
+    .bind(session_id)
+    .bind(folder_path)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
 
 pub async fn add_session_extra_folder(
     conn: &mut SqliteConnection,
@@ -37,17 +58,25 @@ pub async fn rewrite_session_extra_folder_paths(
     old_path: &str,
     new_path: &str,
 ) -> Result<u64, sqlx::Error> {
-    let moved = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "INSERT OR IGNORE INTO session_extra_folders (session_id, folder_path, created_at)
-        SELECT session_id, {REWRITTEN_PATH_SQL}, created_at
-        FROM session_extra_folders
-        WHERE {UNDER_PATH_SQL}"
+    let rows: Vec<(String, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT session_id, folder_path, created_at FROM session_extra_folders WHERE {}",
+        under_path_sql("folder_path")
     )))
     .bind(old_path)
-    .bind(new_path)
-    .execute(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
     remove_session_extra_folders_under(conn, old_path).await?;
+    for (session_id, folder_path, created_at) in &rows {
+        sqlx::query(
+            "INSERT OR IGNORE INTO session_extra_folders (session_id, folder_path, created_at)
+             VALUES (?, ?, ?)",
+        )
+        .bind(session_id)
+        .bind(moved_path(folder_path, old_path, new_path))
+        .bind(created_at)
+        .execute(&mut *conn)
+        .await?;
+    }
     // A meeting whose main folder was renamed too doesn't also need it extra.
     sqlx::query(
         "DELETE FROM session_extra_folders
@@ -59,7 +88,7 @@ pub async fn rewrite_session_extra_folder_paths(
     )
     .execute(&mut *conn)
     .await?;
-    Ok(moved.rows_affected())
+    Ok(rows.len() as u64)
 }
 
 /// Takes meetings out of a deleted folder and its subfolders. Their main
@@ -69,7 +98,8 @@ pub async fn remove_session_extra_folders_under(
     path: &str,
 ) -> Result<u64, sqlx::Error> {
     let result = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "DELETE FROM session_extra_folders WHERE {UNDER_PATH_SQL}"
+        "DELETE FROM session_extra_folders WHERE {}",
+        under_path_sql("folder_path")
     )))
     .bind(path)
     .execute(&mut *conn)
@@ -79,7 +109,7 @@ pub async fn remove_session_extra_folders_under(
 
 /// Whether the database has the table: the CLI reads databases without
 /// migrating them, so one last opened by an older build may lack it.
-pub(crate) async fn has_session_extra_folders(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
+pub async fn has_session_extra_folders(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_extra_folders')",
     )

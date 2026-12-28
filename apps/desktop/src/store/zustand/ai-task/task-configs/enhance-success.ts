@@ -16,8 +16,7 @@ import {
 } from "~/session/citations/markers";
 import { persistGeneratedEnhancedNote } from "~/session/content-mutations";
 import { loadSessionContentSnapshot } from "~/session/content-queries";
-import { suggestMeetingFolder } from "~/session/suggested-folder";
-import { suggestMeetingTags } from "~/session/suggested-tags";
+import { suggestMeetingFolders } from "~/session/suggested-folders";
 import { requestAppAttention } from "~/shared/app-attention";
 import { playCompletionSound } from "~/shared/completion-sound";
 import { hasLiveSessionTitleDraft } from "~/store/zustand/live-title";
@@ -204,21 +203,13 @@ export const runEnhanceSuccess = async ({
         error,
       );
     });
-    void suggestMeetingFolder({
+    void suggestMeetingFolders({
       model,
       sessionId: args.sessionId,
       summary: persistableText,
       signal,
     }).catch((error) => {
-      console.error("[enhance] failed to suggest a folder", error);
-    });
-    void suggestMeetingTags({
-      model,
-      sessionId: args.sessionId,
-      summary: persistableText,
-      signal,
-    }).catch((error) => {
-      console.error("[enhance] failed to suggest tags", error);
+      console.error("[enhance] failed to suggest folders", error);
     });
     void localApiCommands.dispatchEvent("note.enhanced", args.sessionId);
     void runNoteEnhancedAutomations(args.sessionId);

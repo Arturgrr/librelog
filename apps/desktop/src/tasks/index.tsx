@@ -1,28 +1,28 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useForm } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { create } from "zustand";
 
-import { ListChecks, Plus, Waveform } from "@anlg/ui/components/icons";
+import { FolderSimple, ListChecks, Waveform } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
-import { Input } from "@anlg/ui/components/ui/input";
-import { toast } from "@anlg/ui/components/ui/toast";
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
 
+import { AddTaskForm } from "./add-form";
 import {
   type ActionItem,
   type ActionItemFilter,
   type ActionItemGroupBy,
-  addActionItem,
   filterActionItems,
   groupActionItems,
   localIsoDate,
   useActionItems,
 } from "./queries";
 import { TaskRow } from "./task-row";
+import { useTasksView } from "./view";
 
+import { FolderFilterChips, toggleFolderFilter } from "~/folders/filter";
+import { isUnderFolder } from "~/folders/names";
+import { FolderPopover } from "~/folders/picker";
+import { useFolderPaths } from "~/session/queries/folders";
 import {
   FilterBar,
   FilterChip,
@@ -37,29 +37,29 @@ import { Segments } from "~/shared/ui/segments";
 import { useNewNoteAndListen } from "~/shared/useNewNote";
 import { useTimelineSessionsTable } from "~/sidebar/timeline/queries";
 import { useTabs } from "~/store/zustand/tabs";
-import { TagName } from "~/tags/tag";
 
 const RECENT_NOTES = 4;
 
-// Kept while the app runs, so a visit to a note doesn't reset the screen.
-const useTasksView = create<{ groupBy: ActionItemGroupBy; mine: boolean }>(
-  () => ({ groupBy: "due", mine: false }),
-);
+const setFolders = (folders: string[]) => useTasksView.setState({ folders });
 
 export function TabContentTasks() {
   const { t } = useLingui();
   useCurrentDay();
   const items = useActionItems();
   const selfHumanId = useLocalUserId();
-  const { groupBy, mine } = useTasksView();
+  const { groupBy, mine, folders } = useTasksView();
+  const hasFolders = useFolderPaths().length > 0;
   const [status, setStatus] = useState<ActionItemFilter["status"]>("open");
   const record = useNewNoteAndListen();
-  const visible = filterActionItems(items, { status, mine }, selfHumanId);
+  const visible = filterActionItems(
+    items,
+    { status, mine, folders },
+    selfHumanId,
+  );
   const groups = groupActionItems(visible, groupBy, localIsoDate(new Date()));
   const groupings = [
     { value: "due", label: t`Due date` },
     { value: "folder", label: t`Folder` },
-    { value: "tag", label: t`Tag` },
     { value: "note", label: t`Note` },
   ] as const;
 
@@ -86,7 +86,14 @@ export function TabContentTasks() {
         <div className="flex min-w-0 flex-col gap-5">
           <AddTaskForm
             selfHumanId={selfHumanId}
-            onAdded={() => setStatus("open")}
+            onAdded={(place) => {
+              setStatus("open");
+              // What was just written must not be hidden by the filter.
+              const shown =
+                place?.type === "folder" &&
+                folders.some((folder) => isUnderFolder(place.path, folder));
+              if (!shown) setFolders([]);
+            }}
           />
           <FilterBar label={t`Filter tasks`}>
             <FilterChip
@@ -95,6 +102,21 @@ export function TabContentTasks() {
             >
               <Trans>Only mine</Trans>
             </FilterChip>
+            {hasFolders ? (
+              <FolderPopover
+                withSubfolders
+                selected={folders}
+                onPick={(path) => setFolders(toggleFolderFilter(folders, path))}
+              >
+                <FilterChip
+                  pressed={folders.length > 0}
+                  icon={<FolderSimple size={13} aria-hidden />}
+                >
+                  <Trans>Folders</Trans>
+                </FilterChip>
+              </FolderPopover>
+            ) : null}
+            <FolderFilterChips folders={folders} onChange={setFolders} />
             <FilterDivider />
             <span className="text-muted-foreground text-xs">
               <Trans>Group by</Trans>
@@ -133,19 +155,21 @@ export function TabContentTasks() {
                       selfHumanId={selfHumanId}
                       showFolder={groupBy !== "folder"}
                       showNote={groupBy !== "note"}
-                      showTags={groupBy !== "tag"}
                     />
                   ))}
                 </ul>
               </section>
             ))
-          ) : items.length > 0 && (mine || status === "done") ? (
+          ) : items.length > 0 &&
+            (mine || folders.length > 0 || status === "done") ? (
             <EmptyState
               icon={ListChecks}
               title={
                 status === "done"
                   ? t`Nothing done yet`
-                  : t`Nothing with your name`
+                  : folders.length
+                    ? t`No open task in these folders`
+                    : t`Nothing with your name`
               }
             />
           ) : (
@@ -196,8 +220,6 @@ function GroupTitle({
       ) : (
         <Trans>No folder</Trans>
       );
-    case "tag":
-      return groupKey ? <TagName tag={groupKey} /> : <Trans>No tag</Trans>;
     case "note":
       return groupKey ? (
         items.find((item) => item.sessionId === groupKey)?.sessionTitle || (
@@ -207,66 +229,6 @@ function GroupTitle({
         <Trans>No note</Trans>
       );
   }
-}
-
-function AddTaskForm({
-  selfHumanId,
-  onAdded,
-}: {
-  selfHumanId: string | null;
-  onAdded: () => void;
-}) {
-  const { t } = useLingui();
-  const add = useMutation({
-    mutationFn: (text: string) =>
-      addActionItem(text, {
-        dueAt: localIsoDate(new Date()),
-        ownerHumanId: selfHumanId ?? "",
-      }),
-    onSuccess: () => {
-      form.reset();
-      onAdded();
-    },
-    onError: () => toast.error(t`Could not save the task.`),
-  });
-  const form = useForm({
-    defaultValues: { text: "" },
-    onSubmit: ({ value }) => {
-      const text = value.text.trim();
-      if (text) add.mutate(text);
-    },
-  });
-
-  return (
-    <form
-      className="flex gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <form.Field name="text">
-        {(field) => (
-          <>
-            <Input
-              aria-label={t`New task`}
-              value={field.state.value}
-              placeholder={t`Add a task for today...`}
-              onChange={(event) => field.handleChange(event.target.value)}
-            />
-            <Button
-              type="submit"
-              variant="outline"
-              disabled={!field.state.value.trim() || add.isPending}
-            >
-              <Plus size={14} />
-              <Trans>Add</Trans>
-            </Button>
-          </>
-        )}
-      </form.Field>
-    </form>
-  );
 }
 
 function RecentNotes({ items }: { items: ActionItem[] }) {

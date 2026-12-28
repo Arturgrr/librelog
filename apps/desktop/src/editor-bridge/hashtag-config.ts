@@ -2,37 +2,36 @@ import { useLingui } from "@lingui/react/macro";
 import { useMemo } from "react";
 
 import type { HashtagConfig } from "@anlg/editor/widgets";
+import { toast } from "@anlg/ui/components/ui/toast";
 
-import { normalizeTagName } from "~/tags/names";
-import { openTag } from "~/tags/open";
-import { addSessionTags, loadTagTree } from "~/tags/queries";
+import { fileSessionByTags } from "~/folders/membership";
+import { folderKey } from "~/folders/names";
+import { openFolderByTag } from "~/folders/open";
+import { loadFolderPaths } from "~/session/queries/folders";
 
 const MAX_SUGGESTIONS = 6;
 
-/** Writing `#` in a note finds the tags there are; writing one tags the note. */
+/** Writing `#` in a note finds the folders; writing one puts the note there. */
 export function useHashtagConfig(sessionId: string): HashtagConfig {
   const { t } = useLingui();
   return useMemo(
     () => ({
       handleSearch: async (query) => {
-        const wanted = query.trim().toLowerCase();
-        return (await loadTagTree())
-          .filter(({ path }) => path.includes(wanted))
-          .slice(0, MAX_SUGGESTIONS)
-          .map(({ path }) => ({ id: path, type: "tag", label: path }));
+        const wanted = folderKey(query);
+        return (await loadFolderPaths())
+          .map((path) => ({ id: path, type: "tag", label: folderKey(path) }))
+          .filter(({ label }) => label.includes(wanted))
+          .slice(0, MAX_SUGGESTIONS);
       },
       onCommit: (written) => {
-        const tag = normalizeTagName(written);
-        if (!tag) return;
-        void addSessionTags(sessionId, [tag]).catch((error) =>
-          console.error("[tags] could not tag the note", error),
-        );
+        void fileSessionByTags(sessionId, [written]).catch((error) => {
+          console.error("[folders] could not file the note", error);
+          toast.error(t`Could not put the note in the folder.`);
+        });
       },
-      onOpen: (written) => {
-        const tag = normalizeTagName(written);
-        if (tag) openTag(tag);
-      },
-      hint: t`Use / to make a subtag, like project/checkout.`,
+      onOpen: (written) =>
+        void openFolderByTag(written, t`This folder no longer exists.`),
+      hint: t`Puts the note in the folder. Use / for a subfolder, like project/checkout.`,
     }),
     [sessionId, t],
   );

@@ -500,9 +500,17 @@ impl Restore {
         }
         for (entry, file, thumbnail) in decisions.captures {
             self.control.check()?;
-            let name = entry.path.clone();
+            let (id, name) = (entry.id.clone(), entry.path.clone());
             match self.add_capture(entry, &file, thumbnail.as_ref()) {
-                Ok(true) => self.report.added.captures += 1,
+                Ok(true) => {
+                    self.report.added.captures += 1;
+                    let filter = format!("s.item_type = 'capture' AND s.item_id = {}", text(&id));
+                    for table in ITEM_TABLES {
+                        if self.tables.contains(table) {
+                            add_item_rows(&mut self.conn, table, &self.workspace, &filter).await?;
+                        }
+                    }
+                }
                 Ok(false) => {}
                 Err(error) => self.failed(name, error)?,
             }
@@ -921,6 +929,11 @@ impl Restore {
         let inserts = self.library_inserts();
         let mut added = Counts::default();
         let mut tx = self.conn.begin_with("BEGIN IMMEDIATE").await?;
+        let item_tables: Vec<&str> = ITEM_TABLES
+            .into_iter()
+            .filter(|table| self.tables.contains(*table))
+            .collect();
+        find_new_items(&mut tx, &item_tables).await?;
         for insert in inserts {
             let mut overrides: Vec<(&str, String)> = Vec::new();
             if insert.table == "folders" {
@@ -964,6 +977,9 @@ impl Restore {
             )
             .await?;
             add(&mut added, insert.table, count);
+        }
+        for table in &item_tables {
+            add_item_rows(&mut tx, table, &self.workspace, &here_already_sql()).await?;
         }
         for (id, table, change) in &decisions.settings {
             let (sql, value, count) = match change {
@@ -1084,6 +1100,11 @@ impl Restore {
                 "transcripts" => transcripts = count,
                 "action_items" => tasks = count,
                 _ => {}
+            }
+        }
+        for table in ITEM_TABLES {
+            if self.tables.contains(table) {
+                add_item_rows(&mut tx, table, &self.workspace, &here_already_sql()).await?;
             }
         }
         tx.commit().await?;
@@ -1258,6 +1279,63 @@ fn text(text: &str) -> String {
 /// The id in `column`, or the one it has here.
 fn mapped(column: &str) -> String {
     format!("coalesce((SELECT new FROM temp.backup_ids WHERE old = {column}), {column})")
+}
+
+/// The folders, and in older libraries the tags, of what isn't a note.
+const ITEM_TABLES: [&str; 2] = ["item_tags", "item_folders"];
+/// Where each kind of item is kept.
+const ITEMS: [(&str, &str); 3] = [
+    ("task", "action_items"),
+    ("dictation", "dictation_history"),
+    ("template", "templates"),
+];
+
+/// Lists the items with folders that aren't here yet, before any is added:
+/// one that is here keeps the folders it has.
+async fn find_new_items(conn: &mut SqliteConnection, tables: &[&str]) -> Result<()> {
+    for sql in [
+        "DROP TABLE IF EXISTS temp.backup_new_items",
+        "CREATE TEMP TABLE backup_new_items (
+           item_type TEXT NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY (item_type, item_id))",
+    ] {
+        sqlx::query(sql).execute(&mut *conn).await?;
+    }
+    for table in tables {
+        for (kind, home) in ITEMS {
+            sqlx::query(AssertSqlSafe(format!(
+                "INSERT OR IGNORE INTO temp.backup_new_items
+                 SELECT s.item_type, s.item_id FROM backup.{table} AS s
+                 WHERE s.item_type = '{kind}'
+                   AND NOT EXISTS (SELECT 1 FROM main.{home} AS m WHERE m.id = s.item_id)"
+            )))
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Selects the rows of the new items that were added by now.
+fn here_already_sql() -> String {
+    let added = ITEMS
+        .map(|(kind, home)| {
+            format!("(s.item_type = '{kind}' AND s.item_id IN (SELECT id FROM main.{home}))")
+        })
+        .join(" OR ");
+    format!(
+        "(s.item_type, s.item_id) IN (SELECT item_type, item_id FROM temp.backup_new_items)
+         AND ({added})"
+    )
+}
+
+async fn add_item_rows(
+    conn: &mut SqliteConnection,
+    table: &str,
+    workspace: &str,
+    filter: &str,
+) -> Result<()> {
+    insert_rows(conn, table, workspace, &[], filter, &[]).await?;
+    Ok(())
 }
 
 /// Copies the rows of the backup's `table` that `filter` selects and whose

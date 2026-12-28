@@ -105,8 +105,8 @@ pub static DEFINITIONS: &[Definition] = &[
     ),
     // Labs, Linux: the live preview's words shown in the field as spoken.
     boolean("dictation_live_typing", ["dictation", "live_typing"], false),
-    // Labs, macOS: the live preview's words typed into Google Docs, Sheets and
-    // Slides as spoken.
+    // Labs: the live preview's words typed into Google Docs and other web
+    // documents that draw their text, as spoken.
     boolean(
         "dictation_live_typing_canvas",
         ["dictation", "live_typing_canvas"],
@@ -1134,7 +1134,6 @@ pub static DEFINITIONS: &[Definition] = &[
         true,
     )
     .synced(),
-    boolean("sidebar_show_tags", ["general", "sidebar_show_tags"], false).synced(),
     boolean("save_recordings", ["general", "save_recordings"], true),
     text("audio_retention", ["general", "audio_retention"], "forever"),
     boolean(
@@ -1468,30 +1467,17 @@ pub static DEFINITIONS: &[Definition] = &[
     boolean("auto_summary", ["ai", "auto_summary"], true),
     // Lets a note's text fill the window instead of a centered column.
     boolean("note_full_width", ["general", "note_full_width"], false),
-    // After a summary of a meeting in no folder, asks the model which of the
-    // existing folders fits it and offers to move it there.
-    boolean(
-        "summary_suggest_folder",
-        ["ai", "summary_suggest_folder"],
-        true,
-    ),
-    // After a summary, asks the model for the note's tags and offers them.
+    // After a summary, asks the model which folders fit the note and offers them.
     boolean("summary_suggest_tags", ["ai", "summary_suggest_tags"], true),
-    // Lets the suggested tags include ones that no note has yet.
+    // Lets the suggested folders include ones that do not exist yet.
     boolean(
         "summary_suggest_new_tags",
         ["ai", "summary_suggest_new_tags"],
         false,
     ),
-    // Adds the suggested tags without asking.
+    // Puts the note in the suggested folders without asking.
     boolean("summary_accept_tags", ["ai", "summary_accept_tags"], false),
-    // Shows a note's tags on its tasks, and finds the tasks by them.
-    boolean(
-        "tasks_inherit_note_tags",
-        ["general", "tasks_inherit_note_tags"],
-        true,
-    ),
-    // Shows the tags of dictations and captures.
+    // Shows the folders of dictations and captures.
     boolean(
         "tag_captures_and_dictations",
         ["general", "tag_captures_and_dictations"],

@@ -240,8 +240,6 @@ function useActiveDestination(): string | null {
       return home;
     case "sessions":
       return inFolder ? null : "notes";
-    case "tag":
-      return "notes";
     case "humans":
     case "organizations":
       return "contacts";

@@ -138,6 +138,8 @@ async fn full_library() -> Library {
           ('att', '{own}', '{NOTE}', 'a.png', 'attachments/a.png', 'note_upload');
         INSERT INTO action_items (id, workspace_id, session_id, text) VALUES
           ('task', '{own}', '{NOTE}', 'Call Ada'), ('alone', '{own}', '', 'Buy milk');
+        INSERT INTO item_folders (item_type, item_id, folder_path) VALUES
+          ('task', 'task', 'Work'), ('task', 'alone', 'Work/Q&A'), ('dictation', 'dict', 'Work'), ('template', 'tpl', 'Work');
         INSERT INTO chat_groups (id, workspace_id, title) VALUES ('chat', '{own}', 'Chat');
         INSERT INTO chat_messages (id, workspace_id, chat_group_id, content) VALUES ('msg', '{own}', 'chat', 'hi');
         INSERT INTO dictation_history (id, created_at, raw_text, final_text, audio_path)
@@ -277,6 +279,13 @@ async fn everything_but_secrets_reaches_a_new_library_once() {
     assert_eq!(new.read("dictation-history/dict.wav"), b"wav");
     assert_eq!(new.read("annotations/annotation-1/keyframes/1.png"), b"k");
     assert_eq!(new.read("captures/files/Shot.png"), b"shot");
+    assert_eq!(
+        new.text(
+            "SELECT group_concat(item_id || ':' || folder_path) FROM (SELECT * FROM item_folders ORDER BY item_id)"
+        )
+        .await,
+        "alone:Work/Q&A,dict:Work,task:Work,tpl:Work"
+    );
     let index = String::from_utf8(new.read("captures/index.json")).unwrap();
     assert!(index.contains("from_a_newer_build"));
     assert!(index.contains(&*new.base.join("captures").to_string_lossy()));
@@ -332,7 +341,8 @@ async fn what_is_here_is_kept_and_what_was_deleted_stays_deleted() {
             "UPDATE sessions SET title = 'Edited since' WHERE id = '{NOTE}';
              UPDATE session_documents SET body = 'newer' WHERE session_id = '{NOTE}';
              DELETE FROM transcripts;
-             DELETE FROM tags;"
+             DELETE FROM tags;
+             DELETE FROM item_folders WHERE item_id = 'alone';"
         ))
         .await;
     library.write(&format!("sessions/{NOTE}/attachments/a.png"), b"newer png");
@@ -354,6 +364,13 @@ async fn what_is_here_is_kept_and_what_was_deleted_stays_deleted() {
     assert_eq!(
         library.text("SELECT body FROM session_documents").await,
         "newer"
+    );
+    // A task taken out of its folder is not put back in it.
+    assert_eq!(
+        library
+            .text("SELECT count(*) || '' FROM item_folders WHERE item_id = 'alone'")
+            .await,
+        "0"
     );
     assert_eq!(
         library.read(&format!("sessions/{NOTE}/attachments/a.png")),

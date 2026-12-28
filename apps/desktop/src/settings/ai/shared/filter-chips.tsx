@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
@@ -45,20 +45,18 @@ export function FilterDivider() {
 
 export function FilterChip({
   pressed,
-  onClick,
   icon,
   children,
-}: {
+  ...props
+}: Omit<ComponentProps<"button">, "className"> & {
   pressed: boolean;
-  onClick: () => void;
   icon?: ReactNode;
-  children: ReactNode;
 }) {
   return (
     <button
+      {...props}
       type="button"
       aria-pressed={pressed}
-      onClick={onClick}
       className={cn([
         focusRingClassName,
         "inline-flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap",

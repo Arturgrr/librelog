@@ -533,7 +533,9 @@ pub async fn semantic_search(
         input.from.as_deref(),
         input.to.as_deref(),
         input.folder_path.as_deref(),
-    )?;
+    )?
+    .with_extra_folders(pool)
+    .await?;
 
     let mut query = QueryBuilder::<Sqlite>::new(
         "SELECT c.id, c.session_id, c.vector FROM semantic_chunks AS c
