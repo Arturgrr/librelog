@@ -455,7 +455,7 @@ mod tests {
     fn nothing_is_erased_when_someone_types_while_the_shortcut_comes_up() {
         let mut document = document();
         let mut live = LiveCanvas::default();
-        assert!(live.show(&mut document, "the bild"));
+        assert!(live.show(&mut document, "the build"));
         document.touched_meanwhile = true;
         assert_eq!(
             live.finish(&mut document, Some("The build is green.")),
