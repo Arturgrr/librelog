@@ -109,8 +109,11 @@ impl MeetingScope {
             }
         }
         if !self.tags.is_empty() {
-            let wanted: HashSet<String> =
-                self.tags.iter().map(|t| anlg_db_app::folder_key(t)).collect();
+            let wanted: HashSet<String> = self
+                .tags
+                .iter()
+                .map(|t| anlg_db_app::folder_key(t))
+                .collect();
             let named = if tags_are_folders(pool).await? {
                 meeting_folders(pool).await?
             } else {

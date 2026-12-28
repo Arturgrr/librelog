@@ -250,12 +250,13 @@ impl MeetingFilters {
     /// Finds notes by the other folders they are in too, when the database
     /// has them.
     pub(crate) async fn with_extra_folders(mut self, pool: &SqlitePool) -> Result<Self> {
-        self.extra_folders = anlg_db_app::has_session_extra_folders(pool)
-            .await
-            .map_err(|source| Error::Database {
-                action: "look up the folders",
-                source,
-            })?;
+        self.extra_folders =
+            anlg_db_app::has_session_extra_folders(pool)
+                .await
+                .map_err(|source| Error::Database {
+                    action: "look up the folders",
+                    source,
+                })?;
         Ok(self)
     }
 

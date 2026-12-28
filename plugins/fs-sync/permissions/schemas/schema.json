@@ -607,18 +607,6 @@
           "markdownDescription": "Denies the create_folder command without any pre-configured scope."
         },
         {
-          "description": "Enables the delete_folder command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-delete-folder",
-          "markdownDescription": "Enables the delete_folder command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the delete_folder command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-delete-folder",
-          "markdownDescription": "Denies the delete_folder command without any pre-configured scope."
-        },
-        {
           "description": "Enables the delete_session_folder command without any pre-configured scope.",
           "type": "string",
           "const": "allow-delete-session-folder",
@@ -727,18 +715,6 @@
           "markdownDescription": "Denies the load_session_content command without any pre-configured scope."
         },
         {
-          "description": "Enables the move_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-move-session",
-          "markdownDescription": "Enables the move_session command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the move_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-move-session",
-          "markdownDescription": "Denies the move_session command without any pre-configured scope."
-        },
-        {
           "description": "Enables the read_document_batch command without any pre-configured scope.",
           "type": "string",
           "const": "allow-read-document-batch",
@@ -749,18 +725,6 @@
           "type": "string",
           "const": "deny-read-document-batch",
           "markdownDescription": "Denies the read_document_batch command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the rename_folder command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-rename-folder",
-          "markdownDescription": "Enables the rename_folder command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the rename_folder command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-rename-folder",
-          "markdownDescription": "Denies the rename_folder command without any pre-configured scope."
         },
         {
           "description": "Enables the scan_and_read command without any pre-configured scope.",

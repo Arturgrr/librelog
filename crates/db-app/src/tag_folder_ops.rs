@@ -446,6 +446,7 @@ mod tests {
         .await;
         let mut conn = db.pool().acquire().await.unwrap();
         crate::move_folder(&mut conn, "Old", "New").await.unwrap();
+        drop(conn);
         assert_eq!(list(&db, FOLDERS).await, ["New", "New/Sub", "Older"]);
         assert_eq!(list(&db, NOTES).await, ["b:New/Sub", "c:New"]);
         assert_eq!(list(&db, ITEMS).await, ["task t1:New", "task t2:New/Sub"]);
@@ -458,7 +459,9 @@ mod tests {
             ["[\"New/Sub\"]about new\n\nabout old"]
         );
 
+        let mut conn = db.pool().acquire().await.unwrap();
         crate::delete_folder(&mut conn, "New").await.unwrap();
+        drop(conn);
         assert_eq!(list(&db, FOLDERS).await, ["Older"]);
         assert_eq!(
             list(

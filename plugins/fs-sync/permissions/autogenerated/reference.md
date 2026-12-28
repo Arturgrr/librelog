@@ -732,32 +732,6 @@ Denies the create_folder command without any pre-configured scope.
 <tr>
 <td>
 
-`fs-sync:allow-delete-folder`
-
-</td>
-<td>
-
-Enables the delete_folder command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`fs-sync:deny-delete-folder`
-
-</td>
-<td>
-
-Denies the delete_folder command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
 `fs-sync:allow-delete-session-folder`
 
 </td>
@@ -992,32 +966,6 @@ Denies the load_session_content command without any pre-configured scope.
 <tr>
 <td>
 
-`fs-sync:allow-move-session`
-
-</td>
-<td>
-
-Enables the move_session command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`fs-sync:deny-move-session`
-
-</td>
-<td>
-
-Denies the move_session command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
 `fs-sync:allow-read-document-batch`
 
 </td>
@@ -1037,32 +985,6 @@ Enables the read_document_batch command without any pre-configured scope.
 <td>
 
 Denies the read_document_batch command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`fs-sync:allow-rename-folder`
-
-</td>
-<td>
-
-Enables the rename_folder command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`fs-sync:deny-rename-folder`
-
-</td>
-<td>
-
-Denies the rename_folder command without any pre-configured scope.
 
 </td>
 </tr>

@@ -209,32 +209,6 @@ Denies the read_app_dictations command without any pre-configured scope.
 <tr>
 <td>
 
-`library:allow-read-app-vocabulary`
-
-</td>
-<td>
-
-Enables the read_app_vocabulary command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`library:deny-read-app-vocabulary`
-
-</td>
-<td>
-
-Denies the read_app_vocabulary command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
 `library:allow-read-text-replacements`
 
 </td>
