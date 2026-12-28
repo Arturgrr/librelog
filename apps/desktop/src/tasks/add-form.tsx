@@ -19,7 +19,7 @@ export function AddTaskForm({
 }: {
   selfHumanId: string | null;
   folder?: string;
-  onAdded?: () => void;
+  onAdded?: (place: TaskPlace) => void;
 }) {
   const { t } = useLingui();
   const [place, setPlace] = useState<TaskPlace>(null);
@@ -32,8 +32,8 @@ export function AddTaskForm({
       }),
     onSuccess: () => {
       form.reset();
+      onAdded?.(place);
       setPlace(null);
-      onAdded?.();
     },
     onError: () => toast.error(t`Could not save the task.`),
   });

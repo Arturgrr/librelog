@@ -20,6 +20,7 @@ import { TaskRow } from "./task-row";
 import { useTasksView } from "./view";
 
 import { FolderFilterChips, toggleFolderFilter } from "~/folders/filter";
+import { isUnderFolder } from "~/folders/names";
 import { FolderPopover } from "~/folders/picker";
 import { useFolderPaths } from "~/session/queries/folders";
 import {
@@ -85,7 +86,14 @@ export function TabContentTasks() {
         <div className="flex min-w-0 flex-col gap-5">
           <AddTaskForm
             selfHumanId={selfHumanId}
-            onAdded={() => setStatus("open")}
+            onAdded={(place) => {
+              setStatus("open");
+              // What was just written must not be hidden by the filter.
+              const shown =
+                place?.type === "folder" &&
+                folders.some((folder) => isUnderFolder(place.path, folder));
+              if (!shown) setFolders([]);
+            }}
           />
           <FilterBar label={t`Filter tasks`}>
             <FilterChip
@@ -100,16 +108,12 @@ export function TabContentTasks() {
                 selected={folders}
                 onPick={(path) => setFolders(toggleFolderFilter(folders, path))}
               >
-                <button
-                  type="button"
-                  className={cn([
-                    "bg-layer-2 text-muted-foreground hover:bg-hover hover:text-foreground flex h-6 items-center gap-1 rounded-sm px-2 text-xs",
-                    focusRingClassName,
-                  ])}
+                <FilterChip
+                  pressed={folders.length > 0}
+                  icon={<FolderSimple size={13} aria-hidden />}
                 >
-                  <FolderSimple size={12} aria-hidden />
                   <Trans>Folders</Trans>
-                </button>
+                </FilterChip>
               </FolderPopover>
             ) : null}
             <FolderFilterChips folders={folders} onChange={setFolders} />

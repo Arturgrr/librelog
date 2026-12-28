@@ -97,9 +97,10 @@ export function FolderLine({
       ])}
     >
       <FolderSimple size={12} className="-mr-0.5 shrink-0" aria-hidden />
-      {folders.slice(0, max).map((path) => (
+      {folders.slice(0, max).map((path, index) => (
         <span key={path} className="min-w-0 truncate">
           {path.split("/").join(" / ")}
+          {index < Math.min(folders.length, max) - 1 ? "," : null}
         </span>
       ))}
       {folders.length > max ? (

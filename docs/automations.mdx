@@ -26,7 +26,7 @@ In a Markdown export action, choose any combination of **Memo**, **Summary**, **
 
 Leave **Filename** blank to use the meeting date and title, or enter a pattern such as `{date} {title}.md`. **Include meeting ID** adds a short ID suffix to distinguish similarly named meetings. Librelog refuses to overwrite a file belonging to a different meeting or an unrelated file; choose another name if an export reports a collision.
 
-Each export starts with a YAML header (frontmatter) that Obsidian, Dataview and scripts can read: the `title`, `date`, `id`, `folder`, `participants`, `tags`, `action_items` (each with its text, status, assignee and due date when set) and `decisions`, the items listed under a summary heading about decisions such as **Key decisions**. Turn off **Start with a YAML header** to leave it out. Markdown exports from a note's **Export** menu start with the same header.
+Each export starts with a YAML header (frontmatter) that Obsidian, Dataview and scripts can read: the `title`, `date`, `id`, `folder`, `participants`, `tags` (the other folders the note is in), `action_items` (each with its text, status, assignee and due date when set) and `decisions`, the items listed under a summary heading about decisions such as **Key decisions**. Turn off **Start with a YAML header** to leave it out. Markdown exports from a note's **Export** menu start with the same header.
 
 Turn on **Save notes in a separate file** to keep the transcript and the notes apart. The file you named keeps the transcript and its chapters; the memo, summary, and action items go to a file with the same name ending in `.notes.md`, such as `2026-07-13 Planning.notes.md`, which links to the transcript. The option needs **Transcript** and at least one other section selected; otherwise the export is a single file. When a renamed meeting renames its export, Librelog moves both files, leaving any file you edited in place.
 
@@ -34,7 +34,7 @@ These options belong to desktop Automations. CLI `meetings export` still exports
 
 ## Mirror meetings to a notes folder
 
-**Mirror meetings to a notes folder** keeps one Markdown file per meeting in a folder, such as an Obsidian vault or a Logseq `pages` folder, and rewrites it a few seconds after every change: a title, a note, a summary, people, tags or action items. A meeting being recorded is written once the recording ends.
+**Mirror meetings to a notes folder** keeps one Markdown file per meeting in a folder, such as an Obsidian vault or a Logseq `pages` folder, and rewrites it a few seconds after every change: a title, a note, a summary, people, folders or action items. A meeting being recorded is written once the recording ends.
 
 1. Open **Automations** and select **Mirror meetings to a notes folder**.
 2. Click **Choose folder**. Give the mirror a folder of its own rather than the one the export starter uses.
@@ -51,7 +51,7 @@ The mirror owns the file's content, so edits to the text are replaced on the nex
 
 Click **+** in the Automations sidebar to start a workflow:
 
-1. Choose when it should run: after the meeting summary is ready, after the meeting ends, after every speaker is named, or when a note gets a [tag](/notes#tags). A tag's subtags count too, and the workflow runs once for each note.
+1. Choose when it should run: after the meeting summary is ready, after the meeting ends, after every speaker is named, or when a note goes into a [folder](/notes#folders). Its subfolders count too, and the workflow runs once for each note.
 2. Under **Applies to**, keep every note or choose a note type, and optionally a subtype.
 3. Add actions and configure them.
 4. Click **Save & enable**.
