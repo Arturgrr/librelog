@@ -18,12 +18,14 @@ anlg-db-app = { path = "../../crates/db-app", package = "db-app" }
 anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
 anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }
+anlg-template-app = { path = "../../crates/template-app", package = "template-app" }
 anlg-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
 anyhow = "1"
 arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["unstable-locales"] }
 dirs = "6"
+emojis = "0.7"
 futures = "0.3"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6" }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }

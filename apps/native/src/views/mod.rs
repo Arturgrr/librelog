@@ -4,6 +4,8 @@ mod contacts;
 mod dialog;
 mod folder_page;
 mod folders;
+mod format_page;
+mod icon_picker;
 mod list_column;
 mod menu;
 mod new_task;
@@ -17,6 +19,8 @@ mod saver;
 mod shell;
 mod task_list;
 mod tasks;
+mod template_page;
+mod templates;
 #[cfg(test)]
 mod tests;
 mod trash;

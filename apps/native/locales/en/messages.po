@@ -72,3 +72,15 @@ msgstr "Its people stay."
 
 msgid "No contacts yet."
 msgstr "No contacts yet."
+
+msgid "Could not save the template."
+msgstr "Could not save the template."
+
+msgid "Could not delete the template."
+msgstr "Could not delete the template."
+
+msgid "The summaries made with it stay."
+msgstr "The summaries made with it stay."
+
+msgid "The summary format is too long."
+msgstr "The summary format is too long."

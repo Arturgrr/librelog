@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, rc::Rc, sync::Arc};
+use std::{collections::BTreeSet, rc::Rc, sync::Arc, time::Instant};
 
 use anlg_db_core::Db;
 use futures::future::BoxFuture;
@@ -104,6 +104,8 @@ type Load<T> = fn(Arc<Db>) -> BoxFuture<'static, anyhow::Result<T>>;
 pub struct Live<T> {
     value: Rc<T>,
     loaded: bool,
+    /// When reading the value began.
+    read_at: Instant,
     load: Load<T>,
     refresh: Task<()>,
     _changes: Task<()>,
@@ -116,6 +118,7 @@ impl<T: Default + PartialEq + Send + 'static> Live<T> {
             let mut live = Self {
                 value: Rc::default(),
                 loaded: false,
+                read_at: Instant::now(),
                 load,
                 refresh: Task::ready(()),
                 _changes: cx.spawn(async move |live, cx| {
@@ -141,7 +144,12 @@ impl<T: Default + PartialEq + Send + 'static> Live<T> {
         self.loaded
     }
 
+    pub fn read_at(&self) -> Instant {
+        self.read_at
+    }
+
     fn reload(&mut self, cx: &mut Context<Self>) {
+        let read_at = Instant::now();
         let load = cx.global::<Store>().spawn(self.load);
         self.refresh = cx.spawn(async move |live, cx| {
             let value = match load.await {
@@ -152,6 +160,7 @@ impl<T: Default + PartialEq + Send + 'static> Live<T> {
                 }
             };
             let _ = live.update(cx, |live, cx| {
+                live.read_at = read_at;
                 if !live.loaded || *live.value != value {
                     live.loaded = true;
                     live.value = Rc::new(value);

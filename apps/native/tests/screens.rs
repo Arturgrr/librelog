@@ -93,6 +93,12 @@ fn main() {
         picture(&mut cx, "person");
         click(&mut cx, window, 330., 150.);
         picture(&mut cx, "organization");
+        click(&mut cx, window, 80., 430.);
+        picture(&mut cx, "format");
+        click(&mut cx, window, 330., 137.);
+        picture(&mut cx, "template");
+        click(&mut cx, window, 517., 84.);
+        picture(&mut cx, "template-icon");
     }
 }
 

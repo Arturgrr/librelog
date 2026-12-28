@@ -1,6 +1,7 @@
 mod contacts;
 pub mod folders;
 mod tasks;
+mod templates;
 mod trash;
 
 use std::{
@@ -31,6 +32,12 @@ pub use folders::{
 pub use tasks::{
     Place, Task, TaskEdit, add_task, delete_task, move_task, remove_task_folder, set_task_done,
     update_task,
+};
+pub use templates::{
+    ImportError, Section, Template, TemplateIcon, TemplateText, Templates, add_template_folder,
+    create_template, default_format, delete_template, export_template, import_template,
+    load_templates, remove_template_folder, save_format, save_template, set_default_template,
+    template_file_name, toggle_favorite,
 };
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,

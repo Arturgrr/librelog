@@ -223,7 +223,7 @@ impl ContactPage {
 
     /// Shows what changed elsewhere, except where the person is writing.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.saver.writing() {
+        if self.saver.is_ahead_of(self.contacts.read(cx).read_at()) {
             return;
         }
         let contacts = self.contacts.read(cx).value();

@@ -72,3 +72,15 @@ msgstr "As pessoas dela ficam."
 
 msgid "No contacts yet."
 msgstr "Nenhum contato ainda."
+
+msgid "Could not save the template."
+msgstr "Não foi possível salvar o modelo."
+
+msgid "Could not delete the template."
+msgstr "Não foi possível excluir o modelo."
+
+msgid "The summaries made with it stay."
+msgstr "Os resumos feitos com ele ficam."
+
+msgid "The summary format is too long."
+msgstr "O formato de resumo é longo demais."

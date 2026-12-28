@@ -4,6 +4,7 @@ pub mod avatar;
 pub mod caret;
 pub mod components;
 pub mod input;
+pub mod template_icon;
 pub mod text;
 pub mod theme;
 pub mod wrapped_text;

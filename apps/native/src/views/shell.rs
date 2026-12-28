@@ -13,6 +13,7 @@ use super::{
     notes::{NotesEvent, NotesList, visible_folders},
     overlays::Overlays,
     tasks::{TasksEvent, TasksPage, due_count},
+    templates::TemplatesView,
     trash::TrashPage,
 };
 use crate::{
@@ -48,6 +49,7 @@ enum Screen {
     Notes,
     Folder(String),
     Contacts,
+    Templates,
     Trash,
 }
 
@@ -59,6 +61,7 @@ pub struct Shell {
     tasks: Entity<TasksPage>,
     trash: Entity<TrashPage>,
     contacts: Entity<ContactsView>,
+    templates: Entity<TemplatesView>,
     folder: Option<(Entity<FolderPage>, Subscription)>,
     screen: Screen,
     pub(super) note: Option<Entity<NoteView>>,
@@ -81,6 +84,7 @@ impl Shell {
         let tasks = cx.new(|cx| TasksPage::new(library.clone(), overlays.clone(), cx));
         let trash = cx.new(|cx| TrashPage::new(library.clone(), overlays.clone(), cx));
         let contacts = cx.new(|cx| ContactsView::new(library.clone(), overlays.clone(), cx));
+        let templates = cx.new(|cx| TemplatesView::new(library.clone(), overlays.clone(), cx));
         let store = cx.global::<Store>();
         let files = store.files();
         store.spawn(|db| async move {
@@ -117,9 +121,13 @@ impl Shell {
                     .unwrap_or_default();
                 let context = this.save_context(cx);
                 let contact = this.contacts.update(cx, |contacts, cx| contacts.save(cx));
+                let template = this
+                    .templates
+                    .update(cx, |templates, cx| templates.save(cx));
                 async move {
                     futures::future::join_all(writes).await;
-                    futures::future::join_all(context.into_iter().chain(contact)).await;
+                    futures::future::join_all(context.into_iter().chain(contact).chain(template))
+                        .await;
                 }
             }),
         ];
@@ -137,6 +145,7 @@ impl Shell {
             tasks,
             trash,
             contacts,
+            templates,
             folder: None,
             screen: Screen::Tasks,
             note: None,
@@ -185,9 +194,14 @@ impl Shell {
             self.notes
                 .update(cx, |notes, cx| notes.show_folder(folder, cx));
         }
-        if self.screen == Screen::Contacts
-            && let Some(save) = self.contacts.update(cx, |contacts, cx| contacts.save(cx))
-        {
+        let save = match self.screen {
+            Screen::Contacts => self.contacts.update(cx, |contacts, cx| contacts.save(cx)),
+            Screen::Templates => self
+                .templates
+                .update(cx, |templates, cx| templates.save(cx)),
+            _ => None,
+        };
+        if let Some(save) = save {
             save.detach();
         }
         self.reading = false;
@@ -292,7 +306,8 @@ impl Shell {
         self.notes
             .update(cx, |notes, cx| notes.select(Some(id), cx));
         let left = self.put_note(note, window, cx);
-        if let Some(left) = left.filter(|note| note.read(cx).unsaved(cx)) {
+        // Also when nothing changed since a save that didn't end yet.
+        if let Some(left) = left {
             let save = left.update(cx, |note, cx| note.save(cx));
             cx.spawn_in(window, async move |this, cx| {
                 if save.await {
@@ -666,6 +681,17 @@ impl Shell {
                         None,
                         window,
                         cx.listener(|this, _, _, cx| this.show(Screen::Contacts, cx)),
+                    ))
+                    .child(nav_row(
+                        row(
+                            "nav-templates",
+                            tr("Note templates"),
+                            "FileTextIcon",
+                            self.screen == Screen::Templates,
+                        ),
+                        None,
+                        window,
+                        cx.listener(|this, _, _, cx| this.show(Screen::Templates, cx)),
                     )),
             )
             .child(nav_row(
@@ -742,6 +768,7 @@ impl Render for Shell {
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
             (Screen::Trash, _) => self.trash.clone().into_any_element(),
             (Screen::Contacts, _) => self.contacts.clone().into_any_element(),
+            (Screen::Templates, _) => self.templates.clone().into_any_element(),
             (Screen::Folder(path), _) if !self.reading => {
                 self.folder_page(&path, window, cx).into_any_element()
             }
@@ -786,11 +813,14 @@ impl Render for Shell {
                     .min_w_0()
                     .h_full()
                     // The other screens with a list draw this around their page.
-                    .when(self.screen != Screen::Contacts, |view| {
-                        view.bg(colors.bg_base)
-                            .border_l_1()
-                            .border_color(colors.border_muted)
-                    })
+                    .when(
+                        !matches!(self.screen, Screen::Contacts | Screen::Templates),
+                        |view| {
+                            view.bg(colors.bg_base)
+                                .border_l_1()
+                                .border_color(colors.border_muted)
+                        },
+                    )
                     .child(content),
             )
             .child(self.overlays.clone())

@@ -1,4 +1,8 @@
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use anlg_db_core::Db;
 use gpui::{App, Context, Task};
@@ -16,7 +20,8 @@ const PAUSE: Duration = Duration::from_millis(400);
 #[derive(Default)]
 pub struct Saver {
     pause: Option<Task<()>>,
-    last: Option<oneshot::Receiver<()>>,
+    last: Option<oneshot::Receiver<Instant>>,
+    ended_at: Option<Instant>,
 }
 
 impl Saver {
@@ -46,15 +51,23 @@ impl Saver {
                 let _ = before.await;
             }
             let written = work(db).await;
-            let _ = done.send(());
+            let _ = done.send(Instant::now());
             written
         })
     }
 
-    /// Whether the database can still be behind what is on screen.
-    pub fn writing(&mut self) -> bool {
-        self.last
-            .as_mut()
-            .is_some_and(|last| last.try_recv() == Err(TryRecvError::Empty))
+    /// Whether what was read at `read_at` can miss something written here.
+    pub fn is_ahead_of(&mut self, read_at: Instant) -> bool {
+        if let Some(last) = &mut self.last {
+            match last.try_recv() {
+                Err(TryRecvError::Empty) => return true,
+                ended => {
+                    self.ended_at = ended.ok().or(self.ended_at);
+                    // One that ended can't be waited for again.
+                    self.last = None;
+                }
+            }
+        }
+        self.ended_at.is_some_and(|ended| ended > read_at)
     }
 }

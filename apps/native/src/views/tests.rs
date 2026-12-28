@@ -7,7 +7,7 @@ use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, po
 
 use super::{Shell, bind_keys};
 use crate::{
-    store::{self, Page, Store},
+    store::{self, Page, Store, TemplateIcon},
     ui::theme::load_fonts,
 };
 
@@ -367,5 +367,57 @@ fn a_person_is_added_and_stored_as_the_fields_are_written(cx: &mut TestAppContex
         let contacts = people();
         let organization = contacts.organizations.first()?;
         (contacts.people[0].organization_id == organization.id).then_some(())
+    });
+}
+
+#[gpui::test]
+fn a_template_is_written_section_by_section(cx: &mut TestAppContext) {
+    let (_folder, store, _shell, cx) = open(cx);
+    let template = |title: &'static str| {
+        store
+            .block_on(|db| async move { store::load_templates(&db).await })
+            .unwrap()
+            .list
+            .into_iter()
+            .find(|template| template.text.title == title)
+    };
+    let press = |cx: &mut VisualTestContext, name| {
+        let place = center(cx, name);
+        cx.simulate_click(place, Modifiers::default());
+        cx.run_until_parked();
+    };
+    press(cx, "nav-templates");
+    until(cx, "the format", |cx| cx.debug_bounds("format-save"));
+    press(cx, "templates-add");
+    until(cx, "the page", |cx| cx.debug_bounds("add-section"));
+    cx.simulate_input("Launch");
+    press(cx, "template-add-audience");
+    cx.simulate_input("Product, Design");
+    cx.simulate_keystrokes("enter");
+    press(cx, "add-section");
+    cx.simulate_input("Decisions");
+    press(cx, "add-section");
+    cx.simulate_input("Risks");
+    press(cx, "template-icon");
+    cx.simulate_input("rocket");
+    press(cx, "icon-rocket");
+    // Leaving the page is enough, without a pause to store it.
+    press(cx, "nav-tasks");
+    until(cx, "the template", |_| {
+        let text = template("Launch")?.text;
+        let sections: Vec<_> = text.sections.iter().map(|part| &part.title).collect();
+        let rocket = matches!(&text.icon, TemplateIcon::Icon { value, .. } if value == "rocket");
+        (sections == ["Decisions", "Risks"] && text.targets == ["Product", "Design"] && rocket)
+            .then_some(())
+    });
+    press(cx, "nav-templates");
+    until(cx, "the page", |cx| cx.debug_bounds("template-default"));
+    press(cx, "template-default");
+    let id = template("Launch").unwrap().id;
+    until(cx, "the default", |_| {
+        let templates = store
+            .block_on(|db| async move { store::load_templates(&db).await })
+            .unwrap();
+        (templates.default == id).then_some(())
     });
 }

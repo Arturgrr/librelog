@@ -68,3 +68,10 @@ INSERT INTO humans (id, name, email, phone, job_title, linkedin_username, memo, 
 
 INSERT INTO session_participants (id, session_id, human_id, source) VALUES
   ('p1', 's1', 'h1', 'manual'), ('p2', 's3', 'h1', 'manual'), ('p3', 's2', 'h2', 'manual');
+
+INSERT INTO templates (id, title, description, pinned, pin_order, icon_json, targets_json, sections_json) VALUES
+  ('m1', 'Reunião de lançamento', 'Para o que muda antes de publicar.', 1, 1, '{"type":"icon","value":"rocket","color":"#6b6b6b"}', '["Produto","Design"]',
+    '[{"title":"Decisões","description":"O que ficou decidido, uma linha para cada."},{"title":"Pendências","description":"O que falta, com quem faz e até quando."},{"title":"Riscos","description":""}]'),
+  ('m2', 'Entrevista', 'Para conhecer alguém.', 1, 2, '{"type":"emoji","value":"🎉"}', NULL, '[]');
+
+INSERT INTO item_folders (item_type, item_id, folder_path) VALUES ('template', 'm1', 'Casa');
