@@ -2,9 +2,10 @@ use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
 use gpui::{
     AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    HighlightStyle, Hsla, InteractiveText, KeyDownEvent, ListAlignment, ListState, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Rgba, SharedString,
-    StyledText, Subscription, Window, canvas, div, fill, list, point, prelude::*, px, size,
+    FollowMode, HighlightStyle, Hsla, InteractiveText, KeyDownEvent, ListAlignment, ListState,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Rgba,
+    SharedString, StyledText, Subscription, Window, canvas, div, fill, list, point, prelude::*, px,
+    size,
 };
 
 use super::{
@@ -15,6 +16,7 @@ use super::{
 use crate::{
     audio::{Player, PlayerEvent, State},
     i18n::{self, tr},
+    recorder::{Recorder, recorder},
     store::{self, Store, Transcript, Turn},
     transcriber::transcriber,
     ui::{
@@ -41,6 +43,10 @@ pub struct MeetingView {
     overlays: Entity<Overlays>,
     transcript: Rc<Transcript>,
     turns: ListState,
+    /// What was just said, after the last turn, while the meeting is recorded.
+    fresh: Option<Vec<String>>,
+    /// Up to when the turns have what was said.
+    written_through: i64,
     player: Option<Entity<Player>>,
     wave: Rc<Cell<Bounds<Pixels>>>,
     /// The part of the recording the pointer holds, before it is let go.
@@ -49,6 +55,7 @@ pub struct MeetingView {
     focus: FocusHandle,
     _player: Option<[Subscription; 2]>,
     _transcriber: Subscription,
+    _recorder: Subscription,
 }
 
 impl EventEmitter<MeetingEvent> for MeetingView {}
@@ -61,11 +68,13 @@ impl Focusable for MeetingView {
 
 impl MeetingView {
     pub fn new(note: String, overlays: Entity<Overlays>, cx: &mut Context<Self>) -> Self {
-        Self {
+        let mut view = Self {
             note,
             overlays,
             transcript: Rc::default(),
             turns: ListState::new(0, ListAlignment::Top, px(800.)),
+            fresh: None,
+            written_through: 0,
             player: None,
             wave: Rc::default(),
             held: None,
@@ -73,7 +82,37 @@ impl MeetingView {
             focus: cx.focus_handle(),
             _player: None,
             _transcriber: cx.observe(&transcriber(cx), |_, _, cx| cx.notify()),
+            _recorder: cx.observe(&recorder(cx), Self::listen),
+        };
+        view.listen(recorder(cx), cx);
+        view
+    }
+
+    /// Shows what is being said, and keeps its end in sight unless the person
+    /// scrolled away.
+    fn listen(&mut self, recorder: Entity<Recorder>, cx: &mut Context<Self>) {
+        let recorder = recorder.read(cx);
+        let fresh = recorder
+            .hears(&self.note)
+            .then(|| recorder.just_said(self.written_through));
+        if fresh == self.fresh {
+            return;
         }
+        let last = self.transcript.turns.len();
+        if self.fresh.is_some() != fresh.is_some() {
+            self.written_through = 0;
+            self.turns.set_follow_mode(if fresh.is_some() {
+                FollowMode::Tail
+            } else {
+                FollowMode::Normal
+            });
+        }
+        self.turns.splice(
+            last..last + usize::from(self.fresh.is_some()),
+            usize::from(fresh.is_some()),
+        );
+        self.fresh = fresh;
+        cx.notify();
     }
 
     #[cfg(test)]
@@ -92,6 +131,11 @@ impl MeetingView {
         if same < old.len() || same < new.len() {
             self.turns.splice(same..old.len(), new.len() - same);
             self.transcript = Rc::new(transcript);
+        }
+        let recorder = recorder(cx);
+        if recorder.read(cx).hears(&self.note) {
+            self.written_through = recorder.read(cx).saved_through();
+            self.listen(recorder, cx);
         }
         let playing = self
             .player
@@ -527,6 +571,30 @@ impl MeetingView {
             )
     }
 
+    fn render_fresh(&self, index: usize, window: &Window) -> impl IntoElement + use<> {
+        let colors = theme(window);
+        let said = self.fresh.clone().unwrap_or_default();
+        div()
+            .debug_selector(|| "just-said".into())
+            .w_full()
+            .px_6()
+            .flex()
+            .justify_center()
+            .when(index > 0 && !said.is_empty(), |view| view.pt_4())
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(704.))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .text_size(TEXT)
+                    .line_height(gpui::relative(1.625))
+                    .text_color(colors.text_muted)
+                    .children(said),
+            )
+    }
+
     fn render_turn(
         &self,
         index: usize,
@@ -535,7 +603,7 @@ impl MeetingView {
     ) -> gpui::AnyElement {
         let colors = theme(window);
         let Some(turn) = self.transcript.turns.get(index) else {
-            return div().into_any_element();
+            return self.render_fresh(index, window).into_any_element();
         };
         let now = self.player.as_ref().and_then(|player| {
             let player = player.read(cx);
@@ -608,7 +676,13 @@ impl Render for MeetingView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let player = self.player.clone();
         let progress = transcriber(cx).read(cx).progress(&self.note);
-        let empty = self.transcript.turns.is_empty();
+        let empty = self.transcript.turns.is_empty()
+            && self.fresh.as_ref().is_none_or(|said| said.is_empty());
+        let hindrance = recorder(cx)
+            .read(cx)
+            .hindrance()
+            .filter(|_| self.fresh.is_some())
+            .cloned();
         div()
             .id("meeting")
             .track_focus(&self.focus)
@@ -640,8 +714,43 @@ impl Render for MeetingView {
                     .pb_4()
                     .child(self.render_progress(progress, window, cx))
             }))
+            .children(hindrance.map(|text| {
+                div()
+                    .flex_shrink_0()
+                    .flex()
+                    .justify_center()
+                    .px_6()
+                    .pb_4()
+                    .child(
+                        div()
+                            .id("hindrance")
+                            .debug_selector(|| "hindrance".into())
+                            .a11y_status(text.clone(), false)
+                            .w_full()
+                            .max_w(px(704.))
+                            .text_size(TEXT)
+                            .text_color(theme(window).text_muted)
+                            .child(text),
+                    )
+            }))
             .child(if empty && progress.is_some() {
                 div().flex_1().into_any_element()
+            } else if empty && self.fresh.is_some() {
+                div()
+                    .debug_selector(|| "listening".into())
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .child(empty_state(
+                        "Mic01Icon",
+                        tr("Listening..."),
+                        Some(tr(
+                            "Transcript will appear here when the first segment arrives.",
+                        )),
+                        window,
+                    ))
+                    .into_any_element()
             } else if empty {
                 div()
                     .flex_1()

@@ -3,6 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use anlg_db_core::Db;
 use anlg_dictation_core::{FuzzySensitivity, VocabularyEntry};
 use anlg_language::Language;
+use anlg_listener_core::{TranscriptionMode, actors::resolve_transcription_mode};
 use anlg_transcription_core::listener2::{BatchProvider, is_supported_languages_batch};
 use anyhow::Context as _;
 use owhisper_interface::KeywordBoost;
@@ -67,6 +68,54 @@ const KEYLESS: &[&str] = &["nvidia", "openai_compatible", "litellm"];
 /// The ones that can be left to find out the language.
 const LANGUAGE_FINDERS: &[&str] = &["openai", "groq", "elevenlabs", "gladia"];
 
+/// The ones whose address is also to say who they are.
+const ROUTED: &[&str] = &[
+    "alebex",
+    "amazon_bedrock",
+    "gradium",
+    "inworld",
+    "modulate",
+    "nvidia",
+];
+
+/// The ones that only transcribe a whole recording.
+const RECORDINGS_ONLY: &[&str] = &[
+    "amazon_bedrock",
+    "aquavoice",
+    "aws_transcribe",
+    "azure_speech",
+    "cohere",
+    "fishaudio",
+    "google_cloud",
+    "groq",
+    "litellm",
+    "openai_compatible",
+    "openrouter",
+    "pyannote",
+    "revai",
+    "sarvam",
+    "scaleway",
+    "siliconflow",
+    "speechify",
+    "speechmatics",
+    "tinfoil",
+    "together",
+    "zai",
+];
+
+/// And the models that do, of the others.
+const RECORDINGS_ONLY_MODELS: &[(&str, &[&str])] = &[
+    (
+        "assemblyai",
+        &["assemblyai-stt-3-7", "universal-3-5-pro", "universal-3-pro"],
+    ),
+    ("elevenlabs", &["scribe_v2", "scribe_v3"]),
+    ("gladia", &["solaria-3"]),
+    ("mistral", &["voxtral-mini-2602", "voxtral-mini-latest"]),
+    ("smallestai", &["pulse-pro"]),
+    ("soniox", &["stt-async-v4", "stt-async-v5"]),
+];
+
 /// A model that transcribes a recording and how to reach it.
 #[derive(Clone, Debug)]
 pub struct SpeechModel {
@@ -104,6 +153,100 @@ pub struct Speech {
     pub fuzzy: FuzzySensitivity,
 }
 
+/// How the settings say that a meeting is transcribed while it goes on.
+pub struct LiveSpeech {
+    /// As the settings call it.
+    pub provider: String,
+    pub model: SpeechModel,
+    /// The model only follows the main one of the languages.
+    pub main_language_only: bool,
+    pub keywords: Vec<String>,
+    pub keyword_boost: KeywordBoost,
+    pub noise_cleanup: bool,
+    /// Tells apart the voices that share a side of the call.
+    pub separate_voices: bool,
+}
+
+/// Nothing when the chosen model only transcribes a whole recording.
+pub async fn load_live_speech(
+    db: &Db,
+    keys: &Keys,
+    note: &str,
+) -> Result<Option<LiveSpeech>, SpeechError> {
+    let settings = Arc::new(Settings::load(db).await?);
+    let provider = settings.text("current_stt_provider");
+    let name = settings.text("current_stt_model");
+    if RECORDINGS_ONLY.contains(&&*provider)
+        || RECORDINGS_ONLY_MODELS
+            .iter()
+            .any(|(from, models)| *from == provider && models.contains(&&*name))
+    {
+        return Ok(None);
+    }
+    let (reader, from) = (settings.clone(), provider.clone());
+    let keys = keys.clone();
+    let found = tokio::task::spawn_blocking(move || reach_model(&reader, &keys, &from, &name))
+        .await
+        .context("look for the model")??;
+    let Some((model, main_language_only)) =
+        follow(found, languages(&settings), &settings, &provider)
+    else {
+        return Ok(None);
+    };
+    let (keywords, keyword_boost, _) = keywords(db, &settings, note).await?;
+    Ok(Some(LiveSpeech {
+        provider,
+        model,
+        main_language_only,
+        keywords,
+        keyword_boost,
+        noise_cleanup: settings.is_on("meeting_noise_cleanup"),
+        separate_voices: settings.is_on("meeting_live_diarization"),
+    }))
+}
+
+/// The model with the languages that it can follow live, and whether that is
+/// only the main one.
+fn follow(
+    mut model: SpeechModel,
+    languages: Vec<Language>,
+    settings: &Settings,
+    provider: &str,
+) -> Option<(SpeechModel, bool)> {
+    model.address = match model.provider {
+        BatchProvider::Soniqo => anlg_transcribe_soniqo::LOCAL_BASE_URL.into(),
+        BatchProvider::AppleSpeech => anlg_transcribe_speechanalyzer::LOCAL_BASE_URL.into(),
+        _ => model.address,
+    };
+    let follows = |languages: &[Language]| {
+        resolve_transcription_mode(
+            TranscriptionMode::Live,
+            &model.address,
+            &model.model,
+            languages,
+        ) == TranscriptionMode::Live
+    };
+    let on_device = on_device(&model.provider);
+    let hinted = if leaves_language(settings, provider, on_device) {
+        Vec::new()
+    } else {
+        languages
+    };
+    let one = |language: &Language| vec![language.clone()];
+    let chosen = if follows(&hinted) {
+        hinted.clone()
+    } else if on_device {
+        // Better to follow the language it guesses than none.
+        let known = hinted.iter().map(one).find(|language| follows(language));
+        known.or_else(|| follows(&[]).then(Vec::new))?
+    } else {
+        hinted.first().map(one).filter(|main| follows(main))?
+    };
+    let less = chosen.len() < hinted.len();
+    model.languages = chosen;
+    Some((model, less))
+}
+
 pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, SpeechError> {
     let settings = Arc::new(Settings::load(db).await?);
     let languages = languages(&settings);
@@ -124,7 +267,45 @@ pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, Spe
         fallback.model != model.model || fallback.provider.to_string() != model.provider.to_string()
     });
 
-    let dictionary = dictionary(&settings);
+    let (keywords, keyword_boost, speakers) = keywords(db, &settings, note).await?;
+    let (vocabulary, fuzzy) = spelling(&settings);
+    Ok(Speech {
+        model,
+        fallback,
+        keywords,
+        keyword_boost,
+        speakers,
+        noise_cleanup: settings.is_on("meeting_noise_cleanup"),
+        vocabulary,
+        fuzzy,
+    })
+}
+
+/// The Dictionary, when transcripts are spelled with it, and how close a word
+/// has to be.
+fn spelling(settings: &Settings) -> (Vec<VocabularyEntry>, FuzzySensitivity) {
+    let spells = settings.is_on("personalization_dictionary_meetings");
+    (
+        if spells {
+            dictionary(settings)
+        } else {
+            Vec::new()
+        },
+        chosen(&settings.text("personalization_dictionary_fuzzy")),
+    )
+}
+
+pub async fn load_spelling(db: &Db) -> anyhow::Result<(Vec<VocabularyEntry>, FuzzySensitivity)> {
+    Ok(spelling(&Settings::load(db).await?))
+}
+
+/// What the model is told to expect, how much, and how many people there are.
+async fn keywords(
+    db: &Db,
+    settings: &Settings,
+    note: &str,
+) -> anyhow::Result<(Vec<String>, KeywordBoost, Option<u32>)> {
+    let dictionary = dictionary(settings);
     let strength = settings.text("personalization_dictionary_strength");
     let (people, speakers) = people(db, note).await?;
     // The newest terms are the likeliest to come up, so they go first when a
@@ -136,17 +317,7 @@ pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, Spe
         .map(|entry| entry.term.clone());
     let mut keywords = distinct(people.into_iter().chain(terms));
     keywords.truncate(MOST_KEYWORDS);
-    let spells = settings.is_on("personalization_dictionary_meetings");
-    Ok(Speech {
-        model,
-        fallback,
-        keywords,
-        keyword_boost: chosen(&strength),
-        speakers,
-        noise_cleanup: settings.is_on("meeting_noise_cleanup"),
-        vocabulary: if spells { dictionary } else { Vec::new() },
-        fuzzy: chosen(&settings.text("personalization_dictionary_fuzzy")),
-    })
+    Ok((keywords, chosen(&strength), speakers))
 }
 
 /// The choice that a setting names, or the default one.
@@ -161,34 +332,55 @@ fn find_model(
     model: String,
     languages: Vec<Language>,
 ) -> Result<SpeechModel, SpeechError> {
-    if provider.is_empty() || model.is_empty() {
-        return Err(SpeechError::NotSetUp);
-    }
-    let Some(kind) = kind_of(provider) else {
-        return Err(SpeechError::NotHere(model));
-    };
-    let on_device = matches!(kind, BatchProvider::Soniqo | BatchProvider::AppleSpeech);
-    let (address, key) = if on_device {
-        (String::new(), String::new())
-    } else {
-        reach(settings, keys, provider)?
-    };
-    let name = match &kind {
+    let found = reach_model(settings, keys, provider, &model)?;
+    let name = match &found.provider {
         BatchProvider::AppleSpeech => "apple-speech".to_owned(),
         kind => kind.to_string(),
     };
     if !is_supported_languages_batch(&name, Some(&model), &languages).unwrap_or(true) {
         return Err(SpeechError::Languages(model));
     }
-    let finds_language = on_device || LANGUAGE_FINDERS.contains(&provider);
-    let leave_it = finds_language && settings.is_on("spoken_language_auto");
+    let leaves = leaves_language(settings, provider, on_device(&found.provider));
+    Ok(SpeechModel {
+        languages: if leaves { Vec::new() } else { languages },
+        ..found
+    })
+}
+
+/// The model without languages.
+fn reach_model(
+    settings: &Settings,
+    keys: &Keys,
+    provider: &str,
+    model: &str,
+) -> Result<SpeechModel, SpeechError> {
+    if provider.is_empty() || model.is_empty() {
+        return Err(SpeechError::NotSetUp);
+    }
+    let Some(kind) = kind_of(provider) else {
+        return Err(SpeechError::NotHere(model.to_owned()));
+    };
+    let (address, key) = if on_device(&kind) {
+        (String::new(), String::new())
+    } else {
+        reach(settings, keys, provider)?
+    };
     Ok(SpeechModel {
         provider: kind,
-        model,
+        model: model.to_owned(),
         address,
         key,
-        languages: if leave_it { Vec::new() } else { languages },
+        languages: Vec::new(),
     })
+}
+
+fn on_device(provider: &BatchProvider) -> bool {
+    matches!(provider, BatchProvider::Soniqo | BatchProvider::AppleSpeech)
+}
+
+/// Whether the person chose to let the model find out the language, and it can.
+fn leaves_language(settings: &Settings, provider: &str, on_device: bool) -> bool {
+    (on_device || LANGUAGE_FINDERS.contains(&provider)) && settings.is_on("spoken_language_auto")
 }
 
 /// How the provider is spoken to, or nothing when its models can't transcribe a
@@ -235,7 +427,7 @@ fn reach(
         return Err(SpeechError::NotSetUp);
     }
     let mut address = address.to_owned();
-    if provider == "amazon_bedrock" {
+    if ROUTED.contains(&provider) {
         let mut url = url::Url::parse(&address).context("read the address of the provider")?;
         url.query_pairs_mut().append_pair("provider", provider);
         address = url.into();
@@ -352,6 +544,63 @@ mod tests {
         }
         found.sort_unstable();
         assert_eq!(found, ADDRESSES);
+    }
+
+    #[test]
+    fn the_same_models_as_in_the_current_app_only_transcribe_recordings() {
+        let source = include_str!("../../../desktop/src/stt/capabilities.ts");
+        let start = source
+            .find("export function getSttModelTranscriptionMode(")
+            .unwrap();
+        let source = &source[start..];
+        let source = &source[..source.find("\n}\n").unwrap()];
+        let list = source.find("provider === \"groq\"").unwrap();
+        let list = &source[list..list + source[list..].find(") {").unwrap()];
+        let mut found: Vec<_> = list
+            .lines()
+            .filter_map(|line| line.split('"').nth(1))
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, RECORDINGS_ONLY);
+        for (provider, models) in RECORDINGS_ONLY_MODELS {
+            assert!(source.contains(&format!("provider === \"{provider}\"")));
+            for model in *models {
+                assert!(
+                    source.contains(&format!("model === \"{model}\"")),
+                    "{model}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_live_model_follows_the_main_language_when_it_can_not_follow_all() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        store.block_on(|db| async move {
+            let load = || async { load_live_speech(&db, &deepgram_key(), "").await.unwrap() };
+            choose(
+                &db,
+                &[
+                    ("current_stt_provider", json!("deepgram")),
+                    ("current_stt_model", json!("nova-3")),
+                    ("ai_language", json!("pt")),
+                    ("spoken_languages", json!(["en"])),
+                ],
+            )
+            .await;
+            let both = load().await.unwrap();
+            assert!(!both.main_language_only);
+            assert_eq!(both.model.languages.len(), 2);
+
+            choose(&db, &[("spoken_languages", json!(["he"]))]).await;
+            let main = load().await.unwrap();
+            assert!(main.main_language_only);
+            assert_eq!(main.model.languages, ["pt".parse().unwrap()]);
+
+            choose(&db, &[("current_stt_provider", json!("groq"))]).await;
+            assert!(load().await.is_none());
+        });
     }
 
     #[test]

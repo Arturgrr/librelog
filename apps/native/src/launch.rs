@@ -90,8 +90,9 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(store);
     cx.set_global(Locks::of_the_computer());
     cx.set_global(OutputOf::the_computer());
-    recorder::install(Arc::new(ActualAudio), cx)?;
-    transcriber::install(transcriber::keys_of_the_computer(), cx)
+    let keys = transcriber::keys_of_the_computer();
+    recorder::install(Arc::new(ActualAudio), keys.clone(), cx)?;
+    transcriber::install(keys, cx)
 }
 
 fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {

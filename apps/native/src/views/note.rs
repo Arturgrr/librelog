@@ -66,6 +66,8 @@ pub struct NoteView {
     /// Whether the meeting is on screen and not one of the pages.
     in_meeting: bool,
     recording: bool,
+    /// And what is said in it is being written.
+    heard: bool,
     overlays: Entity<Overlays>,
     fresh: bool,
     failed: bool,
@@ -108,15 +110,17 @@ impl NoteView {
                 LibraryEvent::TranscriptsChanged => this.reload_meeting(cx),
             }),
             cx.observe(&recorder(cx), |this, recorder, cx| {
-                let recording = recorder.read(cx).holds(&this.id);
-                if this.recording != recording {
-                    this.recording = recording;
+                let recorder = recorder.read(cx);
+                let (recording, heard) = (recorder.holds(&this.id), recorder.hears(&this.id));
+                if (this.recording, this.heard) != (recording, heard) {
+                    (this.recording, this.heard) = (recording, heard);
                     this.reload_meeting(cx);
                 }
                 cx.notify();
             }),
         ];
         let recording = recorder(cx).read(cx).holds(&id);
+        let heard = recorder(cx).read(cx).hears(&id);
         let mut view = Self {
             id,
             library,
@@ -129,6 +133,7 @@ impl NoteView {
             meeting: None,
             in_meeting: false,
             recording,
+            heard,
             overlays,
             fresh,
             failed: false,
@@ -317,7 +322,7 @@ impl NoteView {
             let _ = this.update(cx, |this, cx| {
                 // The file is being written.
                 let recording = recording.filter(|_| !this.recording);
-                if transcript.turns.is_empty() && recording.is_none() {
+                if transcript.turns.is_empty() && recording.is_none() && !this.heard {
                     this.meeting = None;
                     this.in_meeting = false;
                 } else {

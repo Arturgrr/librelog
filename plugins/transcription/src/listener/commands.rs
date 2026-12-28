@@ -249,7 +249,8 @@ pub async fn start_capture<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     params: CaptureParams,
 ) -> Result<(), String> {
-    use crate::live_journal::{LiveJournalRegistry, register_app_journal};
+    use crate::live_journal::register_app_journal;
+    use anlg_meeting_transcripts::LiveJournalRegistry;
     use tauri::Manager;
 
     let session_id = params.session_id.clone();
@@ -280,7 +281,7 @@ pub async fn flush_live_transcript<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     session_id: String,
 ) -> Result<Option<LiveTranscriptPersistence>, String> {
-    use crate::live_journal::LiveJournalRegistry;
+    use anlg_meeting_transcripts::LiveJournalRegistry;
     use tauri::Manager;
 
     let registry = app.state::<LiveJournalRegistry>();
@@ -297,7 +298,7 @@ pub async fn release_live_transcript<R: tauri::Runtime>(
     session_id: String,
     transcript_id: String,
 ) -> Result<(), String> {
-    use crate::live_journal::LiveJournalRegistry;
+    use anlg_meeting_transcripts::LiveJournalRegistry;
     use tauri::Manager;
 
     app.state::<LiveJournalRegistry>()

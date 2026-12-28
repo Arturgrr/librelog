@@ -40,7 +40,9 @@ pub use recordings::{
     delete_recording, list_missing_recordings, microphones, recorded_before, recording,
     settle_recording,
 };
-pub use speech::{Keys, Speech, SpeechError, SpeechModel, load_speech};
+pub use speech::{
+    Keys, LiveSpeech, Speech, SpeechError, SpeechModel, load_live_speech, load_speech,
+};
 pub use tasks::{
     Place, Task, TaskEdit, add_task, delete_task, move_task, remove_task_folder, set_task_done,
     update_task,
@@ -52,7 +54,9 @@ pub use templates::{
     template_file_name, toggle_favorite,
 };
 pub use transcript::{Speaker, Spoken, Transcript, Turn, load_transcript};
-pub use transcription::{Capture, Saved, save_transcription};
+pub use transcription::{
+    Capture, Saved, live_transcript, save_transcription, settle_live, text_is_complete,
+};
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
 };

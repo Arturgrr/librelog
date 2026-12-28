@@ -284,7 +284,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 app: app_handle.clone(),
             }));
             app.manage(state);
-            app.manage(live_journal::LiveJournalRegistry::default());
+            app.manage(anlg_meeting_transcripts::LiveJournalRegistry::default());
             app.manage(MeetingMediaPause::default());
             app.manage(virtual_microphone::VirtualMicrophone::default());
             let stopped_capture_registry = StoppedCaptureRegistry::default();

@@ -10,7 +10,7 @@ use super::{Shell, bind_keys};
 use crate::{
     audio::{
         Player, State,
-        testing::{FakeSound, serve_speech, silent, write_call},
+        testing::{FakeSound, say_live, serve_live, serve_speech, silent, write_call},
     },
     lock::{Ask, Locks},
     recorder::{Phase, install, recorder},
@@ -43,8 +43,9 @@ fn open(
         let yes: Ask = Rc::new(|_, reply| reply(true));
         cx.set_global(Locks::new(Some(yes)));
         cx.set_global(silent());
-        install(Arc::new(FakeSound { works: true }), cx).unwrap();
-        transcriber::install(Arc::new(|_| Ok(None)), cx).unwrap();
+        let keys: store::Keys = Arc::new(|_| Ok(None));
+        install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
+        transcriber::install(keys, cx).unwrap();
     });
     let (shell, cx) = cx.add_window_view(Shell::new);
     (folder, store, shell, cx)
@@ -704,7 +705,13 @@ fn a_meeting_is_recorded_paused_and_stopped_from_another_note(cx: &mut TestAppCo
 #[gpui::test]
 fn a_microphone_that_does_not_open_leaves_no_recording_behind(cx: &mut TestAppContext) {
     let (_folder, store, shell, cx) = open(cx);
-    cx.update(|_, cx| install(Arc::new(FakeSound { works: false }), cx).unwrap());
+    cx.update(|_, cx| {
+        {
+            let keys: store::Keys = Arc::new(|_| Ok(None));
+            install(Arc::new(FakeSound { works: false }), keys, cx)
+        }
+        .unwrap()
+    });
     let note = write_note(cx, &store, &shell, "First", "a");
     cx.update(|_, cx| recorder(cx).update(cx, |recorder, cx| recorder.start(note.clone(), cx)));
     std::thread::sleep(Duration::from_millis(300));
@@ -837,6 +844,109 @@ fn a_recording_is_transcribed_when_it_ends_and_again_when_asked(cx: &mut TestApp
     done(cx);
     // All the recording again takes the place of what there was.
     assert_eq!(said(&store, &note), "All of it.");
+}
+
+fn choose_live(store: &Store, address: &str) {
+    let address = serde_json::json!({ "base_url": address, "api_key": "key" });
+    store.block_on(|db| async move {
+        for (key, value) in [
+            ("current_stt_provider", "custom".into()),
+            ("current_stt_model", "nova-3".into()),
+            ("ai_provider:stt:custom", address),
+        ] {
+            store::set_setting(&db, key, value).await.unwrap();
+        }
+    });
+}
+
+#[gpui::test]
+fn what_is_said_shows_while_it_is_recorded(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let (say, lines) = std::sync::mpsc::channel();
+    choose_live(&store, &serve_live(lines).unwrap());
+    let note = write_note(cx, &store, &shell, "First", "a");
+    click(cx, "record");
+    wait_for_phase(cx, Phase::Recording);
+    let tab = until(cx, "the meeting", |cx| cx.debug_bounds("transcript"));
+    cx.simulate_click(tab.center(), Modifiers::default());
+    until(cx, "it to listen", |cx| cx.debug_bounds("listening"));
+    let just_said = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| recorder(cx).read(cx).just_said(0).join("|"))
+    };
+
+    say.send(say_live("Good mor", 0., false)).unwrap();
+    until(cx, "a guess", |cx| {
+        (just_said(cx) == "Good mor").then_some(())
+    });
+    assert!(cx.debug_bounds("just-said").is_some());
+    assert_eq!(said(&store, &note), "");
+
+    say.send(say_live("Good morning everyone.", 0., true))
+        .unwrap();
+    say.send(say_live("Shall we start?", 0.5, true)).unwrap();
+    until(cx, "the transcript", |_| {
+        said(&store, &note).contains("everyone.").then_some(())
+    });
+    until(cx, "the turn", |cx| cx.debug_bounds("turn-0"));
+    say.send(say_live("I can", 0.9, false)).unwrap();
+    until(cx, "words in the order they were said", |cx| {
+        just_said(cx).ends_with("start? I can").then_some(())
+    });
+    say.send(say_live("I can wait.", 0.9, true)).unwrap();
+
+    std::thread::sleep(Duration::from_millis(500));
+    click(cx, "record-stop");
+    wait_for_phase(cx, Phase::Idle);
+    assert_eq!(
+        said(&store, &note),
+        "Good morning everyone. Shall we start? I can wait."
+    );
+    // Nothing was missed, so the recording is not read again.
+    cx.update(|_, cx| {
+        let transcriber = transcriber::transcriber(cx);
+        assert!(transcriber.read(cx).progress(&note).is_none());
+    });
+    let (pending, ended): (i64, i64) = store.block_on(|db| async move {
+        sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM transcript_live_deltas),
+               (SELECT COUNT(*) FROM transcripts
+                WHERE deleted_at IS NULL AND ended_at_ms > started_at_ms)",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap()
+    });
+    assert_eq!((pending, ended), (0, 1));
+}
+
+#[gpui::test]
+fn what_the_live_transcription_missed_comes_from_the_recording(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let answer = Arc::new(std::sync::Mutex::new((401, "{}".to_owned())));
+    let given = answer.clone();
+    choose_live(
+        &store,
+        &serve_speech(move || given.lock().unwrap().clone()).unwrap(),
+    );
+    let note = write_note(cx, &store, &shell, "First", "a");
+    click(cx, "record");
+    wait_for_phase(cx, Phase::Recording);
+    let tab = until(cx, "the meeting", |cx| cx.debug_bounds("transcript"));
+    cx.simulate_click(tab.center(), Modifiers::default());
+    until(cx, "what holds it back", |cx| cx.debug_bounds("hindrance"));
+    std::thread::sleep(Duration::from_millis(1500));
+
+    let whole: serde_json::Value = serde_json::from_str(&say_live("All of it.", 0., true)).unwrap();
+    let whole = serde_json::json!({
+        "metadata": {},
+        "results": { "channels": [whole["channel"]] },
+    });
+    *answer.lock().unwrap() = (200, whole.to_string());
+    click(cx, "record-stop");
+    wait_for_phase(cx, Phase::Idle);
+    until(cx, "the transcript", |_| {
+        (said(&store, &note) == "All of it.").then_some(())
+    });
 }
 
 #[gpui::test]

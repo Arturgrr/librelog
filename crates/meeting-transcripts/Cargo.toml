@@ -7,12 +7,15 @@ license.workspace = true
 [dependencies]
 anlg-db-app = { workspace = true }
 anlg-dictation-core = { workspace = true }
+anlg-listener-core = { workspace = true }
 anlg-transcript = { workspace = true }
 
+futures-util = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 specta = { workspace = true, features = ["derive"] }
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "sqlite-unbundled"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
 anlg-db-core = { workspace = true }

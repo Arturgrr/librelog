@@ -1,6 +1,7 @@
 use anlg_db_core::Db;
 use anlg_meeting_transcripts::{
-    SaveBatchTranscriptOutcome, SaveBatchTranscriptRequest, save_batch_transcript,
+    LiveTranscriptTarget, SaveBatchTranscriptOutcome, SaveBatchTranscriptRequest,
+    save_batch_transcript, settle_live_transcript,
 };
 use anlg_transcript::{
     BatchTranscriptPromotion, BatchTranscriptWord, StoredSpeakerHint, StoredTranscriptWord,
@@ -8,16 +9,18 @@ use anlg_transcript::{
 use serde_json::json;
 use uuid::Uuid;
 
-use super::{Speech, SpeechModel, now, owner};
+use super::{LiveSpeech, Speech, SpeechModel, now, owner, speech::load_spelling};
 
 /// The part of a note's recording that was just recorded, in milliseconds since
 /// 1970.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Capture {
     pub began: u64,
     pub ended: u64,
     /// How much of the file was there before.
     pub offset: u64,
+    /// The transcript written while it was recorded.
+    pub live: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -27,6 +30,39 @@ pub enum Saved {
     NothingNew,
     /// So much less than what the note has that it was left as it is.
     MuchLess,
+}
+
+/// The transcript that a recording which `began` then writes as it goes.
+pub async fn live_transcript(
+    db: &Db,
+    speech: &LiveSpeech,
+    began: u64,
+) -> anyhow::Result<LiveTranscriptTarget> {
+    Ok(LiveTranscriptTarget {
+        transcript_id: Uuid::new_v4().to_string(),
+        owner_user_id: owner(db).await?,
+        created_at: now(),
+        started_at_ms: i64::try_from(began)?,
+        memo: String::new(),
+        provider: Some(speech.provider.clone()),
+        model: Some(speech.model.model.clone()),
+    })
+}
+
+/// Finishes the transcript of a recording that ended.
+pub async fn settle_live(db: &Db, note: &str, transcript: &str, ended: u64) -> anyhow::Result<()> {
+    let (vocabulary, fuzzy) = load_spelling(db).await?;
+    settle_live_transcript(db.pool(), transcript, &vocabulary, fuzzy)
+        .await
+        .map_err(anyhow::Error::msg)?;
+    end_meeting(db, note, transcript, ended).await
+}
+
+/// Notes that the recording has nothing more to give to the transcript.
+pub async fn text_is_complete(db: &Db, note: &str) -> anyhow::Result<()> {
+    let mut connection = db.pool().acquire().await?;
+    anlg_db_app::mark_session_audio_transcription_complete(&mut connection, note).await?;
+    Ok(())
 }
 
 /// Writes what a model heard into the note. All the recording takes the place of
@@ -73,15 +109,15 @@ pub async fn save_transcription(
     .bind(note)
     .fetch_one(db.pool())
     .await?;
-    let started_at = match capture {
+    let started_at = match &capture {
         Some(capture) if has_transcript => capture.began,
         Some(capture) => capture.began.saturating_sub(capture.offset),
         None => chrono::Utc::now().timestamp_millis().max(0) as u64,
     } as f64;
-    let promotion = match capture {
+    let promotion = match &capture {
         Some(capture) if has_transcript => BatchTranscriptPromotion::CurrentCapture {
             audio_offset_ms: capture.offset as f64,
-            replace_transcript_id: None,
+            replace_transcript_id: capture.live.clone(),
             started_at,
         },
         _ => BatchTranscriptPromotion::WholeSession,

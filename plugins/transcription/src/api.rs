@@ -1,3 +1,4 @@
+pub use anlg_meeting_transcripts::{LiveTranscriptPersistence, LiveTranscriptTarget};
 use anlg_transcription_core::{listener, listener2};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -37,26 +38,6 @@ pub struct CaptureSnapshot {
     pub degraded: Option<listener::DegradedError>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture_health: Option<listener::actors::CaptureHealth>,
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
-pub struct LiveTranscriptTarget {
-    pub transcript_id: String,
-    pub owner_user_id: String,
-    pub created_at: String,
-    pub started_at_ms: i64,
-    pub memo: String,
-    pub provider: Option<String>,
-    pub model: Option<String>,
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
-pub struct LiveTranscriptPersistence {
-    pub session_id: String,
-    pub transcript_id: String,
-    pub transcript_created: bool,
-    pub persisted_through_ms: Option<i64>,
-    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]

@@ -196,6 +196,58 @@ pub async fn save_batch_transcript(
     })
 }
 
+/// Puts the words a recording saved while it went on into its transcript, spelled
+/// with the Dictionary as those of a whole recording are.
+pub async fn settle_live_transcript(
+    pool: &SqlitePool,
+    transcript_id: &str,
+    vocabulary: &[anlg_dictation_core::VocabularyEntry],
+    fuzzy: anlg_dictation_core::FuzzySensitivity,
+) -> Result<(), String> {
+    let mut transaction = pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(|error| error.to_string())?;
+    let Some(row) = load_batch_transcript_by_id(&mut transaction, transcript_id)
+        .await
+        .map_err(|error| error.to_string())?
+    else {
+        return Ok(());
+    };
+    // Words that can't be read would be lost by writing them again.
+    serde_json::from_str::<Vec<serde_json::Value>>(&row.words_json)
+        .map_err(|error| error.to_string())?;
+    let source = materialize_source_row(row);
+    let (words, hints) =
+        spell_dictionary_terms(source.words, source.speaker_hints, vocabulary, fuzzy);
+    sqlx::query(
+        "UPDATE transcripts SET words_json = ?, speaker_hints_json = ?,
+           content_revision = content_revision + 1,
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?",
+    )
+    .bind(serialize_batch_transcript_words(&words).map_err(|error| error.to_string())?)
+    .bind(serialize_batch_transcript_hints(&hints).map_err(|error| error.to_string())?)
+    .bind(transcript_id)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|error| error.to_string())?;
+    for pending in [
+        "DELETE FROM transcript_live_deltas WHERE transcript_id = ?",
+        "DELETE FROM transcript_live_state WHERE transcript_id = ?",
+    ] {
+        sqlx::query(pending)
+            .bind(transcript_id)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    transaction
+        .commit()
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// The words without what the model invented (decoder loops, subtitle
 /// credits), each channel read in the order it was said; hints of dropped
 /// words go too.
@@ -730,6 +782,54 @@ mod tests {
             serde_json::from_str::<Value>(&audio_metadata(&db).await).unwrap()["transcript_status"],
             "pending"
         );
+    }
+
+    #[tokio::test]
+    async fn a_live_transcript_gets_its_pending_words_spelled_with_the_dictionary() {
+        let db = test_db().await;
+        insert_transcript(&db, "live", "session-1", 1000, &[]).await;
+        let pending = serde_json::json!({
+            "new_words": [
+                { "id": "a", "text": "Hello", "start_ms": 0, "end_ms": 90, "channel": 0, "state": "final" },
+                { "id": "b", "text": "livre log", "start_ms": 100, "end_ms": 190, "channel": 0, "state": "final" },
+            ],
+            "replaced_ids": [],
+            "partials": [],
+        });
+        sqlx::query(
+            "INSERT INTO transcript_live_state (transcript_id, next_sequence) VALUES ('live', 1)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO transcript_live_deltas (id, transcript_id, sequence, delta_json)
+             VALUES ('delta', 'live', 0, ?)",
+        )
+        .bind(pending.to_string())
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let vocabulary = [anlg_dictation_core::VocabularyEntry {
+            term: "Librelog".into(),
+            sounds_like: vec!["livre log".into()],
+        }];
+        settle_live_transcript(db.pool(), "live", &vocabulary, Default::default())
+            .await
+            .unwrap();
+        let (words, left): (String, i64) = sqlx::query_as(
+            "SELECT words_json, (SELECT count(*) FROM transcript_live_deltas)
+             FROM transcripts WHERE id = 'live'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        let words: Vec<Value> = serde_json::from_str(&words).unwrap();
+        let texts: Vec<_> = words
+            .iter()
+            .map(|word| word["text"].as_str().unwrap())
+            .collect();
+        assert_eq!((texts, left), (vec!["Hello", "Librelog"], 0));
     }
 
     #[tokio::test]

@@ -21,11 +21,13 @@ on:
       - crates/db-migrate/**
       - crates/device-monitor/**
       - crates/dictation-core/**
+      - crates/embedding/**
       - crates/fs-sync-core/**
       - crates/language/**
       - crates/listener-core/**
       - crates/listener2-core/**
       - crates/local-auth/**
+      - crates/meeting-runtime/**
       - crates/meeting-transcripts/**
       - crates/mp3/**
       - crates/note-library/**
@@ -53,11 +55,13 @@ on:
       - crates/db-migrate/**
       - crates/device-monitor/**
       - crates/dictation-core/**
+      - crates/embedding/**
       - crates/fs-sync-core/**
       - crates/language/**
       - crates/listener-core/**
       - crates/listener2-core/**
       - crates/local-auth/**
+      - crates/meeting-runtime/**
       - crates/meeting-transcripts/**
       - crates/mp3/**
       - crates/note-library/**

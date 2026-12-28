@@ -114,6 +114,80 @@ pub fn serve_speech(
     Ok(address)
 }
 
+/// A server that transcribes a call while it goes on: it says each of the
+/// `lines`, written by [`say_live`], to whoever listens then. Says its address.
+pub fn serve_live(lines: mpsc::Receiver<String>) -> io::Result<String> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}/v1", listener.local_addr()?);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let Ok(mut socket) = tungstenite::accept(stream) else {
+                continue;
+            };
+            let _ = socket
+                .get_mut()
+                .set_read_timeout(Some(Duration::from_millis(20)));
+            loop {
+                if let Ok(line) = lines.try_recv()
+                    && socket.send(line.into()).is_err()
+                {
+                    break;
+                }
+                match socket.read() {
+                    Ok(message) if message.to_text().is_ok_and(|it| it.contains("CloseStream")) => {
+                        let _ = socket.close(None);
+                    }
+                    Ok(_) => {}
+                    Err(tungstenite::Error::Io(error))
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                        ) => {}
+                    Err(_) => break,
+                }
+            }
+        }
+    });
+    Ok(address)
+}
+
+/// What the microphone's side says from a time in seconds. The words may still
+/// change unless they are `sure`.
+pub fn say_live(text: &str, start: f64, sure: bool) -> String {
+    let words: Vec<_> = text
+        .split_whitespace()
+        .enumerate()
+        .map(|(at, word)| {
+            let start = start + at as f64 * 0.1;
+            serde_json::json!({
+                "word": word,
+                "punctuated_word": word,
+                "start": start,
+                "end": start + 0.08,
+                "confidence": 1.,
+            })
+        })
+        .collect();
+    let duration = words.len() as f64 * 0.1;
+    let alternative = serde_json::json!({ "transcript": text, "words": words, "confidence": 1. });
+    serde_json::json!({
+        "type": "Results",
+        "start": start,
+        "duration": duration,
+        "is_final": sure,
+        "speech_final": sure,
+        "from_finalize": false,
+        "channel": { "alternatives": [alternative] },
+        "metadata": {
+            "request_id": "",
+            "model_uuid": "",
+            "model_info": { "name": "", "version": "", "arch": "" },
+        },
+        "channel_index": [0, 2],
+    })
+    .to_string()
+}
+
 /// A microphone and a computer where a tone always sounds, or that can't be
 /// opened.
 pub struct FakeSound {

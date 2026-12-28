@@ -129,3 +129,6 @@ msgstr "{model} ainda não funciona neste app, então só o som foi guardado."
 
 msgid "Transcribe"
 msgstr "Transcrever"
+
+msgid "What is written during the meeting is only right for your main language. Transcribe the recording again to get the others."
+msgstr "O texto escrito durante a reunião só acompanha seu idioma principal. Transcreva a gravação de novo para ter os outros."

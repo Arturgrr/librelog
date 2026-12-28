@@ -1,15 +1,21 @@
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
 use anlg_audio::AudioProvider;
+use anlg_db_core::Db;
 use anlg_listener_core::{
-    ListenerRuntime, SessionDataEvent, SessionErrorEvent, SessionLifecycleEvent,
-    SessionProgressEvent, TranscriptionMode,
+    DegradedError, ListenerRuntime, SessionDataEvent, SessionErrorEvent, SessionLifecycleEvent,
+    SessionProgressEvent, SpeakerEmbedder, TranscriptionHealth, TranscriptionHealthEvent,
+    TranscriptionMode,
     actors::{RootActor, RootArgs, RootMsg, SessionMsg, SessionParams, SourceActor, SourceMsg},
 };
+use anlg_meeting_runtime::{AfterStopAction, StoppedMeeting, plan_after_stop};
+use anlg_meeting_transcripts::LiveTranscriptJournal;
+use anlg_transcript::{FinalizedWord, PartialWord, WordState};
 use anyhow::Context as _;
 use futures::{StreamExt as _, channel::mpsc, channel::oneshot};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
@@ -20,11 +26,16 @@ use tokio::{
 };
 
 use crate::{
-    i18n::tr,
-    store::{self, Capture, Store},
+    i18n::{fill, tr},
+    store::{self, Capture, Keys, LiveSpeech, Store},
 };
 
 const TICK: Duration = Duration::from_millis(500);
+/// How long the recording waits for the live transcription's key, which the
+/// person may have to allow.
+const KEY_WAIT: Duration = Duration::from_secs(5);
+/// The words that are kept while they are not saved.
+const MOST_UNSAVED: usize = 500;
 /// How many bars show how loud it is.
 pub const LEVELS: u8 = 4;
 
@@ -39,29 +50,104 @@ pub enum Phase {
 }
 
 pub enum RecorderEvent {
-    /// The note has a new recording, or more of the one it had.
+    /// The note has a new recording, or more of the one it had, that still has to
+    /// be transcribed.
     Recorded { note: String, capture: Capture },
     /// Something the person has to know.
     Trouble(SharedString),
 }
 
 enum Event {
-    Ended { note: String, failed: bool },
+    Ended {
+        note: String,
+        failed: bool,
+        live: Option<Live>,
+    },
+    Heard(Vec<FinalizedWord>, Vec<PartialWord>),
+    /// The live transcription goes on, or what holds it back.
+    Live(Result<(), Hindrance>),
+    Saved(i64),
     Level(u16),
     Paused(bool),
     Ready,
     Trouble(String),
 }
 
+enum Hindrance {
+    Failed(DegradedError),
+    /// There is sound and no words come.
+    Silent,
+}
+
+impl Hindrance {
+    fn text(&self) -> SharedString {
+        let paused = match self {
+            Self::Failed(DegradedError::AuthenticationFailed { .. }) => {
+                tr("Live transcript paused because {providerName} rejected your API key.")
+            }
+            Self::Failed(DegradedError::ProviderConfiguration { .. }) => tr(
+                "Live transcript paused because {providerName} rejected the transcription settings.",
+            ),
+            Self::Failed(_) => {
+                tr("Live transcript paused because Librelog can't reach {providerName}.")
+            }
+            Self::Silent => {
+                tr("Live transcript paused because {providerName} stopped sending words.")
+            }
+        };
+        let paused = fill(paused, "providerName", &tr("the transcription service"));
+        let saved = tr(
+            "Your audio is still being saved, and the missing part will be filled in from the recording.",
+        );
+        format!("{paused} {saved}").into()
+    }
+}
+
+/// The live transcription of what is being recorded.
+struct Live {
+    journal: LiveTranscriptJournal,
+    health: TranscriptionHealth,
+    active: bool,
+    separates_voices: bool,
+}
+
+struct Voices(anlg_embedding::EmbeddingExtractor);
+
+impl SpeakerEmbedder for Voices {
+    fn embed(&mut self, samples: &[f32]) -> Option<Vec<f32>> {
+        self.0.compute_optional(samples).ok().flatten()
+    }
+}
+
 /// The part of the recorder that the audio threads talk to.
 struct Link {
     profile: PathBuf,
     events: mpsc::UnboundedSender<Event>,
+    live: Mutex<Option<Live>>,
 }
 
 impl Link {
     fn send(&self, event: Event) {
         let _ = self.events.unbounded_send(event);
+    }
+
+    fn with_live<T>(&self, change: impl FnOnce(&mut Option<Live>) -> T) -> T {
+        change(&mut self.live.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn observe(&self, event: TranscriptionHealthEvent) {
+        let stalled = self.with_live(|live| {
+            let live = live.as_mut()?;
+            let health = std::mem::take(&mut live.health);
+            let (health, stalled) = health.reduce(event, Instant::now());
+            live.health = health;
+            stalled
+        });
+        match stalled {
+            Some(true) => self.send(Event::Live(Err(Hindrance::Silent))),
+            Some(false) => self.send(Event::Live(Ok(()))),
+            None => {}
+        }
     }
 }
 
@@ -77,14 +163,41 @@ impl anlg_storage::StorageRuntime for Link {
 
 impl ListenerRuntime for Link {
     fn emit_lifecycle(&self, event: SessionLifecycleEvent) {
-        if let SessionLifecycleEvent::Inactive {
-            session_id, error, ..
-        } = event
-        {
-            self.send(Event::Ended {
+        match event {
+            SessionLifecycleEvent::Active {
+                requested_transcription_mode: requested,
+                current_transcription_mode: current,
+                error,
+                ..
+            } => {
+                let live = current == TranscriptionMode::Live;
+                self.observe(TranscriptionHealthEvent::Active {
+                    requested: requested == TranscriptionMode::Live,
+                    live,
+                    degraded: error.is_some(),
+                });
+                let hears = self.with_live(|state| {
+                    let hears = state.as_mut().map(|state| state.active = live);
+                    hears.is_some()
+                });
+                if hears {
+                    self.send(Event::Live(match error {
+                        Some(error) => Err(Hindrance::Failed(error)),
+                        None if live => Ok(()),
+                        None => Err(Hindrance::Silent),
+                    }));
+                }
+            }
+            SessionLifecycleEvent::Finalizing { .. } => {
+                self.observe(TranscriptionHealthEvent::Finalizing);
+            }
+            SessionLifecycleEvent::Inactive {
+                session_id, error, ..
+            } => self.send(Event::Ended {
                 note: session_id,
                 failed: error.is_some(),
-            });
+                live: self.with_live(Option::take),
+            }),
         }
     }
 
@@ -103,10 +216,42 @@ impl ListenerRuntime for Link {
     fn emit_data(&self, event: SessionDataEvent) {
         match event {
             SessionDataEvent::AudioAmplitude { mic, speaker, .. } => {
+                self.observe(TranscriptionHealthEvent::Level { mic, speaker });
                 self.send(Event::Level(mic.max(speaker)));
             }
-            SessionDataEvent::CapturePaused { value, .. } => self.send(Event::Paused(value)),
+            SessionDataEvent::CapturePaused { value, .. } => {
+                self.observe(TranscriptionHealthEvent::Paused(value));
+                self.send(Event::Paused(value));
+            }
+            SessionDataEvent::TranscriptDelta { delta, .. } => {
+                self.observe(TranscriptionHealthEvent::Transcript {
+                    final_words: !delta.new_words.is_empty(),
+                    partial_words: !delta.partials.is_empty(),
+                });
+                self.send(Event::Heard(
+                    delta.new_words.clone(),
+                    delta.partials.clone(),
+                ));
+                self.with_live(|live| {
+                    if let Some(live) = live {
+                        live.journal.append(*delta);
+                    }
+                });
+            }
             _ => {}
+        }
+    }
+
+    fn live_speaker_embedder(&self) -> Option<Box<dyn SpeakerEmbedder>> {
+        if !self.with_live(|live| live.as_ref().is_some_and(|live| live.separates_voices)) {
+            return None;
+        }
+        match anlg_embedding::EmbeddingExtractor::new() {
+            Ok(extractor) => Some(Box::new(Voices(extractor))),
+            Err(error) => {
+                tracing::warn!(%error, "could not start telling the voices apart");
+                None
+            }
         }
     }
 }
@@ -117,6 +262,8 @@ struct Engine {
     runtime: Handle,
     link: Arc<Link>,
     audio: Arc<dyn AudioProvider>,
+    db: Arc<Db>,
+    keys: Keys,
     root: Arc<OnceCell<ActorRef<RootMsg>>>,
 }
 
@@ -136,8 +283,57 @@ impl Engine {
             .await
     }
 
-    async fn start(&self, note: String, microphone: Option<String>) -> anyhow::Result<()> {
-        let params = SessionParams {
+    /// Gets ready to write what is said while it is recorded, when the chosen
+    /// model can hear it.
+    async fn listen(&self, note: &str, began: u64) -> Option<LiveSpeech> {
+        let load = store::load_live_speech(&self.db, &self.keys, note);
+        let speech = match tokio::time::timeout(KEY_WAIT, load).await {
+            Ok(Ok(speech)) => speech?,
+            // Said once the recording ends, when it matters.
+            Ok(Err(error)) => {
+                tracing::info!(%error, "nothing is transcribed live");
+                return None;
+            }
+            Err(_) => {
+                tracing::warn!("the key of the provider took too long");
+                return None;
+            }
+        };
+        let target = store::live_transcript(&self.db, &speech, began).await;
+        let target = target
+            .inspect_err(|error| tracing::error!(%error, "could not start a transcript"))
+            .ok()?;
+        let events = self.link.events.clone();
+        let journal = LiveTranscriptJournal::spawn(
+            note.to_owned(),
+            target,
+            Arc::new(self.db.pool().clone()),
+            Arc::new(move |status| {
+                if let Some(error) = status.error {
+                    tracing::error!(error, "could not save what was said");
+                } else if let Some(through) = status.persisted_through_ms {
+                    let _ = events.unbounded_send(Event::Saved(through));
+                }
+            }),
+        );
+        self.link.with_live(|live| {
+            *live = Some(Live {
+                journal,
+                health: TranscriptionHealth::default(),
+                active: false,
+                separates_voices: speech.separate_voices,
+            });
+        });
+        Some(speech)
+    }
+
+    async fn start(
+        &self,
+        note: String,
+        microphone: Option<String>,
+        live: Option<&LiveSpeech>,
+    ) -> anyhow::Result<()> {
+        let mut params = SessionParams {
             session_id: note,
             retain_audio: Some(true),
             languages: Vec::new(),
@@ -157,6 +353,20 @@ impl Engine {
             own_voice_only: false,
             channel_languages: None,
         };
+        if let Some(live) = live {
+            params = SessionParams {
+                languages: live.model.languages.clone(),
+                transcription_mode: TranscriptionMode::Live,
+                model: live.model.model.clone(),
+                base_url: live.model.address.clone(),
+                api_key: live.model.key.clone(),
+                keywords: live.keywords.clone(),
+                keyword_boost: live.keyword_boost,
+                live_diarization: live.separate_voices,
+                noise_cleanup: live.noise_cleanup,
+                ..params
+            };
+        }
         let root = self.root().await?;
         match root
             .call(|reply| RootMsg::StartSession(params, reply), None)
@@ -190,6 +400,12 @@ pub struct Recorder {
     offset: u64,
     /// Some of the sound could not be written to the file.
     incomplete: bool,
+    /// Whether what is said is written meanwhile, and what holds it back.
+    live: Option<Option<SharedString>>,
+    /// What was just said and is not in the transcript yet, and up to when it is.
+    unsaved: Vec<FinalizedWord>,
+    guessed: Vec<PartialWord>,
+    saved_through: i64,
     /// Asked to stop while it was starting.
     stop_wanted: bool,
     waiting: Vec<oneshot::Sender<()>>,
@@ -208,9 +424,10 @@ pub fn recorder(cx: &App) -> Entity<Recorder> {
     cx.global::<Recording>().0.clone()
 }
 
-/// Sets what records the meetings, and lists the recordings that a crash left
+/// Sets what records the meetings and finds the `keys` of the live transcription,
+/// and lists the recordings that a crash left
 /// out.
-pub fn install(audio: Arc<dyn AudioProvider>, cx: &mut App) -> anyhow::Result<()> {
+pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyhow::Result<()> {
     let store = cx.global::<Store>().clone();
     let (sender, mut events) = mpsc::unbounded();
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -223,8 +440,11 @@ pub fn install(audio: Arc<dyn AudioProvider>, cx: &mut App) -> anyhow::Result<()
         link: Arc::new(Link {
             profile: store.profile().to_owned(),
             events: sender,
+            live: Mutex::default(),
         }),
         audio,
+        db: store.db(),
+        keys,
         root: Arc::default(),
     };
     let (files, repairing) = (store.files(), engine.clone());
@@ -254,6 +474,10 @@ pub fn install(audio: Arc<dyn AudioProvider>, cx: &mut App) -> anyhow::Result<()
         began: 0,
         offset: 0,
         incomplete: false,
+        live: None,
+        unsaved: Vec::new(),
+        guessed: Vec::new(),
+        saved_through: 0,
         stop_wanted: false,
         waiting: Vec::new(),
         ticks: Task::ready(()),
@@ -294,6 +518,40 @@ impl Recorder {
         self.muted
     }
 
+    /// Whether what is said in the note's meeting is being written.
+    pub fn hears(&self, note: &str) -> bool {
+        self.live.is_some() && self.holds(note)
+    }
+
+    /// What holds the live transcription back.
+    pub fn hindrance(&self) -> Option<&SharedString> {
+        self.live.as_ref()?.as_ref()
+    }
+
+    /// Up to when the transcript has what was said.
+    pub fn saved_through(&self) -> i64 {
+        self.saved_through
+    }
+
+    /// What was said after a time and may still change, each side of the call on
+    /// its own.
+    pub fn just_said(&self, after: i64) -> Vec<String> {
+        let known = self.unsaved.iter().filter(|word| word.end_ms > after);
+        let known = known.map(|word| (word.start_ms, word.channel, &*word.text));
+        let guessed = self.guessed.iter();
+        let guessed = guessed.map(|word| (word.start_ms, word.channel, &*word.text));
+        let mut words: Vec<_> = known.chain(guessed).collect();
+        words.sort_by_key(|(start, ..)| *start);
+        let mut sides = BTreeMap::<i32, Vec<&str>>::new();
+        for (_, side, word) in words {
+            let word = word.trim();
+            if !word.is_empty() {
+                sides.entry(side).or_default().push(word);
+            }
+        }
+        sides.into_values().map(|words| words.join(" ")).collect()
+    }
+
     /// How loud it is, from 0 to `LEVELS`.
     pub fn level(&self) -> u8 {
         self.level
@@ -318,9 +576,10 @@ impl Recorder {
         self.began = chrono::Utc::now().timestamp_millis().max(0) as u64;
         self.incomplete = false;
         self.stop_wanted = false;
+        self.saved_through = 0;
         cx.notify();
 
-        let engine = self.engine.clone();
+        let (engine, began) = (self.engine.clone(), self.began);
         let settings = cx
             .global::<Store>()
             .spawn(|db| async move { store::microphones(&db).await });
@@ -341,8 +600,9 @@ impl Recorder {
                     .find(|name| connected.contains(name))
                     .or(chosen)
             };
-            engine.start(note, microphone).await?;
-            anyhow::Ok(offset)
+            let live = engine.listen(&note, began).await;
+            engine.start(note, microphone, live.as_ref()).await?;
+            anyhow::Ok((offset, live))
         });
         cx.spawn(async move |recorder, cx| {
             let outcome = started.await;
@@ -350,8 +610,16 @@ impl Recorder {
                 if recorder.phase != Phase::Starting {
                     return;
                 }
-                if let Ok(Ok(offset)) = outcome {
+                if let Ok(Ok((offset, live))) = outcome {
                     recorder.offset = offset;
+                    if live.as_ref().is_some_and(|live| live.main_language_only) {
+                        cx.emit(RecorderEvent::Trouble(tr(
+                            "What is written during the meeting is only right for your main language. Transcribe the recording again to get the others.",
+                        )));
+                    }
+                    if live.is_some() && recorder.live.is_none() {
+                        recorder.live = Some(None);
+                    }
                     recorder.phase = Phase::Recording;
                     recorder.since = (!recorder.paused).then(Instant::now);
                     recorder.tick(cx);
@@ -361,7 +629,11 @@ impl Recorder {
                     cx.notify();
                     return;
                 }
+                let outcome = outcome.map(|started| started.map(|_| ()));
                 tracing::error!(?outcome, "could not start recording");
+                if let Some(live) = recorder.engine.link.with_live(Option::take) {
+                    live.journal.release();
+                }
                 recorder.rest(cx);
                 cx.emit(RecorderEvent::Trouble(tr("Couldn't start recording")));
             });
@@ -498,11 +770,26 @@ impl Recorder {
                     cx.emit(RecorderEvent::Trouble(text));
                 }
             }
-            Event::Ended { note, failed } => self.ended(note, failed, cx),
+            Event::Heard(words, guessed) => {
+                let words = words
+                    .into_iter()
+                    .filter(|word| word.state == WordState::Final);
+                self.unsaved.extend(words);
+                let extra = self.unsaved.len().saturating_sub(MOST_UNSAVED);
+                self.unsaved.drain(..extra);
+                self.guessed = guessed;
+                cx.notify();
+            }
+            Event::Saved(through) => self.saved_through = through,
+            Event::Live(state) => {
+                self.live = Some(state.err().map(|hindrance| hindrance.text()));
+                cx.notify();
+            }
+            Event::Ended { note, failed, live } => self.ended(note, failed, live, cx),
         }
     }
 
-    fn ended(&mut self, note: String, failed: bool, cx: &mut Context<Self>) {
+    fn ended(&mut self, note: String, failed: bool, live: Option<Live>, cx: &mut Context<Self>) {
         if !self.holds(&note) {
             return;
         }
@@ -518,21 +805,47 @@ impl Recorder {
         let store = cx.global::<Store>();
         let files = store.files();
         let complete = !failed && !self.incomplete;
-        let capture = Capture {
+        let mut capture = Capture {
             began: self.began,
             ended: chrono::Utc::now().timestamp_millis().max(0) as u64,
             offset: self.offset,
+            live: None,
         };
         let id = note.clone();
         let settled = store.spawn(move |db| async move {
-            store::settle_recording(&db, &files, &id, capture.began, complete).await
+            let mut meeting = StoppedMeeting {
+                has_audio: false,
+                live_transcription_active: false,
+                needs_batch_repair: false,
+                transcript_write_failed: false,
+                refine_speakers: false,
+                can_run_batch: true,
+                summary_pending: false,
+            };
+            if let Some(live) = live {
+                meeting.live_transcription_active = live.active;
+                meeting.needs_batch_repair = live.health.needs_repair();
+                let (transcript, whole) = settle(&db, &id, live.journal, capture.ended).await;
+                capture.live = transcript;
+                meeting.transcript_write_failed = !whole;
+            }
+            meeting.has_audio =
+                store::settle_recording(&db, &files, &id, capture.began, complete).await?;
+            let again = plan_after_stop(&meeting).action == AfterStopAction::BatchThenEnhance;
+            if meeting.has_audio && !again {
+                store::text_is_complete(&db, &id).await?;
+            }
+            anyhow::Ok((meeting.has_audio, again.then_some(capture)))
         });
         cx.spawn(async move |recorder, cx| {
             let settled = settled.await;
             let _ = recorder.update(cx, |recorder, cx| {
                 match settled {
-                    Ok(Ok(true)) => cx.emit(RecorderEvent::Recorded { note, capture }),
-                    Ok(Ok(false)) => {
+                    Ok(Ok((_, Some(capture)))) => {
+                        cx.emit(RecorderEvent::Recorded { note, capture });
+                    }
+                    Ok(Ok((true, None))) => {}
+                    Ok(Ok((false, None))) => {
                         cx.emit(RecorderEvent::Trouble(tr("Nothing was recorded.")));
                     }
                     failed => tracing::error!(?failed, "could not list a recording"),
@@ -546,12 +859,45 @@ impl Recorder {
     fn rest(&mut self, cx: &mut Context<Self>) {
         self.phase = Phase::Idle;
         self.note = None;
+        self.live = None;
+        self.unsaved.clear();
+        self.guessed.clear();
         self.ticks = Task::ready(());
         for waiting in self.waiting.drain(..) {
             let _ = waiting.send(());
         }
         cx.notify();
     }
+}
+
+/// Saves the rest of what was said. Says the transcript that has it, when
+/// something was, and whether it has all of it.
+async fn settle(
+    db: &Db,
+    note: &str,
+    journal: LiveTranscriptJournal,
+    ended: u64,
+) -> (Option<String>, bool) {
+    let saved = journal.flush().await;
+    journal.release();
+    let saved = match saved {
+        Ok(saved) => saved,
+        Err(error) => {
+            tracing::error!(error, "could not save what was said");
+            return (None, false);
+        }
+    };
+    if !saved.transcript_created {
+        return (None, saved.error.is_none());
+    }
+    let settled = store::settle_live(db, note, &saved.transcript_id, ended).await;
+    if let Err(error) = &settled {
+        tracing::error!(%error, "could not finish a live transcript");
+    }
+    (
+        Some(saved.transcript_id),
+        saved.error.is_none() && settled.is_ok(),
+    )
 }
 
 fn trouble(code: &str) -> Option<SharedString> {

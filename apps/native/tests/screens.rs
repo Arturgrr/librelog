@@ -1,18 +1,23 @@
 //! Draws the main screens to `LIBRELOG_SCREENS_DIR`, in dark and in light. Does
 //! nothing without it. Needs a graphics driver; a software one is enough.
 
-use std::{path::Path, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    path::Path,
+    rc::Rc,
+    sync::{Arc, mpsc},
+    time::Duration,
+};
 
 use gpui::{
     AnyWindowHandle, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
 };
 use librelog_native::{
-    audio::testing::{FakeSound, serve_speech, write_call},
+    audio::testing::{FakeSound, say_live, serve_live, serve_speech, write_call},
     i18n, launch,
     lock::Locks,
     recorder::{self, recorder},
-    store::{Store, set_setting},
+    store::{Keys, Store, set_setting},
     transcriber::{self, transcriber},
     ui::{
         assets::Assets,
@@ -55,8 +60,11 @@ fn main() {
         }
     });
     let address = serde_json::json!({ "base_url": address.unwrap(), "api_key": "" });
+    let (say, lines) = mpsc::channel();
+    let live = serde_json::json!({ "base_url": serve_live(lines).unwrap(), "api_key": "key" });
     store
         .block_on(|db| async move {
+            set_setting(&db, "ai_provider:stt:custom", live).await?;
             set_setting(&db, "current_stt_provider", "openai_compatible".into()).await?;
             set_setting(&db, "current_stt_model", "whisper".into()).await?;
             set_setting(&db, "ai_provider:stt:openai_compatible", address).await
@@ -72,8 +80,9 @@ fn main() {
     cx.update(|cx| {
         launch::prepare(store, cx).unwrap();
         cx.set_global(Locks::new(Some(Rc::new(|_, _| {}))));
-        recorder::install(Arc::new(FakeSound { works: true }), cx).unwrap();
-        transcriber::install(Arc::new(|_| Ok(None)), cx).unwrap();
+        let keys: Keys = Arc::new(|_| Ok(None));
+        recorder::install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
+        transcriber::install(keys, cx).unwrap();
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
@@ -170,14 +179,42 @@ fn main() {
         press(&mut cx, window, "escape");
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
+        let transcribe_with = |cx: &mut HeadlessAppContext, provider: &'static str| {
+            let store = cx.update(|cx| cx.global::<Store>().clone());
+            store
+                .block_on(|db| async move {
+                    set_setting(&db, "current_stt_provider", provider.into()).await
+                })
+                .unwrap();
+        };
+        transcribe_with(&mut cx, "custom");
         cx.update(|cx| {
             recorder(cx).update(cx, |recorder, cx| recorder.start("s1".into(), cx));
         });
         std::thread::sleep(Duration::from_millis(800));
         picture(&mut cx, "recording");
+        click(&mut cx, window, 682., 24.);
+        for (text, start, sure) in [
+            (
+                "Bom dia, pessoal. A data continua dia 15 de janeiro?",
+                0.,
+                true,
+            ),
+            (
+                "Continua. Falta só o time de lançamento aprovar o texto",
+                1.2,
+                true,
+            ),
+            ("e eu mando a versão final", 2.4, false),
+        ] {
+            say.send(say_live(text, start, sure)).unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(800));
+        picture(&mut cx, "live-transcript");
         cx.update(|cx| recorder(cx).update(cx, |recorder, cx| recorder.stop(cx)));
         std::thread::sleep(Duration::from_millis(800));
         settle(&mut cx);
+        transcribe_with(&mut cx, "openai_compatible");
     }
 }
 

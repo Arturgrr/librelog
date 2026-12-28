@@ -7704,6 +7704,8 @@ dependencies = [
  "db-app",
  "db-core",
  "dictation-core",
+ "futures-util",
+ "listener-core",
  "serde",
  "serde_json",
  "specta",

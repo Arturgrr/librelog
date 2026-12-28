@@ -21,9 +21,11 @@ anlg-db-app = { path = "../../crates/db-app", package = "db-app" }
 anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
 anlg-dictation-core = { path = "../../crates/dictation-core", package = "dictation-core" }
 anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
+anlg-embedding = { path = "../../crates/embedding", package = "embedding" }
 anlg-language = { path = "../../crates/language", package = "language" }
 anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
+anlg-meeting-runtime = { path = "../../crates/meeting-runtime", package = "meeting-runtime" }
 anlg-meeting-transcripts = { path = "../../crates/meeting-transcripts", package = "meeting-transcripts" }
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }
 anlg-secure-store = { path = "../../crates/secure-store", package = "secure-store" }
@@ -31,6 +33,8 @@ anlg-settings-core = { path = "../../crates/settings-core", package = "settings-
 anlg-storage = { path = "../../crates/storage", package = "storage" }
 anlg-template-app = { path = "../../crates/template-app", package = "template-app" }
 anlg-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
+anlg-transcribe-soniqo = { path = "../../crates/transcribe-soniqo", package = "transcribe-soniqo" }
+anlg-transcribe-speechanalyzer = { path = "../../crates/transcribe-speechanalyzer", package = "transcribe-speechanalyzer" }
 anlg-transcript = { path = "../../crates/transcript", package = "transcript" }
 anlg-transcription-core = { path = "../../crates/transcription-core", package = "transcription-core" }
 anyhow = "1"
@@ -59,6 +63,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"], optional = true }
 unic-langid = "0.9"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"
@@ -75,7 +80,7 @@ gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe
 
 [features]
 # What the picture and flow tests need from the crate.
-test-support = []
+test-support = ["dep:tungstenite"]
 
 [[test]]
 name = "screens"
@@ -85,6 +90,7 @@ required-features = ["test-support"]
 [dev-dependencies]
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["test-support"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit", "test-support"] }
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 
 [profile.dev.package."*"]
 opt-level = 1

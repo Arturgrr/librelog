@@ -81,7 +81,7 @@ pub fn install(keys: Keys, cx: &mut App) -> anyhow::Result<()> {
     let transcriber = cx.new(|cx| {
         cx.subscribe(&recorder(cx), |this: &mut Transcriber, _, event, cx| {
             if let RecorderEvent::Recorded { note, capture } = event {
-                this.start(note.clone(), Some(*capture), cx);
+                this.start(note.clone(), Some(capture.clone()), cx);
             }
         })
         .detach();
