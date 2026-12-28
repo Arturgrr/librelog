@@ -27,6 +27,7 @@ struct Inner {
     system: FontSystem,
     cache: SwashCache,
     family: Option<String>,
+    weight: Weight,
 }
 
 /// A line of text from x 0, with its baseline at y 0.
@@ -58,16 +59,23 @@ impl Fonts {
                     .any(|face| face.families.iter().any(|(name, _)| name == family))
             })
             .map(str::to_owned);
+        let weight = bold(&db, family.as_deref());
         let locale = sys_locale::get_locale().unwrap_or_else(|| "en-US".into());
         Self(Arc::new(Mutex::new(Inner {
             system: FontSystem::new_with_locale_and_db(locale, db),
             cache: SwashCache::new(),
             family,
+            weight,
         })))
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The name of the font, for an input that writes the same text.
+    pub fn family(&self) -> Option<String> {
+        self.lock().family.clone()
     }
 
     /// The width of a line of text at a size in pixels.
@@ -78,6 +86,23 @@ impl Fonts {
     pub(crate) fn line(&self, text: &str, px: f64) -> Line {
         self.lock().line(text, px)
     }
+}
+
+/// Some fonts call another weight bold, and a family without the very weight
+/// that is asked for gives its place to another one. Variable fonts, listed by
+/// their regular weight, have them all.
+fn bold(db: &fontdb::Database, family: Option<&str>) -> Weight {
+    db.faces()
+        .filter(|face| face.style == fontdb::Style::Normal)
+        .filter(|face| {
+            face.families
+                .iter()
+                .any(|(name, _)| Some(name.as_str()) == family)
+        })
+        .map(|face| face.weight)
+        .filter(|weight| *weight >= Weight::SEMIBOLD)
+        .min_by_key(|weight| weight.0.abs_diff(Weight::BOLD.0))
+        .unwrap_or(Weight::BOLD)
 }
 
 fn width(buffer: &Buffer) -> f64 {
@@ -99,7 +124,7 @@ impl Inner {
         };
         let attrs = Attrs::new()
             .family(family)
-            .weight(Weight::BOLD)
+            .weight(self.weight)
             .cache_key_flags(CacheKeyFlags::DISABLE_HINTING);
         let mut buffer = Buffer::new(&mut self.system, Metrics::new(px, px * 1.2));
         buffer.set_wrap(Wrap::None);
@@ -186,6 +211,22 @@ pub(crate) fn test_fonts() -> Fonts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asks_for_the_bold_that_the_family_has() {
+        let mut db = fontdb::Database::new();
+        let add = |db: &mut fontdb::Database, file: &[u8]| db.load_font_data(file.to_vec());
+        add(
+            &mut db,
+            include_bytes!("../../../apps/native/assets/fonts/Inter_400Regular.ttf"),
+        );
+        assert_eq!(bold(&db, Some("Inter")), Weight::BOLD);
+        add(
+            &mut db,
+            include_bytes!("../../../apps/native/assets/fonts/Inter_600SemiBold.ttf"),
+        );
+        assert_eq!(bold(&db, Some("Inter")), Weight::SEMIBOLD);
+    }
 
     #[test]
     fn measures_text_in_proportion_to_its_size() {

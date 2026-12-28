@@ -1,8 +1,9 @@
 use std::collections::VecDeque;
+use std::io::Cursor;
 use std::path::Path as FilePath;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use image::{ImageDecoder, ImageReader, RgbaImage};
+use image::{ImageDecoder, ImageFormat, ImageReader, RgbaImage};
 use tiny_skia::{
     BlendMode, FillRule, FilterQuality, GradientStop, IntSize, LineCap, LineJoin, LinearGradient,
     Mask, Paint, Path, PathBuilder, Pattern, Pixmap, PixmapPaint, PremultipliedColorU8, Shader,
@@ -12,9 +13,9 @@ use tiny_skia::{
 use crate::backdrop::{SHADOW_ALPHA, SHADOW_BLUR, SHADOW_DROP};
 use crate::geometry::round;
 use crate::{
-    Backdrop, BoxKind, Color, Doc, Fonts, Mark, MarkId, Point, Rect, SegmentKind, Shape,
-    StrokeKind, arrow_head, counter_radius, gradient_ends, pixel_block, smooth_points,
-    text_line_height, text_px,
+    Backdrop, BoxKind, Color, Doc, Fonts, Mark, Point, Rect, SegmentKind, Shape, StrokeKind,
+    arrow_head, counter_radius, gradient_ends, pixel_block, smooth_points, text_line_height,
+    text_px,
 };
 
 const HIGHLIGHTER_ALPHA: f32 = 0.4;
@@ -29,10 +30,20 @@ pub struct Layer {
     pub doc: Arc<Doc>,
     pub region: Rect,
     pub pixels: f64,
-    /// The text being typed, which its input shows.
-    pub hidden: Option<MarkId>,
     /// While cropping, the whole picture shows and its background doesn't.
     pub cropping: bool,
+}
+
+impl Layer {
+    /// Whether [`render_backdrop`] draws the same for both.
+    pub fn has_backdrop_of(&self, other: &Self) -> bool {
+        self.region == other.region
+            && self.pixels == other.pixels
+            && self.cropping == other.cropping
+            && self.doc.backdrop == other.doc.backdrop
+            && self.doc.aspect == other.doc.aspect
+            && self.doc.kept() == other.doc.kept()
+    }
 }
 
 /// Draws the marks of a picture.
@@ -51,6 +62,13 @@ pub fn load_backdrop(path: &FilePath) -> image::ImageResult<RgbaImage> {
     let mut picture = image::DynamicImage::from_decoder(decoder)?;
     picture.apply_orientation(orientation);
     Ok(picture.into_rgba8())
+}
+
+/// The bytes of a PNG file.
+pub fn to_png(picture: &RgbaImage) -> image::ImageResult<Vec<u8>> {
+    let mut bytes = Cursor::new(Vec::new());
+    picture.write_to(&mut bytes, ImageFormat::Png)?;
+    Ok(bytes.into_inner())
 }
 
 /// The background of `layer.doc` and the picture's shadow on it, to go under
@@ -111,9 +129,7 @@ impl Renderer {
         }
         let measure = |text: &str, px| self.fonts.measure(text, px);
         for mark in doc.marks_in(layer.region, &measure) {
-            if Some(mark.id) != layer.hidden {
-                self.draw_mark(&mut canvas, mark, doc.scale);
-            }
+            self.draw_mark(&mut canvas, mark, doc.scale);
         }
         canvas.into_image()
     }
@@ -975,7 +991,6 @@ mod tests {
             doc: doc.clone(),
             region,
             pixels: 1.0,
-            hidden: None,
             cropping: false,
         };
         let outer = doc.backdrop.outer(doc.kept(), &doc.aspect);
@@ -1000,25 +1015,22 @@ mod tests {
     }
 
     #[test]
-    fn hides_the_text_being_typed_and_scales() {
+    fn draws_a_part_scaled() {
         let picture = white(100, 100);
         let doc = Arc::new(doc(
             &picture,
             [(RED, boxed(BoxKind::Rect, Rect::new(20.0, 20.0, 60.0, 60.0)))],
         ));
         let renderer = renderer(picture);
-        let mut layer = Layer {
+        let layer = Layer {
             region: Rect::new(10.0, 10.0, 50.0, 25.0),
             pixels: 2.0,
-            hidden: None,
             cropping: false,
-            doc: doc.clone(),
+            doc,
         };
         let marks = renderer.render_marks(&layer);
         assert_eq!(marks.dimensions(), (100, 50));
         assert_eq!(marks.get_pixel(17, 40).0, [255, 59, 48, 255]);
         assert_eq!(marks.get_pixel(14, 40).0, [0; 4]);
-        layer.hidden = Some(doc.marks[0].id);
-        assert!(renderer.render_marks(&layer).iter().all(|byte| *byte == 0));
     }
 }

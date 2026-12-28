@@ -167,6 +167,10 @@ pub const SELECTION: Color = Color(0x007aff);
 /// The black over what a crop leaves out.
 pub const CROP_DIM: f32 = 0.55;
 
+/// How far around the stage layers go, so that moving the picture a little
+/// doesn't show where they end.
+const MARGIN: f64 = 96.0;
+
 /// Where the text being typed goes on the stage, in its pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextBox {
@@ -282,6 +286,11 @@ impl Editor {
         self.seen.confirm_close
     }
 
+    /// A button is held on the canvas.
+    pub fn is_dragging(&self) -> bool {
+        self.interaction.is_some()
+    }
+
     /// Between [`Editor::run`] and [`Editor::finish`].
     pub fn is_running(&self) -> bool {
         self.running
@@ -369,6 +378,7 @@ impl Editor {
     /// The marks to draw with [`crate::Renderer::render_marks`], for a window
     /// with `dpr` pixels per point; put the result at
     /// [`View::rect_to_stage`] of its region. `None` when they are out of view.
+    /// The text being typed is one of them, so its input shows only the caret.
     pub fn marks_layer(&self, dpr: f64) -> Option<Layer> {
         let doc = self.doc();
         let shown = if self.is_cropping() {
@@ -376,22 +386,42 @@ impl Editor {
         } else {
             doc.kept()
         };
-        self.layer(shown, dpr)
+        self.layer(self.typed(), shown, dpr)
+    }
+
+    fn typed(&self) -> Arc<Doc> {
+        let doc = self.doc();
+        let Some(edit) = &self.seen.text_edit else {
+            return doc.clone();
+        };
+        let mark = Mark {
+            id: edit.id.unwrap_or_default(),
+            style: edit.style,
+            shape: Shape::Text {
+                at: edit.at,
+                text: edit.text.clone(),
+            },
+        };
+        Arc::new(match edit.id {
+            Some(_) => doc.with_replaced(mark),
+            None => doc.with_mark(mark),
+        })
     }
 
     /// The same for [`crate::render_backdrop`]; `None` too without a background.
     pub fn backdrop_layer(&self, dpr: f64) -> Option<Layer> {
         (!self.is_cropping() && self.doc().backdrop.is_shown())
-            .then(|| self.layer(self.region(), dpr))
+            .then(|| self.layer(self.doc().clone(), self.region(), dpr))
             .flatten()
     }
 
-    /// The part of `shown` on the stage, out to whole pixels of the window.
-    fn layer(&self, shown: Rect, dpr: f64) -> Option<Layer> {
+    /// The part of `shown` on the stage and [`MARGIN`] around it, out to whole
+    /// pixels of the window.
+    fn layer(&self, doc: Arc<Doc>, shown: Rect, dpr: f64) -> Option<Layer> {
         let (view, stage) = (self.view(), self.seen.stage);
         let shown = view.rect_to_stage(shown);
         let out = |start: f64, end: f64, size: f64| {
-            let (start, end) = (start.max(0.0) * dpr, end.min(size) * dpr);
+            let (start, end) = (start.max(-MARGIN) * dpr, end.min(size + MARGIN) * dpr);
             (start.floor() / dpr, end.ceil() / dpr)
         };
         let (left, right) = out(shown.x, shown.right(), stage.width);
@@ -402,10 +432,9 @@ impl Editor {
         let from = view.to_image(Point::new(left, top));
         let to = view.to_image(Point::new(right, bottom));
         Some(Layer {
-            doc: self.doc().clone(),
+            doc,
             region: Rect::between(from, to),
             pixels: view.zoom * dpr,
-            hidden: self.seen.text_edit.as_ref().and_then(|edit| edit.id),
             cropping: self.is_cropping(),
         })
     }
@@ -1242,8 +1271,12 @@ mod tests {
         press(&mut editor, "v", PLAIN);
         editor.double_click(at(420.0, 400.0));
         assert_eq!(editor.text_edit().unwrap().text, "Hello");
-        let id = editor.doc().marks[0].id;
-        assert_eq!(editor.marks_layer(1.0).unwrap().hidden, Some(id));
+        editor.update_text("Bye");
+        let marks = editor.marks_layer(1.0).unwrap().doc.marks.clone();
+        assert!(
+            matches!(&marks[..], [mark] if mark.id == editor.doc().marks[0].id
+            && matches!(&mark.shape, Shape::Text { text, .. } if text == "Bye"))
+        );
         editor.update_text(" ");
         // A press outside only ends the typing.
         editor.pointer_down(at(1000.0, 800.0), Button::Left);
@@ -1321,8 +1354,11 @@ mod tests {
         assert!(editor.backdrop_layer(2.0).is_none());
         editor.zoom_by(16.0, None);
         let part = editor.marks_layer(2.0).unwrap();
-        assert_eq!(part.region.width * part.pixels, 848.0 * 2.0);
+        assert_eq!(
+            part.region.width * part.pixels,
+            (848.0 + 2.0 * MARGIN) * 2.0
+        );
         let place = editor.view().rect_to_stage(part.region);
-        assert!(place.x.abs() < 1e-9 && place.y.abs() < 1e-9);
+        assert!((place.x + MARGIN).abs() < 1e-9 && (place.y + MARGIN).abs() < 1e-9);
     }
 }
