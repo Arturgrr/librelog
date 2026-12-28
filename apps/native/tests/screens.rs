@@ -14,8 +14,9 @@ use std::{
 
 use anlg_dictation_engine::hud::{HudAppearance, HudEvent, HudPosition};
 use gpui::{
-    AnyWindowHandle, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
+    AnyWindowHandle, App, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Task, WindowHandle, point, px,
+    size,
 };
 use librelog_native::{
     audio::testing::{
@@ -32,7 +33,10 @@ use librelog_native::{
         assets::Assets,
         theme::{Appearance, set_appearance},
     },
-    views::Shell,
+    views::{
+        Shell,
+        capture_editor::{EditorWindow, Source},
+    },
 };
 
 /// How far down the list the locked note is.
@@ -294,6 +298,7 @@ fn main() {
         settle(&mut cx);
         transcribe_with(&mut cx, "openai_compatible");
         dictation(&mut cx, appearance, out);
+        capture_editor(&mut cx, appearance, out);
     }
 }
 
@@ -427,6 +432,101 @@ fn dictation(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
     }
 }
 
+/// The editor of a captured picture, on one of the pictures of before.
+fn capture_editor(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
+    let source = Source {
+        path: out.join("tasks-light.png"),
+        scale: 2.,
+        close_after_copy: false,
+    };
+    if !source.path.exists() {
+        std::fs::copy(out.join("tasks-dark.png"), &source.path).unwrap();
+    }
+    let window = cx
+        .open_window(size(px(1100.), px(760.)), |window, cx| {
+            let target = Rc::new(|_, _: &mut App| Task::ready(Ok(())));
+            cx.new(|cx| EditorWindow::new(source, target, window, cx))
+        })
+        .unwrap();
+    cx.update_window(window.into(), |_, window, _| window.activate_window())
+        .unwrap();
+    let drag = |cx: &mut HeadlessAppContext, from: (f32, f32), to: (f32, f32)| {
+        let button = MouseButton::Left;
+        let inputs = [
+            PlatformInput::MouseDown(MouseDownEvent {
+                button,
+                position: point(px(from.0), px(from.1)),
+                click_count: 1,
+                ..Default::default()
+            }),
+            PlatformInput::MouseMove(MouseMoveEvent {
+                position: point(px(to.0), px(to.1)),
+                pressed_button: Some(button),
+                ..Default::default()
+            }),
+            PlatformInput::MouseUp(MouseUpEvent {
+                button,
+                position: point(px(to.0), px(to.1)),
+                click_count: 1,
+                ..Default::default()
+            }),
+        ];
+        for input in inputs {
+            cx.update_window(window.into(), |_, window, cx| {
+                window.draw(cx).clear(cx);
+                window.dispatch_event(input, cx);
+            })
+            .unwrap();
+        }
+        settle(cx);
+    };
+    let picture = |cx: &mut HeadlessAppContext, name: &str| {
+        settle(cx);
+        capture(
+            cx,
+            window,
+            &out.join(format!("capture-editor{name}-{}.png", appearance.name())),
+        );
+    };
+    settle(cx);
+    picture(cx, "");
+    for (tool, from, to) in [
+        ("a", (640., 420.), (480., 330.)),
+        ("r", (340., 250.), (560., 300.)),
+        ("o", (620., 180.), (800., 260.)),
+        ("h", (350., 470.), (560., 470.)),
+        ("x", (640., 480.), (860., 560.)),
+        ("n", (700., 340.), (700., 340.)),
+        ("n", (760., 340.), (760., 340.)),
+    ] {
+        press(cx, window, tool);
+        drag(cx, from, to);
+    }
+    press(cx, window, "v");
+    click(cx, window, 340., 275.);
+    picture(cx, "-marks");
+    press(cx, window, "t");
+    click(cx, window, 640., 620.);
+    for key in ["shift-o", "l", "h", "e", "space", "i", "s", "t", "o"] {
+        press(cx, window, key);
+    }
+    picture(cx, "-text");
+    press(cx, window, "escape c");
+    drag(cx, (250., 150.), (900., 600.));
+    picture(cx, "-crop");
+    press(cx, window, "enter");
+    click(cx, window, 730., 22.);
+    settle(cx);
+    click(cx, window, 876., 203.);
+    picture(cx, "-background");
+    click(cx, window, 900., 98.);
+    picture(cx, "-shapes");
+    press(cx, window, "escape ctrl-w");
+    picture(cx, "-discard");
+    cx.update_window(window.into(), |_, window, _| window.remove_window())
+        .unwrap();
+}
+
 fn settle(cx: &mut HeadlessAppContext) {
     for _ in 0..20 {
         cx.advance_clock(Duration::from_millis(50));
@@ -442,15 +542,15 @@ fn capture(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, path
     cx.capture_screenshot(window).unwrap().save(path).unwrap();
 }
 
-fn click(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32) {
+fn click(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, x: f32, y: f32) {
     press_mouse(cx, window, MouseButton::Left, Modifiers::default(), x, y);
 }
 
-fn right_click(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32) {
+fn right_click(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, x: f32, y: f32) {
     press_mouse(cx, window, MouseButton::Right, Modifiers::default(), x, y);
 }
 
-fn hover(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32) {
+fn hover(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, x: f32, y: f32) {
     let moved = PlatformInput::MouseMove(MouseMoveEvent {
         position: point(px(x), px(y)),
         pressed_button: None,
@@ -465,12 +565,13 @@ fn hover(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f3
 
 fn press_mouse(
     cx: &mut HeadlessAppContext,
-    window: WindowHandle<Shell>,
+    window: impl Into<AnyWindowHandle>,
     button: MouseButton,
     modifiers: Modifiers,
     x: f32,
     y: f32,
 ) {
+    let window = window.into();
     let position = point(px(x), px(y));
     for input in [
         PlatformInput::MouseDown(MouseDownEvent {
@@ -487,7 +588,7 @@ fn press_mouse(
             click_count: 1,
         }),
     ] {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.draw(cx).clear(cx);
             window.dispatch_event(input, cx);
         })
@@ -497,10 +598,11 @@ fn press_mouse(
     settle(cx);
 }
 
-fn press(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, keys: &'static str) {
+fn press(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, keys: &'static str) {
+    let window = window.into();
     for key in keys.split(' ') {
         let stroke = Keystroke::parse(key).unwrap();
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.draw(cx).clear(cx);
             window.dispatch_keystroke(stroke, cx);
         })

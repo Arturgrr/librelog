@@ -437,6 +437,7 @@ pub struct TextInput {
     breadcrumb: bool,
     editor_keys: bool,
     muted: bool,
+    ink: Option<(gpui::Hsla, gpui::Hsla)>,
     read_only: bool,
     text_size: Pixels,
     rows: Vec<(Range<usize>, Point<Pixels>, WrappedLine)>,
@@ -480,6 +481,7 @@ impl TextInput {
             breadcrumb: false,
             editor_keys: false,
             muted: false,
+            ink: None,
             read_only: false,
             text_size: px(14.),
             rows: Vec::new(),
@@ -562,6 +564,12 @@ impl TextInput {
     pub fn muted(mut self) -> Self {
         self.muted = true;
         self
+    }
+
+    /// The colors of the text and of the caret, instead of the theme's. For a
+    /// multiline input.
+    pub fn set_ink(&mut self, text: gpui::Hsla, caret: gpui::Hsla) {
+        self.ink = Some((text, caret));
     }
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
@@ -1949,7 +1957,7 @@ impl TextInput {
             color: if showing_placeholder || (self.muted && !self.focus.is_focused(window)) {
                 colors.muted_foreground
             } else {
-                colors.foreground
+                self.ink.map_or(colors.foreground, |(text, _)| text)
             },
             background_color: None,
             underline: None,
@@ -1963,7 +1971,7 @@ impl TextInput {
                 self.buffer.marked.clone()
             },
             base,
-            colors.foreground,
+            self.ink.map_or(colors.foreground, |(_, caret)| caret),
         );
         let wrap_width = (bounds.size.width > px(0.)).then_some(bounds.size.width);
         let lines = window
@@ -2066,7 +2074,7 @@ impl TextInput {
                 if let Some(caret) = caret {
                     window.paint_quad(fill(
                         Bounds::new(caret, size(px(1.), line_height)),
-                        colors.foreground,
+                        self.ink.map_or(colors.foreground, |(_, caret)| caret),
                     ));
                 }
             }

@@ -1,4 +1,5 @@
 mod calendar;
+pub mod capture_editor;
 mod contact_page;
 mod contacts;
 mod dialog;

@@ -35,7 +35,7 @@ use futures::{StreamExt as _, channel::mpsc};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 use tokio::runtime::Runtime;
 
-pub use desktop::{Desktop, Insertion, ThisComputer};
+pub use desktop::{Desktop, Insertion, ThisComputer, copy_picture};
 pub use shortcuts::{GlobalKeys, Hold, Keyboard};
 
 use crate::{

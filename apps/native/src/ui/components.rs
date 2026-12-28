@@ -24,7 +24,7 @@ pub fn icon(name: &'static str, size: Pixels, color: Hsla) -> Svg {
 
 /// The edge of a raised neutral control, as `--elevation-button-neutral`. It is a
 /// border because a shadow would show through the see-through dark surface.
-fn raise<E: Styled>(view: E, window: &Window) -> E {
+pub fn raise<E: Styled>(view: E, window: &Window) -> E {
     let dark = is_dark(window);
     let view =
         view.border(px(0.5))

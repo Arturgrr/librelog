@@ -1439,6 +1439,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "capture-editor"
+version = "0.1.0"
+dependencies = [
+ "cosmic-text",
+ "image",
+ "serde",
+ "sys-locale",
+ "tiny-skia",
+]
+
+[[package]]
 name = "cast"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5105,6 +5116,7 @@ dependencies = [
  "audio-actual",
  "audio-utils",
  "base64 0.22.1",
+ "capture-editor",
  "chrono",
  "db-app",
  "db-core",

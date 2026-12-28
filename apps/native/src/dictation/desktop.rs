@@ -61,16 +61,32 @@ static CLIPBOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
 async fn with_clipboard<T: Send + 'static>(
     work: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error> + Send + 'static,
 ) -> anyhow::Result<T> {
-    tokio::task::spawn_blocking(move || {
-        let mut kept = CLIPBOARD.lock().unwrap_or_else(PoisonError::into_inner);
-        let clipboard = match &mut *kept {
-            Some(clipboard) => clipboard,
-            none => none.insert(arboard::Clipboard::new()?),
-        };
-        Ok(work(clipboard)?)
-    })
-    .await
-    .context("use the clipboard")?
+    tokio::task::spawn_blocking(move || use_clipboard(work))
+        .await
+        .context("use the clipboard")?
+}
+
+fn use_clipboard<T>(
+    work: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>,
+) -> anyhow::Result<T> {
+    let mut kept = CLIPBOARD.lock().unwrap_or_else(PoisonError::into_inner);
+    let clipboard = match &mut *kept {
+        Some(clipboard) => clipboard,
+        none => none.insert(arboard::Clipboard::new()?),
+    };
+    Ok(work(clipboard)?)
+}
+
+/// GPUI's own clipboard takes no pictures on Wayland. Takes a while: not for
+/// the main thread.
+pub fn copy_picture(picture: image::RgbaImage) -> anyhow::Result<()> {
+    let (width, height) = picture.dimensions();
+    let picture = arboard::ImageData {
+        width: width as usize,
+        height: height as usize,
+        bytes: picture.into_raw().into(),
+    };
+    use_clipboard(|clipboard| clipboard.set_image(picture))
 }
 
 impl Desktop for ThisComputer {

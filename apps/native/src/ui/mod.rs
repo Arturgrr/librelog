@@ -7,4 +7,5 @@ pub mod input;
 pub mod template_icon;
 pub mod text;
 pub mod theme;
+pub mod tooltip;
 pub mod wrapped_text;

@@ -17,6 +17,7 @@ too_many_arguments = "allow"
 anlg-audio = { path = "../../crates/audio", package = "audio" }
 anlg-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
 anlg-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" }
+anlg-capture-editor = { path = "../../crates/capture-editor", package = "capture-editor" }
 anlg-db-app = { path = "../../crates/db-app", package = "db-app" }
 anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
 anlg-dictation-core = { path = "../../crates/dictation-core", package = "dictation-core" }
