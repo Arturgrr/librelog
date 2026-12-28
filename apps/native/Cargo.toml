@@ -55,10 +55,10 @@ harness = false
 required-features = ["test-support"]
 
 [dev-dependencies]
-tempfile = "3"
-image = { version = "0.25", default-features = false, features = ["png"] }
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["test-support"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit", "test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"
 
 [profile.dev.package."*"]
 opt-level = 1
