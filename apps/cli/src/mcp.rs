@@ -1602,22 +1602,14 @@ impl LibrelogMcpServer {
     )]
     async fn get_agent_profile(&self) -> std::result::Result<CallToolResult, McpError> {
         let mut connection = self.db.pool().acquire().await.map_err(internal_error)?;
-        let profile = crate::settings::text(
-            &mut connection,
-            "agent_profile_doc",
-            &["automations", "agent_profile_doc"],
-        )
-        .await
-        .map_err(internal_error)?
-        .unwrap_or_default();
-        let updated_at = crate::settings::text(
-            &mut connection,
-            "agent_profile_updated_at",
-            &["automations", "agent_profile_updated_at"],
-        )
-        .await
-        .map_err(internal_error)?
-        .filter(|value| !value.is_empty());
+        let profile = crate::settings::text(&mut connection, "agent_profile_doc")
+            .await
+            .map_err(internal_error)?
+            .unwrap_or_default();
+        let updated_at = crate::settings::text(&mut connection, "agent_profile_updated_at")
+            .await
+            .map_err(internal_error)?
+            .filter(|value| !value.is_empty());
         structured(&AgentProfile {
             profile,
             updated_at,
@@ -1640,14 +1632,10 @@ impl LibrelogMcpServer {
         Parameters(input): Parameters<SearchKnowledgeBaseInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
         let mut connection = self.db.pool().acquire().await.map_err(internal_error)?;
-        let stored = crate::settings::text(
-            &mut connection,
-            "knowledge_base_topics",
-            &["automations", "knowledge_base_topics"],
-        )
-        .await
-        .map_err(internal_error)?
-        .unwrap_or_default();
+        let stored = crate::settings::text(&mut connection, "knowledge_base_topics")
+            .await
+            .map_err(internal_error)?
+            .unwrap_or_default();
         let topics: Vec<KnowledgeTopic> = serde_json::from_str(&stored).unwrap_or_default();
         structured(&KnowledgeBase {
             topics: search_knowledge(

@@ -3051,6 +3051,7 @@ dependencies = [
  "ractor",
  "serde",
  "serde_json",
+ "settings-core",
  "specta",
  "specta-typescript",
  "sqlx",
@@ -7113,6 +7114,7 @@ dependencies = [
  "schemars 1.2.1",
  "serde",
  "serde_json",
+ "settings-core",
  "sha2 0.11.0",
  "sqlx",
  "tempfile",
@@ -9777,6 +9779,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "settings-core",
  "specta",
 ]
 
@@ -11791,6 +11794,14 @@ dependencies = [
  "sqlx",
  "thiserror 2.0.18",
  "tokio",
+]
+
+[[package]]
+name = "settings-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -13859,6 +13870,7 @@ dependencies = [
  "managed-policy",
  "serde",
  "serde_json",
+ "settings-core",
  "specta",
  "specta-typescript",
  "sqlx",

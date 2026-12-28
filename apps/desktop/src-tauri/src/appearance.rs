@@ -9,14 +9,28 @@ pub struct AppAppearanceSettings {
     pub start_in_tray: bool,
 }
 
+impl AppAppearanceSettings {
+    fn from_document(document: &serde_json::Value) -> Self {
+        let is_on = |key| {
+            let setting = anlg_settings_core::setting(key);
+            setting
+                .in_old_file(document)
+                .and_then(serde_json::Value::as_bool)
+                .or_else(|| setting.default_value()?.as_bool())
+                .unwrap_or_default()
+        };
+        Self {
+            show_app_in_dock: is_on("show_app_in_dock"),
+            show_tray_icon: is_on("show_tray_icon"),
+            hide_windows_from_screen_share: is_on("hide_windows_from_screen_share"),
+            start_in_tray: is_on("start_in_tray"),
+        }
+    }
+}
+
 impl Default for AppAppearanceSettings {
     fn default() -> Self {
-        Self {
-            show_app_in_dock: true,
-            show_tray_icon: true,
-            hide_windows_from_screen_share: false,
-            start_in_tray: false,
-        }
+        Self::from_document(&serde_json::Value::Null)
     }
 }
 
@@ -35,24 +49,5 @@ where
         return AppAppearanceSettings::default();
     };
 
-    let general = settings.get("general").and_then(|value| value.as_object());
-
-    AppAppearanceSettings {
-        show_app_in_dock: general
-            .and_then(|section| section.get("show_app_in_dock"))
-            .and_then(|value| value.as_bool())
-            .unwrap_or(true),
-        show_tray_icon: general
-            .and_then(|section| section.get("show_tray_icon"))
-            .and_then(|value| value.as_bool())
-            .unwrap_or(true),
-        hide_windows_from_screen_share: general
-            .and_then(|section| section.get("hide_windows_from_screen_share"))
-            .and_then(|value| value.as_bool())
-            .unwrap_or(false),
-        start_in_tray: general
-            .and_then(|section| section.get("start_in_tray"))
-            .and_then(|value| value.as_bool())
-            .unwrap_or(false),
-    }
+    AppAppearanceSettings::from_document(&settings)
 }

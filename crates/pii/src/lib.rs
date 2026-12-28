@@ -33,17 +33,14 @@ pub enum Kind {
 
 /// The app's setting that holds the chosen kinds, as the text of a JSON array.
 pub const SETTING: &str = "privacy_redact_kinds";
-/// The kinds hidden until the person chooses: `apps/desktop/src/settings/schema.ts` has the same.
-pub const DEFAULT_KINDS: [Kind; 3] = [Kind::Cards, Kind::Documents, Kind::Secrets];
 
-/// The kinds a stored setting asks for. One that can't be read is an error: the caller must then
+/// The kinds a stored setting asks for, or the setting's default without one. One that can't be read is an error: the caller must then
 /// not send, rather than send everything.
 pub fn kinds_from_setting(value: Option<&str>) -> Result<Vec<Kind>, String> {
-    match value {
-        None => Ok(DEFAULT_KINDS.to_vec()),
-        Some(text) => serde_json::from_str(text)
-            .map_err(|error| format!("the setting for hiding private data can't be read: {error}")),
-    }
+    let default = anlg_settings_core::setting(SETTING).default_value();
+    let value = value.or(default.as_ref().and_then(|value| value.as_str()));
+    serde_json::from_str(value.unwrap_or_default())
+        .map_err(|error| format!("the setting for hiding private data can't be read: {error}"))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

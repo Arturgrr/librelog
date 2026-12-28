@@ -132,12 +132,7 @@ pub async fn history(
         .acquire()
         .await
         .map_err(|error| Error::operation("read dictation history", error.to_string()))?;
-    let retention = settings::text(
-        &mut connection,
-        "dictation_history_retention",
-        &["dictation", "history_retention"],
-    )
-    .await?;
+    let retention = settings::text(&mut connection, "dictation_history_retention").await?;
     // Entries the app has not purged yet but would no longer show.
     let mut rows: Vec<Dictation> = sqlx::query_as(
         "SELECT id, created_at, duration_ms, target_app_name, target_app_id, provider,

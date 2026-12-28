@@ -20,6 +20,7 @@ import {
   LEGACY_SETTINGS_ID,
 } from "~/settings/legacy-snapshots";
 import {
+  JSON_ARRAY_SETTING_KEYS,
   SETTING_DEFINITIONS,
   SYNCED_SETTING_KEYS,
   type SettingKey,
@@ -58,23 +59,6 @@ const EMPTY_STORED_SETTINGS: StoredSettingValues = {
   values: {},
   hasValues: new Set(),
 };
-const JSON_ARRAY_KEYS = new Set<SettingKey>([
-  "dictation_shortcuts",
-  "dictation_shortcut_modes",
-  "spoken_languages",
-  "personalization_dictionary_terms",
-  "personalization_dictionary_sounds_like",
-  "personalization_dictionary_disabled",
-  "ignored_platforms",
-  "included_platforms",
-  "dictation_send_after_paste_apps",
-  "dictation_filler_words",
-  "dictation_custom_symbols",
-  "dictation_shift_enter_apps",
-  "dictation_history_excluded_apps",
-  "auto_record_meeting_apps",
-  "microphone_priority",
-]);
 const LEGACY_SUMMARY_TEMPLATE_TOKEN = /\{\{\s*template\s*\}\}/g;
 const LEGACY_DEFAULT_SUMMARY_INSTRUCTION =
   "Use the selected summary template for the summary structure and section headings.";
@@ -474,7 +458,7 @@ function normalizeSettingValue(
     return normalizeAudioRetention(value, undefined) ?? INVALID;
   }
 
-  if (JSON_ARRAY_KEYS.has(key)) {
+  if (JSON_ARRAY_SETTING_KEYS.has(key)) {
     if (Array.isArray(value)) return JSON.stringify(value);
     if (typeof value !== "string") return INVALID;
     try {

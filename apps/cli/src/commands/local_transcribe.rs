@@ -62,9 +62,7 @@ pub(crate) async fn ai_setting(
     connection: &mut sqlx::SqliteConnection,
     id: &str,
 ) -> Result<String> {
-    Ok(settings::text(connection, id, &["ai", id])
-        .await?
-        .unwrap_or_default())
+    Ok(settings::text(connection, id).await?.unwrap_or_default())
 }
 
 #[derive(Debug, Default)]

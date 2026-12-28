@@ -170,6 +170,7 @@ anlg-screen-movie = { path = "crates/screen-movie", package = "screen-movie" }
 anlg-screen-ocr = { path = "crates/screen-ocr", package = "screen-ocr" }
 anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }
 anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
+anlg-settings-core = { path = "crates/settings-core", package = "settings-core" }
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }
 anlg-storage = { path = "crates/storage", package = "storage" }
 anlg-summary = { path = "crates/summary", package = "summary" }

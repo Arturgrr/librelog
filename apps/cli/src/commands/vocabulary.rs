@@ -79,27 +79,9 @@ fn spellings_of(value: &Value) -> impl Iterator<Item = &str> {
 impl Stored {
     pub async fn load(connection: &mut sqlx::SqliteConnection) -> Result<Self> {
         Ok(Self {
-            terms: crate::settings::array(
-                connection,
-                TERMS,
-                &["personalization", "dictionary_terms"],
-                true,
-            )
-            .await?,
-            sounds_like: crate::settings::array(
-                connection,
-                SOUNDS_LIKE,
-                &["personalization", "dictionary_sounds_like"],
-                true,
-            )
-            .await?,
-            replacements: crate::settings::array(
-                connection,
-                REPLACEMENTS,
-                &["personalization", "dictionary_replacements"],
-                false,
-            )
-            .await?,
+            terms: crate::settings::array(connection, TERMS).await?,
+            sounds_like: crate::settings::array(connection, SOUNDS_LIKE).await?,
+            replacements: crate::settings::array(connection, REPLACEMENTS).await?,
         })
     }
 

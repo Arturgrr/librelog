@@ -50,6 +50,7 @@ vi.mock("~/db", () => ({
   useLiveQuery: vi.fn(() => ({ data: undefined })),
 }));
 
+import normalizeCases from "./normalize.cases.gen.json";
 import {
   getStoredSettingValues,
   initializeApplicationSettings,
@@ -59,6 +60,7 @@ import {
   syncLocalSttServer,
   updateSettingValue,
 } from "./queries";
+import { SETTING_DEFINITIONS, type SettingKey } from "./schema";
 
 import { flushDatabaseWrites } from "~/db/write-queue";
 import { resolveConfigValue } from "~/shared/config";
@@ -287,6 +289,23 @@ describe("SQLite settings", () => {
 
     expect(result.values.theme).toBe("light");
     expect(result.values.week_start).toBe("monday");
+  });
+
+  it("reads stored values as crates/settings-core does", () => {
+    for (const [name, value, fromRow, fromOldFile] of normalizeCases) {
+      const key = name as SettingKey;
+      const read = (id: string, stored: unknown) =>
+        parseSettingRows([{ id, value_json: JSON.stringify(stored) }]).values[
+          key
+        ] ?? null;
+      const label = `${key} ${JSON.stringify(value)}`;
+      expect(read(key, value), label).toBe(fromRow);
+      const [section, field] = SETTING_DEFINITIONS[key].path;
+      expect(
+        read("legacy_settings_document", { [section]: { [field]: value } }),
+        label,
+      ).toBe(fromOldFile);
+    }
   });
 
   it("recovers main-store values after settings document values and aliases", () => {
