@@ -7350,6 +7350,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 
 [[package]]
+name = "local-auth"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-local-authentication",
+]
+
+[[package]]
 name = "local-llm"
 version = "0.1.0"
 dependencies = [
@@ -14021,10 +14031,7 @@ dependencies = [
 name = "tauri-plugin-local-auth"
 version = "0.1.0"
 dependencies = [
- "block2",
- "objc2",
- "objc2-foundation",
- "objc2-local-authentication",
+ "local-auth",
  "specta",
  "specta-typescript",
  "tauri",

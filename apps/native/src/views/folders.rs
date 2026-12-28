@@ -17,6 +17,7 @@ use super::{
 };
 use crate::{
     i18n::{fill, plural, tr, tr_in},
+    lock::{self, Locks},
     store::{self, NoteItem, Store, folder_counts, folders, is_under},
     ui::{
         components::{TEXT, floating, icon, title_or_untitled},
@@ -121,14 +122,27 @@ impl Shell {
     ) {
         let shell = cx.weak_entity();
         let (filed, deleted) = (note.id.clone(), note.clone());
-        let items = vec![
-            MenuItem::new(
-                "Folder01Icon",
-                tr("Folders"),
-                shell_action(&shell, move |this, window, cx| {
-                    this.choose_note_folders(&filed, position, window, cx);
-                }),
-            ),
+        let mut items = vec![MenuItem::new(
+            "Folder01Icon",
+            tr("Folders"),
+            shell_action(&shell, move |this, window, cx| {
+                this.choose_note_folders(&filed, position, window, cx);
+            }),
+        )];
+        if cx.global::<Locks>().available() {
+            let (id, lock) = (note.id.clone(), !note.locked);
+            let (image, label) = if lock {
+                ("LockPasswordIcon", tr("Lock Note"))
+            } else {
+                ("LockKeyholeOpenIcon", tr("Unlock Note"))
+            };
+            items.push(MenuItem::new(
+                image,
+                label,
+                shell_action(&shell, move |this, _, cx| this.lock_note(&id, lock, cx)),
+            ));
+        }
+        items.push(
             MenuItem::new(
                 "TrashIcon",
                 tr("Delete Note"),
@@ -138,8 +152,46 @@ impl Shell {
             )
             .danger()
             .apart(),
-        ];
+        );
         self.open_menu(items, position, window, cx);
+    }
+
+    fn lock_note(&mut self, id: &str, lock: bool, cx: &mut Context<Self>) {
+        let confirmed = lock::confirm_change(id.to_owned(), lock, cx);
+        let id = id.to_owned();
+        cx.spawn(async move |this, cx| {
+            if !confirmed.await {
+                return;
+            }
+            let Ok(saved) = this.update(cx, |this, cx| {
+                this.note
+                    .clone()
+                    .filter(|note| note.read(cx).id() == id && note.read(cx).unsaved(cx))
+                    .map(|note| note.update(cx, |note, cx| note.save(cx)))
+            }) else {
+                return;
+            };
+            let saved = match saved {
+                Some(saved) => saved.await,
+                None => true,
+            };
+            let done = saved && {
+                let work = cx.update(|cx| {
+                    cx.global::<Store>().spawn(move |db| async move {
+                        store::set_note_locked(&db, &id, lock).await
+                    })
+                });
+                succeeded(work).await
+            };
+            if !done {
+                let _ = this.update(cx, |this, cx| {
+                    this.overlays.update(cx, |overlays, cx| {
+                        overlays.say_failed(tr("Could not save the note."), cx);
+                    });
+                });
+            }
+        })
+        .detach();
     }
 
     /// The folders a note is in, to put it in more or take it out.

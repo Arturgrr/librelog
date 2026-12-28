@@ -12,10 +12,11 @@ use crate::{
     editor::{EditorEvent, EditorPane},
     i18n::tr,
     library::{Library, LibraryEvent},
+    lock::{self, Locks},
     store::{self, NoteText, Page, PageKind, Store},
     ui::{
         a11y::Accessible,
-        components::{TEXT, TEXT_XS, empty_state, icon},
+        components::{TEXT, TEXT_XS, empty_state, icon, primary_button},
         input::{InputEvent, TextInput},
         theme::{MEDIUM, radius, theme},
     },
@@ -133,11 +134,12 @@ impl NoteView {
     fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let turn = self.turn.clone();
         let id = self.id.clone();
+        let revealed = cx.global::<Locks>().is_revealed(&id);
         self.load = cx.spawn_in(window, async move |this, cx| {
             let _turn = turn.lock().await;
             let Ok(load) = cx.update(|_, cx| {
                 cx.global::<Store>()
-                    .spawn(|db| async move { store::load_note(&db, &id).await })
+                    .spawn(move |db| async move { store::load_note(&db, &id, revealed).await })
             }) else {
                 return;
             };
@@ -166,6 +168,12 @@ impl NoteView {
             self.stored_title = note.title;
         }
         let Some(pages) = note.pages else {
+            if self.pages.iter().any(|open| open.dirty) {
+                // Locked elsewhere while writing: the text is stored first, and
+                // storing it comes back here.
+                self.save(cx).detach();
+                return;
+            }
             self.state = State::Locked;
             self.pages.clear();
             cx.notify();
@@ -327,6 +335,54 @@ impl NoteView {
             }
         }
         writes
+    }
+
+    fn render_lock(&self, window: &Window, cx: &mut Context<Self>) -> gpui::Div {
+        let locks = cx.global::<Locks>();
+        let (hint, asking) = (
+            if !locks.available() {
+                tr(
+                    "Librelog can't confirm on this computer that it's you, so this note stays locked.",
+                )
+            } else if cfg!(target_os = "macos") {
+                tr("Use Touch ID or enter your password to view.")
+            } else {
+                tr("Authenticate to continue.")
+            },
+            locks.asking(),
+        );
+        let title = match self.stored_title.trim() {
+            "" => tr("Note is Locked"),
+            title => title.to_owned().into(),
+        };
+        let label = if asking {
+            tr("Authenticating…")
+        } else {
+            tr("View Note")
+        };
+        empty_state("LockPasswordIcon", title, Some(hint), window).when(locks.available(), |view| {
+            view.child(
+                primary_button("note-reveal", label, window)
+                    .debug_selector(|| "note-reveal".into())
+                    .mt_4()
+                    .on_click(cx.listener(|this, _, window, cx| this.reveal(window, cx))),
+            )
+        })
+    }
+
+    fn reveal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let revealed = lock::reveal(self.id.clone(), cx);
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let revealed = revealed.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if revealed {
+                    this.reload(window, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Where the note is, which opens the list to change it.
@@ -503,14 +559,7 @@ impl Render for NoteView {
                 ));
             }
             State::Locked => {
-                return page.justify_center().child(empty_state(
-                    "LockPasswordIcon",
-                    tr("Locked note"),
-                    Some(tr(
-                        "Unlock this note in the Librelog you use today to read it here.",
-                    )),
-                    window,
-                ));
+                return page.justify_center().child(self.render_lock(window, cx));
             }
             State::Open => {}
         }

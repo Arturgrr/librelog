@@ -72,6 +72,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "LinkIcon",
     "Linkedin01Icon",
     "ListChecksIcon",
+    "LockKeyholeOpenIcon",
     "LockPasswordIcon",
     "Mail01Icon",
     "MapIcon",

@@ -1,4 +1,5 @@
 use std::{
+    rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -7,6 +8,7 @@ use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, po
 
 use super::{Shell, bind_keys};
 use crate::{
+    lock::{Ask, Locks},
     store::{self, Page, Store, TemplateIcon},
     ui::theme::load_fonts,
 };
@@ -32,6 +34,8 @@ fn open(
         load_fonts(cx).unwrap();
         bind_keys(cx);
         cx.set_global(store.clone());
+        let yes: Ask = Rc::new(|_, reply| reply(true));
+        cx.set_global(Locks::new(Some(yes)));
     });
     let (shell, cx) = cx.add_window_view(Shell::new);
     (folder, store, shell, cx)
@@ -68,7 +72,7 @@ fn notes(store: &Store) -> Vec<store::NoteItem> {
 fn body(store: &Store, id: &str) -> Page {
     let id = id.to_owned();
     store
-        .block_on(|db| async move { store::load_note(&db, &id).await })
+        .block_on(|db| async move { store::load_note(&db, &id, true).await })
         .unwrap()
         .pages
         .unwrap()
@@ -458,4 +462,35 @@ fn the_search_opens_a_note_or_a_folder_from_any_screen(cx: &mut TestAppContext) 
     assert!(cx.debug_bounds("folder-actions").is_none());
     search(cx, "launch", "down enter");
     until(cx, "its folder", |cx| cx.debug_bounds("folder-actions"));
+}
+
+#[gpui::test]
+fn a_locked_note_hides_its_text_until_the_person_confirms(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let id = write_note(cx, &store, &shell, "Secret", "between us");
+    let choose = |cx: &mut VisualTestContext| {
+        // The row of the note, under its day.
+        right_click(cx, point(px(340.), px(150.)));
+        cx.simulate_keystrokes("down down enter");
+        cx.run_until_parked();
+    };
+    until(cx, "the list", |_| {
+        (notes(&store)[0].title == "Secret").then_some(())
+    });
+    // What was typed and not yet stored goes along.
+    choose(cx);
+    until(cx, "the lock", |cx| cx.debug_bounds("note-reveal"));
+    assert!(notes(&store)[0].locked);
+    assert!(body(&store, &id).body.contains("between us"));
+    assert_eq!(shell.read_with(cx, |shell, cx| shell.open_text(cx)), None);
+    let reveal = center(cx, "note-reveal");
+    cx.simulate_click(reveal, Modifiers::default());
+    until(cx, "the text", |cx| {
+        let text = shell.read_with(cx, |shell, cx| shell.open_text(cx))?;
+        text.contains("between us").then_some(())
+    });
+    choose(cx);
+    until(cx, "the note without a lock", |_| {
+        (!notes(&store)[0].locked).then_some(())
+    });
 }

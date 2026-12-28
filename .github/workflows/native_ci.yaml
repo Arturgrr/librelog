@@ -17,6 +17,7 @@ on:
       - crates/db-core/**
       - crates/db-migrate/**
       - crates/fs-sync-core/**
+      - crates/local-auth/**
       - crates/note-library/**
       - crates/template-app/**
       - crates/tiptap/**
@@ -32,6 +33,7 @@ on:
       - crates/db-core/**
       - crates/db-migrate/**
       - crates/fs-sync-core/**
+      - crates/local-auth/**
       - crates/note-library/**
       - crates/template-app/**
       - crates/tiptap/**

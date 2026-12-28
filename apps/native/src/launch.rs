@@ -12,6 +12,7 @@ use gpui::{
 use crate::{
     i18n,
     i18n::tr,
+    lock::Locks,
     store,
     store::Store,
     ui::{
@@ -83,6 +84,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
         set_appearance(appearance, cx);
     }
     cx.set_global(store);
+    cx.set_global(Locks::of_the_computer());
     Ok(())
 }
 

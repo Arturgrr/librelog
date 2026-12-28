@@ -25,8 +25,8 @@ msgstr "Não foi possível abrir a nota."
 msgid "Could not create the note."
 msgstr "Não foi possível criar a nota."
 
-msgid "Unlock this note in the Librelog you use today to read it here."
-msgstr "Desbloqueie esta nota no Librelog que você usa hoje para lê-la aqui."
+msgid "Librelog can't confirm on this computer that it's you, so this note stays locked."
+msgstr "O Librelog não consegue confirmar neste computador que é você, então esta nota continua bloqueada."
 
 msgid "Pick a note from the list, or start a new one."
 msgstr "Escolha uma nota da lista ou comece uma nova."
@@ -84,3 +84,6 @@ msgstr "Os resumos feitos com ele ficam."
 
 msgid "The summary format is too long."
 msgstr "O formato de resumo é longo demais."
+
+msgid "Could not save the note."
+msgstr "Não foi possível salvar a nota."

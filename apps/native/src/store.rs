@@ -387,6 +387,19 @@ pub async fn rename_note(db: &Db, id: &str, title: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+pub async fn set_note_locked(db: &Db, id: &str, locked: bool) -> anyhow::Result<()> {
+    let changed = sqlx::query(
+        "UPDATE sessions SET locked = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(locked)
+    .bind(now())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    anyhow::ensure!(changed.rows_affected() == 1, "the note is gone");
+    Ok(())
+}
+
 /// The names and emails of who was in each note, in lowercase.
 pub async fn load_people_of_notes(db: &Db) -> anyhow::Result<HashMap<String, String>> {
     let people: Vec<(String, String)> = sqlx::query_as(
@@ -406,15 +419,16 @@ pub async fn load_people_of_notes(db: &Db) -> anyhow::Result<HashMap<String, Str
     Ok(people.into_iter().collect())
 }
 
-/// The texts of a note, the person's own first.
-pub async fn load_note(db: &Db, note_id: &str) -> anyhow::Result<NoteText> {
+/// The texts of a note, the person's own first. A locked one has them only when
+/// it was `revealed`.
+pub async fn load_note(db: &Db, note_id: &str, revealed: bool) -> anyhow::Result<NoteText> {
     let (title, locked): (String, i64) =
         sqlx::query_as("SELECT title, locked FROM sessions WHERE id = ? AND deleted_at IS NULL")
             .bind(note_id)
             .fetch_optional(db.pool())
             .await?
             .context("the note is gone")?;
-    if locked != 0 {
+    if locked != 0 && !revealed {
         return Ok(NoteText { title, pages: None });
     }
     let mut pages: Vec<Page> = sqlx::query(
@@ -604,7 +618,7 @@ mod tests {
         store.block_on(|db| async move {
             let id = create_note(&db, "work/clients").await.unwrap();
             rename_note(&db, &id, "Kickoff").await.unwrap();
-            let note = load_note(&db, &id).await.unwrap();
+            let note = load_note(&db, &id, false).await.unwrap();
             let page = note.pages.unwrap().remove(0);
             assert_eq!(note.title, "Kickoff");
             let written = Page {
@@ -617,7 +631,7 @@ mod tests {
             assert_eq!(contents.notes[0].title, "Kickoff");
             assert_eq!(contents.notes[0].folders, ["work/clients"]);
             assert_eq!(contents.folders, ["work", "work/clients"]);
-            let note = load_note(&db, &id).await.unwrap();
+            let note = load_note(&db, &id, false).await.unwrap();
             assert_eq!(
                 text(&note.pages.unwrap()[0].body),
                 text(&document(&["agenda"]))
@@ -630,7 +644,12 @@ mod tests {
         let (_folder, store) = open();
         store.block_on(|db| async move {
             let id = create_note(&db, "").await.unwrap();
-            let page = load_note(&db, &id).await.unwrap().pages.unwrap().remove(0);
+            let page = load_note(&db, &id, false)
+                .await
+                .unwrap()
+                .pages
+                .unwrap()
+                .remove(0);
             let write = |body: Arc<str>, base: Arc<str>| {
                 let page = Page {
                     body,
@@ -654,7 +673,12 @@ mod tests {
         let (_folder, store) = open();
         store.block_on(|db| async move {
             let id = create_note(&db, "").await.unwrap();
-            let page = load_note(&db, &id).await.unwrap().pages.unwrap().remove(0);
+            let page = load_note(&db, &id, false)
+                .await
+                .unwrap()
+                .pages
+                .unwrap()
+                .remove(0);
             sqlx::query("UPDATE sessions SET deleted_at = '2026-01-01T00:00:00Z' WHERE id = ?")
                 .bind(&id)
                 .execute(db.pool())
@@ -662,7 +686,7 @@ mod tests {
                 .unwrap();
             let base = page.body.clone();
             assert!(save_page(&db, page, base).await.is_err());
-            assert!(load_note(&db, &id).await.is_err());
+            assert!(load_note(&db, &id, false).await.is_err());
             assert!(rename_note(&db, &id, "back").await.is_err());
         });
     }
@@ -672,12 +696,9 @@ mod tests {
         let (_folder, store) = open();
         store.block_on(|db| async move {
             let id = create_note(&db, "").await.unwrap();
-            sqlx::query("UPDATE sessions SET locked = 1 WHERE id = ?")
-                .bind(&id)
-                .execute(db.pool())
-                .await
-                .unwrap();
-            assert_eq!(load_note(&db, &id).await.unwrap().pages, None);
+            set_note_locked(&db, &id, true).await.unwrap();
+            assert_eq!(load_note(&db, &id, false).await.unwrap().pages, None);
+            assert!(load_note(&db, &id, true).await.unwrap().pages.is_some());
             assert!(load(&db).await.unwrap().notes[0].locked);
         });
     }

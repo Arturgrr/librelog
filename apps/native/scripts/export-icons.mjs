@@ -65,6 +65,7 @@ const names = [
   "LinkIcon",
   "Linkedin01Icon",
   "ListChecksIcon",
+  "LockKeyholeOpenIcon",
   "LockPasswordIcon",
   "Mail01Icon",
   "MapIcon",

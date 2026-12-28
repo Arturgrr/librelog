@@ -17,6 +17,7 @@ too_many_arguments = "allow"
 anlg-db-app = { path = "../../crates/db-app", package = "db-app" }
 anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
 anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
+anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }
 anlg-template-app = { path = "../../crates/template-app", package = "template-app" }
 anlg-tiptap = { path = "../../crates/tiptap", package = "tiptap" }

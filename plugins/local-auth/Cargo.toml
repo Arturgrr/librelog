@@ -21,10 +21,7 @@ tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 thiserror = { workspace = true }
 
 [target."cfg(target_os = \"macos\")".dependencies]
-block2 = { workspace = true }
-objc2 = { workspace = true }
-objc2-foundation = { workspace = true, features = ["NSError", "NSString"] }
-objc2-local-authentication = { workspace = true, features = ["LAContext", "block2"] }
+anlg-local-auth = { workspace = true }
 
 [target."cfg(target_os = \"windows\")".dependencies]
 windows = { workspace = true, features = ["Foundation", "Security_Credentials_UI"] }

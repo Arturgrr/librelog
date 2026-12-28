@@ -1,7 +1,7 @@
 //! Draws the main screens to `LIBRELOG_SCREENS_DIR`, in dark and in light. Does
 //! nothing without it. Needs a graphics driver; a software one is enough.
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
     AnyWindowHandle, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
@@ -9,6 +9,7 @@ use gpui::{
 };
 use librelog_native::{
     i18n, launch,
+    lock::Locks,
     store::Store,
     ui::{
         assets::Assets,
@@ -17,6 +18,8 @@ use librelog_native::{
     views::Shell,
 };
 
+/// How far down the list the locked note is.
+const LOCKED: f32 = 440.;
 const SEED: &str = include_str!("screens.sql");
 
 fn main() {
@@ -37,7 +40,10 @@ fn main() {
         gpui_platform::current_headless_renderer,
     );
     cx.allow_parking();
-    cx.update(|cx| launch::prepare(store, cx)).unwrap();
+    cx.update(|cx| {
+        launch::prepare(store, cx).unwrap();
+        cx.set_global(Locks::new(Some(Rc::new(|_, _| {}))));
+    });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
         .open_window(size(px(1200.), px(760.)), |window, cx| {
@@ -60,6 +66,12 @@ fn main() {
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         picture(&mut cx, "note");
+        click(&mut cx, window, 340., LOCKED);
+        picture(&mut cx, "note-locked");
+        right_click(&mut cx, window, 340., LOCKED);
+        picture(&mut cx, "note-menu");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 340., 150.);
         click(&mut cx, window, 451., 24.);
         picture(&mut cx, "notes-view");
         press(&mut cx, window, "down down enter");
