@@ -89,7 +89,7 @@ impl Definition {
     /// values and the setting reads as unset.
     ///
     /// `normalizeSettingValue` in `apps/desktop/src/settings/queries.ts` does the same for the
-    /// app's live queries; `tests/normalize.json` holds both to the same answers.
+    /// app's live queries; `normalize.cases.gen.json` beside it holds both to the same answers.
     pub fn normalize(&self, value: &Value, source: Source) -> Option<Value> {
         if self.key == "audio_retention" {
             return audio_retention(value).map(Into::into);

@@ -143,7 +143,7 @@ fn inline(value: &Value) -> String {
     }
 }
 
-/// How stored values read, for `normalize.test.ts` to hold the app's own reading to.
+/// How stored values read, for `queries.test.tsx` to hold the app's own reading to.
 #[test]
 fn stored_values_read_as_the_app_reads_them() {
     let keys = [

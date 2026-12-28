@@ -87,8 +87,8 @@ anlg-db-core = { workspace = true }
 anlg-host = { workspace = true }
 anlg-intercept = { workspace = true }
 anlg-managed-policy = { workspace = true }
-anlg-settings-core = { workspace = true }
 anlg-portable = { workspace = true }
+anlg-settings-core = { workspace = true }
 anlg-storage = { workspace = true }
 anlg-supervisor = { workspace = true }
 

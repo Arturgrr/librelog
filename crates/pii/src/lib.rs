@@ -34,8 +34,8 @@ pub enum Kind {
 /// The app's setting that holds the chosen kinds, as the text of a JSON array.
 pub const SETTING: &str = "privacy_redact_kinds";
 
-/// The kinds a stored setting asks for, or the setting's default without one. One that can't be read is an error: the caller must then
-/// not send, rather than send everything.
+/// The kinds a stored setting asks for, or the setting's default without one. One that can't be
+/// read is an error: the caller must then not send, rather than send everything.
 pub fn kinds_from_setting(value: Option<&str>) -> Result<Vec<Kind>, String> {
     let default = anlg_settings_core::setting(SETTING).default_value();
     let value = value.or(default.as_ref().and_then(|value| value.as_str()));

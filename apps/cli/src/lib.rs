@@ -461,7 +461,7 @@ async fn app_settings(args: &Args, command: cli::SettingCommand, json: bool) -> 
             let written = app_settings::set(&db, &key, &value).await;
             db.pool().close().await;
             let written = written?;
-            let live = tell_app_settings_changed(args, &[written.setting.key.as_str()]).await;
+            let live = tell_app_settings_changed(args, &[written.setting.key]).await;
             if json {
                 let mut data = serde_json::to_value(&written)
                     .map_err(|error| Error::operation("serialize output", error.to_string()))?;

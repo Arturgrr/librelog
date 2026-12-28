@@ -182,6 +182,8 @@ jobs:
           # docs/ is left out: only CLI tests read it, and cli_ci runs those.
           pattern='^(\.cargo|apps/cli|apps/desktop/src-tauri|crates|plugins|skills)/'
           pattern+='|^(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$'
+          # Generated from crates/settings-core, whose tests find a hand edit.
+          pattern+='|^apps/desktop/src/settings/(schema\.gen\.ts|normalize\.cases\.gen\.json|agent-editable\.json)$'
           pattern+='|^\.github/workflows/desktop_ci\.yaml$'
           pattern+='|^\.github/actions/(install_desktop_deps|rust_install)/'
           pattern+='|^scripts/((bash-guard|setup-linux-others|setup-linux-tauri)\.sh|workspace-cache\.mjs)$'

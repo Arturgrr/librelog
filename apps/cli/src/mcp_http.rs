@@ -17,11 +17,19 @@ use sha2::{Digest, Sha256};
 
 use crate::{Error, Result};
 
-pub const DEFAULT_PORT: u16 = 47_811;
 pub const MCP_PATH: &str = "/mcp";
 /// Names the connection, as `--connection` does over stdio.
 pub const CONNECTION_HEADER: &str = "librelog-connection";
 const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
+
+/// The port the app's own server takes unless told otherwise.
+pub fn default_port() -> u16 {
+    anlg_settings_core::setting("mcp_http_port")
+        .default_value()
+        .and_then(|port| port.as_u64())
+        .and_then(|port| port.try_into().ok())
+        .unwrap_or_default()
+}
 
 #[derive(Clone)]
 struct Guard {

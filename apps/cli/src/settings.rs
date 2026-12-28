@@ -36,6 +36,17 @@ pub async fn text(connection: &mut sqlx::SqliteConnection, id: &str) -> Result<O
         .and_then(|value| value.as_str().map(str::to_string)))
 }
 
+/// [`text`], or the setting's default when nothing is stored.
+pub async fn text_or_default(connection: &mut sqlx::SqliteConnection, id: &str) -> Result<String> {
+    if let Some(value) = text(connection, id).await? {
+        return Ok(value);
+    }
+    Ok(match setting(id).default_value() {
+        Some(serde_json::Value::String(value)) => value,
+        _ => String::new(),
+    })
+}
+
 /// A setting that holds a JSON array, stored as its JSON text. A legacy
 /// comma-separated list is read where the app does.
 pub async fn array(

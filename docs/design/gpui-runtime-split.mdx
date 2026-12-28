@@ -3,7 +3,7 @@ title: "Design: a Rust core under the React app"
 description: "Moving app logic out of React into Rust crates, so the desktop UI becomes a thin view and another front end, such as GPUI, can share the same core."
 ---
 
-Status: under way. Dictation's state machine, the automations' scheduling and the live transcription watch run in Rust since 0.22; the rest of the meeting listener, the AI tasks and the settings schema do not. [What moved](#what-moved) and [What has not](#what-has-not) are the current state; the rest is the plan.
+Status: under way. Dictation's state machine, the automations' scheduling and the live transcription watch run in Rust since 0.22, and the settings schema since 0.26; the rest of the meeting listener and the AI tasks do not. [What moved](#what-moved) and [What has not](#what-has-not) are the current state; the rest is the plan.
 
 ## What moved
 
@@ -12,6 +12,7 @@ Status: under way. Dictation's state machine, the automations' scheduling and th
 | Dictation: presses, hands-free, the queue of recordings, order of insertion, cancelling, failures | `crates/dictation-runtime` | `plugins/dictation/src/orchestration.rs` | `dictation/controller.ts` carries out the effects: recorder, transcription, cleanup, insertion, overlay |
 | Automations: the queue of runs, note conditions, step order and failures, digest schedule, pace of the profile and knowledge updates | `crates/automation-runtime` | `plugins/local-api/src/automations.rs` | `automations/executor.ts` and `steps.ts`: settings and note reads, the steps, AI SDK calls |
 | Live transcription watch: when it stalled, and whether the stopped recording needs a batch repair | `TranscriptionHealth` in `crates/listener-core` | `plugins/transcription/src/listener/runtime.rs` | the warning, and starting the repair |
+| Settings: keys, paths, defaults, how a stored value reads, and what the chat and the CLI may change | `crates/settings-core` | none: `settings/schema.gen.ts` and `agent-editable.json` are written from its table, and the CLI and plugins link it | reading and writing the rows (`settings/queries.ts`), the values moved from older versions, the settings screens |
 
 Each was replaced outright: there is no setting that brings the old path back, because two owners of one state are what the split removes.
 
@@ -34,7 +35,8 @@ CI for the webview has no Rust, so the dictation tests there run on a small Type
 - **Batch transcription's progress** (`batch.ts`, `general-batch.ts`), for the same reason. Rust already owns the running jobs and their results.
 - **`dictation/refine.ts` and `dictation/learning.ts`.** Their text rules were already in `crates/dictation-core`. What is left reads settings, calls the AI SDK and shows results.
 - **Dictation's effects** in `dictation/lifecycle.tsx`: microphone choice, sounds, history, insertion.
-- **AI tasks, chat tools and the settings schema.**
+- **AI tasks and chat tools.**
+- **Settings' own rules in the screens**, such as which of a setting's texts are valid choices. `normalizeSettingValue` also stays in TypeScript, because live queries read settings synchronously; `normalize.cases.gen.json`, written by the Rust tests, holds it to the crate's answers.
 
 ## Why
 
@@ -43,11 +45,11 @@ Librelog's behavior is split between Rust and the React app in `apps/desktop/src
 - the meeting listener state machine in `store/zustand/listener/` (`general-live.ts`, `general-batch.ts`, `batch.ts`, `transcript.ts`, about 3,700 lines not counting tests);
 - the dictation effects and cleanup flow in `dictation/lifecycle.tsx`, `dictation/refine.ts` and `dictation/learning.ts`;
 - AI task workflows in `store/zustand/ai-task/` (summaries, titles), chat tools in `chat/tools/` and retention timers;
-- settings normalization (`settings/schema.ts` and the many `normalize*` helpers).
+- settings normalization (the many `normalize*` helpers).
 
 That costs three things today:
 
-1. **Duplication.** The CLI (`apps/cli`) and the MCP server cannot run that logic, so they ask the running app through the local API, or reimplement it (settings validation is shared only through `agent-editable.json`).
+1. **Duplication.** The CLI (`apps/cli`) and the MCP server cannot run that logic, so they ask the running app through the local API, or reimplement it.
 2. **Lifecycle risk.** Logic that lives in a webview stops when the window reloads, crashes or is throttled in the background; recording and dictation already moved their critical paths to Rust for this reason.
 3. **No second front end.** A native UI written with GPUI (Zed's Rust UI framework), a TUI, or a smaller mobile shell would have to port the TypeScript first.
 
@@ -75,13 +77,13 @@ Non-goals: rewriting the editor (ProseMirror stays in the webview until a native
 - **One crate per domain**, behind a thin `librelog-core` facade: `meeting-runtime`, `dictation-runtime`, `ai-tasks`, `settings-core`. The facade does not exist yet; it is worth adding once a second front end needs it. Each is a plain Rust library with no Tauri dependency, tested with `cargo test`.
 - **State machines as reducers.** Each domain exposes `fn reduce(state, event) -> (state, Vec<Effect>)` with effects executed by an async runtime, the same split the CLI TUI guide in `AGENTS.md` already prescribes. Reducers are deterministic and table-testable; effects (I/O, timers, model calls) are injected.
 - **Transport.** Tauri plugins become thin adapters: a command per intent and one typed event stream per domain carrying snapshots or patches (`tauri-specta` keeps TypeScript types generated, as today). A GPUI shell calls the facade directly.
-- **Settings.** `settings-core` reads the same JSON settings file and owns the schema (keys, paths, defaults, ranges). `apps/desktop/src/settings/schema.ts` and `agent-editable.json` are generated from it instead of hand-written.
+- **Settings.** `settings-core` reads the same JSON settings file and owns the schema (keys, paths, defaults, ranges). `apps/desktop/src/settings/schema.gen.ts` and `agent-editable.json` are generated from it.
 
 ## Migration plan
 
 Move one slice at a time, keeping the TypeScript API surface stable so React components do not change in the same pull request.
 
-1. **Settings schema.** Generate `schema.ts` defaults and the CLI's editable list from a Rust table. Lowest risk; removes the first duplication.
+1. **Settings schema.** Done.
 2. **AI task scheduling.** Move the queue, retries and deadlines of summaries and titles out of `ai-task`; the model call itself can stay in TypeScript behind an effect at first.
 3. **Meeting listener.** Port `store/zustand/listener` to a reducer in Rust next to `listener2-core`, keeping the zustand store as a mirror fed by events. Port the existing `general*.test.ts` cases as reducer tests first, then switch.
 4. **Dictation orchestration.** Done, but for the effects listed above.
