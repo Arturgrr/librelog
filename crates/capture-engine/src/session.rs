@@ -19,16 +19,19 @@ use anlg_capture_core::layout::{THUMBNAIL_LONG_EDGE, new_id};
 use anlg_capture_core::names::FileName;
 use anlg_capture_core::{Entry, Kind, Layout, Stamp, index};
 
-use crate::Error;
-use crate::events::{AnnotationCardAction, CaptureEvent, CardActionKind};
+use crate::event::{AnnotationCardAction, CaptureEvent, CardActionKind};
+#[cfg(target_os = "linux")]
+use crate::linux::{Linux, Overlays};
 use crate::native::{
     Event, GifReply, Native, RecordStartReply, RecordStatus, RecordStopReply, ScreenshotReply,
+    System,
 };
 use crate::types::{
     AnnotationCard, CaptureEntry, CaptureKind, CaptureLabels, CaptureOutcome, CapturePhase,
     CaptureStatus, ImageFormat, RecordingOutput, RecordingRequest, RecordingStart,
     ScreenshotRequest,
 };
+use crate::{Error, Folders, Host};
 
 const POLL: Duration = Duration::from_millis(100);
 /// A card leaves by itself (the native layer then posts `card_closed`); this
@@ -87,7 +90,7 @@ enum Finish {
     Quit,
 }
 
-/// What the plugin remembers of a capture made since launch, for its card.
+/// What the session remembers of a capture made since launch, for its card.
 #[derive(Clone, Default)]
 pub(crate) struct Meta {
     /// The user's folder the card's Save moves a library capture to.
@@ -104,7 +107,7 @@ pub(crate) struct Meta {
 pub(crate) struct Cards {
     /// Cards up, oldest first, with when each was shown.
     up: Vec<(String, Instant)>,
-    /// `card_closed` events still to come for cards this plugin closed.
+    /// `card_closed` events still to come for cards the session closed.
     closing: HashMap<String, u32>,
     polling: bool,
     pub labels: CaptureLabels,
@@ -168,6 +171,10 @@ pub struct Session {
     pub(crate) layout: Layout,
     pub(crate) downloads: Option<PathBuf>,
     pub(crate) emit: Emit,
+    runtime: tokio::runtime::Handle,
+    /// The windows the app draws for the cards and the area selector.
+    #[cfg(target_os = "linux")]
+    overlays: Option<Overlays>,
     state: Mutex<State>,
     /// A GIF being written, removed when quitting cannot wait for it.
     partial: Mutex<Option<PathBuf>>,
@@ -175,14 +182,6 @@ pub struct Session {
     pub(crate) index: Mutex<()>,
     /// Locked before `state` when both are.
     pub(crate) cards: Mutex<Cards>,
-}
-
-pub(crate) async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, Error> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|error| Error::Task(error.to_string()))
 }
 
 pub(crate) fn now_ms() -> i64 {
@@ -220,17 +219,70 @@ fn remove_parts(parts: &Option<PathBuf>) {
 }
 
 impl Session {
-    pub fn new(
+    /// `runtime` runs the blocking work and the poll of the native events; it
+    /// needs its time driver. Nothing is captured until asked: call
+    /// [`Session::recover_leftovers`] once, on a worker.
+    pub fn open(host: impl Host, folders: Folders, runtime: tokio::runtime::Handle) -> Arc<Self> {
+        let host: Arc<dyn Host> = Arc::new(host);
+        let emitter = host.clone();
+        let emit: Emit = Arc::new(move |event| emitter.emit(event));
+        #[cfg(target_os = "linux")]
+        match Linux::desktop(host.clone(), &folders.root, folders.pictures) {
+            Ok((linux, overlays)) => {
+                return Arc::new(Self {
+                    overlays: Some(overlays),
+                    ..Self::new(
+                        linux,
+                        Layout::new(folders.root),
+                        folders.downloads,
+                        emit,
+                        runtime,
+                    )
+                });
+            }
+            Err(error) => tracing::warn!(%error, "capture on Linux could not start"),
+        }
+        Arc::new(Self::new(
+            Arc::new(System(host)),
+            Layout::new(folders.root),
+            folders.downloads,
+            emit,
+            runtime,
+        ))
+    }
+
+    /// What the Linux card and area windows reach; none when Capture could
+    /// not start on this desktop.
+    #[cfg(target_os = "linux")]
+    pub fn overlays(&self) -> Option<&Overlays> {
+        self.overlays.as_ref()
+    }
+
+    async fn blocking<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, Error> {
+        self.runtime
+            .spawn_blocking(work)
+            .await
+            .map_err(|error| Error::Task(error.to_string()))
+    }
+
+    pub(crate) fn new(
         native: Arc<dyn Native>,
         layout: Layout,
         downloads: Option<PathBuf>,
         emit: Emit,
+        runtime: tokio::runtime::Handle,
     ) -> Self {
         Self {
             native,
             layout,
             downloads,
             emit,
+            runtime,
+            #[cfg(target_os = "linux")]
+            overlays: None,
             state: Mutex::new(State::Idle),
             partial: Mutex::new(None),
             index: Mutex::new(()),
@@ -345,7 +397,8 @@ impl Session {
         name: FileName,
     ) -> Result<(PathBuf, bool, Option<String>), Error> {
         let session = self.clone();
-        blocking(move || session.place(&source, &dest, in_library, name)).await
+        self.blocking(move || session.place(&source, &dest, in_library, name))
+            .await
     }
 
     /// Gives movies a quit or crash left hidden in the library a visible
@@ -469,7 +522,8 @@ impl Session {
         })
         .to_string();
         let native = self.native.clone();
-        let taken = blocking(move || native.screenshot(&json))
+        let taken = self
+            .blocking(move || native.screenshot(&json))
             .await
             .and_then(|reply| reply.map_err(Error::from))
             .and_then(|reply| parse::<ScreenshotReply>(&reply));
@@ -554,13 +608,13 @@ impl Session {
         }
         let session = self.clone();
         let added = entry.clone();
-        blocking(move || session.add_entry(added))
+        self.blocking(move || session.add_entry(added))
             .await?
             .map_err(|error| Error::Kept(entry.path.clone(), error.to_string()))?;
         if copy {
             let session = self.clone();
             let copied = entry.clone();
-            if let Err(error) = blocking(move || session.copy_entry(&copied)).await? {
+            if let Err(error) = self.blocking(move || session.copy_entry(&copied)).await? {
                 self.failed(error.to_string());
             }
         }
@@ -623,7 +677,8 @@ impl Session {
         })
         .to_string();
         let native = self.native.clone();
-        let started = blocking(move || native.record_start(&json))
+        let started = self
+            .blocking(move || native.record_start(&json))
             .await
             .and_then(|reply| reply.map_err(Error::from))
             .and_then(|reply| parse::<RecordStartReply>(&reply))
@@ -685,7 +740,7 @@ impl Session {
         if let Some(recording) = cancelled {
             // A cancel while the native layer was starting.
             let native = self.native.clone();
-            if let Ok(Err(error)) = blocking(move || native.record_cancel()).await {
+            if let Ok(Err(error)) = self.blocking(move || native.record_cancel()).await {
                 tracing::warn!(%error, "capture cancel after start");
             }
             remove_movie(&recording.movie);
@@ -750,7 +805,7 @@ impl Session {
         how: Finish,
     ) -> Result<CaptureEntry, Error> {
         let native = self.native.clone();
-        let stopped = blocking(move || native.record_stop()).await?;
+        let stopped = self.blocking(move || native.record_stop()).await?;
         let stop = match stopped {
             Ok(reply) => serde_json::from_str::<RecordStopReply>(&reply).unwrap_or_else(|error| {
                 tracing::warn!(%error, "capture stop reply");
@@ -800,7 +855,8 @@ impl Session {
             })
             .to_string();
             let native = self.native.clone();
-            let made = blocking(move || native.make_gif(&json))
+            let made = self
+                .blocking(move || native.make_gif(&json))
                 .await
                 .and_then(|reply| reply.map_err(Error::from))
                 .and_then(|reply| parse::<GifReply>(&reply));
@@ -867,7 +923,7 @@ impl Session {
             })
             .to_string();
             let native = self.native.clone();
-            match blocking(move || native.thumbnail(&json)).await? {
+            match self.blocking(move || native.thumbnail(&json)).await? {
                 Ok(_) if thumbnail.is_file() => path_text(&thumbnail),
                 Ok(_) => String::new(),
                 Err(error) => {
@@ -953,7 +1009,7 @@ impl Session {
             }
         };
         let native = self.native.clone();
-        let cancelled = match blocking(move || native.record_cancel()).await {
+        let cancelled = match self.blocking(move || native.record_cancel()).await {
             Ok(cancelled) => cancelled,
             Err(error) => {
                 if recording.is_some() {
@@ -978,6 +1034,8 @@ impl Session {
     /// recording was asked to stop it is never cancelled: a finish still
     /// running when time is up leaves its movie hidden in the library, where
     /// a later launch recovers it. Only a GIF still being written goes.
+    /// Await it on a Tokio runtime with a time driver, off the main thread:
+    /// the native layer closes its windows there.
     pub async fn shutdown(self: &Arc<Self>, within: Duration) {
         let _ = self.close_cards();
         let deadline = Instant::now() + within;
@@ -1155,7 +1213,7 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn close_card(&self, id: &str) {
+    pub fn close_card(&self, id: &str) {
         {
             let mut cards = self.lock_cards();
             if cards.is_up(id) {
@@ -1191,7 +1249,7 @@ impl Session {
             cards.polling = true;
         }
         let session = self.clone();
-        tauri::async_runtime::spawn(async move { session.poll().await });
+        self.runtime.spawn(async move { session.poll().await });
     }
 
     /// Whether anything needs the poll; stops it (under the cards' lock, so
@@ -1249,11 +1307,12 @@ impl Session {
             "record_stop" | "record_stopped" => {
                 let reason = event.reason.unwrap_or_else(|| "stop".into());
                 let session = self.clone();
-                tauri::async_runtime::spawn(async move { session.stopped(reason).await });
+                self.runtime
+                    .spawn(async move { session.stopped(reason).await });
             }
             "record_discard" => {
                 let session = self.clone();
-                tauri::async_runtime::spawn(async move { session.discarded().await });
+                self.runtime.spawn(async move { session.discarded().await });
             }
             "card_closed" => {
                 if let Some(id) = event.id {
@@ -1271,7 +1330,8 @@ impl Session {
                     return;
                 }
                 let session = self.clone();
-                tauri::async_runtime::spawn(async move { session.card_action(id, action).await });
+                self.runtime
+                    .spawn(async move { session.card_action(id, action).await });
             }
             other => tracing::warn!(kind = other, "capture event of an unknown type"),
         }
@@ -1329,19 +1389,19 @@ impl Session {
         let done = match action.as_str() {
             "copy" => {
                 let session = self.clone();
-                blocking(move || session.copy_capture(&id))
+                self.blocking(move || session.copy_capture(&id))
                     .await
                     .and_then(|copied| copied)
             }
             "save" => {
                 let session = self.clone();
-                blocking(move || session.card_save(&id))
+                self.blocking(move || session.card_save(&id))
                     .await
                     .and_then(|saved| saved)
             }
             "attach" => {
                 let session = self.clone();
-                blocking(move || session.card_attach(&id))
+                self.blocking(move || session.card_attach(&id))
                     .await
                     .and_then(|attached| attached)
             }

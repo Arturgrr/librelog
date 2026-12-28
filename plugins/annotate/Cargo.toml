@@ -11,25 +11,14 @@ tauri-plugin = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
 specta-typescript = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 
 [dependencies]
-anlg-annotate-core = { workspace = true }
-anlg-annotate-macos = { workspace = true }
+anlg-annotate-engine = { workspace = true }
 anlg-audio = { workspace = true }
-anlg-audio-device = { workspace = true }
-anlg-managed-policy = { workspace = true }
 
-futures-util = { workspace = true }
-hound = { workspace = true }
-image = { workspace = true, features = ["jpeg"] }
 serde = { workspace = true }
-serde_json = { workspace = true }
 specta = { workspace = true }
-tempfile = { workspace = true }
-thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
-tokio-util = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
 tracing = { workspace = true }
 
 tauri = { workspace = true, features = ["test"] }
@@ -39,28 +28,15 @@ tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Annotate records with Capture's Linux recorder.
 tauri-plugin-capture = { workspace = true }
-# Whether the desktop reports the shortcut's release.
-anlg-desktop-portal = { workspace = true, features = ["tokio"] }
+hound = { workspace = true }
 image = { workspace = true, features = ["png"] }
-# The overlay's input shape, set through GTK and confirmed with the X server.
+serde_json = { workspace = true }
+# The overlay's input shape, set through GTK.
 gtk = "0.18"
 raw-window-handle = "0.6"
-# XTest hands a scroll the overlay caught to the app underneath.
-x11rb = { version = "0.13", features = ["shape", "xtest"] }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-anlg-screen-movie = { workspace = true }
-image = { workspace = true, features = ["png"] }
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-anlg-tcc = { workspace = true, optional = true }
-libc = "0.2"
-objc2 = { workspace = true }
-objc2-foundation = { workspace = true, features = ["NSProcessInfo", "NSString"] }
 
 [features]
 default = []
 # Reads TCC's private Screen Recording answer, which tells never-asked from
 # denied; only for builds outside the App Store.
-private-tcc = ["dep:anlg-tcc"]
+private-tcc = ["anlg-annotate-engine/private-tcc"]

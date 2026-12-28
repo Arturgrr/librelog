@@ -4,21 +4,18 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anlg_annotate_macos::AnnotateError;
+use anlg_annotate_engine::overlay::{Screen, Stream};
+use anlg_annotate_engine::{AnnotateError, Recorder};
 use serde_json::Value;
 use tauri_plugin_capture::recorder::{
-    AreaPicker, Cancel, Desktop, Events, Gst, Leftovers, Parts, Picked, Recorder, Tools,
+    AreaPicker, Cancel, Desktop, Events, Gst, Leftovers, Parts, Picked,
+    Recorder as CaptureRecorder, Tools,
 };
 
-use super::gstreamer::Gstreamer;
-use super::windows::Windows;
-use super::{Overlay, Screen, Stream, x11, x11_pointer};
-use crate::audio::HostClock;
-
-const TOKEN_FILE: &str = "screencast-token";
+use crate::gstreamer::Gstreamer;
 
 struct Capture {
-    recorder: Recorder,
+    recorder: CaptureRecorder,
     events: Arc<Events>,
 }
 
@@ -74,46 +71,27 @@ impl AreaPicker for CaptureArea {
     }
 }
 
-/// Whether windows can be placed and kept on top: X11, or XWayland.
-fn placeable() -> bool {
-    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
-    match std::env::var("GDK_BACKEND") {
-        Ok(backend) if !backend.is_empty() => backend.split(',').next() == Some("x11"),
-        _ => !set("WAYLAND_DISPLAY") && set("DISPLAY"),
-    }
-}
-
-/// The real one; `root` is the annotations folder, where the portal's
-/// token for the chosen screen is kept.
-pub fn desktop(app: tauri::AppHandle<tauri::Wry>, root: &Path) -> std::io::Result<Overlay> {
+pub(crate) fn recorder(
+    app: &tauri::AppHandle<tauri::Wry>,
+    token_file: &Path,
+) -> std::io::Result<Recorder> {
     let desktop = Arc::new(Desktop::new()?);
     let gst: Arc<dyn Gst> = Arc::new(Tools::default());
     let events = Arc::new(Events::default());
-    let recorder = Recorder::new(Parts {
+    let recorder = CaptureRecorder::new(Parts {
         shots: desktop.clone(),
         leftovers: Leftovers::default(),
         cast: desktop,
         gst: gst.clone(),
         picker: Arc::new(CaptureArea(app.clone())),
         events: events.clone(),
-        token_file: root.join(TOKEN_FILE),
+        token_file: token_file.to_path_buf(),
         // As Capture's: the longest wait for an encoder's first bytes.
         probe: Duration::from_secs(5),
         tick: Duration::from_millis(100),
     });
-    let overlay = Overlay::new(
-        Arc::new(Capture { recorder, events }),
-        Arc::new(Gstreamer(gst)),
-        Arc::new(Windows::new(app, Arc::new(x11::Server))),
-        Arc::new(HostClock),
-        placeable(),
-        root.join(TOKEN_FILE),
-    );
-    if x11_pointer::followed() {
-        match x11_pointer::Server::connect() {
-            Ok(server) => *overlay.mouse() = Some(Arc::new(server)),
-            Err(error) => tracing::warn!(%error, "annotate: following the pointer"),
-        }
-    }
-    Ok(overlay)
+    Ok(Recorder {
+        screen: Arc::new(Capture { recorder, events }),
+        decoder: Arc::new(Gstreamer(gst)),
+    })
 }

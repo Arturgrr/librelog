@@ -2,7 +2,7 @@
 //! stack (newest nearest the corner, at most four), each card leaves after
 //! eight seconds unless the pointer is over it, and its buttons are queued
 //! as the same `card_action` and `card_closed` events the macOS layer
-//! posts, which the plugin's event poll drains.
+//! posts, which the session's event poll drains.
 
 use std::time::{Duration, Instant};
 
@@ -151,7 +151,7 @@ impl Cards {
         }
     }
 
-    /// A button on a card that is up: queued for the plugin.
+    /// A button on a card that is up: queued for the session.
     pub fn press(&self, id: &str, action: &str) -> bool {
         if !ACTIONS.contains(&action) || !self.lock().up.iter().any(|up| up.card.id == id) {
             return false;

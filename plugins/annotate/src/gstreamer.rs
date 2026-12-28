@@ -8,9 +8,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
+use anlg_annotate_engine::overlay::{Decoder, PERIOD_MS, SOUND_HZ};
 use tauri_plugin_capture::recorder::{Gst, first_frame_args, pipe, wait};
-
-use super::frames::{Decoder, PERIOD_MS, SOUND_HZ};
 
 const SIZE_WITHIN: Duration = Duration::from_secs(15);
 /// More than any one frame's PNG.

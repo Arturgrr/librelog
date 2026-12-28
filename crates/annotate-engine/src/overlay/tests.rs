@@ -1,7 +1,8 @@
 use std::path::Path;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-use super::windows::{Monitor, Opened};
+use super::windows::Checked;
 use super::*;
 
 #[derive(Default)]
@@ -132,7 +133,7 @@ impl Surfaces for FakeSurfaces {
             capsule: Ok(()),
         }
     }
-    fn loaded(&self, _label: &str) {}
+    fn loaded(&self, _pane: Pane) {}
     fn ink_origin(&self) -> (f64, f64) {
         (0.0, 10.0)
     }
@@ -835,6 +836,64 @@ fn the_pointer_is_let_go_through_x_whenever_gtk_does_not_confirm_it() {
     assert_eq!(server.unmapped.load(Ordering::SeqCst), 0);
     shape::closed(None, Some(7), &server);
     assert_eq!(server.unmapped.load(Ordering::SeqCst), 1);
+}
+
+/// An app whose overlay loads at once, 10 px lower than asked.
+#[derive(Default)]
+struct FakeWindows {
+    loaded: OnceLock<std::sync::Weak<Checked>>,
+    closed: Mutex<Vec<&'static [Pane]>>,
+}
+
+impl Windows for FakeWindows {
+    fn monitors(&self) -> Vec<Monitor> {
+        vec![monitor()]
+    }
+    fn build(&self, _monitor: &Monitor) -> Option<Built> {
+        let checked = self.loaded.get()?.upgrade()?;
+        checked.loaded(Pane::Ink);
+        checked.loaded(Pane::Capsule);
+        Some(Built {
+            ink: Ok(7),
+            capsule: Ok(()),
+        })
+    }
+    fn show(&self, ink: Option<(Monitor, Moved)>, _: Option<(i32, i32)>) -> Option<Opened> {
+        let (at, moved) = ink?;
+        moved(at.x, at.y + 10);
+        Some(Opened {
+            ink: Ok(()),
+            capsule: Ok(()),
+        })
+    }
+    fn takes_pointer(&self, _taking: Option<Taking>) -> Option<Result<(), String>> {
+        Some(Ok(()))
+    }
+    fn close(&self, panes: &'static [Pane]) -> Option<()> {
+        self.closed.lock().unwrap().push(panes);
+        Some(())
+    }
+    fn publish(&self, _surface: &AnnotateSurface) {}
+    fn level(&self, _level: f32) {}
+}
+
+#[test]
+fn an_overlay_the_window_system_says_would_catch_the_pointer_is_closed_and_the_capsule_kept() {
+    for passes in [true, false] {
+        let windows = Arc::new(FakeWindows::default());
+        let server = Arc::new(FakeServer::default());
+        *server.passes.lock().unwrap() = Some(passes);
+        let checked = Arc::new(Checked::new(windows.clone(), server));
+        let _ = windows.loaded.set(Arc::downgrade(&checked));
+
+        let opened = checked.open(&monitor());
+
+        assert!(opened.capsule.is_ok());
+        assert_eq!(opened.ink.is_ok(), passes);
+        assert_eq!(checked.ink_origin(), (0.0, 10.0));
+        let closed: &[&[Pane]] = if passes { &[] } else { &[&[Pane::Ink]] };
+        assert_eq!(*windows.closed.lock().unwrap(), closed);
+    }
 }
 
 #[test]

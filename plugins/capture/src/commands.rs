@@ -1,14 +1,14 @@
+use std::path::Path;
 use std::sync::Arc;
 
+use anlg_capture_engine::{
+    AnnotationCard, AreaChoice, AreaFrame, CaptureEntry, CaptureOutcome, CaptureStatus, Error,
+    RecordingRequest, RecordingStart, ScreenshotRequest, Session, SystemShortcuts, VideoEdit,
+    VideoExport, VideoProject,
+};
 use tauri::Manager;
 
-use crate::edit::{VideoEdit, VideoExport, VideoProject};
-use crate::session::{Session, blocking};
-use crate::types::{
-    AnnotationCard, AreaChoice, AreaFrame, CaptureCards, CaptureEntry, CaptureOutcome,
-    CaptureStatus, RecordingRequest, RecordingStart, ScreenshotRequest, SystemShortcuts,
-};
-use crate::{Error, system};
+use crate::CaptureCards;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -22,8 +22,9 @@ async fn on_worker<R: tauri::Runtime, T: Send + 'static>(
     work: impl FnOnce(Arc<Session>) -> std::result::Result<T, Error> + Send + 'static,
 ) -> Result<T> {
     let session = session(app);
-    blocking(move || work(session))
+    tauri::async_runtime::spawn_blocking(move || work(session))
         .await
+        .map_err(|error| Error::Task(error.to_string()))
         .and_then(|done| done)
         .map_err(|error| error.to_string())
 }
@@ -218,7 +219,7 @@ pub(crate) async fn close_cards<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> 
 pub(crate) async fn system_shortcuts<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<SystemShortcuts> {
-    on_worker(&app, |session| system::read(&session.layout)).await
+    on_worker(&app, |session| session.system_shortcuts()).await
 }
 
 /// Turns macOS's ⌘⇧3, ⌘⇧4 and ⌘⇧5 off, remembering how they were, and
@@ -228,7 +229,7 @@ pub(crate) async fn system_shortcuts<R: tauri::Runtime>(
 pub(crate) async fn replace_system_shortcuts<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<SystemShortcuts> {
-    on_worker(&app, |session| system::replace(&session.layout)).await
+    on_worker(&app, |session| session.replace_system_shortcuts()).await
 }
 
 /// Puts macOS's screenshot shortcuts back as they were.
@@ -237,13 +238,22 @@ pub(crate) async fn replace_system_shortcuts<R: tauri::Runtime>(
 pub(crate) async fn restore_system_shortcuts<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<SystemShortcuts> {
-    on_worker(&app, |session| system::restore(&session.layout)).await
+    on_worker(&app, |session| session.restore_system_shortcuts()).await
 }
 
-#[cfg(target_os = "linux")]
-fn overlays<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Arc<crate::linux::Overlays>> {
-    app.try_state::<Arc<crate::linux::Overlays>>()
-        .map(|state| state.inner().clone())
+/// Writes a base64 PNG of at most 80 MB to `dest_path`, an absolute file
+/// path, replacing what is there.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn export_png<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    dest_path: String,
+    png_base64: String,
+) -> Result<()> {
+    on_worker(&app, move |session| {
+        session.export_png(Path::new(&dest_path), &png_base64)
+    })
+    .await
 }
 
 /// The cards up, for the Linux card window; none elsewhere.
@@ -253,8 +263,8 @@ pub(crate) async fn card_stack<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<CaptureCards> {
     #[cfg(target_os = "linux")]
-    if let Some(overlays) = overlays(&app) {
-        return Ok(overlays.cards());
+    if let Some(overlays) = session(&app).overlays() {
+        return Ok(overlays.cards().into());
     }
     let _ = app;
     Ok(CaptureCards::default())
@@ -271,7 +281,7 @@ pub(crate) async fn card_pressed<R: tauri::Runtime>(
     action: String,
 ) -> Result<bool> {
     #[cfg(target_os = "linux")]
-    if let Some(overlays) = overlays(&app) {
+    if let Some(overlays) = session(&app).overlays() {
         return Ok(overlays.press(&id, &action));
     }
     let _ = (app, id, action);
@@ -287,7 +297,7 @@ pub(crate) async fn card_hovered<R: tauri::Runtime>(
     hovered: bool,
 ) -> Result<()> {
     #[cfg(target_os = "linux")]
-    if let Some(overlays) = overlays(&app) {
+    if let Some(overlays) = session(&app).overlays() {
         overlays.hover(&id, hovered);
         return Ok(());
     }
@@ -302,7 +312,7 @@ pub(crate) async fn area_frame<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Option<AreaFrame>> {
     #[cfg(target_os = "linux")]
-    if let Some(overlays) = overlays(&app) {
+    if let Some(overlays) = session(&app).overlays() {
         return Ok(overlays.area_frame());
     }
     let _ = app;
@@ -317,7 +327,7 @@ pub(crate) async fn forget_screen_choice<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<()> {
     #[cfg(target_os = "linux")]
-    if let Some(overlays) = overlays(&app) {
+    if let Some(overlays) = session(&app).overlays() {
         return overlays.forget_screen().map_err(|error| error.to_string());
     }
     let _ = app;
@@ -332,7 +342,7 @@ pub(crate) async fn area_chosen<R: tauri::Runtime>(
     choice: AreaChoice,
 ) -> Result<()> {
     #[cfg(target_os = "linux")]
-    if let Some(overlays) = overlays(&app) {
+    if let Some(overlays) = session(&app).overlays() {
         overlays.choose_area(choice);
         return Ok(());
     }

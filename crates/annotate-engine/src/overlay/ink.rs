@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use crate::commands::InkMode;
+use crate::events::InkMode;
 
 /// The pen left this long without a stroke goes back to off.
 pub const INK_IDLE_MS: u64 = 30_000;

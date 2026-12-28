@@ -7,6 +7,7 @@ use std::sync::Arc;
 use anlg_annotate_macos::{AnnotateError, capture, codes};
 use serde::Deserialize;
 
+use crate::Host;
 use crate::edit::{CameraMove, VideoClick, VideoKeyPress};
 use crate::types::{CaptureKind, RecordingOptions};
 
@@ -46,37 +47,8 @@ pub trait Native: Send + Sync + 'static {
     fn trash(&self, path: &Path) -> Result<(), AnnotateError>;
 }
 
-/// The real one: the Swift package on macOS, `unsupported` elsewhere.
-pub struct System;
-
-/// This system's native layer: [`crate::linux`] on Linux (whose card and
-/// area windows' commands find their state through `app`), [`System`]
-/// elsewhere. `root` is the captures folder.
-#[cfg(target_os = "linux")]
-pub fn system(app: &tauri::AppHandle<tauri::Wry>, root: &Path) -> Arc<dyn Native> {
-    use tauri::Manager;
-    // The card and the selector load thumbnails and the frozen picture,
-    // which may be under a hidden folder (`~/.local/share`) the asset
-    // protocol's `**` does not reach.
-    if let Err(error) = app.asset_protocol_scope().allow_directory(root, true) {
-        tracing::warn!(%error, "capture asset scope");
-    }
-    match crate::linux::Linux::desktop(app.clone(), root, app.path().picture_dir().ok()) {
-        Ok((linux, overlays)) => {
-            app.manage(Arc::new(overlays));
-            linux
-        }
-        Err(error) => {
-            tracing::warn!(%error, "capture on Linux could not start");
-            Arc::new(System)
-        }
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn system(_app: &tauri::AppHandle<tauri::Wry>, _root: &Path) -> Arc<dyn Native> {
-    Arc::new(System)
-}
+/// The Swift package on macOS, `unsupported` elsewhere.
+pub struct System(pub Arc<dyn Host>);
 
 fn failure(code: &str, message: impl std::fmt::Display) -> AnnotateError {
     AnnotateError {
@@ -147,7 +119,9 @@ impl Native for System {
     }
 
     fn reveal(&self, path: &Path) -> Result<(), AnnotateError> {
-        tauri_plugin_opener::reveal_item_in_dir(path).map_err(|error| failure(codes::IO, error))
+        self.0
+            .reveal(path)
+            .map_err(|error| failure(codes::IO, error))
     }
 
     #[cfg(target_os = "macos")]

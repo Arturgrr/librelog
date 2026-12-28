@@ -1,4 +1,4 @@
-//! The plugin's session on top of the Linux layer, with fake portals,
+//! The session on top of the Linux layer, with fake portals,
 //! GStreamer and windows.
 
 use std::sync::{Arc, Mutex};
@@ -14,7 +14,7 @@ use super::*;
 use crate::session::Session;
 use crate::{
     CaptureEvent, CaptureKind, CaptureLabels, CaptureMode, CaptureOutcome, ImageFormat,
-    RecordingOutput, RecordingRequest, RecordingStart, ScreenshotRequest,
+    RecordingOutput, RecordingRequest, RecordingStart, Screens, ScreenshotRequest,
 };
 
 #[derive(Default)]
@@ -27,6 +27,27 @@ impl Clipboard for FakeClipboard {
             .unwrap()
             .push(formats.into_iter().map(|(mime, _)| mime).collect());
         Ok(())
+    }
+}
+
+struct NoHost;
+
+impl Host for NoHost {
+    fn emit(&self, _: CaptureEvent) {}
+    fn reveal(&self, _: &Path) -> Result<(), String> {
+        Ok(())
+    }
+    fn show_cards(&self, _: &CaptureCards) {}
+    fn settle_cards(&self) {}
+    fn open_selector(&self) -> Result<(), String> {
+        Err("no window".into())
+    }
+    fn selector_open(&self) -> bool {
+        false
+    }
+    fn close_selector(&self) {}
+    fn selector_screens(&self) -> Screens {
+        Screens::default()
     }
 }
 
@@ -63,6 +84,7 @@ fn setup(gst: FakeGst) -> Setup {
         tick: Duration::from_millis(5),
     });
     let linux = Arc::new(Linux {
+        host: Arc::new(NoHost),
         shots,
         leftovers: Default::default(),
         gst,
@@ -78,6 +100,7 @@ fn setup(gst: FakeGst) -> Setup {
         Layout::new(dir.path().join("captures")),
         Some(dir.path().to_path_buf()),
         Arc::new(move |event| sink.lock().unwrap().push(event)),
+        tokio::runtime::Handle::current(),
     ));
     Setup {
         dir,
@@ -146,7 +169,7 @@ async fn a_linux_webm_recording_is_named_and_indexed_as_webm() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_cards_buttons_on_linux_reach_the_plugin_through_its_event_poll() {
+async fn a_cards_buttons_on_linux_reach_the_session_through_its_event_poll() {
     let s = setup(h264());
     let request = ScreenshotRequest {
         mode: CaptureMode::Area,

@@ -8,6 +8,7 @@ use anlg_capture_core::Layout;
 use anlg_capture_core::shortcuts::Shortcuts;
 
 use crate::Error;
+use crate::session::Session;
 use crate::types::SystemShortcuts;
 
 impl From<Shortcuts> for SystemShortcuts {
@@ -98,22 +99,25 @@ impl anlg_capture_core::shortcuts::Domain for NoDomain {
     }
 }
 
-pub fn read(layout: &Layout) -> Result<SystemShortcuts, Error> {
-    let domain = domain()?;
-    Ok(anlg_capture_core::shortcuts::read(&domain, &backup_path(layout))?.into())
-}
+impl Session {
+    /// Which of macOS's own screenshot shortcuts are on.
+    pub fn system_shortcuts(&self) -> Result<SystemShortcuts, Error> {
+        let domain = domain()?;
+        Ok(anlg_capture_core::shortcuts::read(&domain, &backup_path(&self.layout))?.into())
+    }
 
-/// Remembers the five shortcuts (unless a backup already does), turns them
-/// off and reports what is on afterwards.
-pub fn replace(layout: &Layout) -> Result<SystemShortcuts, Error> {
-    let domain = domain()?;
-    anlg_capture_core::fs::ensure_private_dir(layout.root())?;
-    Ok(anlg_capture_core::shortcuts::replace(&domain, &backup_path(layout))?.into())
-}
+    /// Remembers the five shortcuts (unless a backup already does), turns them
+    /// off and reports what is on afterwards.
+    pub fn replace_system_shortcuts(&self) -> Result<SystemShortcuts, Error> {
+        let domain = domain()?;
+        anlg_capture_core::fs::ensure_private_dir(self.layout.root())?;
+        Ok(anlg_capture_core::shortcuts::replace(&domain, &backup_path(&self.layout))?.into())
+    }
 
-/// Puts the five shortcuts back as remembered, or turns them back on when
-/// nothing usable is remembered, and forgets the backup.
-pub fn restore(layout: &Layout) -> Result<SystemShortcuts, Error> {
-    let domain = domain()?;
-    Ok(anlg_capture_core::shortcuts::restore(&domain, &backup_path(layout))?.into())
+    /// Puts the five shortcuts back as remembered, or turns them back on when
+    /// nothing usable is remembered, and forgets the backup.
+    pub fn restore_system_shortcuts(&self) -> Result<SystemShortcuts, Error> {
+        let domain = domain()?;
+        Ok(anlg_capture_core::shortcuts::restore(&domain, &backup_path(&self.layout))?.into())
+    }
 }

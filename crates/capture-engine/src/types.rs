@@ -420,10 +420,7 @@ pub struct AnnotationCard {
 
 /// The cards up on Linux, newest first: what the card window shows. Sent
 /// whenever it changes.
-#[derive(
-    Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type, tauri_specta::Event,
-)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CaptureCards {
     pub cards: Vec<CaptureCard>,
     pub labels: CardLabels,

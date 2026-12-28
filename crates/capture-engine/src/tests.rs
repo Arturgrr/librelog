@@ -262,6 +262,7 @@ impl Harness {
             Layout::new(dir.path().join("captures")),
             Some(dir.path().join("Downloads")),
             Arc::new(move |event| sink.lock().unwrap().push(event)),
+            tokio::runtime::Handle::current(),
         ));
         Self {
             dir,
@@ -1012,12 +1013,9 @@ async fn every_card_up_stays_actionable_past_four() {
 async fn exporting_over_a_jpeg_capture_keeps_it_a_jpeg_and_refreshes_its_entry() {
     let h = Harness::new();
     let entry = h.screenshot(ImageFormat::Jpeg, Some("")).await;
-    crate::export::export(
-        Some(&h.session),
-        Path::new(&entry.path),
-        &png_base64(64, 32),
-    )
-    .unwrap();
+    h.session
+        .export_png(Path::new(&entry.path), &png_base64(64, 32))
+        .unwrap();
     let bytes = std::fs::read(&entry.path).unwrap();
     assert_eq!(&bytes[..2], [0xFF, 0xD8]);
     let listed = h.session.list_captures().unwrap();

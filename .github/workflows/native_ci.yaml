@@ -14,7 +14,9 @@ on:
       - apps/desktop/src/i18n/locales/**
       - packages/design-system/src/tokens.css
       - crates/aec/**
+      - crates/annotate-*/**
       - crates/audio*/**
+      - crates/capture-*/**
       - crates/db-app/**
       - crates/db-change/**
       - crates/db-core/**
@@ -60,7 +62,9 @@ on:
       - apps/desktop/src/i18n/locales/**
       - packages/design-system/src/tokens.css
       - crates/aec/**
+      - crates/annotate-*/**
       - crates/audio*/**
+      - crates/capture-*/**
       - crates/db-app/**
       - crates/db-change/**
       - crates/db-core/**

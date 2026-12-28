@@ -199,6 +199,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "annotate-engine"
+version = "0.1.0"
+dependencies = [
+ "annotate-core",
+ "annotate-macos",
+ "audio",
+ "audio-device",
+ "desktop-portal",
+ "futures-util",
+ "hound",
+ "image",
+ "libc",
+ "managed-policy",
+ "objc2",
+ "objc2-foundation",
+ "screen-movie",
+ "serde",
+ "serde_json",
+ "specta",
+ "tcc",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "windows 0.62.2",
+ "x11rb",
+]
+
+[[package]]
 name = "annotate-macos"
 version = "0.1.0"
 dependencies = [
@@ -1557,6 +1587,33 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "uuid",
+]
+
+[[package]]
+name = "capture-engine"
+version = "0.1.0"
+dependencies = [
+ "annotate-macos",
+ "ashpd",
+ "base64 0.22.1",
+ "capture-core",
+ "desktop-portal",
+ "futures-util",
+ "gif 0.14.2",
+ "image",
+ "libc",
+ "objc2-foundation",
+ "plist",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "wl-clipboard-rs",
+ "x11rb",
 ]
 
 [[package]]
@@ -13637,21 +13694,12 @@ dependencies = [
 name = "tauri-plugin-annotate"
 version = "0.1.0"
 dependencies = [
- "annotate-core",
- "annotate-macos",
+ "annotate-engine",
  "audio",
- "audio-device",
- "desktop-portal",
- "futures-util",
  "gtk",
  "hound",
  "image",
- "libc",
- "managed-policy",
- "objc2",
- "objc2-foundation",
  "raw-window-handle",
- "screen-movie",
  "serde",
  "serde_json",
  "specta",
@@ -13661,14 +13709,8 @@ dependencies = [
  "tauri-plugin-capture",
  "tauri-plugin-shortcut",
  "tauri-specta",
- "tcc",
- "tempfile",
- "thiserror 2.0.18",
  "tokio",
- "tokio-util",
  "tracing",
- "windows 0.62.2",
- "x11rb",
 ]
 
 [[package]]
@@ -13704,33 +13746,17 @@ dependencies = [
 name = "tauri-plugin-capture"
 version = "0.1.0"
 dependencies = [
- "annotate-macos",
- "ashpd",
- "base64 0.22.1",
- "capture-core",
+ "capture-engine",
  "desktop-portal",
- "futures-util",
- "gif 0.14.2",
  "gtk",
- "image",
- "libc",
- "objc2-foundation",
- "plist",
  "serde",
- "serde_json",
  "specta",
  "specta-typescript",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-opener",
  "tauri-specta",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
  "tracing",
- "url",
- "wl-clipboard-rs",
- "x11rb",
 ]
 
 [[package]]

@@ -1,45 +1,23 @@
-//! Capture: screenshots, screen recordings (MP4) and GIFs, the cards they
-//! leave in the screen's corner, and the option to turn macOS's own
-//! screenshot shortcuts off. This plugin owns names and destinations, the
-//! index of recent captures, thumbnails, GIF conversion, copying, cards and
-//! the native event poll; the frontend maps shortcuts and settings to its
-//! commands. The native layer is `anlg_annotate_macos::capture` on macOS
-//! and [`linux`] (portals, GStreamer and Tauri windows) on Linux.
+//! The commands and events of `anlg_capture_engine`, and the windows it shows
+//! on Linux.
 
 mod commands;
-mod edit;
-mod error;
 mod events;
-mod export;
-mod library;
+mod host;
 #[cfg(target_os = "linux")]
-mod linux;
-mod native;
-mod process;
-mod session;
-mod system;
-mod types;
+mod windows;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub use edit::*;
-pub use error::*;
+pub use anlg_capture_engine::{MAX_LONG_RECORDING_S, stop_pipelines};
 pub use events::*;
-#[cfg(target_os = "linux")]
-pub use linux::recorder;
-pub use types::*;
 
-use anlg_capture_core::Layout;
+use anlg_capture_engine::{Folders, Session};
 use tauri::Manager;
-use tauri_specta::Event;
-
-use session::Session;
 
 const PLUGIN_NAME: &str = "capture";
-/// The longest a recording may ask to run: a long meeting.
-pub const MAX_LONG_RECORDING_S: u32 = 6 * 60 * 60;
 /// How long quitting waits to keep a recording (or cancel a selector):
 /// inside the app's 10 s wait for the frontend and its 12 s hard exit.
 const SHUTDOWN_WITHIN: Duration = Duration::from_secs(9);
@@ -56,15 +34,22 @@ pub async fn shutdown<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     session.shutdown(SHUTDOWN_WITHIN).await;
 }
 
-/// Stops every GStreamer pipeline Capture started (on Linux), for an app
-/// that is exiting: each is asked to finish, which finalizes a recording's
-/// file, and killed when it has not after `within`. Blocks for at most
-/// about `within`; nothing to do elsewhere.
-pub fn stop_pipelines(within: Duration) {
-    #[cfg(target_os = "linux")]
-    linux::stop_pipelines(within);
-    #[cfg(not(target_os = "linux"))]
-    let _ = within;
+/// The screen recorder and GStreamer runner, which Annotate records with
+/// on Linux.
+#[cfg(target_os = "linux")]
+pub mod recorder {
+    use std::sync::Arc;
+
+    pub use anlg_capture_engine::recorder::*;
+    use tauri::Manager;
+
+    /// Capture's frozen-screen area selector, for Annotate's recorder;
+    /// none until Capture set up on this desktop.
+    pub fn area_picker(app: &tauri::AppHandle<tauri::Wry>) -> Option<Arc<dyn AreaPicker>> {
+        app.try_state::<Arc<super::Session>>()?
+            .overlays()
+            .map(|overlays| overlays.area_picker())
+    }
 }
 
 fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
@@ -90,7 +75,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::system_shortcuts::<tauri::Wry>,
             commands::replace_system_shortcuts::<tauri::Wry>,
             commands::restore_system_shortcuts::<tauri::Wry>,
-            export::export_png::<tauri::Wry>,
+            commands::export_png::<tauri::Wry>,
             commands::card_stack::<tauri::Wry>,
             commands::card_pressed::<tauri::Wry>,
             commands::card_hovered::<tauri::Wry>,
@@ -120,16 +105,22 @@ pub fn init(root: Option<PathBuf>) -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 Some(root) => root,
                 None => app.path().app_data_dir()?.join("captures"),
             };
-            let emitter = app.clone();
-            let native = native::system(app, &root);
-            let session = Arc::new(Session::new(
-                native,
-                Layout::new(root),
-                app.path().download_dir().ok(),
-                Arc::new(move |event: CaptureEvent| {
-                    let _ = event.emit(&emitter);
-                }),
-            ));
+            // The card and the selector load thumbnails and the frozen picture,
+            // which may be under a hidden folder (`~/.local/share`) the asset
+            // protocol's `**` does not reach.
+            #[cfg(target_os = "linux")]
+            if let Err(error) = app.asset_protocol_scope().allow_directory(&root, true) {
+                tracing::warn!(%error, "capture asset scope");
+            }
+            let session = Session::open(
+                host::AppHost(app.clone()),
+                Folders {
+                    root,
+                    downloads: app.path().download_dir().ok(),
+                    pictures: app.path().picture_dir().ok(),
+                },
+                tauri::async_runtime::handle().inner().clone(),
+            );
             app.manage(session.clone());
             // Movies a quit or crash left unnamed join the list.
             tauri::async_runtime::spawn_blocking(move || session.recover_leftovers());
@@ -137,9 +128,6 @@ pub fn init(root: Option<PathBuf>) -> tauri::plugin::TauriPlugin<tauri::Wry> {
         })
         .build()
 }
-
-#[cfg(test)]
-mod tests;
 
 #[cfg(test)]
 mod test {

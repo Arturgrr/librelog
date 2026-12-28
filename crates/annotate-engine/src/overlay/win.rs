@@ -25,12 +25,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use super::frames::{Decoder, PERIOD_MS, SOUND_HZ};
 use super::pointer::{Mouse, Reading};
 use super::shape::Shape;
-use super::windows::Windows;
+use super::windows::Checked;
 use super::{Overlay, Screen, Stream, fail, parse};
+use crate::Host;
 use crate::audio::HostClock;
 use crate::native::Selected;
 
-pub fn desktop(app: tauri::AppHandle<tauri::Wry>, root: &Path) -> std::io::Result<Overlay> {
+pub fn desktop(host: &dyn Host, root: &Path) -> std::io::Result<Overlay> {
     if !anlg_screen_movie::supported() {
         return Err(std::io::Error::other(
             "this Windows can't capture the screen",
@@ -39,7 +40,7 @@ pub fn desktop(app: tauri::AppHandle<tauri::Wry>, root: &Path) -> std::io::Resul
     let overlay = Overlay::new(
         Arc::new(Recorder::default()),
         Arc::new(MediaFoundation),
-        Arc::new(Windows::new(app, Arc::new(Win32))),
+        Arc::new(Checked::new(host.windows(), Arc::new(Win32))),
         Arc::new(HostClock),
         true,
         // Nothing is remembered: every recording knows its monitor.

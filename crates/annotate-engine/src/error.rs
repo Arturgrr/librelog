@@ -17,6 +17,8 @@ pub enum Error {
         )
     )]
     Unavailable,
+    #[error("Show was {0}.")]
+    Managed(#[from] anlg_managed_policy::Managed),
     #[error("Screen Recording is not allowed for Librelog.")]
     Permission,
     #[error("An annotation is already {0}.")]

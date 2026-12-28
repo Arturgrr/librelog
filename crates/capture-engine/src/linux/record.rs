@@ -4,7 +4,7 @@
 //! encodes the PipeWire stream. idle → selecting → recording → finishing →
 //! idle. While recording, a watcher notices the stream ending by itself
 //! (the desktop's own "stop sharing", or the pipeline dying) and the length
-//! limit, and posts `record_stopped` so the plugin finishes the movie.
+//! limit, and posts `record_stopped` so the session finishes the movie.
 
 use std::collections::HashMap;
 use std::os::fd::{AsRawFd, OwnedFd};

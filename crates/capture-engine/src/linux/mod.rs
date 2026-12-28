@@ -1,9 +1,9 @@
 //! Capture's native layer on Linux, answering the same JSON as the macOS
-//! one (`anlg_annotate_macos::capture`), so the plugin's session runs
-//! unchanged on top of it: the desktop's portals for screenshots and screen
-//! sharing, GStreamer children for movies, GIFs and video thumbnails, the
-//! X11 clipboard (bridged to Wayland by the desktop) and Tauri windows for
-//! the cards and the area selector.
+//! one (`anlg_annotate_macos::capture`), so the session runs unchanged
+//! on top of it: the desktop's portals for screenshots and screen sharing,
+//! GStreamer children for movies, GIFs and video thumbnails, the X11
+//! clipboard (bridged to Wayland by the desktop) and the app's own windows
+//! for the cards and the area selector.
 
 mod area;
 mod cards;
@@ -14,14 +14,14 @@ mod media;
 mod portal;
 mod record;
 mod screenshot;
+mod selector;
 mod trash;
-mod windows;
 
 /// The screen recorder and GStreamer runner, which Annotate records with
 /// on Linux.
 pub mod recorder {
     pub use super::Events;
-    pub use super::area::Stream;
+    pub use super::area::{Monitor, Stream};
     pub use super::gst::{
         Encoder, Gst, INSTALL_BASE, LAUNCH, Process, Tools, encoders, finish, first_frame_args,
         pipe, run, wait,
@@ -31,16 +31,6 @@ pub mod recorder {
         AreaPicker, Cancel, Cast, CastRequest, CastSession, Parts, Picked, Recorder, Source,
     };
     pub use super::screenshot::{Leftovers, Shots};
-
-    /// Capture's frozen-screen area selector, for Annotate's recorder;
-    /// none until Capture set up on this desktop.
-    pub fn area_picker(
-        app: &tauri::AppHandle<tauri::Wry>,
-    ) -> Option<std::sync::Arc<dyn AreaPicker>> {
-        use tauri::Manager;
-        app.try_state::<std::sync::Arc<super::Overlays>>()
-            .map(|overlays| overlays.area.clone() as std::sync::Arc<dyn AreaPicker>)
-    }
 }
 
 use std::path::{Path, PathBuf};
@@ -50,6 +40,7 @@ use std::time::{Duration, Instant};
 use anlg_annotate_macos::{AnnotateError, codes};
 use serde::Deserialize;
 
+use crate::Host;
 use crate::native::Native;
 use crate::types::{AreaChoice, AreaFrame, CaptureCard, CaptureCards, CardLabels};
 
@@ -69,7 +60,7 @@ pub fn stop_pipelines(within: Duration) {
     gst::stop_all(within);
 }
 
-/// What `poll_events` hands the plugin next.
+/// What `poll_events` hands the session next.
 #[derive(Default)]
 pub struct Events(Mutex<Vec<serde_json::Value>>);
 
@@ -84,6 +75,7 @@ impl Events {
 }
 
 pub struct Linux {
+    host: Arc<dyn Host>,
     shots: Arc<dyn screenshot::Shots>,
     leftovers: screenshot::Leftovers,
     gst: Arc<dyn gst::Gst>,
@@ -93,32 +85,55 @@ pub struct Linux {
     events: Arc<Events>,
 }
 
-/// What the overlay windows' commands reach.
+struct CardWindow(Arc<dyn Host>);
+
+impl cards::CardView for CardWindow {
+    fn show(&self, cards: &CaptureCards) {
+        self.0.show_cards(cards);
+    }
+
+    fn settle(&self) {
+        self.0.settle_cards();
+    }
+}
+
+/// What the windows the app draws ask and answer.
 pub struct Overlays {
     cards: Arc<cards::Cards>,
-    area: Arc<windows::AreaWindow>,
+    area: Arc<selector::Selector>,
     token_file: PathBuf,
 }
 
 impl Overlays {
+    /// The cards up, newest first.
     pub fn cards(&self) -> CaptureCards {
         self.cards.current()
     }
 
+    /// A button on a card: `copy`, `save`, `edit`, `open`, `attach` or
+    /// `close`. False when that card is gone.
     pub fn press(&self, id: &str, action: &str) -> bool {
         self.cards.press(id, action)
     }
 
+    /// The pointer entered (or left) a card, which then stays.
     pub fn hover(&self, id: &str, hovered: bool) {
         self.cards.hover(id, hovered, Instant::now());
     }
 
+    /// What the area selector shows; none when no selector is up.
     pub fn area_frame(&self) -> Option<AreaFrame> {
         self.area.frame()
     }
 
+    /// The area selector's answer.
     pub fn choose_area(&self, choice: AreaChoice) {
         self.area.choose(choice);
+    }
+
+    /// Capture's frozen-screen area selector, for another recorder.
+    pub fn area_picker(&self) -> Arc<dyn record::AreaPicker> {
+        self.area.clone()
     }
 
     /// Forgets the screen the sharing dialog remembers, so the next
@@ -132,17 +147,17 @@ impl Linux {
     /// The real one. `root` is the captures folder: the screen-sharing
     /// token and the selector's frozen picture live there.
     pub fn desktop(
-        app: tauri::AppHandle<tauri::Wry>,
+        host: Arc<dyn Host>,
         root: &Path,
         pictures: Option<PathBuf>,
     ) -> std::io::Result<(Arc<Self>, Overlays)> {
         let desktop = Arc::new(portal::Desktop::new()?);
         let events = Arc::new(Events::default());
         let cards = Arc::new(cards::Cards::new(
-            Box::new(windows::CardWindow { app: app.clone() }),
+            Box::new(CardWindow(host.clone())),
             events.clone(),
         ));
-        let area = Arc::new(windows::AreaWindow::new(app, root.join("thumbs")));
+        let area = Arc::new(selector::Selector::new(host.clone(), root.join("thumbs")));
         let leftovers = screenshot::Leftovers {
             temp: Some(std::env::temp_dir()),
             pictures,
@@ -160,6 +175,7 @@ impl Linux {
             tick: Duration::from_millis(100),
         });
         let linux = Arc::new(Self {
+            host,
             shots: desktop,
             leftovers,
             gst,
@@ -303,7 +319,9 @@ impl Native for Linux {
     }
 
     fn reveal(&self, path: &Path) -> Result<(), AnnotateError> {
-        tauri_plugin_opener::reveal_item_in_dir(path).map_err(|error| fail(codes::IO, error))
+        self.host
+            .reveal(path)
+            .map_err(|error| fail(codes::IO, error))
     }
 
     /// Through GIO's Trash where `gio` is installed (GNOME, and most KDE

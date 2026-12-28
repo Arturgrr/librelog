@@ -1,7 +1,7 @@
 //! Screenshots on Linux, through the desktop's Screenshot portal: full
 //! screen without asking, an area or a window through the desktop's own
 //! picker (GNOME's and KDE's let the user choose any of the three). The
-//! portal hands back a file; it is re-encoded where the plugin asked, with
+//! portal hands back a file; it is re-encoded where the session asked, with
 //! its thumbnail, and the portal's own copy is removed when it was plainly
 //! made for this request.
 

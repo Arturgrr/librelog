@@ -255,10 +255,10 @@ fn narration_warnings(narrated: Option<&Result<Narrated, Error>>) -> Vec<String>
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Error> {
-    tauri::async_runtime::spawn_blocking(work)
+    tokio::task::spawn_blocking(work)
         .await
         .map_err(|error| Error::Task(error.to_string()))
 }
@@ -612,7 +612,7 @@ impl Session {
             self.narration(false, 0.0);
         }
         let session = self.clone();
-        tauri::async_runtime::spawn(async move { session.poll(poll).await });
+        tokio::spawn(async move { session.poll(poll).await });
         Ok(Started {
             id: id.to_owned(),
             dir: dir.to_string_lossy().into_owned(),

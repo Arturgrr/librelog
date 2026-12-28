@@ -4,9 +4,9 @@
 //! Linux, where less can be known. Capture's recorder records
 //! the monitor the desktop's screen-sharing dialog picks (remembered with
 //! the portal's restore token), an area of it drawn first on Capture's
-//! frozen-screen selector, or a window the dialog picks; two Tauri windows
-//! show the ink (over the area only) and the capsule over it, and GStreamer
-//! children read the movie back. A window's place is never known, so it
+//! frozen-screen selector, or a window the dialog picks; two of the
+//! app's windows show the ink (over the area only) and the capsule over it,
+//! and GStreamer children read the movie back. A window's place is never known, so it
 //! records without ink.
 //!
 //! Failing safe comes first: the overlay ignores the pointer unless ink is
@@ -27,8 +27,6 @@
 //! closed, and the recording goes on without ink.
 
 mod frames;
-#[cfg(target_os = "linux")]
-mod gstreamer;
 mod ink;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -45,10 +43,12 @@ mod x11_pointer;
 #[cfg(all(test, target_os = "linux"))]
 mod tests;
 
+pub use frames::{Decoder, PERIOD_MS, SOUND_HZ};
 #[cfg(target_os = "linux")]
-pub use linux::desktop;
+pub(crate) use linux::desktop;
 #[cfg(target_os = "windows")]
-pub use win::desktop;
+pub(crate) use win::desktop;
+pub use windows::{Built, CAPSULE, Monitor, Moved, Opened, Pane, Taking, Windows};
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, TryLockError};
@@ -60,12 +60,11 @@ use serde_json::{Value, json};
 
 use crate::audio::Clock;
 use crate::bundle::CANDIDATES_DIR;
-use crate::commands::InkMode;
-use crate::events::{AnnotateSurface, CapsuleStage};
+use crate::events::{AnnotateSurface, CapsuleStage, InkMode};
 use crate::native::{CANCELLED, Native, Selected};
 use crate::session::CapsuleLabels;
 
-use frames::{Decoder, Movie};
+use frames::Movie;
 use ink::{Machine, Press, Strokes};
 use pointer::Mouse;
 use windows::Surfaces;
@@ -672,12 +671,12 @@ impl Overlay {
         }
     }
 
-    /// The overlay's or the capsule's page mounted.
-    pub fn loaded(&self, label: &str) {
-        self.surfaces.loaded(label);
+    /// A window of [`Windows::build`] has something to show.
+    pub fn loaded(&self, pane: Pane) {
+        self.surfaces.loaded(pane);
     }
 
-    /// The next annotation asks which screen to share.
+    /// Linux: the next annotation asks which screen to share.
     pub fn forget_screen(&self) -> std::io::Result<()> {
         match std::fs::remove_file(&self.token_file) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
@@ -685,6 +684,8 @@ impl Overlay {
         }
     }
 
+    /// A button of the capsule: `pen`, `stop`, `discard`, `confirm_discard` or
+    /// `keep`.
     pub fn press(&self, target: &str) {
         let Some(press) = Press::parse(target) else {
             return;

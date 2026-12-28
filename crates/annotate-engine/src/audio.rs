@@ -315,7 +315,7 @@ pub struct Narration {
     cancellation: CancellationToken,
     start: watch::Sender<Option<u64>>,
     keep: Arc<std::sync::atomic::AtomicBool>,
-    task: tauri::async_runtime::JoinHandle<Result<Narrated, Error>>,
+    task: tokio::task::JoinHandle<Result<Narrated, Error>>,
     hearing: Arc<std::sync::atomic::AtomicBool>,
     /// Whether the microphone opened at the start.
     pub opened: bool,
@@ -340,7 +340,7 @@ impl Narration {
         let (start, starts) = watch::channel(None);
         let keep = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let hearing = Arc::new(std::sync::atomic::AtomicBool::new(opened));
-        let task = tauri::async_runtime::spawn({
+        let task = tokio::spawn({
             let cancellation = cancellation.clone();
             let keep = keep.clone();
             let mut recording = Recording {
@@ -588,7 +588,7 @@ impl Recording {
                 break;
             }
             let microphone = self.microphone.clone();
-            match tauri::async_runtime::spawn_blocking(move || microphone.open()).await {
+            match tokio::task::spawn_blocking(move || microphone.open()).await {
                 Ok(Ok(opened)) => stream = Some(opened),
                 Ok(Err(error)) => {
                     tracing::warn!(%error, "annotate microphone did not open again");
