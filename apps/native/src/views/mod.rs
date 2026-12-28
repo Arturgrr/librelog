@@ -13,6 +13,7 @@ mod note;
 mod notes;
 mod overlays;
 mod page;
+mod palette;
 mod picker;
 mod place_picker;
 mod saver;

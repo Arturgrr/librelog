@@ -39,6 +39,7 @@ const names = [
   "DollarSignIcon",
   "Download01Icon",
   "FileTextIcon",
+  "FilterIcon",
   "FireIcon",
   "Flag01Icon",
   "Folder01Icon",

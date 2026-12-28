@@ -1,4 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 use gpui::{
     AnyElement, App, Context, Entity, KeyBinding, MouseButton, MouseDownEvent, Render,
@@ -12,6 +15,7 @@ use super::{
     note::{NoteView, NoteViewEvent},
     notes::{NotesEvent, NotesList, visible_folders},
     overlays::Overlays,
+    palette::{Offer, Offers, Palette},
     tasks::{TasksEvent, TasksPage, due_count},
     templates::TemplatesView,
     trash::TrashPage,
@@ -26,6 +30,9 @@ use crate::{
         theme::{Appearance, SANS, is_dark, radius, set_appearance, theme},
     },
 };
+
+/// How many opened notes the search shows first.
+const MAX_RECENT: usize = 5;
 
 actions!(librelog, [Search, NewNote, ToggleSidebar, Quit]);
 
@@ -64,6 +71,8 @@ pub struct Shell {
     templates: Entity<TemplatesView>,
     folder: Option<(Entity<FolderPage>, Subscription)>,
     screen: Screen,
+    /// The notes opened last, for the search.
+    recent: Vec<String>,
     pub(super) note: Option<Entity<NoteView>>,
     note_events: Option<Subscription>,
     /// Shows the note over the page of the folder it was opened from.
@@ -79,8 +88,8 @@ pub struct Shell {
 impl Shell {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let library = Library::new(cx);
-        let notes = cx.new(|cx| NotesList::new(library.clone(), cx));
         let overlays = cx.new(|_| Overlays::default());
+        let notes = cx.new(|cx| NotesList::new(library.clone(), overlays.clone(), cx));
         let tasks = cx.new(|cx| TasksPage::new(library.clone(), overlays.clone(), cx));
         let trash = cx.new(|cx| TrashPage::new(library.clone(), overlays.clone(), cx));
         let contacts = cx.new(|cx| ContactsView::new(library.clone(), overlays.clone(), cx));
@@ -148,6 +157,7 @@ impl Shell {
             templates,
             folder: None,
             screen: Screen::Tasks,
+            recent: Vec::new(),
             note: None,
             note_events: None,
             reading: false,
@@ -252,6 +262,8 @@ impl Shell {
             .collect();
         self.tasks
             .update(cx, |tasks, cx| tasks.follow_folder(from, to, cx));
+        self.notes
+            .update(cx, |notes, cx| notes.follow_folder(from, to, cx));
         if let Screen::Folder(path) = &self.screen
             && store::is_under(path, from)
         {
@@ -301,6 +313,9 @@ impl Shell {
             cx.notify();
             return;
         }
+        self.recent.retain(|other| *other != id);
+        self.recent.insert(0, id.clone());
+        self.recent.truncate(MAX_RECENT);
         let library = self.library.clone();
         let note = cx.new(|cx| NoteView::new(id.clone(), fresh, library, window, cx));
         self.notes
@@ -375,12 +390,64 @@ impl Shell {
         .detach();
     }
 
+    /// Finds a note, a folder or a screen from anywhere.
     fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show(Screen::Notes, cx);
-        let notes = self.notes.clone();
-        // The field is on screen only after this frame.
-        cx.on_next_frame(window, move |_, window, cx| {
-            notes.update(cx, |notes, cx| notes.focus_search(window, cx));
+        let shell = cx.weak_entity();
+        let offer = |label, words, icon, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let shell = shell.clone();
+            Offer {
+                label,
+                words,
+                icon,
+                run: Rc::new(move |window, cx| {
+                    let _ = shell.update(cx, |shell, cx| run(shell, window, cx));
+                }),
+            }
+        };
+        let none = SharedString::default;
+        let (notes, folders) = (shell.clone(), shell.clone());
+        let offers = Offers {
+            actions: vec![offer(
+                tr("New note"),
+                tr("create note blank"),
+                "NoteEditIcon",
+                Self::new_note,
+            )],
+            screens: vec![
+                offer(tr("Tasks"), none(), "ListChecksIcon", |shell, _, cx| {
+                    shell.show(Screen::Tasks, cx);
+                }),
+                offer(tr("Notes"), none(), "NoteIcon", |shell, _, cx| {
+                    shell.show(Screen::Notes, cx);
+                }),
+                offer(tr("Contacts"), none(), "UsersIcon", |shell, _, cx| {
+                    shell.show(Screen::Contacts, cx);
+                }),
+                offer(
+                    tr("Note templates"),
+                    none(),
+                    "FileTextIcon",
+                    |shell, _, cx| shell.show(Screen::Templates, cx),
+                ),
+                offer(tr("Trash"), none(), "TrashIcon", |shell, _, cx| {
+                    shell.show(Screen::Trash, cx);
+                }),
+            ],
+            recent: self.recent.clone(),
+            open_note: Rc::new(move |id, window, cx| {
+                let _ = notes.update(cx, |shell, cx| {
+                    shell.show(Screen::Notes, cx);
+                    shell.open_note(id, false, window, cx);
+                });
+            }),
+            open_folder: Rc::new(move |path, _, cx| {
+                let _ = folders.update(cx, |shell, cx| shell.show_folder(path, cx));
+            }),
+        };
+        let library = self.library.clone();
+        let palette = cx.new(|cx| Palette::new(library, offers, cx));
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_at_top(palette, window, cx);
         });
     }
 

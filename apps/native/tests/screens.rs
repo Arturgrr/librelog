@@ -60,6 +60,12 @@ fn main() {
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         picture(&mut cx, "note");
+        click(&mut cx, window, 451., 24.);
+        picture(&mut cx, "notes-view");
+        press(&mut cx, window, "down down enter");
+        press(&mut cx, window, "ctrl-k");
+        picture(&mut cx, "search");
+        press(&mut cx, window, "escape");
         click(&mut cx, window, 505., 24.);
         settle(&mut cx);
         click(&mut cx, window, 800., 300.);

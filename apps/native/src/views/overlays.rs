@@ -38,9 +38,16 @@ impl Anchor {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    At(Point<Pixels>),
+    Middle,
+    /// Where a list that changes its height doesn't move.
+    Top,
+}
+
 struct Layer {
-    /// In the middle of the window when there is none.
-    position: Option<Point<Pixels>>,
+    place: Place,
     view: AnyView,
     _dismissed: Subscription,
 }
@@ -70,7 +77,7 @@ impl Overlays {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open(Some(position), view, window, cx);
+        self.open(Place::At(position), view, window, cx);
     }
 
     pub fn open_menu(
@@ -90,12 +97,21 @@ impl Overlays {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open(None, view, window, cx);
+        self.open(Place::Middle, view, window, cx);
+    }
+
+    pub fn open_at_top<V: ManagedView>(
+        &mut self,
+        view: Entity<V>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open(Place::Top, view, window, cx);
     }
 
     fn open<V: ManagedView>(
         &mut self,
-        position: Option<Point<Pixels>>,
+        place: Place,
         view: Entity<V>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -115,7 +131,7 @@ impl Overlays {
         });
         view.focus_handle(cx).focus(window, cx);
         self.layer = Some(Layer {
-            position,
+            place,
             view: view.into(),
             _dismissed: dismissed,
         });
@@ -191,24 +207,32 @@ impl Overlays {
             .occlude()
             .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
             .child(layer.view.clone());
-        let content: AnyElement = match layer.position {
-            Some(position) => anchored()
+        let content: AnyElement = match layer.place {
+            Place::At(position) => anchored()
                 .position(position)
                 .snap_to_window_with_margin(px(8.))
                 .child(content)
                 .into_any_element(),
-            None => content.into_any_element(),
+            Place::Middle | Place::Top => content.into_any_element(),
         };
         div()
             .id("overlay")
             .w(window.viewport_size().width)
             .h(window.viewport_size().height)
             .occlude()
-            .when(layer.position.is_none(), |view| {
-                view.flex()
+            .map(|view| match layer.place {
+                Place::At(_) => view,
+                Place::Middle => view
+                    .flex()
                     .items_center()
                     .justify_center()
-                    .bg(theme(window).scrim)
+                    .bg(theme(window).scrim),
+                Place::Top => view
+                    .flex()
+                    .items_start()
+                    .justify_center()
+                    .pt(window.viewport_size().height * 0.15)
+                    .bg(theme(window).scrim),
             })
             .on_any_mouse_down(cx.listener(|this, _, window, cx| {
                 cx.stop_propagation();

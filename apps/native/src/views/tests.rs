@@ -421,3 +421,41 @@ fn a_template_is_written_section_by_section(cx: &mut TestAppContext) {
         (templates.default == id).then_some(())
     });
 }
+
+#[gpui::test]
+fn the_search_opens_a_note_or_a_folder_from_any_screen(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let first = write_note(cx, &store, &shell, "Launch", "text");
+    let second = write_note(cx, &store, &shell, "Weekly", "text");
+    let filed = first.clone();
+    store
+        .block_on(|db| async move { store::add_note_folder(&db, &filed, "launches").await })
+        .unwrap();
+    until(cx, "the folder", |cx| cx.debug_bounds("folder-launches"));
+    let trash = center(cx, "nav-trash");
+    cx.simulate_click(trash, Modifiers::default());
+    let search = |cx: &mut VisualTestContext, text: &str, keys: &str| {
+        cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+            "cmd-k"
+        } else {
+            "ctrl-k"
+        });
+        cx.run_until_parked();
+        cx.simulate_input(text);
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+    };
+    let shown = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, cx| {
+            Some(shell.open_view()?.read(cx).id().to_owned())
+        })
+    };
+    search(cx, "weekly", "enter");
+    assert_eq!(shown(cx), Some(second));
+    search(cx, "nothing like this", "enter escape");
+    search(cx, "launch", "enter");
+    assert_eq!(shown(cx), Some(first));
+    assert!(cx.debug_bounds("folder-actions").is_none());
+    search(cx, "launch", "down enter");
+    until(cx, "its folder", |cx| cx.debug_bounds("folder-actions"));
+}

@@ -6,7 +6,7 @@ use gpui::{
 use super::overlays::Action;
 use crate::ui::{
     a11y::Accessible,
-    components::{TEXT, floating, icon},
+    components::{TEXT, floating, icon, small_label},
     theme::{radius, theme},
 };
 
@@ -19,6 +19,8 @@ pub struct MenuItem {
     danger: bool,
     /// The first of a group, after a line.
     apart: bool,
+    /// What the items from this one on are about.
+    heading: Option<SharedString>,
     run: Action,
 }
 
@@ -34,6 +36,7 @@ impl MenuItem {
             chosen: false,
             danger: false,
             apart: false,
+            heading: None,
             run: std::rc::Rc::new(run),
         }
     }
@@ -58,6 +61,11 @@ impl MenuItem {
 
     pub fn apart(mut self) -> Self {
         self.apart = true;
+        self
+    }
+
+    pub fn under(mut self, heading: SharedString) -> Self {
+        self.heading = Some(heading);
         self
     }
 }
@@ -124,6 +132,11 @@ impl Render for Menu {
                         .border_t_1()
                         .border_color(colors.border_muted)
                 })
+                .children(
+                    item.heading
+                        .clone()
+                        .map(|heading| small_label(heading, window).px_2()),
+                )
                 .child(
                     div()
                         .id(("menu-item", index))

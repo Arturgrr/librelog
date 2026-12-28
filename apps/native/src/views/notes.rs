@@ -2,19 +2,27 @@ use std::{collections::HashSet, rc::Rc};
 
 use chrono::{DateTime, Datelike as _, Local};
 use gpui::{
-    App, Context, Entity, EventEmitter, MouseButton, MouseDownEvent, Pixels, Point, Render,
+    Context, Entity, EventEmitter, MouseButton, MouseDownEvent, Pixels, Point, Render,
     SharedString, Subscription, Window, div, list, prelude::*, px,
 };
 
-use super::folders::{Dragged, NoteDrag};
+use super::{
+    folders::{Dragged, NoteDrag},
+    menu::MenuItem,
+    overlays::{Anchor, Overlays},
+    picker::{FolderChoices, Picker, folder_choices},
+    task_list::{folder_chip, toggle_folder},
+};
 
 use crate::{
-    i18n::{day, fill, tr},
+    i18n::{day, fill, plural, tr},
     library::Library,
-    store::{NoteItem, is_under},
+    store::{NoteItem, folders, is_under},
     ui::{
         a11y::Accessible,
-        components::{field, folder_line, icon, mono, small_label, title_or_untitled},
+        components::{
+            TEXT_XS, field, folder_line, icon, icon_button, mono, small_label, title_or_untitled,
+        },
         input::{InputEvent, TextInput},
         theme::{MEDIUM, radius, theme},
     },
@@ -27,9 +35,18 @@ pub enum NotesEvent {
     Menu(Rc<NoteItem>, Point<Pixels>),
 }
 
+/// How the notes are listed.
+#[derive(Clone, Default, PartialEq)]
+struct View {
+    by_folder: bool,
+    oldest_first: bool,
+    /// Only the notes in one of these or under it; all when empty.
+    folders: Vec<String>,
+}
+
 #[derive(Clone)]
 enum Line {
-    Day(SharedString),
+    Group(SharedString),
     Note(Rc<NoteItem>, SharedString),
 }
 
@@ -37,7 +54,10 @@ enum Line {
 pub struct NotesList {
     library: Entity<Library>,
     query: Entity<TextInput>,
+    overlays: Entity<Overlays>,
     folder: Option<String>,
+    view: View,
+    view_anchor: Anchor,
     selected: Option<String>,
     lines: Rc<Vec<Line>>,
     list: gpui::ListState,
@@ -47,7 +67,11 @@ pub struct NotesList {
 impl EventEmitter<NotesEvent> for NotesList {}
 
 impl NotesList {
-    pub fn new(library: Entity<Library>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        library: Entity<Library>,
+        overlays: Entity<Overlays>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let query = cx.new(|cx| {
             TextInput::new(tr("Search notes or folders..."), cx)
                 .inline()
@@ -65,7 +89,10 @@ impl NotesList {
         let mut notes = Self {
             library,
             query,
+            overlays,
             folder: None,
+            view: View::default(),
+            view_anchor: Anchor::default(),
             selected: None,
             lines: Rc::default(),
             list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.)),
@@ -78,8 +105,14 @@ impl NotesList {
     pub fn show_folder(&mut self, folder: Option<String>, cx: &mut Context<Self>) {
         if self.folder != folder {
             self.folder = folder;
-            self.query
-                .update(cx, |query, cx| query.set_text(String::new(), cx));
+            let hint = match &self.folder {
+                Some(_) => tr("Search this folder..."),
+                None => tr("Search notes or folders..."),
+            };
+            self.query.update(cx, |query, cx| {
+                query.set_placeholder(hint);
+                query.set_text(String::new(), cx);
+            });
             self.arrange(cx);
             self.list.scroll_to(gpui::ListOffset::default());
         }
@@ -90,52 +123,176 @@ impl NotesList {
         cx.notify();
     }
 
-    pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
-        self.query.update(cx, |query, cx| {
-            query.select_all(cx);
-            gpui::Focusable::focus_handle(query, cx).focus(window, cx);
-        });
+    fn change_view(&mut self, change: impl FnOnce(&mut View), cx: &mut Context<Self>) {
+        change(&mut self.view);
+        self.arrange(cx);
+        self.list.scroll_to(gpui::ListOffset::default());
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
         let contents = self.library.read(cx).contents();
         let query = self.query.read(cx).buffer.text.trim().to_lowercase();
-        let now = Local::now();
-        let mut lines = Vec::new();
-        let mut last: Option<SharedString> = None;
-        for note in &contents.notes {
-            let here = self
-                .folder
-                .as_ref()
-                .is_none_or(|folder| note.folders.iter().any(|path| is_under(path, folder)));
-            let found = query.is_empty()
-                || note.title.to_lowercase().contains(&query)
-                || note
-                    .folders
-                    .iter()
-                    .any(|path| path.to_lowercase().contains(&query));
-            if !here || !found {
-                continue;
-            }
-            let (group, timed) = day_group(note.created_at, now);
-            if last.as_ref() != Some(&group) {
-                lines.push(Line::Day(group.clone()));
-                last = Some(group);
-            }
-            let time = note.created_at.format("%H:%M");
-            let when = if timed {
-                time.to_string()
-            } else {
-                let short = note.created_at.year() == now.year();
-                format!("{}, {time}", day(note.created_at.date_naive(), short))
-            };
-            lines.push(Line::Note(Rc::new(note.clone()), when.into()));
-        }
+        let found: Vec<_> = contents
+            .notes
+            .iter()
+            .filter(|note| {
+                let is_in =
+                    |folder: &String| note.folders.iter().any(|path| is_under(path, folder));
+                match &self.folder {
+                    Some(folder) => is_in(folder),
+                    None => self.view.folders.is_empty() || self.view.folders.iter().any(is_in),
+                }
+            })
+            .filter(|note| is_found(note, &query))
+            .collect();
+        let lines = lines(&found, &self.view, Local::now());
         let top = self.list.logical_scroll_top();
         self.list.reset(lines.len());
         self.list.scroll_to(top);
         self.lines = Rc::new(lines);
         cx.notify();
+    }
+
+    fn open_view_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let notes = cx.weak_entity();
+        let choice = |label, chosen, change: fn(&mut View)| {
+            let notes = notes.clone();
+            MenuItem::choice(label, chosen, move |_, cx| {
+                let _ = notes.update(cx, |notes, cx| notes.change_view(change, cx));
+            })
+        };
+        let View {
+            by_folder,
+            oldest_first,
+            ..
+        } = self.view;
+        let mut items = vec![
+            choice(tr("Date"), !by_folder, |view| view.by_folder = false).under(tr("Grouping")),
+            choice(tr("Folder"), by_folder, |view| view.by_folder = true),
+            choice(tr("Newest"), !oldest_first, |view| {
+                view.oldest_first = false;
+            })
+            .apart()
+            .under(tr("Ordering")),
+            choice(tr("Oldest"), oldest_first, |view| view.oldest_first = true),
+        ];
+        if !self.library.read(cx).contents().folders.is_empty() {
+            items.push(
+                MenuItem::new("Folder01Icon", tr("In folders"), move |window, cx| {
+                    let _ = notes.update(cx, |notes, cx| notes.choose_folders(window, cx));
+                })
+                .apart(),
+            );
+        }
+        let position = self.view_anchor.below();
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_menu(items, position, window, cx);
+        });
+    }
+
+    fn choose_folders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (library, chosen, notes) = (self.library.clone(), cx.weak_entity(), cx.weak_entity());
+        let picker = cx.new(|cx| {
+            Picker::new(
+                tr("Find a folder..."),
+                tr("No folder with this name."),
+                move |query, cx| {
+                    let folders = chosen
+                        .upgrade()
+                        .map(|notes| notes.read(cx).view.folders.clone());
+                    let options = FolderChoices {
+                        chosen: &folders.unwrap_or_default(),
+                        with_subfolders: true,
+                        ..Default::default()
+                    };
+                    folder_choices(&library.read(cx).contents().folders, query, options)
+                },
+                move |path, _, cx| {
+                    let _ = notes.update(cx, |notes, cx| {
+                        notes.change_view(|view| toggle_folder(&mut view.folders, path), cx);
+                    });
+                },
+                cx,
+            )
+            .several()
+        });
+        let position = self.view_anchor.below();
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_at(position, picker, window, cx);
+        });
+    }
+
+    /// What the screens say of a folder that moved, or that is gone.
+    pub fn follow_folder(&mut self, from: &str, to: Option<&str>, cx: &mut Context<Self>) {
+        let folders = std::mem::take(&mut self.view.folders);
+        self.view.folders = folders
+            .iter()
+            .filter_map(|path| folders::moved(path, from, to))
+            .collect();
+        self.arrange(cx);
+    }
+
+    fn render_view_button(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        icon_button("notes-view", tr("Sort notes"), "FilterIcon", window)
+            .debug_selector(|| "notes-view".into())
+            .when(self.view != View::default(), |view| {
+                view.bg(theme(window).layer_2)
+            })
+            .relative()
+            .child(self.view_anchor.track())
+            .on_click(cx.listener(|this, _, window, cx| this.open_view_menu(window, cx)))
+    }
+
+    /// The folders the list is limited to, and how many notes that leaves.
+    fn render_filter(&self, window: &Window, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        if self.folder.is_some() || self.view.folders.is_empty() {
+            return None;
+        }
+        let chips = self.view.folders.iter().map(|path| {
+            let left = path.clone();
+            folder_chip(
+                path,
+                fill(tr("Stop filtering by {path}"), "path", path),
+                true,
+                window,
+                cx.listener(move |this, _, _, cx| {
+                    this.change_view(|view| toggle_folder(&mut view.folders, &left), cx);
+                }),
+            )
+        });
+        let mut ids: Vec<_> = self
+            .lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Note(note, _) => Some(note.id.as_str()),
+                Line::Group(_) => None,
+            })
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let count = plural(
+            tr("{count, plural, one {# note} other {# notes}}"),
+            ids.len(),
+        );
+        Some(
+            div()
+                .pb_2()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.))
+                .children(chips)
+                .child(
+                    div()
+                        .text_size(TEXT_XS)
+                        .text_color(theme(window).text_muted)
+                        .child(count),
+                ),
+        )
     }
 
     fn render_note(
@@ -220,6 +377,70 @@ impl NotesList {
     }
 }
 
+/// Whether the title or a folder has the text, or a folder alone after a `#`.
+fn is_found(note: &NoteItem, query: &str) -> bool {
+    let (query, only_folders) = match query.strip_prefix('#') {
+        Some(query) => (query, true),
+        None => (query, false),
+    };
+    query.is_empty()
+        || (!only_folders && note.title.to_lowercase().contains(query))
+        || note
+            .folders
+            .iter()
+            .any(|path| path.to_lowercase().contains(query))
+}
+
+/// The notes, which come newest first, under their groups. One in several
+/// folders is under each of them.
+fn lines(notes: &[&NoteItem], view: &View, now: DateTime<Local>) -> Vec<Line> {
+    let ordered: Vec<_> = if view.oldest_first {
+        notes.iter().rev().copied().collect()
+    } else {
+        notes.to_vec()
+    };
+    let line = |note: &NoteItem, timed: bool| {
+        let time = note.created_at.format("%H:%M");
+        let when = if timed {
+            time.to_string()
+        } else {
+            let short = note.created_at.year() == now.year();
+            format!("{}, {time}", day(note.created_at.date_naive(), short))
+        };
+        Line::Note(Rc::new(note.clone()), when.into())
+    };
+    let mut lines = Vec::new();
+    if view.by_folder {
+        let mut paths: Vec<_> = ordered.iter().flat_map(|note| &note.folders).collect();
+        paths.sort_by_cached_key(|path| folders::sort_key(path));
+        paths.dedup();
+        for path in paths {
+            lines.push(Line::Group(path.replace('/', " / ").into()));
+            let here = ordered.iter().filter(|note| note.folders.contains(path));
+            lines.extend(here.map(|note| line(note, false)));
+        }
+        let mut unfiled = ordered
+            .iter()
+            .filter(|note| note.folders.is_empty())
+            .peekable();
+        if unfiled.peek().is_some() {
+            lines.push(Line::Group(tr("No folder")));
+            lines.extend(unfiled.map(|note| line(note, false)));
+        }
+        return lines;
+    }
+    let mut last: Option<SharedString> = None;
+    for note in ordered {
+        let (group, timed) = day_group(note.created_at, now);
+        if last.as_ref() != Some(&group) {
+            lines.push(Line::Group(group.clone()));
+            last = Some(group);
+        }
+        lines.push(line(note, timed));
+    }
+    lines
+}
+
 /// The group a day is in, and whether the time alone tells its notes apart.
 fn day_group(date: DateTime<Local>, now: DateTime<Local>) -> (SharedString, bool) {
     let days = (now.date_naive() - date.date_naive()).num_days();
@@ -288,13 +509,17 @@ impl Render for NotesList {
                     .when(self.folder.is_some(), |view| {
                         view.child(icon("Folder01Icon", px(16.), colors.icon_muted))
                     })
-                    .child(div().truncate().child(title)),
+                    .child(div().min_w_0().flex_1().truncate().child(title))
+                    .when(self.folder.is_none(), |view| {
+                        view.child(self.render_view_button(window, cx))
+                    }),
             )
             .child(
                 div()
                     .pb_2()
                     .child(field(self.query.clone(), Some("Search01Icon"), window)),
             )
+            .children(self.render_filter(window, cx))
             .child(if lines.is_empty() {
                 div()
                     .px_3()
@@ -307,7 +532,7 @@ impl Render for NotesList {
             } else {
                 list(self.list.clone(), move |index, window, cx| {
                     match lines.get(index).cloned() {
-                        Some(Line::Day(day)) => small_label(day, window).into_any_element(),
+                        Some(Line::Group(group)) => small_label(group, window).into_any_element(),
                         Some(Line::Note(note, when)) => rows.update(cx, |this, cx| {
                             this.render_note(index, &note, when, window, cx)
                         }),
@@ -341,6 +566,43 @@ mod tests {
         assert_eq!(group(11), ("2 weeks ago".into(), false));
         assert_eq!(group(28), ("a month ago".into(), false));
         assert_eq!(group(70), ("2 months ago".into(), false));
+    }
+
+    #[test]
+    fn notes_are_listed_by_date_or_under_each_of_their_folders() {
+        let now = Local.with_ymd_and_hms(2026, 12, 28, 12, 0, 0).unwrap();
+        let note = |id: &str, days: i64, folders: &[&str]| NoteItem {
+            id: id.into(),
+            title: format!("Title {id}"),
+            created_at: now - Duration::days(days),
+            folders: folders.iter().map(|path| (*path).to_owned()).collect(),
+            locked: false,
+        };
+        let notes = [
+            note("a", 0, &["work/b", "Home"]),
+            note("b", 0, &[]),
+            note("c", 1, &["work/b"]),
+        ];
+        let shown = |by_folder, oldest_first| {
+            let view = View {
+                by_folder,
+                oldest_first,
+                folders: Vec::new(),
+            };
+            lines(&notes.iter().collect::<Vec<_>>(), &view, now)
+                .into_iter()
+                .map(|line| match line {
+                    Line::Group(group) => format!("[{group}]"),
+                    Line::Note(note, _) => note.id.clone(),
+                })
+                .collect::<String>()
+        };
+        assert_eq!(shown(false, false), "[Today]ab[Yesterday]c");
+        assert_eq!(shown(false, true), "[Yesterday]c[Today]ba");
+        assert_eq!(shown(true, false), "[Home]a[work / b]ac[No folder]b");
+        assert!(is_found(&notes[0], "title"));
+        assert!(!is_found(&notes[0], "#title"));
+        assert!(is_found(&notes[0], "#home"));
     }
 
     #[test]

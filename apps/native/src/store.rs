@@ -387,6 +387,25 @@ pub async fn rename_note(db: &Db, id: &str, title: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The names and emails of who was in each note, in lowercase.
+pub async fn load_people_of_notes(db: &Db) -> anyhow::Result<HashMap<String, String>> {
+    let people: Vec<(String, String)> = sqlx::query_as(
+        "SELECT p.session_id,
+           lower(group_concat(
+             COALESCE(NULLIF(h.name, ''), p.display_name) || ' ' ||
+             COALESCE(NULLIF(h.email, ''), p.email),
+             ' '
+           ))
+         FROM session_participants p
+         LEFT JOIN humans h ON h.id = p.human_id AND h.deleted_at IS NULL
+         WHERE p.deleted_at IS NULL AND p.source <> 'excluded'
+         GROUP BY p.session_id",
+    )
+    .fetch_all(db.pool())
+    .await?;
+    Ok(people.into_iter().collect())
+}
+
 /// The texts of a note, the person's own first.
 pub async fn load_note(db: &Db, note_id: &str) -> anyhow::Result<NoteText> {
     let (title, locked): (String, i64) =
