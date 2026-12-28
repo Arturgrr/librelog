@@ -60,7 +60,7 @@ No recordings are imported, only text. A meeting without a summary can be summar
 | `.md` | A note. A header (frontmatter) with `title`, `date`, `folder` and `participants` is used, such as the one in Librelog's own exports. |
 | `.srt`, `.vtt` | A transcript, with the speakers named in it. |
 | `.html` | A note, without its pictures. |
-| `.json` | A transcript, when it is one of MacWhisper's. Other JSON files are left out. |
+| `.json` | A transcript, when it is one of MacWhisper's or one that Whisper itself writes. Other JSON files are left out. |
 | `.zip` | The files above inside it. Its folders become folders. |
 
 The date is the one in the document, or else the file's own. Times in a transcript count from the start of the meeting. A scanned PDF has no text to import. Text in any language is accepted, including files saved by older Windows programs.
@@ -88,16 +88,35 @@ On a Mac, choose **Import…** next to **Apple Notes**. macOS asks whether Libre
 
 The key is kept in your operating system's secure credential store until you choose **Remove key**, and is only sent to that service.
 
-## Import dictations and text replacements
+## Import from other dictation apps
 
-**Dictations from other apps**, in the same place, adds the text of your dictations to the dictation history, without their audio:
+Librelog reads what **Wispr Flow**, **Superwhisper**, **VoiceInk**, **Handy** and **OpenWhispr** keep on this computer. It offers the ones that exist for your operating system, and never changes their files. An update of one of these apps can change how it stores things, and Librelog may not be able to read it until it is updated too.
 
-- **Wispr Flow** and **Superwhisper** are read from this computer. Librelog only reads their files. An update of either app can change how it stores them.
-- **VoiceInk**: select dictations in its history, choose **Export**, and pick the CSV file.
+Both imports are in **Settings → AI notes**, below **Import from other apps**.
 
-Before anything is added, Librelog shows how many it found, how many are new, and how many your history has no room for: dictations older than **Keep dictations for**, past the number it keeps, or from apps you keep out of it. Importing again adds nothing twice. Their vocabulary is not imported; a word list in a CSV file can be imported in **Settings → Dictionary**.
+### Dictations
 
-On a Mac, **Text replacements from macOS** adds the ones in **System Settings → Keyboard** to the Dictionary's replacements. One that is already there keeps its text.
+**Dictations from other apps** adds the text of your dictations to the dictation history, without their audio. Choose the app under **Import from…**.
+
+To bring VoiceInk's history from another Mac, select dictations in its history there, choose **Export**, and pick **CSV file from VoiceInk…** here.
+
+Before anything is added, Librelog shows how many it found, how many are new, and how many your history has no room for: dictations older than **Keep dictations for**, past the number it keeps, or from apps you keep out of it. Importing again adds nothing twice.
+
+### Words and replacements
+
+**Words and replacements from other apps** adds what you taught the other app to your [Dictionary](/dictation):
+
+| App | Words | Replacements |
+| --- | --- | --- |
+| Wispr Flow | Dictionary words | Corrections and snippets |
+| Superwhisper | Vocabulary | Replacements |
+| VoiceInk | Vocabulary | Word replacements |
+| Handy | Custom words | It has none |
+| OpenWhispr | Dictionary words | Snippets |
+
+Librelog lists the new words and replacements before it adds them. One that is already in your Dictionary stays as it is, even if you turned it off, and what doesn't fit within the Dictionary's limits is counted and left out.
+
+On a Mac, **Text replacements from macOS** does the same with the ones in **System Settings → Keyboard**.
 
 ## If an import does not start
 

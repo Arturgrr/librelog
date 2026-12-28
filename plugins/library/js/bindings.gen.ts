@@ -104,6 +104,17 @@ async readAppDictations(app: LocalApp) : Promise<Result<ImportedDictation[], str
 }
 },
 /**
+ * The words and replacements another app keeps on this computer.
+ */
+async readAppVocabulary(app: LocalApp) : Promise<Result<ImportedVocabulary, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:library|read_app_vocabulary", { app }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The text replacements of macOS' keyboard settings.
  */
 async readTextReplacements() : Promise<Result<TextReplacement[], string>> {
@@ -200,6 +211,7 @@ id: string;
  * Unix milliseconds.
  */
 createdAt: number; rawText: string; finalText: string; appName: string | null; language: string | null }
+export type ImportedVocabulary = { terms: string[]; replacements: TextReplacement[] }
 /**
  * Something the backup leaves out, and how many of it.
  */
@@ -212,7 +224,7 @@ what: string; count: number }
 /**
  * An app read from its own files, with nothing to sign in to.
  */
-export type LocalApp = "wisprFlow" | "superwhisper"
+export type LocalApp = "wisprFlow" | "superwhisper" | "voiceInk" | "handy" | "openWhispr"
 export type Phase = 
 /**
  * Reading the database.
