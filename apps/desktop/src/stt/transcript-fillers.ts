@@ -49,7 +49,9 @@ function bare(text: string) {
 function isHeld(word: string, filler: string) {
   return (
     word.startsWith(filler) &&
-    [...word.slice(filler.length)].every((letter) => letter === filler.slice(-1))
+    [...word.slice(filler.length)].every(
+      (letter) => letter === filler.slice(-1),
+    )
   );
 }
 
