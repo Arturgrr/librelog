@@ -3,7 +3,30 @@ title: "Design: upgrading to a native app"
 description: "How the Tauri app could hand over to a native one as an ordinary update, with nothing lost and a way back, and the first piece of it: view state kept outside the webview."
 ---
 
-Status: **no native app exists.** There is no GPUI crate, no native window and no release that switches to one. What is built is one piece the switch needs, [the view state outside the webview](#view-state-outside-the-webview). Everything under [The bridge](#the-bridge) is a plan, and it waits for a native app that does what this one does.
+Status: **the native app has started and no release ships it.** `apps/native` has its [first stage](#the-native-app). Of the switch itself, one piece is built, [the view state outside the webview](#view-state-outside-the-webview). Everything under [The bridge](#the-bridge) is a plan, and it waits for a native app that does what this one does.
+
+## The native app
+
+`apps/native` is a GPUI app with a Cargo workspace of its own. It uses `crates/db-app`, `crates/db-core` and `crates/tiptap`, takes its colors from `packages/design-system/src/tokens.css` and its text from the current app's translations, so a change there reaches both. The editor comes from Anarlog 2.0 (MIT).
+
+Until it can replace the current app it keeps its own id and data folder, `com.arturgrr.librelog.native`. `--profile <folder>` opens a copy of another profile, and refuses the folders the current app uses.
+
+### Stages
+
+1. **Base.** Done: the window, the sidebar, the notes list with search, the tasks, and the editor, which saves.
+2. **Library.** Editing folders and tasks, contacts, templates, the trash, full search, images and files in notes, unlocking locked notes.
+3. **Meetings.** Recording, the live transcript, the player and the summary.
+4. **Dictation, Mostrar and captures.**
+5. **Settings.** Models, the first setup, shortcuts.
+6. **AI.** Chat, automations and insights.
+7. **Packaging and [the bridge](#the-bridge).**
+
+### What the first stage leaves out
+
+- Images, files, callouts, toggles and equations show as text and can't be edited. They are kept as they are when the note is saved.
+- Renaming a note doesn't change the title a summary starts with, as the current app does.
+- Locked notes are listed and can't be opened.
+- A screen reader reads the interface but not the text of a note.
 
 ## View state outside the webview
 
@@ -73,12 +96,11 @@ If something fails, it says what, changes nothing, and offers the way back. It w
 
 1. View state outside the webview. Done.
 2. [A Rust core under the React app](/design/gpui-runtime-split), until a native window needs no logic of its own.
-3. The native app as a separate download, with an id and a data folder of its own, until it does what this one does.
+3. [The native app](#the-native-app) as a separate download, with an id and a data folder of its own, until it does what this one does.
 4. The profile check, tested on copies of profiles from each supported version and platform.
 5. The switch on Nightly first, then on stable, with the way back tested on every platform before each.
 
 ### Open questions
 
-- The editor. ProseMirror needs a webview, so a native app either embeds one for notes or waits for a native editor.
 - Nightly has its own settings folder but shares stable's database, so a native Nightly has to keep to the additive migrations too.
 - Whether macOS keeps the microphone, accessibility and screen recording permissions across the swap, which depends on the signature and has to be tried on real devices.

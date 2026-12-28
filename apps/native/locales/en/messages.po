@@ -1,0 +1,38 @@
+msgid "Bold"
+msgstr "Bold"
+
+msgid "Italic"
+msgstr "Italic"
+
+msgid "Underline"
+msgstr "Underline"
+
+msgid "Strikethrough"
+msgstr "Strikethrough"
+
+msgid "Code"
+msgstr "Code"
+
+msgid "Table"
+msgstr "Table"
+
+msgid "Could not save the note. What you wrote is still here."
+msgstr "Could not save the note. What you wrote is still here."
+
+msgid "Could not open the note."
+msgstr "Could not open the note."
+
+msgid "Could not create the note."
+msgstr "Could not create the note."
+
+msgid "Unlock this note in the Librelog you use today to read it here."
+msgstr "Unlock this note in the Librelog you use today to read it here."
+
+msgid "Pick a note from the list, or start a new one."
+msgstr "Pick a note from the list, or start a new one."
+
+msgid "Use the light theme"
+msgstr "Use the light theme"
+
+msgid "Use the dark theme"
+msgstr "Use the dark theme"

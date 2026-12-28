@@ -1,0 +1,150 @@
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context as _, bail};
+use gpui::{
+    App, AppContext as _, Bounds, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions,
+    point, px, size,
+};
+
+use crate::{
+    i18n,
+    i18n::tr,
+    store,
+    store::Store,
+    ui::{
+        assets::Assets,
+        theme::{Appearance, load_fonts, set_appearance},
+    },
+    views::{Quit, Shell, bind_keys},
+};
+
+/// Its own folder: until this app has everything the current one has, they must
+/// not write to the same data.
+pub const APP_ID: &str = "com.arturgrr.librelog.native";
+const DATABASE: &str = "app.db";
+
+/// The data folders of the current app, one for each channel.
+const CURRENT_APPS: &[&str] = &[
+    "com.arturgrr.librelog",
+    "com.arturgrr.librelog.staging",
+    "com.arturgrr.librelog.dev",
+    "com.arturgrr.librelog.desktop",
+];
+
+pub fn run(args: impl Iterator<Item = OsString>) -> anyhow::Result<()> {
+    let data = dirs::data_dir().context("this system has no data folder")?;
+    let profile = profile(args, &data)?;
+    std::fs::create_dir_all(&profile).with_context(|| format!("create {}", profile.display()))?;
+    let store = Store::open(&profile.join(DATABASE))?;
+    gpui_platform::application()
+        .with_assets(Assets)
+        .run(move |cx| {
+            if let Err(error) = start(store, cx) {
+                tracing::error!(%error, "could not open the window");
+                cx.quit();
+            }
+        });
+    Ok(())
+}
+
+/// The folder to open: this app's own, or the copy named by `--profile`.
+fn profile(mut args: impl Iterator<Item = OsString>, data: &Path) -> anyhow::Result<PathBuf> {
+    let Some(option) = args.next() else {
+        return Ok(data.join(APP_ID));
+    };
+    if option != "--profile" {
+        bail!("unknown option {}", option.display());
+    }
+    let folder = PathBuf::from(args.next().context("--profile needs a folder")?);
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let chosen = real(&folder);
+    if CURRENT_APPS
+        .iter()
+        .any(|id| chosen.starts_with(real(&data.join(id))))
+    {
+        bail!("that is the data of the Librelog in use: copy the folder and open the copy");
+    }
+    Ok(folder)
+}
+
+/// Applies the language, the fonts and the saved appearance.
+pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
+    i18n::set_language(&sys_locale::get_locale().unwrap_or_default());
+    load_fonts(cx)?;
+    bind_keys(cx);
+    let theme = store.block_on(|db| async move { store::setting(&db, "theme").await })?;
+    if let Some(appearance) = theme
+        .as_ref()
+        .and_then(|value| value.as_str())
+        .and_then(Appearance::parse)
+    {
+        set_appearance(appearance, cx);
+    }
+    cx.set_global(store);
+    Ok(())
+}
+
+fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
+    prepare(store, cx)?;
+    let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_min_size: Some(size(px(720.), px(480.))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("Librelog".into()),
+            appears_transparent: cfg!(target_os = "macos"),
+            traffic_light_position: Some(point(px(12.), px(16.))),
+        }),
+        app_id: Some(APP_ID.into()),
+        ..Default::default()
+    };
+    let mut menu = Menu::new("Librelog");
+    menu.items.push(MenuItem::action(tr("Quit Librelog"), Quit));
+    cx.set_menus(vec![menu]);
+    cx.open_window(options, |window, cx| cx.new(|cx| Shell::new(window, cx)))?;
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    })
+    .detach();
+    cx.activate(true);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open(args: &[&str], data: &Path) -> anyhow::Result<PathBuf> {
+        profile(args.iter().map(OsString::from), data)
+    }
+
+    #[test]
+    fn opens_its_own_folder_or_a_copy_but_never_the_data_in_use() {
+        let data = tempfile::tempdir().unwrap();
+        let data = data.path();
+        let current = data.join("com.arturgrr.librelog");
+        std::fs::create_dir_all(current.join("inner")).unwrap();
+        std::fs::create_dir(data.join("copy")).unwrap();
+
+        assert_eq!(open(&[], data).unwrap(), data.join(APP_ID));
+        let copy = data.join("copy");
+        assert_eq!(
+            open(&["--profile", copy.to_str().unwrap()], data).unwrap(),
+            copy
+        );
+        for used in [
+            current.clone(),
+            current.join("inner"),
+            data.join("copy/../com.arturgrr.librelog"),
+        ] {
+            assert!(open(&["--profile", used.to_str().unwrap()], data).is_err());
+        }
+        assert!(open(&["--profile"], data).is_err());
+        assert!(open(&["--other"], data).is_err());
+    }
+}

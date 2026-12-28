@@ -1,0 +1,108 @@
+# The native app (apps/native) is a workspace of its own that no release ships
+# yet. It keeps no cache: a cold build is a few minutes, and what the desktop
+# jobs store already fills most of GitHub's 10 GB. macOS runs on pull requests
+# that change the app itself, not on pushes or for the crates it shares.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/native_ci.yaml
+      - apps/native/**
+      - apps/desktop/src/i18n/locales/**
+      - packages/design-system/src/tokens.css
+      - crates/db-app/**
+      - crates/db-change/**
+      - crates/db-core/**
+      - crates/db-migrate/**
+      - crates/tiptap/**
+      - Cargo.toml
+  pull_request:
+    paths:
+      - .github/workflows/native_ci.yaml
+      - apps/native/**
+      - apps/desktop/src/i18n/locales/**
+      - packages/design-system/src/tokens.css
+      - crates/db-app/**
+      - crates/db-change/**
+      - crates/db-core/**
+      - crates/db-migrate/**
+      - crates/tiptap/**
+      - Cargo.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      app: ${{ steps.app.outputs.changed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: app
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=false
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            changed=true
+          elif [[ "$EVENT" == "pull_request" ]] \
+            && ! git diff --quiet "$BASE"...HEAD -- apps/native .github/workflows/native_ci.yaml; then
+            changed=true
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfreetype-dev libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            mesa-vulkan-drivers
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --all-features
+        env:
+          LIBRELOG_SCREENS_DIR: ${{ runner.temp }}/screens
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
+  macos:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ${{ fromJSON(vars.MACOS_RUNS_ON || '"macos-26"') }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --lib

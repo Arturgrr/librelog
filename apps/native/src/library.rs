@@ -1,0 +1,96 @@
+use std::{collections::BTreeSet, rc::Rc};
+
+use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Task};
+
+use crate::store::{self, Contents, Store};
+
+const TABLES: &[&str] = &[
+    "sessions",
+    "session_extra_folders",
+    "action_items",
+    "item_folders",
+    "folders",
+    "folder_attachments",
+    "humans",
+];
+
+pub enum LibraryEvent {
+    /// Something wrote a note's text.
+    PagesChanged,
+}
+
+/// What the lists show, kept as the database is.
+pub struct Library {
+    contents: Rc<Contents>,
+    loaded: bool,
+    refresh: Task<()>,
+    _changes: Task<()>,
+}
+
+impl EventEmitter<LibraryEvent> for Library {}
+
+impl Library {
+    pub fn new(cx: &mut App) -> Entity<Self> {
+        let mut changes = cx.global::<Store>().changes();
+        cx.new(|cx| {
+            let mut library = Self {
+                contents: Rc::default(),
+                loaded: false,
+                refresh: Task::ready(()),
+                _changes: cx.spawn(async move |library, cx| {
+                    while let Some(tables) = changes.recv().await {
+                        let updated = library
+                            .update(cx, |library: &mut Self, cx| library.changed(&tables, cx));
+                        if updated.is_err() {
+                            return;
+                        }
+                    }
+                }),
+            };
+            library.reload(cx);
+            library
+        })
+    }
+
+    pub fn contents(&self) -> Rc<Contents> {
+        self.contents.clone()
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.loaded
+    }
+
+    fn changed(&mut self, tables: &BTreeSet<String>, cx: &mut Context<Self>) {
+        // An empty name stands for writes that were too many to count.
+        let all = tables.contains("");
+        if all || tables.contains("session_documents") || tables.contains("sessions") {
+            cx.emit(LibraryEvent::PagesChanged);
+        }
+        if all || TABLES.iter().any(|table| tables.contains(*table)) {
+            self.reload(cx);
+        }
+    }
+
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        let load = cx
+            .global::<Store>()
+            .spawn(|db| async move { store::load(&db).await });
+        self.refresh = cx.spawn(async move |library, cx| {
+            let contents = match load.await {
+                Ok(Ok(contents)) => contents,
+                Ok(Err(error)) => {
+                    tracing::error!(%error, "could not load the notes");
+                    return;
+                }
+                Err(_) => return,
+            };
+            let _ = library.update(cx, |library, cx| {
+                library.loaded = true;
+                if *library.contents != contents {
+                    library.contents = Rc::new(contents);
+                }
+                cx.notify();
+            });
+        });
+    }
+}

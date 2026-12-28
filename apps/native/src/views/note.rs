@@ -1,0 +1,531 @@
+use std::{sync::Arc, time::Duration};
+
+use futures::lock::Mutex;
+use gpui::{
+    AppContext as _, Context, Entity, Focusable, Render, Subscription, Task, Window, div,
+    prelude::*, px,
+};
+use tokio::task::JoinHandle;
+
+use crate::{
+    editor::{EditorEvent, EditorPane},
+    i18n::tr,
+    library::{Library, LibraryEvent},
+    store::{self, NoteText, Page, PageKind, Store},
+    ui::{
+        a11y::Accessible,
+        components::{TEXT, TEXT_XS, empty_state, folder_line},
+        input::{InputEvent, TextInput},
+        theme::{MEDIUM, radius, theme},
+    },
+};
+
+const SAVE_DELAY: Duration = Duration::from_millis(500);
+
+enum State {
+    Loading,
+    Locked,
+    Missing,
+    Open,
+}
+
+struct OpenPage {
+    page: Page,
+    /// The stored text this one was last made from.
+    base: Arc<str>,
+    pane: Entity<EditorPane>,
+    dirty: bool,
+    _changes: Subscription,
+}
+
+/// An open note: its title, what the person wrote, and the summaries.
+pub struct NoteView {
+    id: String,
+    library: Entity<Library>,
+    state: State,
+    title: Entity<TextInput>,
+    stored_title: String,
+    pages: Vec<OpenPage>,
+    active: usize,
+    fresh: bool,
+    failed: bool,
+    /// One write or reload of this note at a time.
+    turn: Arc<Mutex<()>>,
+    save_timer: Task<()>,
+    load: Task<()>,
+    _subscriptions: [Subscription; 2],
+}
+
+impl NoteView {
+    /// `fresh` is for a note that was just made: the title takes the focus.
+    pub fn new(
+        id: String,
+        fresh: bool,
+        library: Entity<Library>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let title = cx.new(|cx| {
+            TextInput::new(tr("Untitled"), cx)
+                .inline()
+                .text_size(px(20.))
+                .label(tr("Session title"))
+        });
+        title.update(cx, |title, _| title.set_editor_keys(true));
+        let subscriptions = [
+            cx.subscribe_in(&title, window, |this, _, event, window, cx| match event {
+                InputEvent::Changed => this.save_soon(cx),
+                InputEvent::Submitted => this.focus_text(window, cx),
+                InputEvent::Rejected => {}
+            }),
+            cx.subscribe_in(&library, window, |this, _, event, window, cx| match event {
+                LibraryEvent::PagesChanged => this.reload(window, cx),
+            }),
+        ];
+        let mut view = Self {
+            id,
+            library,
+            state: State::Loading,
+            title,
+            stored_title: String::new(),
+            pages: Vec::new(),
+            active: 0,
+            fresh,
+            failed: false,
+            turn: Arc::default(),
+            save_timer: Task::ready(()),
+            load: Task::ready(()),
+            _subscriptions: subscriptions,
+        };
+        view.reload(window, cx);
+        view
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    #[cfg(test)]
+    pub(super) fn text(&self, cx: &gpui::App) -> Option<Arc<str>> {
+        self.pages.get(self.active)?.pane.read(cx).body()
+    }
+
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+
+    fn focus_text(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = self.pages.get(self.active) {
+            open.pane
+                .update(cx, |pane, cx| pane.focus_at_start(window, cx));
+        }
+    }
+
+    fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let turn = self.turn.clone();
+        let id = self.id.clone();
+        self.load = cx.spawn_in(window, async move |this, cx| {
+            let _turn = turn.lock().await;
+            let Ok(load) = cx.update(|_, cx| {
+                cx.global::<Store>()
+                    .spawn(|db| async move { store::load_note(&db, &id).await })
+            }) else {
+                return;
+            };
+            let Ok(note) = load.await else {
+                return;
+            };
+            let _ = this.update_in(cx, |this, window, cx| match note {
+                Ok(note) => this.show(note, window, cx),
+                Err(error) => {
+                    tracing::error!(%error, "could not open a note");
+                    if !this.unsaved(cx) {
+                        this.state = State::Missing;
+                        cx.notify();
+                    }
+                }
+            });
+        });
+    }
+
+    fn show(&mut self, note: NoteText, window: &mut Window, cx: &mut Context<Self>) {
+        if self.title.read(cx).buffer.text == self.stored_title {
+            if note.title != self.stored_title {
+                self.title
+                    .update(cx, |title, cx| title.set_text(note.title.clone(), cx));
+            }
+            self.stored_title = note.title;
+        }
+        let Some(pages) = note.pages else {
+            self.state = State::Locked;
+            self.pages.clear();
+            cx.notify();
+            return;
+        };
+        let active = self.pages.get(self.active).map(|open| open.page.id.clone());
+        let mut before = std::mem::take(&mut self.pages);
+        for page in pages {
+            if let Some(index) = before.iter().position(|open| open.page.id == page.id) {
+                let mut open = before.swap_remove(index);
+                if !open.dirty && *open.base != *page.body && !open.pane.read(cx).composing() {
+                    open.base = page.body.clone();
+                    open.pane
+                        .update(cx, |pane, cx| pane.set_body(page.body.clone(), cx));
+                }
+                open.page = page;
+                self.pages.push(open);
+            } else if page.kind == PageKind::Note || page.has_text(&self.stored_title) {
+                let pane = cx.new(|cx| EditorPane::new(page.body.clone(), window, cx));
+                let changes = cx.subscribe(&pane, |this, pane, event, cx| match event {
+                    EditorEvent::Changed => {
+                        for open in &mut this.pages {
+                            open.dirty |= open.pane == pane;
+                        }
+                        this.save_soon(cx);
+                    }
+                    EditorEvent::OpenLink(url) => cx.open_url(url),
+                });
+                self.pages.push(OpenPage {
+                    base: page.body.clone(),
+                    page,
+                    pane,
+                    dirty: false,
+                    _changes: changes,
+                });
+            }
+        }
+        // A text that was deleted elsewhere stays while it has unsaved changes.
+        self.pages
+            .extend(before.into_iter().filter(|open| open.dirty));
+        self.active = match active {
+            Some(id) => self.pages.iter().position(|open| open.page.id == id),
+            None => self
+                .pages
+                .iter()
+                .position(|open| open.page.kind == PageKind::Summary),
+        }
+        .unwrap_or(0);
+        self.state = State::Open;
+        if std::mem::take(&mut self.fresh) {
+            self.title
+                .update(cx, |title, cx| title.focus_at_end(window, cx));
+        }
+        cx.notify();
+    }
+
+    fn save_soon(&mut self, cx: &mut Context<Self>) {
+        self.save_timer = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SAVE_DELAY).await;
+            let _ = this.update(cx, |this, cx| this.save(cx).detach());
+        });
+    }
+
+    pub fn unsaved(&self, cx: &gpui::App) -> bool {
+        self.pages.iter().any(|open| open.dirty)
+            || self.title.read(cx).buffer.text != self.stored_title
+    }
+
+    /// Writes what changed. Says whether everything is stored. The note stays
+    /// alive until then, also when it is no longer on screen.
+    pub fn save(&mut self, cx: &mut Context<Self>) -> Task<bool> {
+        self.save_timer = Task::ready(());
+        let turn = self.turn.clone();
+        let this = cx.entity();
+        cx.spawn(async move |_, cx| {
+            let _turn = turn.lock().await;
+            let mut saved = true;
+            let rename = this.update(cx, |this, cx| this.start_rename(cx));
+            if let Some((title, work)) = rename {
+                let stored = done(work.await);
+                saved &= stored.is_some();
+                this.update(cx, |this, _| {
+                    if stored.is_some() {
+                        this.stored_title = title;
+                    }
+                });
+            }
+            let ids: Vec<String> = this.update(cx, |this, _| {
+                let dirty = this.pages.iter().filter(|open| open.dirty);
+                dirty.map(|open| open.page.id.clone()).collect()
+            });
+            for id in ids {
+                let started = this.update(cx, |this, cx| {
+                    let open = this.pages.iter_mut().find(|open| open.page.id == id)?;
+                    let body = open.pane.read(cx).body()?;
+                    open.dirty = false;
+                    Some((body.clone(), open.start_save(body, cx)))
+                });
+                let Some((sent, work)) = started else {
+                    saved = false;
+                    continue;
+                };
+                let stored = done(work.await);
+                saved &= stored.is_some();
+                this.update(cx, |this, cx| {
+                    let Some(open) = this.pages.iter_mut().find(|open| open.page.id == id) else {
+                        return;
+                    };
+                    match stored {
+                        Some(stored) => open.stored(sent, stored, cx),
+                        None => open.dirty = true,
+                    }
+                });
+            }
+            this.update(cx, |this, cx| {
+                this.failed = !saved;
+                if saved && this.unsaved(cx) {
+                    this.save_soon(cx);
+                }
+                cx.notify();
+            });
+            saved
+        })
+    }
+
+    fn start_rename(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<(String, JoinHandle<anyhow::Result<()>>)> {
+        let title = self.title.read(cx).buffer.text.clone();
+        if title == self.stored_title {
+            return None;
+        }
+        let (id, name) = (self.id.clone(), title.clone());
+        let work = cx
+            .global::<Store>()
+            .spawn(|db| async move { store::rename_note(&db, &id, &name).await });
+        Some((title, work))
+    }
+
+    /// The writes left to do when the app is told to quit, where nothing can be
+    /// asked and the interface no longer runs.
+    pub fn last_writes(&mut self, cx: &mut Context<Self>) -> Vec<JoinHandle<bool>> {
+        let mut writes = Vec::new();
+        if let Some((_, work)) = self.start_rename(cx) {
+            let work = cx
+                .global::<Store>()
+                .spawn(|_| async move { done(work.await).is_some() });
+            writes.push(work);
+        }
+        for open in self.pages.iter_mut().filter(|open| open.dirty) {
+            if let Some(body) = open.pane.read(cx).body() {
+                open.dirty = false;
+                let work = open.start_save(body, cx);
+                writes.push(
+                    cx.global::<Store>()
+                        .spawn(|_| async move { done(work.await).is_some() }),
+                );
+            }
+        }
+        writes
+    }
+
+    fn render_tabs(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = theme(window);
+        let tabs = self.pages.iter().enumerate().map(|(index, open)| {
+            let label = match open.page.kind {
+                PageKind::Note => tr("Memos"),
+                PageKind::Summary if open.page.title.trim().is_empty() => tr("Summary"),
+                PageKind::Summary if open.page.title == "Summary" => tr("Summary"),
+                PageKind::Summary => open.page.title.clone().into(),
+            };
+            let selected = index == self.active;
+            div()
+                .id(("page", index))
+                .a11y_tab(label.clone(), selected)
+                .h_6()
+                .px_2()
+                .max_w(px(200.))
+                .flex()
+                .items_center()
+                .rounded(radius::SM)
+                .border(px(0.5))
+                .text_size(TEXT_XS)
+                .font_weight(MEDIUM)
+                .cursor_pointer()
+                .map(|view| {
+                    if selected {
+                        view.bg(colors.bg_button_neutral)
+                            .border_color(colors.border_strong)
+                            .text_color(colors.text_base)
+                    } else {
+                        view.border_color(gpui::transparent_black())
+                            .text_color(colors.text_muted)
+                            .hover(|view| view.text_color(colors.text_base))
+                    }
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.active = index;
+                    cx.notify();
+                }))
+                .child(div().truncate().child(label))
+        });
+        div()
+            .id("pages")
+            .a11y_group(gpui::Role::TabList, tr("Notes"))
+            .flex()
+            .gap_1()
+            .children(tabs)
+    }
+}
+
+impl OpenPage {
+    fn start_save(&self, body: Arc<str>, cx: &gpui::App) -> JoinHandle<anyhow::Result<Arc<str>>> {
+        let page = Page {
+            body,
+            ..self.page.clone()
+        };
+        let base = self.base.clone();
+        cx.global::<Store>()
+            .spawn(|db| async move { store::save_page(&db, page, base).await })
+    }
+
+    /// `stored` holds `sent` and whatever else was written to the note.
+    fn stored(&mut self, sent: Arc<str>, stored: Arc<str>, cx: &mut Context<NoteView>) {
+        if stored == sent {
+            self.base = sent;
+            return;
+        }
+        if self.pane.read(cx).composing() {
+            // Replacing the text would end the composition: the next save merges.
+            self.base = sent;
+            self.dirty = true;
+            return;
+        }
+        let current = self.pane.read(cx).body();
+        let next = match current {
+            Some(current) if current != sent => {
+                self.dirty = true;
+                match store::merged(&sent, &current, &stored) {
+                    Ok(next) => next,
+                    Err(error) => {
+                        tracing::error!(%error, "could not merge a note");
+                        self.base = sent;
+                        return;
+                    }
+                }
+            }
+            _ => stored.clone(),
+        };
+        self.base = stored;
+        self.pane.update(cx, |pane, cx| pane.set_body(next, cx));
+    }
+}
+
+fn done<T>(outcome: Result<anyhow::Result<T>, tokio::task::JoinError>) -> Option<T> {
+    match outcome {
+        Ok(Ok(value)) => Some(value),
+        Ok(Err(error)) => {
+            tracing::error!(%error, "could not save a note");
+            None
+        }
+        Err(error) => {
+            tracing::error!(%error, "saving a note stopped");
+            None
+        }
+    }
+}
+
+impl Render for NoteView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme(window);
+        let folders = self
+            .library
+            .read(cx)
+            .contents()
+            .notes
+            .iter()
+            .find(|note| note.id == self.id)
+            .map(|note| note.folders.clone())
+            .unwrap_or_default();
+        let page = div().size_full().flex().flex_col();
+        match self.state {
+            State::Loading => return page,
+            State::Missing => {
+                return page.justify_center().child(empty_state(
+                    "NoteIcon",
+                    tr("Could not open the note."),
+                    None,
+                    window,
+                ));
+            }
+            State::Locked => {
+                return page.justify_center().child(empty_state(
+                    "LockPasswordIcon",
+                    tr("Locked note"),
+                    Some(tr(
+                        "Unlock this note in the Librelog you use today to read it here.",
+                    )),
+                    window,
+                ));
+            }
+            State::Open => {}
+        }
+        page.child(
+            div()
+                .h_12()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_4()
+                .child(self.render_tabs(window, cx))
+                .child(div().flex_1())
+                .when(self.failed, |view| {
+                    let text = tr("Could not save the note. What you wrote is still here.");
+                    view.child(
+                        div()
+                            .id("save-failed")
+                            .a11y_status(text.clone(), true)
+                            .truncate()
+                            .text_size(TEXT)
+                            .text_color(colors.danger)
+                            .child(text),
+                    )
+                    .child(
+                        div()
+                            .id("save-again")
+                            .a11y_button(tr("Try again"))
+                            .flex_shrink_0()
+                            .text_size(TEXT)
+                            .font_weight(MEDIUM)
+                            .underline()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| this.save(cx).detach()))
+                            .child(tr("Try again")),
+                    )
+                }),
+        )
+        .child(
+            div().flex().justify_center().px_6().pt_6().pb_4().child(
+                div()
+                    .w_full()
+                    .max_w(px(704.))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .children(folder_line(&folders, colors))
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .line_height(px(28.))
+                            .child(self.title.clone()),
+                    ),
+            ),
+        )
+        .children(
+            self.pages
+                .get(self.active)
+                .map(|open| div().flex_1().min_h_0().child(open.pane.clone())),
+        )
+    }
+}
+
+impl Focusable for NoteView {
+    fn focus_handle(&self, cx: &gpui::App) -> gpui::FocusHandle {
+        match self.pages.get(self.active) {
+            Some(open) => open.pane.focus_handle(cx),
+            None => self.title.focus_handle(cx),
+        }
+    }
+}

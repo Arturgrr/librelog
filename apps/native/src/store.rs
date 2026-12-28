@@ -1,0 +1,718 @@
+use std::{
+    collections::{BTreeSet, HashMap},
+    future::Future,
+    path::Path,
+    sync::Arc,
+};
+
+use anlg_db_core::Db;
+use anlg_tiptap::merge::{MergeSide, merge_documents};
+use anyhow::Context as _;
+use chrono::{DateTime, Local, SecondsFormat, Utc};
+use gpui::Global;
+use serde_json::Value;
+use sqlx::Row as _;
+use tokio::{runtime::Runtime, sync::broadcast, task::JoinHandle};
+
+pub const EMPTY_NOTE: &str = r#"{"type":"doc","content":[{"type":"paragraph"}]}"#;
+/// Who owns what is written before the profile has an owner, as the current app
+/// names them.
+const DEFAULT_OWNER: &str = "00000000-0000-0000-0000-000000000000";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NoteItem {
+    pub id: String,
+    pub title: String,
+    pub created_at: DateTime<Local>,
+    /// Its main folder first, then the others it is in.
+    pub folders: Vec<String>,
+    pub locked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Task {
+    pub id: String,
+    pub note_id: String,
+    pub note_title: String,
+    pub text: String,
+    pub done: bool,
+    /// `YYYY-MM-DD`, or empty.
+    pub due: String,
+    pub date: String,
+    pub owner_id: String,
+    pub owner_name: String,
+    pub folders: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Contents {
+    pub notes: Vec<NoteItem>,
+    pub folders: Vec<String>,
+    pub tasks: Vec<Task>,
+    pub owner_id: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PageKind {
+    Note,
+    Summary,
+}
+
+/// One text of a note: what the person wrote, or a summary.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    pub id: String,
+    pub note_id: String,
+    pub kind: PageKind,
+    pub title: String,
+    pub body: Arc<str>,
+}
+
+impl Page {
+    /// The app keeps an empty summary while it waits to write one, sometimes with
+    /// the note's title already in it.
+    pub fn has_text(&self, note_title: &str) -> bool {
+        fn collect(node: &Value, text: &mut String) {
+            if let Some(value) = node["text"].as_str() {
+                text.push_str(value);
+            } else if node["type"].as_str().is_some_and(is_media) {
+                text.push('\u{fffc}');
+            }
+            for child in node["content"].as_array().into_iter().flatten() {
+                collect(child, text);
+            }
+        }
+        fn is_media(kind: &str) -> bool {
+            matches!(
+                kind,
+                "image" | "fileAttachment" | "table" | "mathBlock" | "embed"
+            )
+        }
+        let mut text = String::new();
+        if let Ok(document) = serde_json::from_str(&self.body) {
+            collect(&document, &mut text);
+        }
+        let text = text.trim();
+        !text.is_empty() && text != note_title.trim()
+    }
+}
+
+/// A note as it opens. Without pages when it is locked: unlocking it needs the
+/// device's authentication, which this app doesn't have yet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NoteText {
+    pub title: String,
+    pub pages: Option<Vec<Page>>,
+}
+
+#[derive(Clone)]
+pub struct Store {
+    runtime: Arc<Runtime>,
+    db: Arc<Db>,
+}
+
+impl Global for Store {}
+
+impl Store {
+    pub fn open(database: &Path) -> anyhow::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("librelog-store")
+            .enable_all()
+            .build()?;
+        let db = runtime.block_on(async {
+            let db = Db::connect_local_plain(database).await?;
+            anlg_db_app::prepare_schema(&db)
+                .await
+                .map_err(|error| anyhow::anyhow!(error.to_string()))?;
+            anyhow::Ok(db)
+        });
+        Ok(Self {
+            runtime: Arc::new(runtime),
+            db: Arc::new(db.with_context(|| format!("open {}", database.display()))?),
+        })
+    }
+
+    pub fn spawn<T, F>(&self, work: impl FnOnce(Arc<Db>) -> F) -> JoinHandle<T>
+    where
+        T: Send + 'static,
+        F: Future<Output = T> + Send + 'static,
+    {
+        self.runtime.spawn(work(self.db.clone()))
+    }
+
+    /// The tables that changed, a burst of writes at a time.
+    pub fn changes(&self) -> tokio::sync::mpsc::UnboundedReceiver<BTreeSet<String>> {
+        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let mut changes = self.db.change_notifier().subscribe();
+        self.runtime.spawn(async move {
+            loop {
+                let mut tables = BTreeSet::new();
+                match changes.recv().await {
+                    Ok(change) => tables.insert(change.table),
+                    Err(broadcast::error::RecvError::Lagged(_)) => tables.insert(String::new()),
+                    Err(broadcast::error::RecvError::Closed) => return,
+                };
+                tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+                loop {
+                    match changes.try_recv() {
+                        Ok(change) => tables.insert(change.table),
+                        Err(broadcast::error::TryRecvError::Lagged(_)) => {
+                            tables.insert(String::new())
+                        }
+                        Err(_) => break,
+                    };
+                }
+                if sender.send(tables).is_err() {
+                    return;
+                }
+            }
+        });
+        receiver
+    }
+
+    /// For the start of the app, before there is a window to keep responsive.
+    pub fn block_on<T, F>(&self, work: impl FnOnce(Arc<Db>) -> F) -> T
+    where
+        F: Future<Output = T>,
+    {
+        self.runtime.block_on(work(self.db.clone()))
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn db(&self) -> Arc<Db> {
+        self.db.clone()
+    }
+}
+
+fn now() -> String {
+    Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+fn paths(json: &str) -> Vec<String> {
+    serde_json::from_str(json).unwrap_or_default()
+}
+
+pub async fn load(db: &Db) -> anyhow::Result<Contents> {
+    let notes = sqlx::query(
+        "SELECT id, title, created_at, folder_path, locked,
+           (SELECT json_group_array(folder_path) FROM session_extra_folders
+            WHERE session_id = sessions.id) AS extra
+         FROM sessions
+         WHERE deleted_at IS NULL
+         ORDER BY created_at DESC, id",
+    )
+    .fetch_all(db.pool())
+    .await?
+    .into_iter()
+    .map(|row| {
+        let created: String = row.try_get("created_at")?;
+        let main: String = row.try_get("folder_path")?;
+        let extra: String = row.try_get("extra")?;
+        let mut folders = paths(&extra);
+        folders.retain(|path| *path != main);
+        folders.sort();
+        if !main.is_empty() {
+            folders.insert(0, main);
+        }
+        Ok(NoteItem {
+            id: row.try_get("id")?,
+            title: row.try_get("title")?,
+            created_at: DateTime::parse_from_rfc3339(&created)
+                .map(|date| date.with_timezone(&Local))
+                .unwrap_or_default(),
+            folders,
+            locked: row.try_get::<i64, _>("locked")? != 0,
+        })
+    })
+    .collect::<Result<_, sqlx::Error>>()?;
+
+    let tasks = sqlx::query(
+        "SELECT item.id, COALESCE(note.id, '') AS note_id,
+           COALESCE(note.title, '') AS note_title,
+           COALESCE(NULLIF(note.started_at, ''), note.created_at, item.created_at) AS date,
+           item.text, item.status, item.due_at, item.assignee_human_id,
+           COALESCE(NULLIF(human.name, ''), item.assignee_name) AS owner_name,
+           (SELECT json_group_array(path) FROM (
+              SELECT folder_path AS path FROM item_folders
+              WHERE item_type = 'task' AND item_id = item.id
+              UNION SELECT note.folder_path WHERE note.folder_path <> ''
+              UNION SELECT folder_path FROM session_extra_folders WHERE session_id = note.id
+            )) AS folders
+         FROM action_items AS item
+         LEFT JOIN sessions AS note
+           ON note.id = item.session_id AND note.deleted_at IS NULL AND note.sensitive = 0
+         LEFT JOIN humans AS human
+           ON human.id = item.assignee_human_id AND human.deleted_at IS NULL
+         WHERE item.deleted_at IS NULL
+           AND ((item.source_type = 'meeting_summary' AND note.id IS NOT NULL)
+             OR item.source_type = 'user')
+         ORDER BY date DESC, item.source_order, item.id",
+    )
+    .fetch_all(db.pool())
+    .await?
+    .into_iter()
+    .map(|row| {
+        Ok(Task {
+            id: row.try_get("id")?,
+            note_id: row.try_get("note_id")?,
+            note_title: row.try_get("note_title")?,
+            text: row.try_get("text")?,
+            done: row.try_get::<String, _>("status")? == "done",
+            due: row.try_get("due_at")?,
+            date: row.try_get("date")?,
+            owner_id: row.try_get("assignee_human_id")?,
+            owner_name: row.try_get("owner_name")?,
+            folders: paths(&row.try_get::<String, _>("folders")?),
+        })
+    })
+    .collect::<Result<_, sqlx::Error>>()?;
+
+    let mut folders = BTreeSet::new();
+    for path in anlg_db_app::list_folder_paths(db.pool()).await? {
+        for (end, _) in path.match_indices('/') {
+            folders.insert(path[..end].to_owned());
+        }
+        folders.insert(path);
+    }
+    let mut folders: Vec<_> = folders.into_iter().collect();
+    folders.sort_by_cached_key(|path| path.split('/').map(str::to_lowercase).collect::<Vec<_>>());
+
+    Ok(Contents {
+        notes,
+        folders,
+        tasks,
+        owner_id: owner(db).await?,
+    })
+}
+
+async fn owner(db: &Db) -> anyhow::Result<String> {
+    let id: Option<String> = sqlx::query_scalar(
+        "SELECT user_id FROM (
+           SELECT owner_user_id AS user_id, updated_at, 0 AS priority FROM sessions
+           WHERE owner_user_id <> '' AND deleted_at IS NULL
+           UNION ALL
+           SELECT id, updated_at, 1 FROM humans
+           WHERE id = owner_user_id AND id <> '' AND deleted_at IS NULL
+         ) ORDER BY priority, updated_at DESC, user_id LIMIT 1",
+    )
+    .fetch_optional(db.pool())
+    .await?;
+    Ok(id
+        .filter(|id| !id.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_OWNER.into()))
+}
+
+/// How many notes each folder reaches, its subfolders included.
+pub fn folder_counts(notes: &[NoteItem]) -> HashMap<String, usize> {
+    let mut counts = HashMap::new();
+    for note in notes {
+        let mut reached = BTreeSet::new();
+        for path in &note.folders {
+            for (end, _) in path.match_indices('/') {
+                reached.insert(&path[..end]);
+            }
+            reached.insert(path.as_str());
+        }
+        for path in reached {
+            *counts.entry(path.to_owned()).or_insert(0) += 1;
+        }
+    }
+    counts
+}
+
+pub fn is_under(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+pub async fn create_note(db: &Db, folder: &str) -> anyhow::Result<String> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let participant = uuid::Uuid::new_v4().to_string();
+    let owner = owner(db).await?;
+    let now = now();
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    anlg_db_app::insert_session(&mut transaction, &id, "", &owner, "", folder, &now).await?;
+    anlg_db_app::insert_empty_session_note(&mut transaction, &id, EMPTY_NOTE, &now).await?;
+    anlg_db_app::upsert_session_owner_human(&mut transaction, &id, &now).await?;
+    anlg_db_app::insert_owner_session_participant(&mut transaction, &participant, &id, &now)
+        .await?;
+    transaction.commit().await?;
+    Ok(id)
+}
+
+pub async fn rename_note(db: &Db, id: &str, title: &str) -> anyhow::Result<()> {
+    let renamed = sqlx::query(
+        "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(title)
+    .bind(now())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    anyhow::ensure!(renamed.rows_affected() == 1, "the note is gone");
+    Ok(())
+}
+
+/// The texts of a note, the person's own first.
+pub async fn load_note(db: &Db, note_id: &str) -> anyhow::Result<NoteText> {
+    let (title, locked): (String, i64) =
+        sqlx::query_as("SELECT title, locked FROM sessions WHERE id = ? AND deleted_at IS NULL")
+            .bind(note_id)
+            .fetch_optional(db.pool())
+            .await?
+            .context("the note is gone")?;
+    if locked != 0 {
+        return Ok(NoteText { title, pages: None });
+    }
+    let mut pages: Vec<Page> = sqlx::query(
+        "SELECT id, kind, title, body, body_format FROM session_documents
+         WHERE session_id = ? AND deleted_at IS NULL
+           AND ((kind = 'note' AND id = session_id) OR kind IN ('summary', 'template_output'))
+         ORDER BY kind <> 'note', sort_order, id",
+    )
+    .bind(note_id)
+    .fetch_all(db.pool())
+    .await?
+    .into_iter()
+    .map(|row| {
+        let kind: String = row.try_get("kind")?;
+        let body: String = row.try_get("body")?;
+        let format: String = row.try_get("body_format")?;
+        anyhow::Ok(Page {
+            id: row.try_get("id")?,
+            note_id: note_id.to_owned(),
+            kind: if kind == "note" {
+                PageKind::Note
+            } else {
+                PageKind::Summary
+            },
+            title: row.try_get("title")?,
+            body: document_json(&body, &format)?.into(),
+        })
+    })
+    .collect::<Result<_, _>>()?;
+    if pages.first().is_none_or(|page| page.kind != PageKind::Note) {
+        pages.insert(
+            0,
+            Page {
+                id: note_id.to_owned(),
+                note_id: note_id.to_owned(),
+                kind: PageKind::Note,
+                title: String::new(),
+                body: EMPTY_NOTE.into(),
+            },
+        );
+    }
+    Ok(NoteText {
+        title,
+        pages: Some(pages),
+    })
+}
+
+fn document_json(body: &str, format: &str) -> anyhow::Result<String> {
+    if body.trim().is_empty() {
+        return Ok(EMPTY_NOTE.into());
+    }
+    if format == "prosemirror_json" && body.trim_start().starts_with('{') {
+        return Ok(body.to_owned());
+    }
+    let document = anlg_tiptap::md_to_tiptap_json(body).map_err(anyhow::Error::msg)?;
+    Ok(document.to_string())
+}
+
+/// Saves a text that was edited from `base`. When something else changed the
+/// stored one meanwhile, both changes are kept. Returns what is stored now.
+pub async fn save_page(db: &Db, page: Page, base: Arc<str>) -> anyhow::Result<Arc<str>> {
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    let stored: Option<(String, String)> = sqlx::query_as(
+        "SELECT body, body_format FROM session_documents
+         WHERE id = ? AND session_id = ? AND deleted_at IS NULL",
+    )
+    .bind(&page.id)
+    .bind(&page.note_id)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    let body = match &stored {
+        Some((body, format)) => {
+            let current = document_json(body, format)?;
+            if current == *base {
+                page.body
+            } else {
+                merged(&base, &page.body, &current)?
+            }
+        }
+        None => page.body,
+    };
+    let now = now();
+    let saved = if page.kind == PageKind::Note {
+        sqlx::query(
+            "INSERT INTO session_documents (
+               id, workspace_id, session_id, kind, body_format, body,
+               created_by, updated_by, created_at, updated_at, deleted_at)
+             SELECT ?1, workspace_id, id, 'note', 'prosemirror_json', ?2,
+               owner_user_id, owner_user_id, ?3, ?3, NULL
+             FROM sessions WHERE id = ?1 AND deleted_at IS NULL
+             ON CONFLICT(id) DO UPDATE SET
+               body_format = excluded.body_format, body = excluded.body,
+               updated_by = excluded.updated_by, updated_at = excluded.updated_at,
+               deleted_at = NULL",
+        )
+        .bind(&page.id)
+        .bind(&*body)
+        .bind(&now)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected()
+    } else {
+        let (current, format) = stored.context("the summary is gone")?;
+        anlg_db_app::update_summary_document(
+            &mut transaction,
+            anlg_db_app::SessionDocumentBodyUpdate {
+                id: &page.id,
+                session_id: &page.note_id,
+                current_body: &current,
+                current_body_format: &format,
+                next_body: &body,
+                updated_at: &now,
+            },
+        )
+        .await?
+    };
+    anyhow::ensure!(saved == 1, "the note is gone");
+    transaction.commit().await?;
+    Ok(body)
+}
+
+/// `local` and `stored`, both changed from `base`, in one text. Where they
+/// changed the same block, the one on screen stays.
+pub fn merged(base: &str, local: &str, stored: &str) -> anyhow::Result<Arc<str>> {
+    let parse = |body: &str| serde_json::from_str::<Value>(body);
+    let outcome = merge_documents(
+        &parse(base)?,
+        &parse(local)?,
+        &parse(stored)?,
+        MergeSide::Local,
+    )
+    .context("the texts can't be merged")?;
+    Ok(outcome.doc.to_string().into())
+}
+
+pub async fn add_task(db: &Db, text: &str, folder: &str) -> anyhow::Result<()> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let owner = owner(db).await?;
+    let today = Local::now().format("%Y-%m-%d").to_string();
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    sqlx::query(
+        "INSERT INTO action_items
+           (id, source_type, session_id, assignee_human_id, text, due_at, created_by, updated_by)
+         VALUES (?1, 'user', '', ?2, ?3, ?4, ?2, ?2)",
+    )
+    .bind(&id)
+    .bind(&owner)
+    .bind(text)
+    .bind(today)
+    .execute(&mut *transaction)
+    .await?;
+    if !folder.is_empty() {
+        sqlx::query(
+            "INSERT OR IGNORE INTO item_folders (item_type, item_id, folder_path)
+             VALUES ('task', ?, ?)",
+        )
+        .bind(&id)
+        .bind(folder)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
+pub async fn set_task_done(db: &Db, id: &str, done: bool) -> anyhow::Result<()> {
+    let now = now();
+    sqlx::query(
+        "UPDATE action_items SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(if done { "done" } else { "todo" })
+    .bind(done.then_some(&now))
+    .bind(&now)
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    Ok(())
+}
+
+pub async fn setting(db: &Db, key: &str) -> anyhow::Result<Option<Value>> {
+    let json = anlg_db_app::get_app_setting_json(db.pool(), key).await?;
+    Ok(json.and_then(|json| serde_json::from_str(&json).ok()))
+}
+
+pub async fn set_setting(db: &Db, key: &str, value: Value) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO app_settings (id, value_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           value_json = excluded.value_json, updated_at = excluded.updated_at",
+    )
+    .bind(key)
+    .bind(value.to_string())
+    .bind(now())
+    .execute(db.pool())
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open() -> (tempfile::TempDir, Store) {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("app.db")).unwrap();
+        (folder, store)
+    }
+
+    fn document(lines: &[&str]) -> Arc<str> {
+        let content: Vec<Value> = lines
+            .iter()
+            .map(|line| {
+                serde_json::json!({
+                    "type": "paragraph",
+                    "content": [{"type": "text", "text": line}],
+                })
+            })
+            .collect();
+        serde_json::json!({"type": "doc", "content": content})
+            .to_string()
+            .into()
+    }
+
+    fn text(body: &str) -> Value {
+        serde_json::from_str(body).unwrap()
+    }
+
+    #[test]
+    fn a_note_is_made_renamed_and_written_in_its_folder() {
+        let (_folder, store) = open();
+        store.block_on(|db| async move {
+            let id = create_note(&db, "work/clients").await.unwrap();
+            rename_note(&db, &id, "Kickoff").await.unwrap();
+            let note = load_note(&db, &id).await.unwrap();
+            let page = note.pages.unwrap().remove(0);
+            assert_eq!(note.title, "Kickoff");
+            let written = Page {
+                body: document(&["agenda"]),
+                ..page.clone()
+            };
+            save_page(&db, written, page.body).await.unwrap();
+
+            let contents = load(&db).await.unwrap();
+            assert_eq!(contents.notes[0].title, "Kickoff");
+            assert_eq!(contents.notes[0].folders, ["work/clients"]);
+            assert_eq!(contents.folders, ["work", "work/clients"]);
+            let note = load_note(&db, &id).await.unwrap();
+            assert_eq!(
+                text(&note.pages.unwrap()[0].body),
+                text(&document(&["agenda"]))
+            );
+        });
+    }
+
+    #[test]
+    fn a_save_over_a_text_that_changed_keeps_both_changes() {
+        let (_folder, store) = open();
+        store.block_on(|db| async move {
+            let id = create_note(&db, "").await.unwrap();
+            let page = load_note(&db, &id).await.unwrap().pages.unwrap().remove(0);
+            let write = |body: Arc<str>, base: Arc<str>| {
+                let page = Page {
+                    body,
+                    ..page.clone()
+                };
+                save_page(&db, page, base)
+            };
+            let base = write(document(&["one", "two"]), page.body.clone())
+                .await
+                .unwrap();
+            write(document(&["one", "two", "theirs"]), base.clone())
+                .await
+                .unwrap();
+            let stored = write(document(&["mine", "two"]), base).await.unwrap();
+            assert_eq!(text(&stored), text(&document(&["mine", "two", "theirs"])));
+        });
+    }
+
+    #[test]
+    fn a_deleted_note_is_not_written_back() {
+        let (_folder, store) = open();
+        store.block_on(|db| async move {
+            let id = create_note(&db, "").await.unwrap();
+            let page = load_note(&db, &id).await.unwrap().pages.unwrap().remove(0);
+            sqlx::query("UPDATE sessions SET deleted_at = '2026-01-01T00:00:00Z' WHERE id = ?")
+                .bind(&id)
+                .execute(db.pool())
+                .await
+                .unwrap();
+            let base = page.body.clone();
+            assert!(save_page(&db, page, base).await.is_err());
+            assert!(load_note(&db, &id).await.is_err());
+            assert!(rename_note(&db, &id, "back").await.is_err());
+        });
+    }
+
+    #[test]
+    fn a_locked_note_opens_without_its_text() {
+        let (_folder, store) = open();
+        store.block_on(|db| async move {
+            let id = create_note(&db, "").await.unwrap();
+            sqlx::query("UPDATE sessions SET locked = 1 WHERE id = ?")
+                .bind(&id)
+                .execute(db.pool())
+                .await
+                .unwrap();
+            assert_eq!(load_note(&db, &id).await.unwrap().pages, None);
+            assert!(load(&db).await.unwrap().notes[0].locked);
+        });
+    }
+
+    #[test]
+    fn a_task_is_added_for_today_and_marked_done() {
+        let (_folder, store) = open();
+        store.block_on(|db| async move {
+            add_task(&db, "call the bank", "home").await.unwrap();
+            let task = load(&db).await.unwrap().tasks.remove(0);
+            assert_eq!(task.text, "call the bank");
+            assert_eq!(task.due, Local::now().format("%Y-%m-%d").to_string());
+            assert_eq!(task.folders, ["home"]);
+            assert!(!task.done);
+            set_task_done(&db, &task.id, true).await.unwrap();
+            assert!(load(&db).await.unwrap().tasks[0].done);
+        });
+    }
+
+    #[test]
+    fn a_folder_counts_the_notes_of_its_subfolders_once() {
+        let note = |folders: &[&str]| NoteItem {
+            id: String::new(),
+            title: String::new(),
+            created_at: Local::now(),
+            folders: folders.iter().map(|path| (*path).to_owned()).collect(),
+            locked: false,
+        };
+        let counts = folder_counts(&[note(&["a/b", "a/c"]), note(&["a"]), note(&["ab"])]);
+        assert_eq!((counts["a"], counts["a/b"], counts["ab"]), (2, 1, 1));
+    }
+
+    #[test]
+    fn a_summary_that_is_only_the_title_has_no_text() {
+        let page = |body| Page {
+            id: String::new(),
+            note_id: String::new(),
+            kind: PageKind::Summary,
+            title: String::new(),
+            body,
+        };
+        assert!(!page(EMPTY_NOTE.into()).has_text("Kickoff"));
+        assert!(!page(document(&["Kickoff"])).has_text("Kickoff "));
+        assert!(page(document(&["Kickoff", "Done"])).has_text("Kickoff"));
+    }
+}

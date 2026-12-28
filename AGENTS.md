@@ -3,6 +3,7 @@
 Librelog is a pnpm and Rust workspace. Read the nearest `AGENTS.md` before changing a component.
 
 - `apps/desktop/`: Tauri 2 with React, TypeScript, Vite, and Tailwind. Zustand owns UI state; TanStack Query/Form own queries, mutations, and forms.
+- `apps/native/`: the native GPUI app that will replace `apps/desktop`, not released yet; a Cargo workspace of its own, checked by `native_ci.yaml`. `docs/design/native-upgrade.mdx` lists its stages. `tr("...")` takes messages from `apps/desktop/src/i18n/locales`, or from `apps/native/locales` for those only it has.
 - `apps/cli/`: Rust CLI/TUI and MCP entry point (`librelog-cli` package, `librelog` binary).
 - `apps/site/`: the public website, a Next.js, React and Tailwind static export in English and Portuguese (`@anlg/site`); see `apps/site/AGENTS.md`.
 - `crates/db-app/`: canonical SQLite schema and migrations shared by desktop and the CLI. `db-core` owns runtime initialization, `db-migrate` owns migration execution, and `plugins/db/` exposes the desktop transport. React consumes these through `packages/db-runtime`, `packages/db-react`, and `packages/db-tauri`; `packages/db` is the Drizzle adapter.

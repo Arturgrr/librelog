@@ -1,0 +1,542 @@
+use std::collections::{HashMap, HashSet};
+
+use gpui::{
+    AnyElement, App, Context, Entity, KeyBinding, Render, SharedString, Subscription, Window,
+    actions, div, prelude::*, px, svg,
+};
+
+use super::{
+    note::NoteView,
+    notes::{NotesEvent, NotesList, visible_folders},
+    tasks::{TasksEvent, TasksPage, due_count},
+};
+use crate::{
+    i18n::tr,
+    library::Library,
+    store::{self, Store, folder_counts},
+    ui::{
+        a11y::Accessible,
+        components::{NavRow, count, empty_state, icon_button, nav_row, small_label},
+        theme::{Appearance, SANS, is_dark, radius, set_appearance, theme},
+    },
+};
+
+actions!(librelog, [Search, NewNote, ToggleSidebar, Quit]);
+
+pub fn bind_keys(cx: &mut App) {
+    let keys = if cfg!(target_os = "macos") {
+        ["cmd-k", "cmd-n", "cmd-\\", "cmd-q"]
+    } else {
+        ["ctrl-k", "ctrl-n", "ctrl-\\", "ctrl-q"]
+    };
+    cx.bind_keys([
+        KeyBinding::new(keys[0], Search, None),
+        KeyBinding::new(keys[1], NewNote, None),
+        KeyBinding::new(keys[2], ToggleSidebar, None),
+        KeyBinding::new(keys[3], Quit, None),
+    ]);
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Screen {
+    Tasks,
+    Notes,
+    Folder(String),
+}
+
+/// The window: the sidebar, the list of notes and what is open.
+pub struct Shell {
+    library: Entity<Library>,
+    notes: Entity<NotesList>,
+    tasks: Entity<TasksPage>,
+    screen: Screen,
+    note: Option<Entity<NoteView>>,
+    closed: HashSet<String>,
+    rail: bool,
+    creating: bool,
+    error: Option<SharedString>,
+    focus: gpui::FocusHandle,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Shell {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let library = Library::new(cx);
+        let notes = cx.new(|cx| NotesList::new(library.clone(), cx));
+        let tasks = cx.new(|cx| TasksPage::new(library.clone(), cx));
+        let subscriptions = vec![
+            cx.observe(&library, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&notes, window, |this, _, event, window, cx| match event {
+                NotesEvent::Open(id) => this.open_note(id.clone(), false, window, cx),
+            }),
+            cx.subscribe_in(&tasks, window, |this, _, event, window, cx| match event {
+                TasksEvent::OpenNote(id) => {
+                    this.show(Screen::Notes, cx);
+                    this.open_note(id.clone(), false, window, cx);
+                }
+                TasksEvent::ShowNotes => this.show(Screen::Notes, cx),
+            }),
+            cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
+            cx.on_app_quit(|this, cx| {
+                let writes = this
+                    .note
+                    .as_ref()
+                    .map(|note| note.update(cx, |note, cx| note.last_writes(cx)))
+                    .unwrap_or_default();
+                async move {
+                    futures::future::join_all(writes).await;
+                }
+            }),
+        ];
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.may_close(window, cx))
+                .unwrap_or(true)
+        });
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        Self {
+            library,
+            notes,
+            tasks,
+            screen: Screen::Tasks,
+            note: None,
+            closed: HashSet::new(),
+            rail: false,
+            creating: false,
+            error: None,
+            focus,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// Closing waits for the open note to be stored. When it can't be, the window
+    /// stays and says so, and closes the next time.
+    fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(note) = self.note.clone().filter(|note| note.read(cx).unsaved(cx)) else {
+            return true;
+        };
+        // Already told that it can't be saved, and closing anyway.
+        if note.read(cx).failed() {
+            return true;
+        }
+        let save = note.update(cx, |note, cx| note.save(cx));
+        cx.spawn_in(window, async move |_, cx| {
+            if save.await {
+                let _ = cx.update(|window, _| window.remove_window());
+            }
+        })
+        .detach();
+        false
+    }
+
+    fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        let folder = match &screen {
+            Screen::Folder(path) => Some(path.clone()),
+            _ => None,
+        };
+        if screen != Screen::Tasks {
+            self.notes
+                .update(cx, |notes, cx| notes.show_folder(folder, cx));
+        }
+        self.screen = screen;
+        cx.notify();
+    }
+
+    fn open_note(&mut self, id: String, fresh: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .note
+            .as_ref()
+            .is_some_and(|note| note.read(cx).id() == id)
+        {
+            return;
+        }
+        let library = self.library.clone();
+        let note = cx.new(|cx| NoteView::new(id.clone(), fresh, library, window, cx));
+        self.notes
+            .update(cx, |notes, cx| notes.select(Some(id), cx));
+        let left = self.note.replace(note);
+        if let Some(left) = left.filter(|note| note.read(cx).unsaved(cx)) {
+            let save = left.update(cx, |note, cx| note.save(cx));
+            cx.spawn(async move |this, cx| {
+                if save.await {
+                    return;
+                }
+                // It comes back to the screen, with what could not be stored.
+                let _ = this.update(cx, |this, cx| {
+                    let id = left.read(cx).id().to_owned();
+                    let deleted = !this
+                        .library
+                        .read(cx)
+                        .contents()
+                        .notes
+                        .iter()
+                        .any(|note| note.id == id);
+                    if deleted {
+                        return;
+                    }
+                    this.show(Screen::Notes, cx);
+                    this.notes
+                        .update(cx, |notes, cx| notes.select(Some(id), cx));
+                    if let Some(other) = this.note.replace(left) {
+                        other.update(cx, |note, cx| note.save(cx)).detach();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    fn new_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.creating {
+            return;
+        }
+        self.creating = true;
+        self.error = None;
+        let folder = match &self.screen {
+            Screen::Folder(path) => path.clone(),
+            _ => String::new(),
+        };
+        let work = cx
+            .global::<Store>()
+            .spawn(|db| async move { store::create_note(&db, &folder).await });
+        cx.spawn_in(window, async move |this, cx| {
+            let made = work.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.creating = false;
+                match made {
+                    Ok(Ok(id)) => {
+                        if this.screen == Screen::Tasks {
+                            this.show(Screen::Notes, cx);
+                        }
+                        this.open_note(id, true, window, cx);
+                    }
+                    failed => {
+                        tracing::error!(?failed, "could not create a note");
+                        this.error = Some(tr("Could not create the note."));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(Screen::Notes, cx);
+        let notes = self.notes.clone();
+        // The field is on screen only after this frame.
+        cx.on_next_frame(window, move |_, window, cx| {
+            notes.update(cx, |notes, cx| notes.focus_search(window, cx));
+        });
+    }
+
+    fn switch_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let appearance = if is_dark(window) {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        };
+        set_appearance(appearance, cx);
+        let work = cx.global::<Store>().spawn(move |db| async move {
+            store::set_setting(&db, "theme", appearance.name().into()).await
+        });
+        cx.spawn(async move |_, _| {
+            if let Ok(Err(error)) = work.await {
+                tracing::error!(%error, "could not save the theme");
+            }
+        })
+        .detach();
+    }
+
+    fn render_folders(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let colors = theme(window);
+        let contents = self.library.read(cx).contents();
+        let counts: HashMap<String, usize> = folder_counts(&contents.notes);
+        visible_folders(&contents.folders, &self.closed)
+            .into_iter()
+            .map(|path| {
+                let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+                let parent = contents
+                    .folders
+                    .iter()
+                    .any(|other| other != path && store::is_under(other, path));
+                let closed = self.closed.contains(path);
+                let toggle = parent.then(|| {
+                    let path = path.clone();
+                    div()
+                        .id(SharedString::from(format!("toggle-{path}")))
+                        .a11y_button(if closed { tr("Expand") } else { tr("Collapse") })
+                        .size_5()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(radius::SM)
+                        .hover(|view| view.bg(colors.overlay_hover))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            if !this.closed.remove(&path) {
+                                this.closed.insert(path.clone());
+                            }
+                            cx.notify();
+                        }))
+                        .child(
+                            svg()
+                                .path("icons/ArrowRight01Icon.svg")
+                                .size(px(12.))
+                                .text_color(colors.icon_muted)
+                                .when(!closed, |view| {
+                                    view.with_transformation(gpui::Transformation::rotate(
+                                        gpui::percentage(0.25),
+                                    ))
+                                }),
+                        )
+                });
+                let aside = div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .children(toggle)
+                    .child(count(counts.get(path).copied().unwrap_or(0), colors));
+                let screen = Screen::Folder(path.clone());
+                nav_row(
+                    NavRow {
+                        id: SharedString::from(format!("folder-{path}")).into(),
+                        label: name.into(),
+                        icon: "Folder01Icon",
+                        indent: path.matches('/').count(),
+                        active: self.screen == screen,
+                        rail: false,
+                    },
+                    Some(aside.into_any_element()),
+                    window,
+                    cx.listener(move |this, _, _, cx| this.show(screen.clone(), cx)),
+                )
+                .into_any_element()
+            })
+            .collect()
+    }
+
+    fn render_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = theme(window);
+        let rail = self.rail;
+        let due = due_count(&self.library.read(cx).contents());
+        let row = |id: &'static str, label, icon, active| NavRow {
+            id: id.into(),
+            label,
+            icon,
+            indent: 0,
+            active,
+            rail,
+        };
+        let shortcut = |keys: &str| {
+            let modifier = if cfg!(target_os = "macos") {
+                "⌘"
+            } else {
+                "Ctrl "
+            };
+            div()
+                .text_size(px(11.))
+                .text_color(colors.text_faint)
+                .child(format!("{modifier}{keys}"))
+                .into_any_element()
+        };
+        let folders = if rail {
+            Vec::new()
+        } else {
+            self.render_folders(window, cx)
+        };
+        let dark = is_dark(window);
+        div()
+            .w(if rail { px(48.) } else { px(220.) })
+            .h_full()
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .px_2()
+            .pb_2()
+            .child(
+                div()
+                    .h_12()
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .map(|view| {
+                        if rail {
+                            view.justify_center()
+                        } else {
+                            view.justify_end()
+                        }
+                    })
+                    .when(!(rail && cfg!(target_os = "macos")), |view| {
+                        view.child(self.sidebar_button(window, cx))
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(nav_row(
+                        row("nav-search", tr("Search"), "Search01Icon", false),
+                        Some(shortcut("K")),
+                        window,
+                        cx.listener(|this, _, window, cx| this.search(window, cx)),
+                    ))
+                    .child(nav_row(
+                        row("nav-new-note", tr("New note"), "NoteEditIcon", false),
+                        Some(shortcut("N")),
+                        window,
+                        cx.listener(|this, _, window, cx| this.new_note(window, cx)),
+                    ))
+                    .child(nav_row(
+                        row(
+                            "nav-tasks",
+                            tr("Tasks"),
+                            "ListChecksIcon",
+                            self.screen == Screen::Tasks,
+                        ),
+                        (due > 0).then(|| count(due, colors).into_any_element()),
+                        window,
+                        cx.listener(|this, _, _, cx| this.show(Screen::Tasks, cx)),
+                    ))
+                    .child(nav_row(
+                        row(
+                            "nav-notes",
+                            tr("Notes"),
+                            "NoteIcon",
+                            self.screen == Screen::Notes,
+                        ),
+                        None,
+                        window,
+                        cx.listener(|this, _, _, cx| this.show(Screen::Notes, cx)),
+                    )),
+            )
+            .child(
+                div()
+                    .id("folders")
+                    .mt_3()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .when(!folders.is_empty(), |view| {
+                        view.child(small_label(tr("Folders"), window))
+                    })
+                    .children(folders),
+            )
+            .children(self.error.clone().filter(|_| !rail).map(|error| {
+                div()
+                    .id("shell-error")
+                    .a11y_status(error.clone(), true)
+                    .p_2()
+                    .text_size(px(12.))
+                    .text_color(colors.danger)
+                    .child(error)
+            }))
+            .child(
+                div().flex().when(rail, |view| view.justify_center()).child(
+                    icon_button(
+                        "theme",
+                        if dark {
+                            tr("Use the light theme")
+                        } else {
+                            tr("Use the dark theme")
+                        },
+                        if dark { "Sun01Icon" } else { "MoonIcon" },
+                        window,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.switch_theme(window, cx))),
+                ),
+            )
+    }
+
+    fn sidebar_button(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        icon_button(
+            "toggle-sidebar",
+            if self.rail {
+                tr("Show sidebar")
+            } else {
+                tr("Hide sidebar")
+            },
+            if self.rail {
+                "ViewSidebarLeftIcon"
+            } else {
+                "SidebarLeftIcon"
+            },
+            window,
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))
+    }
+
+    fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.rail = !self.rail;
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+impl Shell {
+    pub(super) fn open_view(&self) -> Option<Entity<NoteView>> {
+        self.note.clone()
+    }
+
+    pub(super) fn open_text(&self, cx: &App) -> Option<std::sync::Arc<str>> {
+        self.note.as_ref()?.read(cx).text(cx)
+    }
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme(window);
+        let content = match (&self.screen, &self.note) {
+            (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
+            (_, Some(note)) => note.clone().into_any_element(),
+            _ => div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(empty_state(
+                    "NoteIcon",
+                    tr("Pick a note from the list, or start a new one."),
+                    None,
+                    window,
+                ))
+                .into_any_element(),
+        };
+        div()
+            .size_full()
+            .flex()
+            .track_focus(&self.focus)
+            .bg(colors.bg_page)
+            .font_family(SANS)
+            .text_size(px(13.))
+            .text_color(colors.text_base)
+            .on_action(cx.listener(|this, _: &Search, window, cx| this.search(window, cx)))
+            .on_action(cx.listener(|this, _: &NewNote, window, cx| this.new_note(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+            .on_action(cx.listener(|this, _: &Quit, window, cx| {
+                if this.may_close(window, cx) {
+                    window.remove_window();
+                }
+            }))
+            .child(self.render_sidebar(window, cx))
+            .when(self.screen != Screen::Tasks, |view| {
+                view.child(self.notes.clone())
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .bg(colors.bg_base)
+                    .border_l_1()
+                    .border_color(colors.border_muted)
+                    .child(content),
+            )
+    }
+}
