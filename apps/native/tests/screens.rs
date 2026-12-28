@@ -18,6 +18,7 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
 };
 use librelog_native::{
+    annotate::{self, testing::FakeOutside},
     audio::testing::{
         Answer, FakeSound, say_live, serve_live, serve_model, serve_speech, write_call,
     },
@@ -118,6 +119,8 @@ fn main() {
             cx,
         )
         .unwrap();
+        let outside = FakeOutside::default();
+        annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys, cx).unwrap();
     });
@@ -294,6 +297,8 @@ fn main() {
         settle(&mut cx);
         transcribe_with(&mut cx, "openai_compatible");
         dictation(&mut cx, appearance, out);
+        #[cfg(target_os = "linux")]
+        annotation(&mut cx, appearance, out);
     }
 }
 
@@ -425,6 +430,100 @@ fn dictation(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
             &out.join(format!("dictation-hud-{name}-{}.png", appearance.name())),
         );
     }
+}
+
+/// What shows over the screen while an annotation is recorded.
+#[cfg(target_os = "linux")]
+fn annotation(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
+    use anlg_annotate_engine::{AnnotateSurface, CapsuleStage, InkMode};
+    use librelog_native::annotate::{
+        capsule::Capsule,
+        ink::{Ink, Pointer},
+    };
+
+    let recording = AnnotateSurface {
+        drawable: true,
+        started_wall_ms: chrono::Utc::now().timestamp_millis() - 67_000,
+        ..Default::default()
+    };
+    let at_stage = |stage| AnnotateSurface {
+        stage,
+        ..recording.clone()
+    };
+    let pictures = [
+        ("recording", recording.clone()),
+        (
+            "drawing",
+            AnnotateSurface {
+                pen_on: true,
+                unheard: true,
+                ..recording.clone()
+            },
+        ),
+        (
+            "asking",
+            AnnotateSurface {
+                asking: true,
+                ..recording.clone()
+            },
+        ),
+        ("processing", at_stage(CapsuleStage::Processing)),
+        ("ready", at_stage(CapsuleStage::Ready)),
+        ("failed", at_stage(CapsuleStage::Failed)),
+    ];
+    for (name, surface) in pictures {
+        let window = cx
+            .open_window(size(px(216.), px(38.)), |_, cx| {
+                cx.new(|cx| Capsule::new(Rc::new(|_| {}), cx))
+            })
+            .unwrap();
+        window
+            .update(cx, |capsule, _, cx| {
+                capsule.follow(&surface, cx);
+                capsule.hear(0.6, cx);
+                capsule.advance(1.6, false);
+            })
+            .unwrap();
+        let name = format!("annotate-capsule-{name}-{}.png", appearance.name());
+        capture(cx, window, &out.join(name));
+    }
+
+    let window = cx
+        .open_window(size(px(400.), px(200.)), |_, cx| {
+            cx.new(|_| Ink::new(Rc::new(|_| {})))
+        })
+        .unwrap();
+    window
+        .update(cx, |ink, _, cx| {
+            let surface = AnnotateSurface {
+                ink: InkMode::Drag,
+                ink_color: Some("#34c759".into()),
+                ..recording.clone()
+            };
+            ink.follow(&surface, cx);
+            let mut stroke = |points: Vec<(f32, f32)>| {
+                for (at, (x, y)) in points.into_iter().enumerate() {
+                    let kind = if at == 0 {
+                        Pointer::Down
+                    } else {
+                        Pointer::Move
+                    };
+                    ink.pointer(kind, point(px(x), px(y)), cx);
+                }
+            };
+            stroke(vec![(40., 40.)]);
+            stroke(
+                (0..=24)
+                    .map(|step| {
+                        let turn = step as f32 / 24. * std::f32::consts::TAU;
+                        (200. + 120. * turn.cos(), 100. + 60. * turn.sin())
+                    })
+                    .collect(),
+            );
+        })
+        .unwrap();
+    let name = format!("annotate-ink-{}.png", appearance.name());
+    capture(cx, window, &out.join(name));
 }
 
 fn settle(cx: &mut HeadlessAppContext) {

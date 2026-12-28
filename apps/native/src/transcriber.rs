@@ -24,7 +24,7 @@ use crate::{
     store::{self, Capture, Keys, Saved, Speech, SpeechError, SpeechModel, Store},
 };
 
-pub use dictations::{Again, hear_dictation};
+pub use dictations::{Again, hear_dictation, hear_narration};
 
 /// The room for what a provider says went wrong.
 const LONGEST_REASON: usize = 240;

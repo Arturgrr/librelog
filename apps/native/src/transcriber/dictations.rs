@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use anlg_annotate_runtime::{Transcript, Word};
 use anlg_dictation_core::credits::drop_ghost_text;
 
 use super::*;
@@ -104,6 +105,50 @@ pub async fn hear_dictation(
     speech: &Speech,
     say: impl Fn(SharedString),
 ) -> Result<(SpeechModel, String), Option<SharedString>> {
+    match hear_and_say(id, path, speech, say).await {
+        Ok((model, words)) => Ok((model.clone(), text_of(words))),
+        Err(Failure::NoSpeech) => Err(None),
+        Err(failure) => {
+            tracing::warn!(%failure, "a dictation was not transcribed");
+            let text = failure.dictation_text();
+            Err(Some(text.unwrap_or_else(|| tr("Transcription failed"))))
+        }
+    }
+}
+
+/// The narration of an annotation, or nothing when nothing was said. The error
+/// is as the model says it, for `anlg_annotate_runtime` to tell a busy one.
+pub async fn hear_narration(
+    id: &str,
+    path: &str,
+    speech: &Speech,
+    say: impl Fn(SharedString),
+) -> Result<Option<Transcript>, String> {
+    let at = |ms: i64| u32::try_from(ms.max(0)).unwrap_or(u32::MAX);
+    match hear_and_say(id, path, speech, say).await {
+        Ok((model, words)) => {
+            let words = words
+                .into_iter()
+                .map(|word| Word {
+                    start_ms: at(word.start_ms),
+                    end_ms: at(word.end_ms),
+                    text: word.text,
+                })
+                .collect();
+            let provider = Some(model.provider.to_string());
+            Ok(Transcript::new(provider, Some(model.model.clone()), words))
+        }
+        Err(Failure::NoSpeech) => Ok(None),
+        Err(failure) => Err(failure.to_string()),
+    }
+}
+
+async fn hear_and_say<'a>(
+    id: &str,
+    path: &str,
+    speech: &'a Speech,
+    say: impl Fn(SharedString),
+) -> Result<(&'a SpeechModel, Vec<anlg_transcript::BatchTranscriptWord>), Failure> {
     let (steps, mut taken) = mpsc::unbounded();
     let link = Arc::new(Link {
         stopped: Arc::default(),
@@ -113,23 +158,14 @@ pub async fn hear_dictation(
     let _stop = StopOnDrop(link.stopped.clone());
     let heard = async { hear_with_any(&link, id, path, speech).await };
     let mut heard = std::pin::pin!(heard);
-    let outcome = loop {
+    loop {
         tokio::select! {
-            outcome = &mut heard => break outcome,
+            outcome = &mut heard => return outcome,
             Some(step) = taken.next() => {
                 if let Step::Fallback { failed, next } = step {
                     say(fallback_text(&failed, &next));
                 }
             }
-        }
-    };
-    match outcome {
-        Ok((model, words)) => Ok((model.clone(), text_of(words))),
-        Err(Failure::NoSpeech) => Err(None),
-        Err(failure) => {
-            tracing::warn!(%failure, "a dictation was not transcribed");
-            let text = failure.dictation_text();
-            Err(Some(text.unwrap_or_else(|| tr("Transcription failed"))))
         }
     }
 }

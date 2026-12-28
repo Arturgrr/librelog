@@ -10,6 +10,7 @@ use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, po
 
 use super::{Shell, bind_keys};
 use crate::{
+    annotate::{self, testing::FakeOutside},
     audio::{
         Player, State,
         testing::{
@@ -61,6 +62,8 @@ fn open(
             cx,
         )
         .unwrap();
+        let outside = FakeOutside::default();
+        annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys, cx).unwrap();
     });

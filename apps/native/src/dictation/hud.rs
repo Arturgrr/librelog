@@ -10,9 +10,9 @@ mod paint;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod place;
 mod scope;
-mod spring;
+pub(crate) mod spring;
 #[cfg(not(target_os = "macos"))]
-mod system;
+pub(crate) mod system;
 
 #[cfg(target_os = "macos")]
 pub use macos::{Hud, install, meter, send};

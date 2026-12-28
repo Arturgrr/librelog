@@ -12,8 +12,10 @@ use gpui::{
 };
 
 use crate::{
+    annotate,
     audio::OutputOf,
     dictation::{self, GlobalKeys, ThisComputer, hud},
+    hotkeys::Hotkeys,
     i18n,
     i18n::tr,
     lock::Locks,
@@ -100,11 +102,17 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
 fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     prepare(store, cx)?;
     hud::install(cx);
+    let hotkeys = Hotkeys::new(cx);
     dictation::install(
         Arc::new(ActualAudio),
         transcriber::keys_of_the_computer(),
         Arc::new(ThisComputer),
-        |runtime, messages| GlobalKeys::new(runtime, messages),
+        |runtime, messages| GlobalKeys::new(&hotkeys, runtime, messages),
+        cx,
+    )?;
+    annotate::install(
+        transcriber::keys_of_the_computer(),
+        annotate::computer(&hotkeys, cx),
         cx,
     )?;
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);

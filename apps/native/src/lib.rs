@@ -1,6 +1,8 @@
+pub mod annotate;
 pub mod audio;
 pub mod dictation;
 pub mod editor;
+pub mod hotkeys;
 pub mod i18n;
 pub mod launch;
 pub mod library;
