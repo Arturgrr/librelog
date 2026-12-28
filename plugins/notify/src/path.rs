@@ -12,7 +12,7 @@ pub fn should_skip_path(relative_path: &str, path: &Path) -> bool {
         }
     }
 
-    if relative_path == "store.json" {
+    if matches!(relative_path, "store.json" | "webview-state.json") {
         return true;
     }
 

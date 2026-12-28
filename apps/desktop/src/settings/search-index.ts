@@ -249,13 +249,13 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     section: "general",
     title: msg`Type live into the field`,
-    keywords: msg`live typing type as you speak wayland linux gtk`,
+    keywords: msg`live typing type as you speak wayland x11 linux gtk google docs word`,
   },
   "live-typing-canvas": {
     tab: "dictation",
     section: "general",
-    title: msg`Type live into Google Docs, Sheets and Slides`,
-    keywords: msg`live typing type as you speak canvas browser google mac`,
+    title: msg`Type live into web documents`,
+    keywords: msg`live typing type as you speak canvas browser google docs word zoho onlyoffice mac`,
   },
   "faster-live-text": {
     tab: "dictation",

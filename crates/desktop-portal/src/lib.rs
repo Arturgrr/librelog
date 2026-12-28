@@ -34,8 +34,8 @@ pub use linux::{
 };
 #[cfg(target_os = "linux")]
 pub use shortcuts_held::{
-    note_shortcut_release, set_shortcuts_held, shortcut_releases_reported,
-    wait_until_no_shortcut_is_held,
+    note_shortcut_press, note_shortcut_release, set_shortcuts_held, shortcut_presses,
+    shortcut_releases_reported, wait_until_no_shortcut_is_held,
 };
 #[cfg(target_os = "linux")]
 pub use window::{parent, set_activation_token, take_activation_token};

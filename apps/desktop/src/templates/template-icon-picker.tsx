@@ -20,6 +20,8 @@ import {
   type TemplateIcon,
 } from "./template-icon";
 
+import { setWebviewState } from "~/shared/webview-state";
+
 const ICON_COLORS = ["#aeaeae", "#959595", "#808080", "#6b6b6b", "#5c5c5c"];
 
 const EMOJI_CATEGORY_IDS = new Set([
@@ -236,10 +238,7 @@ export function TemplateIconPicker({
     ].slice(0, 24);
     setRecentEmojiIds(nextRecent);
     try {
-      window.localStorage.setItem(
-        RECENT_EMOJIS_KEY,
-        JSON.stringify(nextRecent),
-      );
+      setWebviewState(RECENT_EMOJIS_KEY, JSON.stringify(nextRecent));
     } catch {
       // Recent emoji history is optional in restricted webviews.
     }

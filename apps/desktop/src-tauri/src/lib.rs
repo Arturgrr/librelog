@@ -13,6 +13,7 @@ mod shortcuts_app;
 mod startup;
 mod store;
 mod supervisor;
+mod webview_state;
 
 use db::open_desktop_db;
 use ext::*;
@@ -750,6 +751,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::set_pinned_tabs::<tauri::Wry>,
             commands::get_recently_opened_sessions::<tauri::Wry>,
             commands::set_recently_opened_sessions::<tauri::Wry>,
+            webview_state::load_webview_state::<tauri::Wry>,
+            webview_state::save_webview_state::<tauri::Wry>,
             commands::check_embedded_cli::<tauri::Wry>,
             commands::install_embedded_cli::<tauri::Wry>,
             commands::list_skill_agents,

@@ -1,0 +1,84 @@
+---
+title: "Design: upgrading to a native app"
+description: "How the Tauri app could hand over to a native one as an ordinary update, with nothing lost and a way back, and the first piece of it: view state kept outside the webview."
+---
+
+Status: **no native app exists.** There is no GPUI crate, no native window and no release that switches to one. What is built is one piece the switch needs, [the view state outside the webview](#view-state-outside-the-webview). Everything under [The bridge](#the-bridge) is a plan, and it waits for a native app that does what this one does.
+
+## View state outside the webview
+
+Notes, settings, pinned tabs and secrets are already in places a native app can read: the SQLite database, `settings.json`, `store.json` and the system's keychain. Some of what the window remembers was only in the webview's localStorage, in a format that belongs to WebKit or WebView2 and in a folder of its own.
+
+The main window now copies that state to `webview-state.json`, beside `store.json`:
+
+```json
+{
+  "version": 1,
+  "values": { "librelog:list-width": "300" }
+}
+```
+
+- `apps/desktop/src/shared/webview-state.ts` lists the keys. Code that changes one calls `setWebviewState`, which writes localStorage and, half a second after the last change, the file. Changes from the other windows arrive as `storage` events.
+- `apps/desktop/src-tauri/src/webview_state.rs` reads and writes the file, through a temporary file that then takes its place.
+- localStorage stays the one the app reads. Only when it has none of the listed keys, as after a webview's storage is lost, are they filled in from the file, and the page loads again.
+- A damaged file is written again. A file whose `version` is newer is neither read nor replaced. Adding a key doesn't raise the version; changing what one means takes a new key.
+- Never put a secret, or text someone wrote, in a listed key.
+
+### What the webview keeps
+
+| Key | Holds | Copied |
+| --- | --- | --- |
+| `librelog:collapsed-folders` | Folders closed in the sidebar | Yes |
+| `librelog:sidebar-expanded` | Whether the sidebar shows labels | Yes |
+| `librelog:list-width` | Width of the list | Yes |
+| `librelog.last-screen` | Where to open again | Yes |
+| `librelog.template-picker.recent-emojis` | Emojis picked last | Yes |
+| `librelog:dismissed-saved-capture-audio-prompts` | Saved-audio notices already closed | Yes |
+| `librelog:agent-notices-seen` | The last agent change already told | Yes |
+| `librelog-theme`, `librelog-zoom-factor` | Copies of settings, for the first paint | No, the settings have them |
+| `librelog.onboarding-step`, `librelog.onboarding-no-transcription`, `librelog.pending-welcome-session` | An unfinished onboarding | No, it starts over |
+| `librelog:toast:snoozed-until:*`, `librelog-annotate-destinations` | What lasts a day | No |
+| `librelog:devtools-*` and React Scan's options | Developer tools | No |
+
+Nothing uses IndexedDB, sessionStorage or cookies. Pinned tabs, recently opened notes and dismissed toasts are in `store.json`. Drafts in the chat are only in memory, so they are lost when the app closes, today as before; keeping them would be a feature of its own.
+
+## The bridge
+
+The native app would arrive as the next version, through the updater people already have.
+
+### What stays the same
+
+- **The app id**, `com.arturgrr.librelog`, and the signing identity, so macOS keeps the permissions it granted, the keychain entries still open, and Windows and Linux replace the app instead of adding a second one.
+- **The data folder**, with the same database, `settings.json`, `store.json` and `webview-state.json`. Nothing is moved or converted, so both apps can read it. The native app writes the formats this one reads, for as long as going back is offered.
+- **The feed**, `latest.json` on the latest GitHub release, with the same signing key and one archive per platform. The installed updater can't tell what is inside: to it, the native app is one more version. It has to be packed as today's is (`.app.tar.gz`, the NSIS installer, the AppImage) and open under the same executable name.
+
+### Checking the profile
+
+Before it changes anything, the native app reads the profile and starts only when all of it holds:
+
+1. The database opens, and its compatibility floor is one this build supports. No migration runs before the check ends.
+2. `settings.json` and `store.json` parse, and `webview-state.json` is of a version it knows, or missing.
+3. The keychain gives back an entry the settings say exists.
+4. No recording waits to be recovered and no other copy has the database open.
+
+If something fails, it says what, changes nothing, and offers the way back. It writes a copy of the database and the three files before its first write.
+
+### The way back
+
+- The last webview version stays on its own release, whose `latest.json` the updater can already be pointed at, as **Go back to** does for some installs.
+- Migrations stay additive while going back is offered: none with `-- breaking`, so the webview version opens the database the native one used.
+- The native app keeps `webview-state.json` up to date. The webview version still has its own localStorage and prefers it, so after going back, the window looks as it did before the upgrade.
+
+### Order
+
+1. View state outside the webview. Done.
+2. [A Rust core under the React app](/design/gpui-runtime-split), until a native window needs no logic of its own.
+3. The native app as a separate download, with an id and a data folder of its own, until it does what this one does.
+4. The profile check, tested on copies of profiles from each supported version and platform.
+5. The switch on Nightly first, then on stable, with the way back tested on every platform before each.
+
+### Open questions
+
+- The editor. ProseMirror needs a webview, so a native app either embeds one for notes or waits for a native editor.
+- Nightly has its own settings folder but shares stable's database, so a native Nightly has to keep to the additive migrations too.
+- Whether macOS keeps the microphone, accessibility and screen recording permissions across the swap, which depends on the signature and has to be tried on real devices.
