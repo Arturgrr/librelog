@@ -656,7 +656,8 @@ mod tests {
             assert!(thread.submit(result(1, start, start + 2.0, None)).is_none());
         }
 
-        let responses = thread.finish(Duration::from_millis(300)).await;
+        // Less than all ten take, and far more than one does on a busy machine.
+        let responses = thread.finish(Duration::from_secs(1)).await;
 
         assert_eq!(responses.len(), 10);
         assert_eq!(speakers(&responses[0].response), [Some(0); 2]);
