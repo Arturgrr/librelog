@@ -270,7 +270,7 @@ impl LocalStt {
     }
 
     fn ensure_custom_model_supported() -> Result<(), crate::Error> {
-        if cfg!(feature = "gguf") && anlg_local_model::gguf_platform() {
+        if runs_model_files() {
             Ok(())
         } else {
             Err(crate::Error::UnsupportedPlatform)
@@ -1107,6 +1107,11 @@ pub fn is_model_available(model: &LocalModel) -> bool {
     let runtime_built =
         cfg!(feature = "gguf") || !matches!(model, LocalModel::Gguf(_) | LocalModel::Whisper(_));
     runtime_built && model.is_available_on_current_platform()
+}
+
+/// Whether this build runs the person's own model files here.
+pub fn runs_model_files() -> bool {
+    cfg!(feature = "gguf") && anlg_local_model::gguf_platform()
 }
 
 /// Where `model` is under a folder of models, when it is there.

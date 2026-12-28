@@ -19,6 +19,10 @@ use crate::{
     },
     dictation::{self, testing::FakeDesktop},
     lock::{Ask, Locks},
+    models::{
+        self, For, Model,
+        testing::{FakeComputer, SPEECH, TEXT, heard_here},
+    },
     recorder::{Phase, install, recorder},
     store::{self, Page, PageKind, Store, TemplateIcon},
     summarizer::{self, LeftOut, SummarizerEvent},
@@ -51,6 +55,9 @@ fn open(
         cx.set_global(Locks::new(Some(yes)));
         cx.set_global(silent());
         let keys: store::Keys = Arc::new(|_| Ok(None));
+        let computer = FakeComputer::default();
+        models::install(computer.found(), cx).unwrap();
+        cx.set_global(computer);
         install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
         let desktop = FakeDesktop::default();
         let (sound, desk) = (FakeSound { works: true }, desktop.clone());
@@ -65,7 +72,8 @@ fn open(
         let outside = FakeOutside::default();
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
-        summarizer::install(keys, cx).unwrap();
+        summarizer::install(keys.clone(), cx).unwrap();
+        models::follow_meetings(keys, cx);
     });
     let (shell, cx) = cx.add_window_view(Shell::new);
     (folder, store, shell, cx)
@@ -1112,6 +1120,52 @@ fn a_meeting_is_summarized_and_written_again_with_what_is_asked(cx: &mut TestApp
             .then_some(())
     });
     assert!(!summary_of(&store, &note).contains("Ana sends"));
+}
+
+#[gpui::test]
+fn a_meeting_is_transcribed_and_summarized_by_the_models_of_the_computer(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let computer = cx.update(|_, cx| cx.global::<FakeComputer>().clone());
+    let heard = heard_here(MEETING);
+    let text = serve_model(|question| {
+        Answer::Write(if is_about_tasks(question) {
+            r#"{"items":[]}"#.into()
+        } else {
+            SUMMARY.into()
+        })
+    });
+    {
+        let mut shelf = computer.shelf();
+        shelf
+            .here
+            .extend([Model::Speech(SPEECH), Model::Text(TEXT)]);
+        shelf.speech = Some(serve_speech(move || (200, heard.clone())).unwrap());
+        shelf.text = Some((text.unwrap(), 8_192));
+    }
+    let (note, store_) = (write_note(cx, &store, &shell, "First", ""), store.clone());
+    cx.update(|_, cx| {
+        for model in [Model::Speech(SPEECH), Model::Text(TEXT)] {
+            models::choose(&model, For::Notes, cx);
+        }
+    });
+    until(cx, "the choice", |_| {
+        let ready = store_.block_on(|db| async move { store::has_text_model(&db).await });
+        ready.unwrap().then_some(())
+    });
+
+    click(cx, "record");
+    wait_for_phase(cx, Phase::Recording);
+    // Its memory is for the transcription of the meeting.
+    std::thread::sleep(Duration::from_millis(1500));
+    click(cx, "record-stop");
+    until(cx, "the summary", |_| {
+        let done = summary_of(&store, &note).contains("Ana sends the final text.");
+        done.then_some(())
+    });
+    assert!(said(&store, &note).contains("fifteenth of January"));
+    let shelf = computer.shelf();
+    assert!(shelf.served.iter().all(|(whose, _)| *whose == For::Notes));
+    assert!(!shelf.served.is_empty() && !shelf.written_with.is_empty());
 }
 
 #[gpui::test]

@@ -44,7 +44,7 @@ pub static SUPPORTED_MODELS: &[LocalModel] = &[
     LocalModel::Gguf(GgufModel::Ribbon1),
 ];
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum SttModelType {
@@ -64,7 +64,7 @@ pub struct SttModelLicense {
     pub attribution: Option<String>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SttModelInfo {
     pub key: LocalModel,

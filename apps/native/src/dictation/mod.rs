@@ -2,6 +2,7 @@
 //! What happens next is decided by `anlg_dictation_runtime`; this carries it
 //! out, each dictation in a [`Job`] of its own.
 
+mod cleanup_only;
 mod desktop;
 pub mod hud;
 mod job;
@@ -45,6 +46,7 @@ use crate::{
     annotate,
     i18n::{fill, tr},
     launch::APP_ID,
+    models,
     recorder::{Phase, recorder},
     store::{self, DictationChoices, DictationKeys, Keys, MicrophoneRules, SoundRules, Store},
 };
@@ -181,6 +183,7 @@ pub fn install(
         db: store.db(),
         folder: store.profile().to_owned(),
         messages: messages.clone(),
+        here: models::here(cx),
         meeting: AtomicBool::new(false),
         silent_microphone: Mutex::new(None),
     });

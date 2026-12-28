@@ -1,9 +1,9 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anlg_dictation_core::{
-    ExtraContext, ModelCall, ModelReply, OutputRules, RefineOutcome, RefinePlan, RefineReason,
-    RefineRequest, Replacement, StyleRules, TextPolicy, VoicePrompt, prepare_refinement,
-    resolve_refinement,
+    ExtraContext, ModelCall, ModelReply, OutputRules, RefineKind, RefineOutcome, RefinePlan,
+    RefineReason, RefineRequest, Replacement, StyleRules, TextPolicy, VoicePrompt,
+    prepare_refinement, resolve_refinement,
 };
 use anlg_dictation_engine::insertion::field::DictationField;
 use anlg_language::Language;
@@ -11,9 +11,10 @@ use anlg_llm_client::{Request, answer};
 use gpui::SharedString;
 use tokio_util::sync::CancellationToken;
 
-use super::{Trouble, desktop::Desktop};
+use super::{Trouble, cleanup_only, desktop::Desktop};
 use crate::{
     i18n::{self, tr},
+    models::Here,
     store::{DictationWriters, Refining, TextModel},
 };
 
@@ -40,6 +41,7 @@ pub struct Moment<'a> {
 
 /// What to type for the words that were heard.
 pub async fn refine(
+    here: &Here,
     writers: &DictationWriters,
     refining: Refining,
     moment: Moment<'_>,
@@ -59,6 +61,7 @@ pub async fn refine(
         &writers.cleanup
     };
     let languages = refining.spoken.languages.clone();
+    let (terms, spoken_languages) = (moment.terms.clone(), languages.clone());
     let plan = prepare_refinement(RefineRequest {
         operation_id: moment.operation,
         now_ms: chrono::Utc::now().timestamp_millis().max(0) as u64,
@@ -97,11 +100,26 @@ pub async fn refine(
         fuzzy: refining.fuzzy,
         prompt: moment.prompt,
     });
+    let reach = (here, writers);
     let outcome = match (plan, model) {
         (RefinePlan::Done { outcome }, _) => outcome,
-        (RefinePlan::Ask { call, pending }, Some(model)) => {
-            resolve_refinement(pending, ask(writers, model, call, stop).await)
+        (RefinePlan::Ask { call, pending }, Some(model)) if !model.is_cleanup_only() => {
+            resolve_refinement(pending, ask(reach, model, call, stop).await)
         }
+        (RefinePlan::Ask { call, pending }, Some(model)) if pending.kind == RefineKind::Cleanup => {
+            let request = Request {
+                temperature: Some(0.),
+                ..cleanup_only::request(&terms, &spoken_languages)
+            };
+            let deadline = Duration::from_millis(call.deadline_ms.into());
+            let reply = clean_up(reach, model, request, &pending.raw, deadline, stop).await;
+            resolve_refinement(pending, reply)
+        }
+        // It only knows how to clean up, so another one does what was asked for.
+        (RefinePlan::Ask { call, pending }, Some(_)) => match &writers.main {
+            Some(main) => resolve_refinement(pending, ask(reach, main, call, stop).await),
+            None => resolve_refinement(pending, ModelReply::Failed),
+        },
         (RefinePlan::Ask { pending, .. }, None) => resolve_refinement(pending, ModelReply::Failed),
     };
     let typed = |text, edit, notice| Refined { text, edit, notice };
@@ -139,7 +157,7 @@ fn not_rewritten(reason: RefineReason) -> SharedString {
 }
 
 async fn ask(
-    writers: &DictationWriters,
+    (here, writers): (&Here, &DictationWriters),
     model: &TextModel,
     call: ModelCall,
     stop: &CancellationToken,
@@ -152,8 +170,51 @@ async fn ask(
         top_p: model.top_p,
         ..Default::default()
     };
-    let answer = answer(&writers.http, &model.model, request);
     let deadline = Duration::from_millis(call.deadline_ms.into());
+    reply((here, writers), model, request, deadline, stop).await
+}
+
+/// Cleans up a long text one part after the other, in the way that these models
+/// were taught.
+async fn clean_up(
+    reach: (&Here, &DictationWriters),
+    model: &TextModel,
+    request: Request,
+    text: &str,
+    deadline: Duration,
+    stop: &CancellationToken,
+) -> ModelReply {
+    let until = Instant::now() + deadline;
+    let mut parts = Vec::new();
+    for prompt in cleanup_only::prompts(text) {
+        let request = Request {
+            prompt,
+            ..request.clone()
+        };
+        let left = until.saturating_duration_since(Instant::now());
+        match reply(reach, model, request, left, stop).await {
+            ModelReply::Text { text } => parts.push(text.trim().to_owned()),
+            other => return other,
+        }
+    }
+    // A part that was all fillers comes back empty.
+    parts.retain(|part| !part.is_empty());
+    ModelReply::Text {
+        text: parts.join(" "),
+    }
+}
+
+async fn reply(
+    (here, writers): (&Here, &DictationWriters),
+    model: &TextModel,
+    request: Request,
+    deadline: Duration,
+    stop: &CancellationToken,
+) -> ModelReply {
+    let answer = async {
+        let model = here.reach(model).await?;
+        anyhow::Ok(answer(&writers.http, &model.model, request).await?)
+    };
     tokio::select! {
         biased;
         _ = stop.cancelled() => ModelReply::Cancelled,
@@ -171,6 +232,7 @@ async fn ask(
 /// The text in the language that dictations are translated to. When it can't be,
 /// it stays as it was, with what went wrong.
 pub async fn translate(
+    here: &Here,
     writers: &DictationWriters,
     text: String,
     target: &str,
@@ -207,7 +269,7 @@ Rules:
         prompt: source.to_owned(),
         deadline_ms: deadline.as_millis() as u32,
     };
-    match ask(writers, model, call, stop).await {
+    match ask((here, writers), model, call, stop).await {
         ModelReply::Text { text: reply } => {
             let reply = reply.trim();
             // An endless one answers what was said instead.

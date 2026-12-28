@@ -27,6 +27,7 @@ use tokio::{
 
 use crate::{
     i18n::{fill, tr},
+    models::{self, For, Here},
     store::{self, Capture, Keys, LiveSpeech, Store},
 };
 
@@ -266,6 +267,7 @@ struct Engine {
     audio: Arc<dyn AudioProvider>,
     db: Arc<Db>,
     keys: Keys,
+    here: Here,
     root: Arc<OnceCell<ActorRef<RootMsg>>>,
 }
 
@@ -301,6 +303,13 @@ impl Engine {
                 return None;
             }
         };
+        // A model of this computer that isn't here yet hears nothing.
+        if let Some(local) = &speech.model.local
+            && let Err(error) = self.here.speech(For::Notes, local).await
+        {
+            tracing::info!(error, "nothing is transcribed live");
+            return None;
+        }
         let target = store::live_transcript(&self.db, &speech, began).await;
         let target = target
             .inspect_err(|error| tracing::error!(%error, "could not start a transcript"))
@@ -447,6 +456,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
         audio,
         db: store.db(),
         keys,
+        here: models::here(cx),
         root: Arc::default(),
     };
     let (files, repairing) = (store.files(), engine.clone());

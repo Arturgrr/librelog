@@ -120,6 +120,8 @@ pub fn ask(
                 return;
             }
         };
+        // Nothing but the memory of this computer cuts such an answer.
+        let whole = model.provider == "builtin" && request.max_tokens.is_none();
         drop(request);
 
         let mut answer = Answer::new(hidden);
@@ -128,7 +130,7 @@ pub fn ask(
         loop {
             let failure = 'attempt: {
                 let mut reply = match call.send(&http).await {
-                    Ok(response) => Reply::new(model.protocol, response),
+                    Ok(response) => Reply::new(model.protocol, response, whole),
                     Err(failure) => break 'attempt failure,
                 };
                 loop {

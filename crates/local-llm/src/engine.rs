@@ -181,13 +181,13 @@ impl LocalLlm {
         self.models_base().join("llm")
     }
 
-    pub async fn list_models(&self) -> Vec<LlmModelEntry> {
-        let total_memory = admission::total_memory_bytes();
+    /// The models as a computer with this memory sees them, before looking at
+    /// which ones are there.
+    pub fn entries(total_memory: u64) -> Vec<LlmModelEntry> {
         let best = admission::best_for(total_memory);
-        let mut entries = Vec::with_capacity(LlmModel::ALL.len());
-        for model in LlmModel::ALL.iter().copied() {
+        let entry = |model: LlmModel| {
             let info = model.info();
-            entries.push(LlmModelEntry {
+            LlmModelEntry {
                 id: model,
                 display_name: info.display_name.to_string(),
                 size_bytes: info.artifact.bytes,
@@ -198,12 +198,21 @@ impl LocalLlm {
                     attribution: info.license.attribution.to_string(),
                 },
                 source_url: info.artifact.source_url(),
-                downloaded: self.is_downloaded(model).await,
-                downloading: self.downloader.is_downloading(&model).await,
+                downloaded: false,
+                downloading: false,
                 admission: admission::admit(model, total_memory),
                 best: best == Some(model),
                 default: model == LlmModel::DEFAULT,
-            });
+            }
+        };
+        LlmModel::ALL.iter().copied().map(entry).collect()
+    }
+
+    pub async fn list_models(&self) -> Vec<LlmModelEntry> {
+        let mut entries = Self::entries(admission::total_memory_bytes());
+        for entry in &mut entries {
+            entry.downloaded = self.is_downloaded(entry.id).await;
+            entry.downloading = self.downloader.is_downloading(&entry.id).await;
         }
         entries
     }
@@ -229,6 +238,7 @@ impl LocalLlm {
 
     pub async fn is_downloaded(&self, model: LlmModel) -> bool {
         self.downloader.is_downloaded(&model).await.unwrap_or(false)
+            || self.shared_file(model).is_some()
     }
 
     pub async fn download_model(&self, model: LlmModel) -> Result<(), LlmError> {

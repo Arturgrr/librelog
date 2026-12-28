@@ -21,10 +21,12 @@ pub struct Reply {
     unread: VecDeque<String>,
     parts: VecDeque<Part>,
     ended: bool,
+    /// An answer that stops for its length lacks the rest.
+    whole: bool,
 }
 
 impl Reply {
-    pub fn new(protocol: Protocol, response: reqwest::Response) -> Self {
+    pub fn new(protocol: Protocol, response: reqwest::Response, whole: bool) -> Self {
         Self {
             protocol,
             response,
@@ -32,6 +34,7 @@ impl Reply {
             unread: VecDeque::new(),
             parts: VecDeque::new(),
             ended: false,
+            whole,
         }
     }
 
@@ -41,7 +44,7 @@ impl Reply {
                 return Ok((part != Part::Done).then_some(part));
             }
             if let Some(data) = self.unread.pop_front() {
-                self.parts.extend(read(self.protocol, &data)?);
+                self.parts.extend(read(self.protocol, &data, self.whole)?);
             } else if self.ended {
                 return self.end();
             } else {
@@ -76,7 +79,7 @@ impl Reply {
     }
 }
 
-fn read(protocol: Protocol, data: &str) -> Result<Vec<Part>, Failure> {
+fn read(protocol: Protocol, data: &str, whole: bool) -> Result<Vec<Part>, Failure> {
     if data == "[DONE]" {
         return Ok(vec![Part::Done]);
     }
@@ -84,6 +87,9 @@ fn read(protocol: Protocol, data: &str) -> Result<Vec<Part>, Failure> {
         serde_json::from_str(data).map_err(|error| Error::Broken(error.to_string()))?;
     if !event["error"].is_null() {
         return Err(Failure::from_event(&event["error"]));
+    }
+    if whole && event["choices"][0]["finish_reason"] == "length" {
+        return Err(Error::TooLong.into());
     }
     match protocol {
         Protocol::Anthropic => Ok(anthropic(&event)),

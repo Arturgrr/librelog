@@ -7,6 +7,7 @@ pub mod i18n;
 pub mod launch;
 pub mod library;
 pub mod lock;
+pub mod models;
 pub mod recorder;
 pub mod store;
 pub mod summarizer;

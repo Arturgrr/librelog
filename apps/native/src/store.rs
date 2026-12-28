@@ -58,15 +58,17 @@ pub use folders::{
     remove_note_folder, set_folder_instructions,
 };
 pub use intelligence::{
-    DictationWriters, ModelError, TextModel, Writers, has_text_model, load_writers,
+    DictationWriters, ModelError, TextModel, Writers, has_text_model, is_cleanup_only, load_writers,
 };
 pub use recordings::{
     delete_recording, list_missing_recordings, microphones, recorded_before, recording,
     settle_recording,
 };
+pub use settings::Settings;
 pub use speech::{
     Keys, LiveModel, LiveSpeech, Speech, SpeechError, SpeechModel, load_annotate_speech,
-    load_dictation_speech, load_live_speech, load_speech,
+    load_dictation_speech, load_live_speech, load_speech, local_annotate_speech, local_speech,
+    only_recordings, spoken_codes,
 };
 pub use summary::{
     Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,

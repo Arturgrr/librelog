@@ -25,8 +25,9 @@ use super::{
 use crate::{
     annotate::{self, Annotated, act_name, annotate},
     dictation::{Dictated, dictation},
-    i18n::tr,
+    i18n::{fill, tr},
     library::Library,
+    models::{ModelsEvent, models},
     recorder::{Phase, RecorderEvent, recorder},
     store::{self, Store, folder_counts, folders},
     summarizer::{SummarizerEvent, summarizer},
@@ -182,6 +183,22 @@ impl Shell {
                 });
                 this.overlays.update(cx, |overlays, cx| {
                     overlays.show_notice(toast.text.clone(), toast.failed, action, cx);
+                });
+            }),
+            cx.subscribe(&models(cx), |this, models, event, cx| {
+                let (text, failed) = match event {
+                    ModelsEvent::Downloaded(model) => {
+                        let name = models.read(cx).display_name(model);
+                        (format!("{}: {name}", tr("Model downloaded")), false)
+                    }
+                    ModelsEvent::Failed(model, why) => {
+                        let name = models.read(cx).display_name(model);
+                        let text = fill(tr("Couldn’t download {name}"), "name", &name);
+                        (format!("{text}: {why}"), true)
+                    }
+                };
+                this.overlays.update(cx, |overlays, cx| {
+                    overlays.show_notice(text.into(), failed, None, cx);
                 });
             }),
             cx.subscribe(&summarizer(cx), |this, _, event, cx| {

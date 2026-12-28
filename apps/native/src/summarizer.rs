@@ -6,6 +6,7 @@ use std::{
 
 use anlg_db_core::Db;
 use anlg_llm_client::{Error, Event, Request};
+use anlg_local_llm::{LlmError, LlmErrorKind};
 use anlg_meeting_runtime::SummaryMode;
 use anlg_note_summaries::{PendingSummary, forget_pending_summary};
 use anlg_summary::{
@@ -18,6 +19,7 @@ use tokio::runtime::Runtime;
 
 use crate::{
     i18n::{fill, tr},
+    models::{self, Here, text_trouble},
     recorder::{RecorderEvent, recorder},
     store::{self, Ask, Draft, Keys, ModelError, Refusal, Store, TextModel, Writers},
     transcriber::{TranscriberEvent, transcriber},
@@ -160,6 +162,9 @@ enum Failure {
     Setup(ModelError),
     #[error(transparent)]
     Refused(Refusal),
+    /// The model of this computer doesn't start.
+    #[error(transparent)]
+    Here(#[from] LlmError),
     #[error(transparent)]
     Provider(#[from] Error),
     #[error("the model answered nothing for too long")]
@@ -180,6 +185,10 @@ impl Failure {
     fn may_pass(&self) -> bool {
         match self {
             Self::Provider(error) => error.is_retryable(),
+            Self::Here(error) => matches!(
+                error.kind,
+                LlmErrorKind::CaptureActive | LlmErrorKind::StartFailed
+            ),
             Self::Silent | Self::Stalled | Self::Other(_) => true,
             Self::Setup(_) | Self::Refused(_) | Self::Endless => false,
         }
@@ -191,6 +200,7 @@ impl Failure {
             SharedString::from(reason)
         };
         match self {
+            Self::Here(error) => text_trouble(error),
             Self::Setup(ModelError::NotHere(model)) => fill(
                 tr("{model} doesn't run in this app yet. Choose another AI model."),
                 "model",
@@ -279,10 +289,11 @@ impl Summarizer {
         self.failures.remove(&note);
         let (news, mut heard) = mpsc::unbounded();
         let (db, keys) = (cx.global::<Store>().db(), self.keys.clone());
+        let here = models::here(cx);
         let work = {
             let (note, ask) = (note.clone(), ask.clone());
             self.runtime
-                .spawn(async move { summarize(&db, &keys, &note, &ask, &news).await })
+                .spawn(async move { summarize(&db, &keys, &here, &note, &ask, &news).await })
         };
         let (of, page) = (note.clone(), ask.page.clone());
         let stop = work.abort_handle();
@@ -566,6 +577,7 @@ async fn forget(db: &Db, promise: &PendingSummary) {
 async fn summarize(
     db: &Db,
     keys: &Keys,
+    here: &Here,
     note: &str,
     ask: &Ask,
     news: &Sender,
@@ -573,13 +585,19 @@ async fn summarize(
     let draft = store::prepare_summary(db, note, ask)
         .await
         .map_err(|refusal| Box::new((None, Failure::Refused(refusal))))?;
-    match write(db, keys, &draft, news).await {
+    match write(db, keys, here, &draft, news).await {
         Ok(()) => Ok(()),
         Err(failure) => Err(Box::new((draft.promise, failure))),
     }
 }
 
-async fn write(db: &Db, keys: &Keys, draft: &Draft, news: &Sender) -> Result<(), Failure> {
+async fn write(
+    db: &Db,
+    keys: &Keys,
+    here: &Here,
+    draft: &Draft,
+    news: &Sender,
+) -> Result<(), Failure> {
     let writers = store::load_writers(db, keys)
         .await
         .map_err(Failure::Setup)?;
@@ -591,11 +609,12 @@ async fn write(db: &Db, keys: &Keys, draft: &Draft, news: &Sender) -> Result<(),
     say(news, begun(&writers.model));
     let mut writer = Writer {
         writers: &writers,
-        model: &writers.model,
+        model: writers.model.clone(),
         draft,
         news,
     };
-    let mut written = writer.write().await;
+    let mut fell_back = false;
+    let mut written = writer.write_with(here, &writers.model).await;
     if let (Err(failure), Some(fallback)) = (&written, &writers.fallback) {
         tracing::warn!(%failure, model = writers.model.model.model, "a model failed");
         say(news, News::Again);
@@ -607,8 +626,8 @@ async fn write(db: &Db, keys: &Keys, draft: &Draft, news: &Sender) -> Result<(),
             },
         );
         say(news, begun(fallback));
-        writer.model = fallback;
-        written = writer.write().await;
+        fell_back = true;
+        written = writer.write_with(here, fallback).await;
     }
     let summary = draft
         .read(normalize_bullets(&written?))
@@ -625,7 +644,6 @@ async fn write(db: &Db, keys: &Keys, draft: &Draft, news: &Sender) -> Result<(),
     } else {
         None
     };
-    let fell_back = !std::ptr::eq(writer.model, &writers.model);
     let fallback = fell_back.then_some(writer.model.model.model.as_str());
     let text = store::save_summary(db, draft, summary, title, fallback).await?;
     say(news, News::Saved { page: page.clone() });
@@ -639,14 +657,19 @@ async fn write(db: &Db, keys: &Keys, draft: &Draft, news: &Sender) -> Result<(),
 /// One model at work on one summary.
 struct Writer<'a> {
     writers: &'a Writers,
-    model: &'a TextModel,
+    model: TextModel,
     draft: &'a Draft,
     news: &'a Sender,
 }
 
 impl Writer<'_> {
+    async fn write_with(&mut self, here: &Here, model: &TextModel) -> Result<String, Failure> {
+        self.model = here.reach(model).await?;
+        self.write().await
+    }
+
     async fn write(&self) -> Result<String, Failure> {
-        let (draft, model) = (self.draft, self.model);
+        let (draft, model) = (self.draft, &self.model);
         let most = model.max_tokens.map(|tokens| tokens as usize);
         let reserve = output_reserve_tokens(model.context, most);
         let room = model
@@ -900,6 +923,7 @@ mod tests {
             max_tokens: None,
             context,
             slow_to_start: false,
+            local: None,
         }
     }
 
@@ -935,7 +959,7 @@ mod tests {
             };
             let writer = Writer {
                 writers: &writers,
-                model: &writers.model,
+                model: writers.model.clone(),
                 draft: &draft,
                 news: &news,
             };
@@ -1029,7 +1053,8 @@ mod tests {
                 store::set_setting(&db, key, value).await.unwrap();
             }
             let keys: Keys = Arc::new(|_| Ok(None));
-            let written = summarize(&db, &keys, NOTE, &Ask::default(), &news).await;
+            let written =
+                summarize(&db, &keys, &Here::nothing(), NOTE, &Ask::default(), &news).await;
             assert!(written.is_ok());
             let state = store::load_summary_states(&db, NOTE).await.unwrap();
             let page = state.pages.into_values().next().unwrap();

@@ -526,9 +526,8 @@ fn spoken_languages(settings: &Settings, chosen: Option<&str>) -> Vec<String> {
     if let Some(language) = chosen {
         return vec![language.to_owned()];
     }
-    let (provider, _) = dictation_model(settings);
-    let on_device = matches!(&*provider, "soniqo" | "apple_speech");
-    leaves_language(settings, &provider, on_device)
+    let (provider, model) = dictation_model(settings);
+    leaves_language(settings, &provider, &model)
         .then(|| "auto".to_owned())
         .into_iter()
         .chain(some(settings.text("ai_language")))

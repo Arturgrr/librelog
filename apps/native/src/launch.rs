@@ -19,7 +19,7 @@ use crate::{
     i18n,
     i18n::tr,
     lock::Locks,
-    recorder, store,
+    models, recorder, store,
     store::Store,
     summarizer, transcriber,
     ui::{
@@ -94,9 +94,12 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(Locks::of_the_computer());
     cx.set_global(OutputOf::the_computer());
     let keys = transcriber::keys_of_the_computer();
+    models::install(models::this_computer, cx)?;
     recorder::install(Arc::new(ActualAudio), keys.clone(), cx)?;
     transcriber::install(keys.clone(), cx)?;
-    summarizer::install(keys, cx)
+    summarizer::install(keys.clone(), cx)?;
+    models::follow_meetings(keys, cx);
+    Ok(())
 }
 
 fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
