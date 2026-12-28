@@ -120,3 +120,12 @@ msgstr "Salvando a gravação antes de fechar."
 
 msgid "Nothing was recorded."
 msgstr "Nada foi gravado."
+
+msgid "No transcription provider is set up, so only the sound was kept."
+msgstr "Nenhum provedor de transcrição está configurado, então só o som foi guardado."
+
+msgid "{model} doesn't run in this app yet, so only the sound was kept."
+msgstr "{model} ainda não funciona neste app, então só o som foi guardado."
+
+msgid "Transcribe"
+msgstr "Transcrever"

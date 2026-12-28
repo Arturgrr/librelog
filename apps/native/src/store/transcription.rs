@@ -1,0 +1,153 @@
+use anlg_db_core::Db;
+use anlg_meeting_transcripts::{
+    SaveBatchTranscriptOutcome, SaveBatchTranscriptRequest, save_batch_transcript,
+};
+use anlg_transcript::{
+    BatchTranscriptPromotion, BatchTranscriptWord, StoredSpeakerHint, StoredTranscriptWord,
+};
+use serde_json::json;
+use uuid::Uuid;
+
+use super::{Speech, SpeechModel, now, owner};
+
+/// The part of a note's recording that was just recorded, in milliseconds since
+/// 1970.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Capture {
+    pub began: u64,
+    pub ended: u64,
+    /// How much of the file was there before.
+    pub offset: u64,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Saved {
+    Yes,
+    /// All that was heard was already there before this recording.
+    NothingNew,
+    /// So much less than what the note has that it was left as it is.
+    MuchLess,
+}
+
+/// Writes what a model heard into the note. All the recording takes the place of
+/// what the note had, which stays as an earlier version; a `capture` is added
+/// to it.
+pub async fn save_transcription(
+    db: &Db,
+    note: &str,
+    model: &SpeechModel,
+    speech: &Speech,
+    heard: &[BatchTranscriptWord],
+    capture: Option<Capture>,
+) -> anyhow::Result<Saved> {
+    let provider = model.provider.to_string();
+    let (mut words, mut hints) = (Vec::new(), Vec::new());
+    for word in heard {
+        let id = Uuid::new_v4().to_string();
+        if let Some(speaker) = word.speaker_index {
+            let voice = json!({
+                "provider": provider,
+                "channel": word.channel,
+                "speaker_index": speaker,
+            });
+            hints.push(StoredSpeakerHint {
+                id: Uuid::new_v4().to_string(),
+                word_id: Some(id.clone()),
+                hint_type: "provider_speaker_index".into(),
+                value: voice.to_string().into(),
+            });
+        }
+        words.push(StoredTranscriptWord {
+            id,
+            text: Some(word.text.clone()),
+            start_ms: Some(word.start_ms as f64),
+            end_ms: Some(word.end_ms as f64),
+            channel: Some(word.channel.into()),
+            speaker: None,
+            metadata: Some(serde_json::to_string(&word.metadata)?.into()),
+        });
+    }
+    let has_transcript: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM transcripts WHERE session_id = ? AND deleted_at IS NULL)",
+    )
+    .bind(note)
+    .fetch_one(db.pool())
+    .await?;
+    let started_at = match capture {
+        Some(capture) if has_transcript => capture.began,
+        Some(capture) => capture.began.saturating_sub(capture.offset),
+        None => chrono::Utc::now().timestamp_millis().max(0) as u64,
+    } as f64;
+    let promotion = match capture {
+        Some(capture) if has_transcript => BatchTranscriptPromotion::CurrentCapture {
+            audio_offset_ms: capture.offset as f64,
+            replace_transcript_id: None,
+            started_at,
+        },
+        _ => BatchTranscriptPromotion::WholeSession,
+    };
+    let request = SaveBatchTranscriptRequest {
+        session_id: note.to_owned(),
+        transcript_id: Some(Uuid::new_v4().to_string()),
+        owner_user_id: owner(db).await?,
+        created_at: now(),
+        started_at,
+        memo: String::new(),
+        provider,
+        model: model.model.clone(),
+        words,
+        hints,
+        promotion,
+        mark_audio_complete: true,
+        vocabulary: speech.vocabulary.clone(),
+        fuzzy: speech.fuzzy,
+        keep_version: true,
+    };
+    let saved = save_batch_transcript(db.pool(), request).await;
+    match saved.map_err(anyhow::Error::msg)? {
+        SaveBatchTranscriptOutcome::Saved { transcript_id } => {
+            if let (Some(transcript), Some(capture)) = (transcript_id, capture) {
+                end_meeting(db, note, &transcript, capture.ended).await?;
+            }
+            Ok(Saved::Yes)
+        }
+        SaveBatchTranscriptOutcome::EmptyCurrentCapture => Ok(Saved::NothingNew),
+        SaveBatchTranscriptOutcome::Truncated => Ok(Saved::MuchLess),
+    }
+}
+
+/// When the meeting was, now that its last recording has a transcript.
+async fn end_meeting(db: &Db, note: &str, transcript: &str, ended: u64) -> anyhow::Result<()> {
+    let ended = i64::try_from(ended)?;
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    sqlx::query(
+        "UPDATE transcripts SET ended_at_ms = ?, updated_at = ?
+         WHERE id = ? AND deleted_at IS NULL AND started_at_ms <= ?",
+    )
+    .bind(ended)
+    .bind(now())
+    .bind(transcript)
+    .bind(ended)
+    .execute(&mut *transaction)
+    .await?;
+    sqlx::query(
+        "UPDATE sessions SET
+           started_at = CASE WHEN started_at <> '' THEN started_at ELSE
+             (SELECT strftime('%Y-%m-%dT%H:%M:%fZ', MIN(started_at_ms) / 1000.0, 'unixepoch')
+              FROM transcripts WHERE session_id = sessions.id AND deleted_at IS NULL) END,
+           ended_at =
+             (SELECT strftime('%Y-%m-%dT%H:%M:%fZ', MAX(ended_at_ms) / 1000.0, 'unixepoch')
+              FROM transcripts WHERE session_id = sessions.id AND deleted_at IS NULL),
+           updated_at = ?
+         WHERE id = ? AND deleted_at IS NULL
+           AND EXISTS (SELECT 1 FROM transcripts WHERE id = ? AND ended_at_ms = ?)",
+    )
+    .bind(now())
+    .bind(note)
+    .bind(transcript)
+    .bind(ended)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(())
+}

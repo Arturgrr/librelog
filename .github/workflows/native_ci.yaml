@@ -21,15 +21,21 @@ on:
       - crates/device-monitor/**
       - crates/dictation-core/**
       - crates/fs-sync-core/**
+      - crates/language/**
       - crates/listener-core/**
+      - crates/listener2-core/**
       - crates/local-auth/**
+      - crates/meeting-transcripts/**
       - crates/mp3/**
       - crates/note-library/**
+      - crates/owhisper-*/**
       - crates/resampler/**
+      - crates/secure-store/**
+      - crates/settings-core/**
       - crates/storage/**
       - crates/template-app/**
       - crates/tiptap/**
-      - crates/transcript/**
+      - crates/transcri*/**
       - Cargo.toml
   pull_request:
     paths:
@@ -46,15 +52,21 @@ on:
       - crates/device-monitor/**
       - crates/dictation-core/**
       - crates/fs-sync-core/**
+      - crates/language/**
       - crates/listener-core/**
+      - crates/listener2-core/**
       - crates/local-auth/**
+      - crates/meeting-transcripts/**
       - crates/mp3/**
       - crates/note-library/**
+      - crates/owhisper-*/**
       - crates/resampler/**
+      - crates/secure-store/**
+      - crates/settings-core/**
       - crates/storage/**
       - crates/template-app/**
       - crates/tiptap/**
-      - crates/transcript/**
+      - crates/transcri*/**
       - Cargo.toml
 
 permissions:

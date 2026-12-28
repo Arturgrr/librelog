@@ -18,6 +18,7 @@ use crate::{
     lock::Locks,
     recorder, store,
     store::Store,
+    transcriber,
     ui::{
         assets::Assets,
         theme::{Appearance, load_fonts, set_appearance},
@@ -30,7 +31,7 @@ use crate::{
 pub const APP_ID: &str = "com.arturgrr.librelog.native";
 
 /// The data folders of the current app, one for each channel.
-const CURRENT_APPS: &[&str] = &[
+pub const CURRENT_APPS: &[&str] = &[
     "com.arturgrr.librelog",
     "com.arturgrr.librelog.staging",
     "com.arturgrr.librelog.dev",
@@ -89,7 +90,8 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(store);
     cx.set_global(Locks::of_the_computer());
     cx.set_global(OutputOf::the_computer());
-    recorder::install(Arc::new(ActualAudio), cx)
+    recorder::install(Arc::new(ActualAudio), cx)?;
+    transcriber::install(transcriber::keys_of_the_computer(), cx)
 }
 
 fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {

@@ -1,0 +1,63 @@
+use std::collections::HashMap;
+
+use anlg_db_core::Db;
+use anlg_settings_core::Source;
+use serde_json::Value;
+
+const OLD_FILE: &str = "legacy_settings_document";
+
+/// Everything the current app has in its settings, read once.
+pub struct Settings {
+    rows: HashMap<String, Value>,
+}
+
+impl Settings {
+    pub async fn load(db: &Db) -> anyhow::Result<Self> {
+        let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, value_json FROM app_settings")
+            .fetch_all(db.pool())
+            .await?;
+        let rows = rows
+            .into_iter()
+            .filter_map(|(id, json)| Some((id, serde_json::from_str(&json).ok()?)))
+            .collect();
+        Ok(Self { rows })
+    }
+
+    /// What is stored under a name that is not one of the settings.
+    pub fn row(&self, id: &str) -> Option<&Value> {
+        self.rows.get(id)
+    }
+
+    /// What the settings file of older versions says.
+    pub fn old_file(&self) -> Option<&Value> {
+        self.row(OLD_FILE)
+    }
+
+    /// The setting as it was chosen, or else its default.
+    fn get(&self, key: &str) -> Option<Value> {
+        let definition = anlg_settings_core::setting(key);
+        self.row(key)
+            .and_then(|value| definition.normalize(value, Source::Row))
+            .or_else(|| {
+                let value = definition.in_old_file(self.old_file()?)?;
+                definition.normalize(value, Source::OldFile)
+            })
+            .or_else(|| definition.default_value())
+    }
+
+    pub fn is_on(&self, key: &str) -> bool {
+        self.get(key) == Some(Value::Bool(true))
+    }
+
+    /// Empty when it was never chosen.
+    pub fn text(&self, key: &str) -> String {
+        match self.get(key) {
+            Some(Value::String(text)) => text.trim().to_owned(),
+            _ => String::new(),
+        }
+    }
+
+    pub fn list(&self, key: &str) -> Vec<Value> {
+        serde_json::from_str(&self.text(key)).unwrap_or_default()
+    }
+}

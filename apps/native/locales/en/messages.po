@@ -120,3 +120,12 @@ msgstr "Saving the recording before closing."
 
 msgid "Nothing was recorded."
 msgstr "Nothing was recorded."
+
+msgid "No transcription provider is set up, so only the sound was kept."
+msgstr "No transcription provider is set up, so only the sound was kept."
+
+msgid "{model} doesn't run in this app yet, so only the sound was kept."
+msgstr "{model} doesn't run in this app yet, so only the sound was kept."
+
+msgid "Transcribe"
+msgstr "Transcribe"

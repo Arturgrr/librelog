@@ -1,5 +1,6 @@
 use std::{
-    io,
+    io::{self, BufRead as _, BufReader, Read as _, Write as _},
+    net::{TcpListener, TcpStream},
     num::NonZero,
     path::Path,
     sync::{Arc, mpsc},
@@ -64,6 +65,53 @@ pub fn write_call(path: &Path, seconds: u32) -> io::Result<()> {
     file.extend(size.to_le_bytes());
     file.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
     std::fs::write(path, file)
+}
+
+/// A transcription server of one's own, that gives an `answer` to each request:
+/// the status and the text. Says its address.
+pub fn serve_speech(
+    mut answer: impl FnMut() -> (u16, String) + Send + 'static,
+) -> io::Result<String> {
+    fn take_request(stream: &TcpStream) -> io::Result<()> {
+        let mut request = BufReader::new(stream);
+        let (mut length, mut in_pieces) = (0, false);
+        loop {
+            let mut line = String::new();
+            request.read_line(&mut line)?;
+            let line = line.trim().to_lowercase();
+            if line.is_empty() {
+                break;
+            } else if let Some(value) = line.strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap_or(0);
+            }
+            in_pieces |= line == "transfer-encoding: chunked";
+        }
+        while in_pieces {
+            let mut size = String::new();
+            request.read_line(&mut size)?;
+            let size = u64::from_str_radix(size.trim(), 16).unwrap_or(0);
+            io::copy(&mut request.by_ref().take(size + 2), &mut io::sink())?;
+            in_pieces = size > 0;
+        }
+        io::copy(&mut request.take(length), &mut io::sink())?;
+        Ok(())
+    }
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}/v1", listener.local_addr()?);
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            if take_request(&stream).is_ok() {
+                let (status, body) = answer();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} Answer\r\ncontent-type: application/json\r\n\
+                     content-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len(),
+                );
+            }
+        }
+    });
+    Ok(address)
 }
 
 /// A microphone and a computer where a tone always sounds, or that can't be

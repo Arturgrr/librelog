@@ -8,11 +8,12 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
 };
 use librelog_native::{
-    audio::testing::{FakeSound, write_call},
+    audio::testing::{FakeSound, serve_speech, write_call},
     i18n, launch,
     lock::Locks,
     recorder::{self, recorder},
-    store::Store,
+    store::{Store, set_setting},
+    transcriber::{self, transcriber},
     ui::{
         assets::Assets,
         theme::{Appearance, set_appearance},
@@ -47,6 +48,21 @@ fn main() {
     let folder = files.resolve_session_dir(ILLUSTRATED).unwrap();
     write_call(&folder.join("audio.wav"), 72).unwrap();
 
+    // It never answers, so the progress stays on screen.
+    let address = serve_speech(|| {
+        loop {
+            std::thread::park();
+        }
+    });
+    let address = serde_json::json!({ "base_url": address.unwrap(), "api_key": "" });
+    store
+        .block_on(|db| async move {
+            set_setting(&db, "current_stt_provider", "openai_compatible".into()).await?;
+            set_setting(&db, "current_stt_model", "whisper".into()).await?;
+            set_setting(&db, "ai_provider:stt:openai_compatible", address).await
+        })
+        .unwrap();
+
     let mut cx = HeadlessAppContext::with_platform(
         gpui_platform::current_platform(true).text_system(),
         Arc::new(Assets),
@@ -57,6 +73,7 @@ fn main() {
         launch::prepare(store, cx).unwrap();
         cx.set_global(Locks::new(Some(Rc::new(|_, _| {}))));
         recorder::install(Arc::new(FakeSound { works: true }), cx).unwrap();
+        transcriber::install(Arc::new(|_| Ok(None)), cx).unwrap();
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
@@ -88,6 +105,15 @@ fn main() {
         settle(&mut cx);
         click(&mut cx, window, 800., 161.);
         picture(&mut cx, "transcript");
+        cx.update(|cx| {
+            transcriber(cx).update(cx, |transcriber, cx| {
+                transcriber.start(ILLUSTRATED.into(), None, cx);
+            });
+        });
+        picture(&mut cx, "transcribing");
+        cx.update(|cx| {
+            transcriber(cx).update(cx, |transcriber, cx| transcriber.stop(ILLUSTRATED, cx));
+        });
         click(&mut cx, window, 340., LOCKED);
         picture(&mut cx, "note-locked");
         right_click(&mut cx, window, 340., LOCKED);

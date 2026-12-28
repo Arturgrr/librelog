@@ -16,9 +16,10 @@ use crate::{
     audio::{Player, PlayerEvent, State},
     i18n::{self, tr},
     store::{self, Store, Transcript, Turn},
+    transcriber::transcriber,
     ui::{
         a11y::Accessible,
-        components::{TEXT, TEXT_XS, empty_state, icon},
+        components::{TEXT, TEXT_XS, button, empty_state, icon, icon_button, mono},
         theme::{MONO, is_dark, radius, theme},
     },
 };
@@ -47,6 +48,7 @@ pub struct MeetingView {
     rates: Anchor,
     focus: FocusHandle,
     _player: Option<[Subscription; 2]>,
+    _transcriber: Subscription,
 }
 
 impl EventEmitter<MeetingEvent> for MeetingView {}
@@ -70,6 +72,7 @@ impl MeetingView {
             rates: Anchor::default(),
             focus: cx.focus_handle(),
             _player: None,
+            _transcriber: cx.observe(&transcriber(cx), |_, _, cx| cx.notify()),
         }
     }
 
@@ -111,6 +114,11 @@ impl MeetingView {
             });
         }
         cx.notify();
+    }
+
+    fn transcribe(&self, cx: &mut Context<Self>) {
+        let note = self.note.clone();
+        transcriber(cx).update(cx, |transcriber, cx| transcriber.start(note, None, cx));
     }
 
     fn with_player(
@@ -205,6 +213,20 @@ impl MeetingView {
             items.push(item("SquareIcon", tr("Stop"), Player::stop));
         }
         let view = cx.weak_entity();
+        if transcriber(cx).read(cx).progress(&self.note).is_none() {
+            let label = if self.transcript.turns.is_empty() {
+                tr("Transcribe")
+            } else {
+                tr("Re-transcribe")
+            };
+            let view = view.clone();
+            items.push(
+                MenuItem::new("RotateCcwIcon", label, move |_, cx| {
+                    let _ = view.update(cx, |view, cx| view.transcribe(cx));
+                })
+                .apart(),
+            );
+        }
         items.push(
             MenuItem::new("TrashIcon", tr("Delete recording"), move |window, cx| {
                 let _ = view.update(cx, |view, cx| view.ask_delete(window, cx));
@@ -454,6 +476,57 @@ impl MeetingView {
             )
     }
 
+    /// What the meeting shows while its recording is transcribed.
+    fn render_progress(
+        &self,
+        progress: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = theme(window);
+        div()
+            .id("transcribing")
+            .debug_selector(|| "transcribing".into())
+            .a11y_status(tr("Transcribing…"), false)
+            .w_full()
+            .max_w(px(704.))
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_size(TEXT)
+            .text_color(colors.text_muted)
+            .child(tr("Transcribing…"))
+            .when(progress > 0., |view| {
+                view.child(mono(format!("{:.0}%", progress * 100.)))
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .h(px(BAR))
+                    .rounded(radius::FULL)
+                    .bg(colors.layer_3)
+                    .child(
+                        div()
+                            .h_full()
+                            .w(gpui::relative(progress))
+                            .rounded(radius::FULL)
+                            .bg(colors.icon_base),
+                    ),
+            )
+            .child(
+                icon_button(
+                    "transcribing-stop",
+                    tr("Stop transcription"),
+                    "SquareIcon",
+                    window,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let note = this.note.clone();
+                    transcriber(cx).update(cx, |transcriber, cx| transcriber.stop(&note, cx));
+                })),
+            )
+    }
+
     fn render_turn(
         &self,
         index: usize,
@@ -534,6 +607,8 @@ impl MeetingView {
 impl Render for MeetingView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let player = self.player.clone();
+        let progress = transcriber(cx).read(cx).progress(&self.note);
+        let empty = self.transcript.turns.is_empty();
         div()
             .id("meeting")
             .track_focus(&self.focus)
@@ -556,7 +631,18 @@ impl Render for MeetingView {
                     .pb_4()
                     .child(self.render_player(&player, window, cx))
             }))
-            .child(if self.transcript.turns.is_empty() {
+            .children(progress.map(|progress| {
+                div()
+                    .flex_shrink_0()
+                    .flex()
+                    .justify_center()
+                    .px_6()
+                    .pb_4()
+                    .child(self.render_progress(progress, window, cx))
+            }))
+            .child(if empty && progress.is_some() {
+                div().flex_1().into_any_element()
+            } else if empty {
                 div()
                     .flex_1()
                     .flex()
@@ -572,6 +658,15 @@ impl Render for MeetingView {
                         None,
                         window,
                     ))
+                    .when(self.player.is_some(), |view| {
+                        view.child(
+                            div().mt(px(-40.)).flex().justify_center().child(
+                                button("transcribe", tr("Transcribe"), "RotateCcwIcon", window)
+                                    .debug_selector(|| "transcribe".into())
+                                    .on_click(cx.listener(|this, _, _, cx| this.transcribe(cx))),
+                            ),
+                        )
+                    })
                     .into_any_element()
             } else {
                 list(

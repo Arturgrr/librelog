@@ -140,44 +140,41 @@ pub async fn save_batch_transcript(
             }
         };
 
-    let inserted_transcript_id =
-        if let Some(transcript_id) = transcript_id.filter(|_| !words.is_empty()) {
-            if keep_version {
-                crate::transcript_versions::save_session_version(
-                    &mut transaction,
-                    &session_id,
-                    "retranscribed",
-                )
+    let inserted_transcript_id = if let Some(transcript_id) =
+        transcript_id.filter(|_| !words.is_empty())
+    {
+        if keep_version {
+            crate::versions::save_session_version(&mut transaction, &session_id, "retranscribed")
                 .await?;
-            }
-            let insert = BatchTranscriptInsert {
-                id: transcript_id.clone(),
-                session_id: session_id.clone(),
-                owner_user_id,
-                created_at,
-                started_at_ms: refined_started_at.unwrap_or(started_at),
-                memo,
-                provider,
-                model,
-                words_json: serialize_batch_transcript_words(&words)
-                    .map_err(|error| error.to_string())?,
-                speaker_hints_json: serialize_batch_transcript_hints(&speaker_hints)
-                    .map_err(|error| error.to_string())?,
-            };
-            let inserted = insert_batch_transcript(
-                &mut transaction,
-                &insert,
-                &BatchTranscriptReplace {
-                    replace_session,
-                    replace_transcript_id,
-                },
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-            inserted.then_some(transcript_id)
-        } else {
-            None
+        }
+        let insert = BatchTranscriptInsert {
+            id: transcript_id.clone(),
+            session_id: session_id.clone(),
+            owner_user_id,
+            created_at,
+            started_at_ms: refined_started_at.unwrap_or(started_at),
+            memo,
+            provider,
+            model,
+            words_json: serialize_batch_transcript_words(&words)
+                .map_err(|error| error.to_string())?,
+            speaker_hints_json: serialize_batch_transcript_hints(&speaker_hints)
+                .map_err(|error| error.to_string())?,
         };
+        let inserted = insert_batch_transcript(
+            &mut transaction,
+            &insert,
+            &BatchTranscriptReplace {
+                replace_session,
+                replace_transcript_id,
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        inserted.then_some(transcript_id)
+    } else {
+        None
+    };
 
     if replace_session {
         clear_incomplete_capture_markers(&mut transaction, &session_id)
@@ -228,7 +225,7 @@ fn drop_invented_words(
 /// the order it was said. A run of words written as one term becomes its
 /// first word, which ends where the run ended; the other words and their
 /// hints go. Every other word keeps its timing.
-pub(crate) fn spell_dictionary_terms(
+pub fn spell_dictionary_terms(
     mut words: Vec<StoredTranscriptWord>,
     hints: Vec<StoredSpeakerHint>,
     vocabulary: &[anlg_dictation_core::VocabularyEntry],

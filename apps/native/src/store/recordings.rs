@@ -18,6 +18,15 @@ pub fn recording(files: &FsSyncCore, note: &str) -> anyhow::Result<Option<PathBu
     Ok(audio::path(&files.resolve_session_dir(note)?))
 }
 
+/// How long the recording of a note already is, in milliseconds. Reads the
+/// disk, so not while drawing.
+pub fn recorded_before(files: &FsSyncCore, note: &str) -> anyhow::Result<u64> {
+    let Some(path) = recording(files, note)? else {
+        return Ok(0);
+    };
+    Ok(audio::source_metadata(&path)?.duration_ms.unwrap_or(0))
+}
+
 /// Deletes the recording of a note and keeps its text.
 pub async fn delete_recording(db: &Db, files: &FsSyncCore, note: &str) -> anyhow::Result<()> {
     let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;

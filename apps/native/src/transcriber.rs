@@ -1,0 +1,355 @@
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use anlg_db_core::Db;
+use anlg_fs_sync_core::{FsSyncCore, audio};
+use anlg_transcription_core::listener2::{BatchEvent, BatchParams, BatchRuntime, run_batch};
+use anyhow::Context as _;
+use futures::{StreamExt as _, channel::mpsc};
+use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
+use tokio::runtime::Runtime;
+
+use crate::{
+    i18n::{fill, tr},
+    launch::{APP_ID, CURRENT_APPS},
+    recorder::{RecorderEvent, recorder},
+    store::{self, Capture, Keys, Saved, Speech, SpeechError, SpeechModel, Store},
+};
+
+/// The room for what a provider says went wrong.
+const LONGEST_REASON: usize = 240;
+
+pub enum TranscriberEvent {
+    /// The first model failed and another one goes on.
+    Fallback(SharedString),
+    Failed(SharedString),
+}
+
+/// One recording that is being transcribed.
+struct Job {
+    /// How much is done, from 0 to 1, for the models that say.
+    progress: f32,
+    stopped: Arc<AtomicBool>,
+    _work: Task<()>,
+}
+
+/// Transcribes the recordings of notes, each on its own.
+pub struct Transcriber {
+    runtime: Runtime,
+    keys: Keys,
+    jobs: HashMap<String, Job>,
+}
+
+impl EventEmitter<TranscriberEvent> for Transcriber {}
+
+/// The transcriber of the app.
+struct Transcribing(Entity<Transcriber>);
+
+impl Global for Transcribing {}
+
+pub fn transcriber(cx: &App) -> Entity<Transcriber> {
+    cx.global::<Transcribing>().0.clone()
+}
+
+/// The keys this app saved, or else the ones of the current app.
+pub fn keys_of_the_computer() -> Keys {
+    Arc::new(|name| {
+        for app in std::iter::once(&APP_ID).chain(CURRENT_APPS) {
+            let secret = anlg_secure_store::Secret::new(app, "ai-provider-api-keys", name)
+                .and_then(|secret| secret.read());
+            if let Some(key) = secret.map_err(anyhow::Error::msg)? {
+                return Ok(Some(key));
+            }
+        }
+        Ok(None)
+    })
+}
+
+/// Transcribes each meeting once its recording ends, with the `keys` of the
+/// providers.
+pub fn install(keys: Keys, cx: &mut App) -> anyhow::Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("librelog-transcriber")
+        .enable_all()
+        .build()?;
+    let transcriber = cx.new(|cx| {
+        cx.subscribe(&recorder(cx), |this: &mut Transcriber, _, event, cx| {
+            if let RecorderEvent::Recorded { note, capture } = event {
+                this.start(note.clone(), Some(*capture), cx);
+            }
+        })
+        .detach();
+        Transcriber {
+            runtime,
+            keys,
+            jobs: HashMap::new(),
+        }
+    });
+    cx.set_global(Transcribing(transcriber));
+    Ok(())
+}
+
+#[derive(Debug, thiserror::Error)]
+enum Failure {
+    /// The person stopped it or there is nothing to transcribe any more.
+    #[error("stopped")]
+    Stopped,
+    #[error("no speech")]
+    NoSpeech,
+    #[error(transparent)]
+    Setup(SpeechError),
+    #[error("{0}")]
+    Provider(String),
+    #[error("much less than there was")]
+    MuchLess,
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+impl Failure {
+    fn text(&self) -> Option<SharedString> {
+        Some(match self {
+            Self::Stopped => return None,
+            Self::NoSpeech => tr("No speech was detected in the audio."),
+            Self::Setup(SpeechError::NotSetUp) => {
+                tr("No transcription provider is set up, so only the sound was kept.")
+            }
+            Self::Setup(SpeechError::NotHere(model)) => fill(
+                tr("{model} doesn't run in this app yet, so only the sound was kept."),
+                "model",
+                model,
+            ),
+            Self::Setup(SpeechError::Languages(model)) => fill(
+                tr(
+                    "{providerLabel} is not available for batch transcription with the selected languages. Choose languages it supports, or configure another speech-to-text provider.",
+                ),
+                "providerLabel",
+                model,
+            ),
+            Self::Provider(reason) => {
+                let reason: String = reason.trim().chars().take(LONGEST_REASON).collect();
+                format!("{}: {reason}", tr("Transcription failed")).into()
+            }
+            Self::MuchLess => tr(
+                "The new transcription returned much less text. Your saved transcript and recording were kept. Try transcribing again.",
+            ),
+            Self::Setup(SpeechError::Other(_)) | Self::Other(_) => tr("Transcription failed"),
+        })
+    }
+}
+
+enum Step {
+    Progress(f32),
+    Fallback { failed: String, next: String },
+}
+
+/// The part of a job that the model talks to.
+struct Link {
+    stopped: Arc<AtomicBool>,
+    steps: mpsc::UnboundedSender<Step>,
+}
+
+impl BatchRuntime for Link {
+    fn emit(&self, event: BatchEvent) {
+        if let BatchEvent::BatchResponseStreamed { event, .. } = event {
+            let _ = self
+                .steps
+                .unbounded_send(Step::Progress(event.percentage() as f32));
+        }
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.stopped.load(Ordering::Relaxed)
+    }
+}
+
+impl Transcriber {
+    /// How much of the note's recording is transcribed, from 0 to 1, while it
+    /// is.
+    pub fn progress(&self, note: &str) -> Option<f32> {
+        self.jobs.get(note).map(|job| job.progress)
+    }
+
+    /// Transcribes the recording of a note: all of it, or only the `capture`
+    /// when the note already has a transcript of the rest.
+    pub fn start(&mut self, note: String, capture: Option<Capture>, cx: &mut Context<Self>) {
+        // One that was recorded again meanwhile has more to say.
+        self.stop(&note, cx);
+        let stopped = Arc::new(AtomicBool::new(false));
+        let (steps, mut taken) = mpsc::unbounded();
+        let link = Arc::new(Link {
+            stopped: stopped.clone(),
+            steps,
+        });
+        let store = cx.global::<Store>();
+        let (db, files, keys) = (store.db(), store.files(), self.keys.clone());
+        let work = {
+            let note = note.clone();
+            self.runtime
+                .spawn(async move { transcribe(&db, files, keys, &link, &note, capture).await })
+        };
+        let of = note.clone();
+        let work = cx.spawn(async move |this, cx| {
+            while let Some(step) = taken.next().await {
+                let heard = this.update(cx, |this: &mut Self, cx| this.heard(&of, step, cx));
+                if heard.is_err() {
+                    return;
+                }
+            }
+            let outcome = work.await;
+            let _ = this.update(cx, |this, cx| {
+                let failure = match outcome {
+                    Ok(Ok(())) => None,
+                    Ok(Err(failure)) => Some(failure),
+                    Err(error) => Some(Failure::Other(error.into())),
+                };
+                if let Some(failure) = failure {
+                    tracing::warn!(%failure, "a recording was not transcribed");
+                    if let Some(text) = failure.text() {
+                        cx.emit(TranscriberEvent::Failed(text));
+                    }
+                }
+                this.jobs.remove(&of);
+                cx.notify();
+            });
+        });
+        self.jobs.insert(
+            note,
+            Job {
+                progress: 0.,
+                stopped,
+                _work: work,
+            },
+        );
+        cx.notify();
+    }
+
+    pub fn stop(&mut self, note: &str, cx: &mut Context<Self>) {
+        if let Some(job) = self.jobs.remove(note) {
+            job.stopped.store(true, Ordering::Relaxed);
+            cx.notify();
+        }
+    }
+
+    fn heard(&mut self, note: &str, step: Step, cx: &mut Context<Self>) {
+        match step {
+            Step::Progress(progress) => {
+                if let Some(job) = self.jobs.get_mut(note) {
+                    job.progress = progress.clamp(job.progress, 1.);
+                    cx.notify();
+                }
+            }
+            Step::Fallback { failed, next } => {
+                let text = tr(
+                    "{failedLabel} could not transcribe this recording. Trying {fallbackLabel} instead.",
+                );
+                let text = fill(text, "failedLabel", &failed);
+                cx.emit(TranscriberEvent::Fallback(fill(
+                    text,
+                    "fallbackLabel",
+                    &next,
+                )));
+            }
+        }
+    }
+}
+
+async fn transcribe(
+    db: &Db,
+    files: Arc<FsSyncCore>,
+    keys: Keys,
+    link: &Arc<Link>,
+    note: &str,
+    capture: Option<Capture>,
+) -> Result<(), Failure> {
+    let id = note.to_owned();
+    let recorded = tokio::task::spawn_blocking(move || {
+        let Some(path) = store::recording(&files, &id)? else {
+            return Ok(None);
+        };
+        let length = audio::source_metadata(&path)?.duration_ms;
+        anyhow::Ok(Some((path, length)))
+    })
+    .await
+    .context("look for the recording")??;
+    let Some((path, length)) = recorded else {
+        return Err(Failure::Stopped);
+    };
+    // A file that is shorter than it was began again.
+    let capture = capture.map(|capture| Capture {
+        offset: match length {
+            Some(length) if length + 1000 >= capture.offset => capture.offset.min(length),
+            _ => 0,
+        },
+        ..capture
+    });
+
+    let speech = store::load_speech(db, &keys, note)
+        .await
+        .map_err(Failure::Setup)?;
+    let path = path.to_string_lossy().into_owned();
+    let mut used = &speech.model;
+    let mut heard = hear(link, note, &path, &speech, used).await;
+    if let (Err(Failure::Provider(reason)), Some(fallback)) = (&heard, &speech.fallback) {
+        tracing::warn!(reason, model = used.model, "a model failed");
+        let _ = link.steps.unbounded_send(Step::Fallback {
+            failed: used.model.clone(),
+            next: fallback.model.clone(),
+        });
+        used = fallback;
+        heard = hear(link, note, &path, &speech, used).await;
+    }
+    let heard = heard?;
+    // Another one, of a longer recording, may have taken its place.
+    if link.is_cancelled() {
+        return Err(Failure::Stopped);
+    }
+    match store::save_transcription(db, note, used, &speech, &heard, capture).await? {
+        Saved::Yes => Ok(()),
+        Saved::NothingNew => Err(Failure::NoSpeech),
+        Saved::MuchLess => Err(Failure::MuchLess),
+    }
+}
+
+async fn hear(
+    link: &Arc<Link>,
+    note: &str,
+    path: &str,
+    speech: &Speech,
+    model: &SpeechModel,
+) -> Result<Vec<anlg_transcript::BatchTranscriptWord>, Failure> {
+    let params = BatchParams {
+        session_id: note.to_owned(),
+        provider: model.provider.clone(),
+        file_path: path.to_owned(),
+        model: Some(model.model.clone()),
+        base_url: model.address.clone(),
+        api_key: model.key.clone(),
+        languages: model.languages.clone(),
+        keywords: speech.keywords.clone(),
+        keyword_boost: speech.keyword_boost,
+        num_speakers: speech.speakers,
+        min_speakers: None,
+        max_speakers: None,
+        known_speakers: Vec::new(),
+        diarize_words: Vec::new(),
+        noise_cleanup: speech.noise_cleanup,
+        own_voice_only: false,
+    };
+    let answer = run_batch(link.clone(), params).await;
+    if link.is_cancelled() {
+        return Err(Failure::Stopped);
+    }
+    let answer = answer.map_err(|error| Failure::Provider(error.to_string()))?;
+    let words = anlg_transcript::batch_response_words(&answer.response);
+    if words.is_empty() {
+        return Err(Failure::NoSpeech);
+    }
+    Ok(words)
+}

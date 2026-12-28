@@ -14,11 +14,14 @@ use anyhow::Context as _;
 use futures::{StreamExt as _, channel::mpsc, channel::oneshot};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 use ractor::{Actor as _, ActorRef, rpc::CallResult};
-use tokio::{runtime::Runtime, sync::OnceCell};
+use tokio::{
+    runtime::{Handle, Runtime},
+    sync::OnceCell,
+};
 
 use crate::{
     i18n::tr,
-    store::{self, Store},
+    store::{self, Capture, Store},
 };
 
 const TICK: Duration = Duration::from_millis(500);
@@ -36,6 +39,8 @@ pub enum Phase {
 }
 
 pub enum RecorderEvent {
+    /// The note has a new recording, or more of the one it had.
+    Recorded { note: String, capture: Capture },
     /// Something the person has to know.
     Trouble(SharedString),
 }
@@ -109,7 +114,7 @@ impl ListenerRuntime for Link {
 /// What runs the recordings. It also finishes the ones a crash interrupted.
 #[derive(Clone)]
 struct Engine {
-    runtime: Arc<Runtime>,
+    runtime: Handle,
     link: Arc<Link>,
     audio: Arc<dyn AudioProvider>,
     root: Arc<OnceCell<ActorRef<RootMsg>>>,
@@ -168,6 +173,8 @@ impl Engine {
 /// Records one meeting at a time into its note.
 pub struct Recorder {
     engine: Engine,
+    /// Dropped here and not by one of its own threads, which can't.
+    _runtime: Runtime,
     phase: Phase,
     note: Option<String>,
     /// The time recorded until the last pause.
@@ -179,6 +186,8 @@ pub struct Recorder {
     muted: bool,
     /// When it started, in milliseconds since 1970.
     began: u64,
+    /// How much of the note's recording was there before, in milliseconds.
+    offset: u64,
     /// Some of the sound could not be written to the file.
     incomplete: bool,
     /// Asked to stop while it was starting.
@@ -204,14 +213,13 @@ pub fn recorder(cx: &App) -> Entity<Recorder> {
 pub fn install(audio: Arc<dyn AudioProvider>, cx: &mut App) -> anyhow::Result<()> {
     let store = cx.global::<Store>().clone();
     let (sender, mut events) = mpsc::unbounded();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("librelog-recorder")
+        .enable_all()
+        .build()?;
     let engine = Engine {
-        runtime: Arc::new(
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .thread_name("librelog-recorder")
-                .enable_all()
-                .build()?,
-        ),
+        runtime: runtime.handle().clone(),
         link: Arc::new(Link {
             profile: store.profile().to_owned(),
             events: sender,
@@ -235,6 +243,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, cx: &mut App) -> anyhow::Result<()
     });
     let recorder = cx.new(|cx| Recorder {
         engine,
+        _runtime: runtime,
         phase: Phase::Idle,
         note: None,
         before: Duration::ZERO,
@@ -243,6 +252,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, cx: &mut App) -> anyhow::Result<()
         paused: false,
         muted: false,
         began: 0,
+        offset: 0,
         incomplete: false,
         stop_wanted: false,
         waiting: Vec::new(),
@@ -314,7 +324,11 @@ impl Recorder {
         let settings = cx
             .global::<Store>()
             .spawn(|db| async move { store::microphones(&db).await });
+        let files = cx.global::<Store>().files();
         let started = self.engine.runtime.spawn(async move {
+            let id = note.clone();
+            let before = tokio::task::spawn_blocking(move || store::recorded_before(&files, &id));
+            let offset = before.await??;
             let (order, chosen) = settings.await??;
             let audio = engine.audio.clone();
             let microphone = if order.is_empty() {
@@ -327,7 +341,8 @@ impl Recorder {
                     .find(|name| connected.contains(name))
                     .or(chosen)
             };
-            engine.start(note, microphone).await
+            engine.start(note, microphone).await?;
+            anyhow::Ok(offset)
         });
         cx.spawn(async move |recorder, cx| {
             let outcome = started.await;
@@ -335,7 +350,8 @@ impl Recorder {
                 if recorder.phase != Phase::Starting {
                     return;
                 }
-                if let Ok(Ok(())) = outcome {
+                if let Ok(Ok(offset)) = outcome {
+                    recorder.offset = offset;
                     recorder.phase = Phase::Recording;
                     recorder.since = (!recorder.paused).then(Instant::now);
                     recorder.tick(cx);
@@ -501,15 +517,21 @@ impl Recorder {
         cx.notify();
         let store = cx.global::<Store>();
         let files = store.files();
-        let (began, complete) = (self.began, !failed && !self.incomplete);
+        let complete = !failed && !self.incomplete;
+        let capture = Capture {
+            began: self.began,
+            ended: chrono::Utc::now().timestamp_millis().max(0) as u64,
+            offset: self.offset,
+        };
+        let id = note.clone();
         let settled = store.spawn(move |db| async move {
-            store::settle_recording(&db, &files, &note, began, complete).await
+            store::settle_recording(&db, &files, &id, capture.began, complete).await
         });
         cx.spawn(async move |recorder, cx| {
             let settled = settled.await;
             let _ = recorder.update(cx, |recorder, cx| {
                 match settled {
-                    Ok(Ok(true)) => {}
+                    Ok(Ok(true)) => cx.emit(RecorderEvent::Recorded { note, capture }),
                     Ok(Ok(false)) => {
                         cx.emit(RecorderEvent::Trouble(tr("Nothing was recorded.")));
                     }

@@ -7698,6 +7698,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "meeting-transcripts"
+version = "0.1.0"
+dependencies = [
+ "db-app",
+ "db-core",
+ "dictation-core",
+ "serde",
+ "serde_json",
+ "specta",
+ "sqlx",
+ "tokio",
+ "transcript",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11477,6 +11492,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "secure-store"
+version = "0.1.0"
+dependencies = [
+ "keyring",
+ "portable",
+ "security-framework",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14494,10 +14518,9 @@ name = "tauri-plugin-store2"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "keyring",
  "objc2-security",
  "portable",
- "security-framework",
+ "secure-store",
  "serde",
  "serde_json",
  "specta",
@@ -14610,6 +14633,7 @@ dependencies = [
  "language",
  "managed-policy",
  "meeting-runtime",
+ "meeting-transcripts",
  "owhisper-client",
  "owhisper-interface",
  "ractor",

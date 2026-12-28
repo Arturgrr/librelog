@@ -232,7 +232,7 @@ pub async fn expire_session_transcripts(pool: &SqlitePool, days: u32) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::batch_transcript::{SaveBatchTranscriptRequest, save_batch_transcript};
+    use crate::batch::{SaveBatchTranscriptRequest, save_batch_transcript};
     use anlg_db_core::Db;
     use anlg_transcript::{BatchTranscriptPromotion, StoredTranscriptWord};
 

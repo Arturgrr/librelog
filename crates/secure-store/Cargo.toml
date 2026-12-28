@@ -1,0 +1,12 @@
+[package]
+name = "secure-store"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+anlg-portable = { workspace = true }
+keyring = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { workspace = true }

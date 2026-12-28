@@ -2,9 +2,12 @@ mod contacts;
 mod files;
 pub mod folders;
 mod recordings;
+mod settings;
+mod speech;
 mod tasks;
 mod templates;
 mod transcript;
+mod transcription;
 mod trash;
 
 use std::{
@@ -34,8 +37,10 @@ pub use folders::{
     remove_note_folder, set_folder_instructions,
 };
 pub use recordings::{
-    delete_recording, list_missing_recordings, microphones, recording, settle_recording,
+    delete_recording, list_missing_recordings, microphones, recorded_before, recording,
+    settle_recording,
 };
+pub use speech::{Keys, Speech, SpeechError, SpeechModel, load_speech};
 pub use tasks::{
     Place, Task, TaskEdit, add_task, delete_task, move_task, remove_task_folder, set_task_done,
     update_task,
@@ -47,6 +52,7 @@ pub use templates::{
     template_file_name, toggle_favorite,
 };
 pub use transcript::{Speaker, Spoken, Transcript, Turn, load_transcript};
+pub use transcription::{Capture, Saved, save_transcription};
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
 };
@@ -178,6 +184,11 @@ impl Store {
             .join(format!("{note}.json"))
     }
 
+    /// For work that has threads of its own.
+    pub fn db(&self) -> Arc<Db> {
+        self.db.clone()
+    }
+
     pub fn spawn<T, F>(&self, work: impl FnOnce(Arc<Db>) -> F) -> JoinHandle<T>
     where
         T: Send + 'static,
@@ -222,11 +233,6 @@ impl Store {
         F: Future<Output = T>,
     {
         self.runtime.block_on(work(self.db.clone()))
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn db(&self) -> Arc<Db> {
-        self.db.clone()
     }
 }
 

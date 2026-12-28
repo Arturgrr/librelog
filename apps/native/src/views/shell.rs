@@ -26,6 +26,7 @@ use crate::{
     library::Library,
     recorder::{Phase, RecorderEvent, recorder},
     store::{self, Store, folder_counts, folders},
+    transcriber::{TranscriberEvent, transcriber},
     ui::{
         a11y::Accessible,
         components::{
@@ -130,9 +131,16 @@ impl Shell {
             }),
             cx.observe(&recorder(cx), |_, _, cx| cx.notify()),
             cx.subscribe(&recorder(cx), |this, _, event, cx| {
-                let RecorderEvent::Trouble(text) = event;
-                this.overlays
-                    .update(cx, |overlays, cx| overlays.say_failed(text.clone(), cx));
+                if let RecorderEvent::Trouble(text) = event {
+                    this.overlays
+                        .update(cx, |overlays, cx| overlays.say_failed(text.clone(), cx));
+                }
+            }),
+            cx.subscribe(&transcriber(cx), |this, _, event, cx| {
+                this.overlays.update(cx, |overlays, cx| match event {
+                    TranscriberEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
+                    TranscriberEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
+                });
             }),
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
             cx.on_app_quit(|this, cx| {

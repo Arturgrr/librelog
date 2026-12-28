@@ -25,6 +25,7 @@ anlg-embedding = { workspace = true }
 anlg-language = { workspace = true }
 anlg-managed-policy = { workspace = true }
 anlg-meeting-runtime = { workspace = true }
+anlg-meeting-transcripts = { workspace = true }
 anlg-recording-environment = { workspace = true }
 anlg-storage = { workspace = true }
 anlg-transcript = { workspace = true }

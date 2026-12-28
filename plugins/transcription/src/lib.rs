@@ -9,7 +9,6 @@ use tokio_util::sync::CancellationToken;
 
 mod api;
 mod audio_retention;
-mod batch_transcript;
 mod capture_gaps;
 mod capture_markers;
 mod error;
@@ -21,7 +20,6 @@ mod session_transcript;
 mod sound_check;
 mod stopped_captures;
 mod storage_usage;
-mod transcript_versions;
 mod virtual_microphone;
 mod voiceprint;
 

@@ -10,11 +10,12 @@ use super::{Shell, bind_keys};
 use crate::{
     audio::{
         Player, State,
-        testing::{FakeSound, silent, write_call},
+        testing::{FakeSound, serve_speech, silent, write_call},
     },
     lock::{Ask, Locks},
     recorder::{Phase, install, recorder},
     store::{self, Page, Store, TemplateIcon},
+    transcriber,
     ui::theme::load_fonts,
 };
 
@@ -43,6 +44,7 @@ fn open(
         cx.set_global(Locks::new(Some(yes)));
         cx.set_global(silent());
         install(Arc::new(FakeSound { works: true }), cx).unwrap();
+        transcriber::install(Arc::new(|_| Ok(None)), cx).unwrap();
     });
     let (shell, cx) = cx.add_window_view(Shell::new);
     (folder, store, shell, cx)
@@ -538,7 +540,7 @@ fn files_dropped_and_pasted_stay_with_the_note(cx: &mut TestAppContext) {
     assert!(stored.contains("before") && !stored.contains("\"path\""));
 
     // Half as wide, from its right side.
-    let drawn = cx.debug_bounds("note-image").unwrap();
+    let drawn = until(cx, "the picture", |cx| cx.debug_bounds("note-image"));
     cx.simulate_mouse_move(drawn.center(), None, Modifiers::default());
     let handle = center(cx, "image-resize-right");
     cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::default());
@@ -735,4 +737,141 @@ fn closing_the_window_or_deleting_the_note_finishes_the_recording(cx: &mut TestA
         cx.cx.windows().is_empty().then_some(())
     });
     assert!(is_listed(&store, &note));
+}
+
+fn heard(words: &[&str]) -> (u16, String) {
+    let timed: Vec<_> = words
+        .iter()
+        .enumerate()
+        .map(|(at, word)| {
+            serde_json::json!({
+                "word": word,
+                "start": at as f32 * 0.1,
+                "end": at as f32 * 0.1 + 0.08,
+            })
+        })
+        .collect();
+    let answer = serde_json::json!({ "text": words.join(" "), "duration": 1., "words": timed });
+    (200, answer.to_string())
+}
+
+fn choose_server(store: &Store, address: &str) {
+    let address = serde_json::json!({ "base_url": address, "api_key": "" });
+    store.block_on(|db| async move {
+        for (key, value) in [
+            ("current_stt_provider", "openai_compatible".into()),
+            ("current_stt_model", "whisper".into()),
+            ("ai_provider:stt:openai_compatible", address),
+        ] {
+            store::set_setting(&db, key, value).await.unwrap();
+        }
+    });
+}
+
+fn said(store: &Store, note: &str) -> String {
+    let note = note.to_owned();
+    let transcript = store
+        .block_on(|db| async move { store::load_transcript(&db, &note, false, "en").await })
+        .unwrap();
+    let turns: Vec<_> = transcript.turns.iter().map(|turn| &*turn.text).collect();
+    turns.join(" ")
+}
+
+#[gpui::test]
+fn a_recording_is_transcribed_when_it_ends_and_again_when_asked(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let (answer, answers) = std::sync::mpsc::channel();
+    let address = serve_speech(move || answers.recv().unwrap()).unwrap();
+    choose_server(&store, &address);
+    let note = write_note(cx, &store, &shell, "First", "a");
+    let record = |cx: &mut VisualTestContext| {
+        click(cx, "record");
+        wait_for_phase(cx, Phase::Recording);
+        std::thread::sleep(Duration::from_millis(1500));
+        click(cx, "record-stop");
+        wait_for_phase(cx, Phase::Idle);
+    };
+    record(cx);
+    let tab = until(cx, "the meeting", |cx| cx.debug_bounds("transcript"));
+    cx.simulate_click(tab.center(), Modifiers::default());
+    until(cx, "the progress", |cx| cx.debug_bounds("transcribing"));
+    answer.send(heard(&["Good", "morning."])).unwrap();
+    until(cx, "the transcript", |cx| cx.debug_bounds("turn-0"));
+    assert!(said(&store, &note).contains("Good morning."));
+    until(cx, "the progress to end", |cx| {
+        cx.debug_bounds("transcribing").is_none().then_some(())
+    });
+
+    // The server says all of the file, and the note keeps what it had.
+    record(cx);
+    answer
+        .send(heard(&[
+            "Not", "this", "again,", "nor", "this", "or", "this", "or", "that", "or", "that", "or",
+            "that", "or", "that", "but", "this", "one", "here", "is", "new.",
+        ]))
+        .unwrap();
+    let both = until(cx, "the rest", |_| {
+        let said = said(&store, &note);
+        said.contains("new.").then_some(said)
+    });
+    assert!(both.contains("Good morning."), "{both}");
+    assert!(!both.contains("again,"), "{both}");
+
+    let retry = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            transcriber::transcriber(cx).update(cx, |transcriber, cx| {
+                transcriber.start(note.clone(), None, cx)
+            });
+        });
+    };
+    let done = |cx: &mut VisualTestContext| {
+        until(cx, "the transcriber", |cx| {
+            cx.update(|_, cx| {
+                let transcriber = transcriber::transcriber(cx);
+                transcriber.read(cx).progress(&note).is_none().then_some(())
+            })
+        });
+    };
+    retry(cx);
+    answer.send(heard(&["All", "of", "it."])).unwrap();
+    done(cx);
+    // All the recording again takes the place of what there was.
+    assert_eq!(said(&store, &note), "All of it.");
+}
+
+#[gpui::test]
+fn a_recording_that_fails_to_be_transcribed_is_kept(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let note = write_note(cx, &store, &shell, "First", "a");
+    let folder = store.files().resolve_session_dir(&note).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    write_call(&folder.join("audio.wav"), 1).unwrap();
+    let failures = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let heard = failures.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&transcriber::transcriber(cx), move |_, event, _| {
+            if let transcriber::TranscriberEvent::Failed(text) = event {
+                heard.borrow_mut().push(text.clone());
+            }
+        })
+        .detach();
+    });
+    let fail = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            transcriber::transcriber(cx).update(cx, |transcriber, cx| {
+                transcriber.start(note.clone(), None, cx);
+            });
+        });
+        until(cx, "the failure", |_| failures.borrow_mut().pop())
+    };
+    assert_eq!(
+        fail(cx),
+        "No transcription provider is set up, so only the sound was kept."
+    );
+    let address = serve_speech(|| (400, r#"{"error":{"message":"bad"}}"#.into())).unwrap();
+    choose_server(&store, &address);
+    let reason = fail(cx);
+    assert!(reason.starts_with("Transcription failed: "), "{reason}");
+    assert_eq!(said(&store, &note), "");
+    assert!(store::recording(&store.files(), &note).unwrap().is_some());
 }
