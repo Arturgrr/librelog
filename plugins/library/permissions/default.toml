@@ -10,5 +10,6 @@ permissions = [
     "allow-preview-apple-notes",
     "allow-import-previewed",
     "allow-read-app-dictations",
+    "allow-read-app-vocabulary",
     "allow-read-text-replacements",
 ]

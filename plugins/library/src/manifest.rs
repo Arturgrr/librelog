@@ -12,5 +12,6 @@ pub(crate) const COMMANDS: &[&str] = &[
     "preview_apple_notes",
     "import_previewed",
     "read_app_dictations",
+    "read_app_vocabulary",
     "read_text_replacements",
 ];

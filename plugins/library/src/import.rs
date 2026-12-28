@@ -7,8 +7,8 @@ use std::sync::{Arc, PoisonError};
 use anlg_agent_access::{EarlierImport, ImportedMeeting, MeetingImport};
 use anlg_backup::Failure;
 use anlg_meeting_import::{
-    Client, Error as ImportError, ImportedDictation, Listed, LocalApp, Service, Stop,
-    TextReplacement,
+    Client, Error as ImportError, ImportedDictation, ImportedVocabulary, Listed, LocalApp, Service,
+    Stop, TextReplacement,
 };
 use tauri::ipc::Channel;
 
@@ -88,12 +88,24 @@ impl Library {
             Preview::Files(meetings) => meetings.iter().map(ImportedMeeting::key).collect(),
             Preview::Service(_, listed) => listed.iter().map(Listed::key).collect(),
         };
-        let earlier = anlg_agent_access::earlier_imports(self.db.pool(), &keys).await?;
+        let former = |index: usize| match &preview {
+            Preview::Files(meetings) => meetings[index].former_key.as_ref(),
+            Preview::Service(..) => None,
+        };
+        let wanted: Vec<String> = keys
+            .iter()
+            .chain((0..keys.len()).filter_map(former))
+            .cloned()
+            .collect();
+        let earlier = anlg_agent_access::earlier_imports(self.db.pool(), &wanted).await?;
         let items = keys
             .iter()
             .enumerate()
             .map(|(index, key)| {
-                let earlier = earlier.get(key).copied();
+                let earlier = earlier
+                    .get(key)
+                    .or_else(|| earlier.get(former(index)?))
+                    .copied();
                 match &preview {
                     Preview::Files(meetings) => ImportItem {
                         index: count(index),
@@ -219,6 +231,15 @@ pub(crate) async fn read_app_dictations(
         move || stop.stop()
     })?;
     Ok(anlg_meeting_import::read_dictations(app, &stop)
+        .await
+        .map_err(Error::from)?)
+}
+
+/// The words and replacements another app keeps on this computer.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn read_app_vocabulary(app: LocalApp) -> Result<ImportedVocabulary, String> {
+    Ok(anlg_meeting_import::read_vocabulary(app)
         .await
         .map_err(Error::from)?)
 }

@@ -3,7 +3,7 @@
 //!
 //! Only documented formats and APIs are read: Granola's public API,
 //! Fireflies' GraphQL API, Otter's text and subtitle exports, Notion's ZIP
-//! files, MacWhisper's JSON, and TXT, Markdown, Word, PDF, SubRip and WebVTT
+//! files, MacWhisper's and Whisper's JSON, and TXT, Markdown, Word, PDF, SubRip and WebVTT
 //! files, alone, in folders or in ZIP files. [`local`] reads what other apps
 //! keep on this computer.
 
@@ -18,6 +18,7 @@ mod local;
 mod macwhisper;
 mod subtitle;
 mod text;
+mod vocabulary;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +31,7 @@ pub use local::{
     ImportedDictation, LocalApp, ReadNotes, TextReplacement, read_apple_notes, read_dictations,
     read_text_replacements,
 };
+pub use vocabulary::{ImportedVocabulary, read_vocabulary};
 
 pub type Result<T> = std::result::Result<T, Error>;
 

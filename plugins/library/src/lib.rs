@@ -92,6 +92,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             import::preview_apple_notes,
             import::import_previewed,
             import::read_app_dictations,
+            import::read_app_vocabulary,
             import::read_text_replacements,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
