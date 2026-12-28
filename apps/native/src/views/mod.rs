@@ -1,5 +1,7 @@
 mod calendar;
 pub mod capture_editor;
+mod capture_page;
+mod captures;
 mod contact_page;
 mod contacts;
 mod dialog;
@@ -13,6 +15,7 @@ mod format_page;
 mod icon_picker;
 mod list_column;
 mod meeting;
+mod meeting_captures;
 mod menu;
 mod model_names;
 mod new_task;

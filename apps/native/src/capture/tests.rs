@@ -431,7 +431,7 @@ fn the_editor_saves_over_it_or_keeps_another(cx: &mut TestAppContext) {
     open.put(&entry.id, true, copy(true));
     {
         let desk = open.outside.desk();
-        assert_eq!(desk.closed, [entry.id.clone()]);
+        assert_eq!(desk.closed, std::slice::from_ref(&entry.id));
         assert_eq!(std::fs::read(&desk.taken[1].path).unwrap(), png);
         assert_ne!(std::fs::read(&entry.path).unwrap(), png);
     }

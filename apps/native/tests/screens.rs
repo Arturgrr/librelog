@@ -23,11 +23,12 @@ use librelog_native::{
     audio::testing::{
         Answer, FakeSound, say_live, serve_live, serve_model, serve_speech, write_call,
     },
+    capture::{self, testing::FakeOutside as FakeScreen},
     dictation::{self, hud::indicator::Indicator, testing::FakeDesktop},
     i18n, launch,
     lock::Locks,
     recorder::{self, recorder},
-    store::{Ask, Keys, Store, set_setting},
+    store::{Ask, Keys, Store, add_capture_folder, set_setting},
     summarizer::{self, summarizer},
     transcriber::{self, transcriber},
     ui::{
@@ -108,6 +109,9 @@ fn main() {
         gpui_platform::current_headless_renderer,
     );
     cx.allow_parking();
+    let outside = FakeOutside::default();
+    let screen = FakeScreen::default();
+    screen.keeps_in(profile.path().join("captures"));
     cx.update(|cx| {
         launch::prepare(store, cx).unwrap();
         cx.set_global(Locks::new(Some(Rc::new(|_, _| {}))));
@@ -123,8 +127,8 @@ fn main() {
             cx,
         )
         .unwrap();
-        let outside = FakeOutside::default();
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
+        capture::install(|_, messages| screen.listen(messages), cx).unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys, cx).unwrap();
     });
@@ -225,14 +229,14 @@ fn main() {
         press(&mut cx, window, "end enter /");
         picture(&mut cx, "commands");
         press(&mut cx, window, "escape backspace backspace");
-        click(&mut cx, window, 80., 250.);
+        click(&mut cx, window, 80., 280.);
         picture(&mut cx, "folder");
-        right_click(&mut cx, window, 80., 280.);
+        right_click(&mut cx, window, 80., 310.);
         picture(&mut cx, "folder-menu");
         press(&mut cx, window, "up enter");
         picture(&mut cx, "folder-delete");
         press(&mut cx, window, "escape");
-        right_click(&mut cx, window, 80., 280.);
+        right_click(&mut cx, window, 80., 310.);
         press(&mut cx, window, "down down down enter");
         picture(&mut cx, "folder-move");
         press(&mut cx, window, "escape");
@@ -247,12 +251,12 @@ fn main() {
         press(&mut cx, window, "escape escape");
         click(&mut cx, window, 80., 700.);
         picture(&mut cx, "trash");
-        click(&mut cx, window, 80., 431.);
+        click(&mut cx, window, 80., 461.);
         click(&mut cx, window, 330., 103.);
         picture(&mut cx, "person");
         click(&mut cx, window, 330., 150.);
         picture(&mut cx, "organization");
-        click(&mut cx, window, 80., 460.);
+        click(&mut cx, window, 80., 490.);
         picture(&mut cx, "format");
         click(&mut cx, window, 330., 137.);
         picture(&mut cx, "template");
@@ -262,6 +266,7 @@ fn main() {
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         dictations(&mut cx, window, picture);
+        captures(&mut cx, window, (&screen, &outside), out, picture);
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         let transcribe_with = |cx: &mut HeadlessAppContext, provider: &'static str| {
@@ -302,6 +307,8 @@ fn main() {
         transcribe_with(&mut cx, "openai_compatible");
         dictation(&mut cx, appearance, out);
         capture_editor(&mut cx, appearance, out);
+        #[cfg(target_os = "linux")]
+        over_the_screen(&mut cx, appearance, out);
         #[cfg(target_os = "linux")]
         annotation(&mut cx, appearance, out);
     }
@@ -353,6 +360,226 @@ fn dictations(
         cx,
         "DELETE FROM dictation_history; DELETE FROM item_folders WHERE item_type = 'dictation';",
     );
+}
+
+/// Some with a picture of before, and a moving one.
+fn captures(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<Shell>,
+    (screen, annotations): (&FakeScreen, &FakeOutside),
+    out: &Path,
+    picture: impl Fn(&mut HeadlessAppContext, &str),
+) {
+    use anlg_annotate_engine::Listed;
+    use anlg_capture_engine::{CaptureEvent, CaptureKind};
+    use image::{Frame, RgbaImage, codecs::gif::GifEncoder};
+
+    click(cx, window, 80., 211.);
+    picture(cx, "captures-empty");
+    let app = image::open(out.join("tasks-dark.png")).unwrap().to_rgba8();
+    let tall = image::imageops::crop_imm(&app, 240, 0, 420, 720).to_image();
+    let ago = |hours: i64| chrono::Utc::now().timestamp_millis() - hours * 3_600_000;
+    let video = screen.takes_picture(CaptureKind::Video, "Fluxo de convite", ago(30), |_, _| {
+        app.clone()
+    });
+    let gif = screen.takes(CaptureKind::Gif, "Menu", ago(50));
+    let frame = |x| {
+        let mut frame = RgbaImage::from_pixel(320, 180, image::Rgba([40, 44, 60, 255]));
+        let square = RgbaImage::from_pixel(60, 60, image::Rgba([250, 180, 60, 255]));
+        image::imageops::overlay(&mut frame, &square, x, 60);
+        Frame::new(frame)
+    };
+    GifEncoder::new(std::fs::File::create(&gif.path).unwrap())
+        .encode_frames([frame(20), frame(200)])
+        .unwrap();
+    let shot = screen.takes_picture(CaptureKind::Screenshot, "Tela inicial", 0, |_, _| {
+        app.clone()
+    });
+    screen.takes_picture(CaptureKind::Screenshot, "Painel lateral", 0, |_, _| {
+        tall.clone()
+    });
+    for entry in &mut screen.desk().taken {
+        if entry.created_ms == 0 {
+            entry.created_ms = ago(0);
+        }
+    }
+    let sheet = Path::new(&shot.path).with_file_name("sheet.png");
+    app.save(&sheet).unwrap();
+    annotations.desk().listed.push(Listed {
+        id: "a1".into(),
+        dir: sheet.parent().unwrap().to_string_lossy().into_owned(),
+        created_at_ms: ago(26) as f64,
+        duration_ms: 24_000.,
+        narration: "Este botão devia ficar do lado direito, junto dos outros.\n\nE o título \
+            está pequeno demais."
+            .into(),
+        summary: "Mover o botão".into(),
+        contact_sheet: sheet.to_string_lossy().into_owned(),
+        video: None,
+        frames: Vec::new(),
+    });
+    let run = |cx: &mut HeadlessAppContext, sql: &'static str| {
+        let store = cx.update(|cx| cx.global::<Store>().clone());
+        store
+            .block_on(|db| async move { sqlx::raw_sql(sql).execute(db.pool()).await })
+            .unwrap();
+    };
+    let store = cx.update(|cx| cx.global::<Store>().clone());
+    store
+        .block_on(
+            |db| async move { set_setting(&db, "tag_captures_and_dictations", true.into()).await },
+        )
+        .unwrap();
+    store
+        .block_on(|db| async move {
+            for (id, path) in [
+                ("cap-3", "Trabalho/Aurora"),
+                ("cap-3", "Casa"),
+                ("a1", "Casa"),
+            ] {
+                add_capture_folder(&db, id, path).await?;
+            }
+            anyhow::Ok(())
+        })
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    click(cx, window, 80., 211.);
+    picture(cx, "captures");
+    for (y, name) in [
+        (150., "capture-tall"),
+        (205., "capture"),
+        (285., "capture-annotation"),
+        (340., "capture-video"),
+        (425., "capture-gif"),
+    ] {
+        click(cx, window, 340., y);
+        picture(cx, name);
+    }
+    click(cx, window, 340., 205.);
+    settle(cx);
+    click(cx, window, 1145., 59.);
+    picture(cx, "capture-delete");
+    press(cx, window, "escape");
+
+    for entry in [video, shot, gif] {
+        screen.happens(CaptureEvent::Attach {
+            entry,
+            meeting: ILLUSTRATED.into(),
+        });
+    }
+    click(cx, window, 80., 151.);
+    click(cx, window, 340., 340.);
+    settle(cx);
+    click(cx, window, 505., 24.);
+    settle(cx);
+    let scroll = PlatformInput::Scroll(gpui::ScrollEvent {
+        position: point(px(800.), px(500.)),
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-3000.))),
+        ..Default::default()
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        window.draw(cx).clear(cx);
+        window.dispatch_event(scroll, cx);
+    })
+    .unwrap();
+    settle(cx);
+    hover(cx, window, 700., 400.);
+    picture(cx, "note-captures");
+    run(
+        cx,
+        "DELETE FROM session_documents WHERE kind = 'meeting_capture';
+         DELETE FROM item_folders WHERE item_type = 'capture';",
+    );
+    screen.desk().taken.clear();
+    annotations.desk().listed.clear();
+}
+
+/// The cards of what was captured, and the selector of an area.
+#[cfg(target_os = "linux")]
+fn over_the_screen(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
+    use anlg_capture_editor::Rect;
+    use anlg_capture_engine::{CaptureCard, CaptureCards, CardLabels};
+    use i18n::tr;
+    use librelog_native::{
+        capture::{
+            area::{Area, Frame},
+            cards::{Cards, WIDTH, stack_height},
+        },
+        ui::pictures,
+    };
+
+    let shot = out.join("tasks-dark.png");
+    let card = |kind: &str, duration_ms, attach, attached| CaptureCard {
+        id: format!("{kind}-{attached}"),
+        kind: kind.into(),
+        thumbnail_path: shot.to_string_lossy().into_owned(),
+        saved: attached,
+        duration_ms,
+        attach,
+        attached,
+    };
+    let stack = CaptureCards {
+        cards: vec![
+            card("screenshot", 0, true, false),
+            card("video", 72_000, true, true),
+            card("annotation", 24_000, false, false),
+        ],
+        labels: CardLabels {
+            copy: tr("Copy").into(),
+            save: tr("Save").into(),
+            show: tr("Show in folder").into(),
+            edit: tr("Edit").into(),
+            close: tr("Close").into(),
+            attach: tr("Attach to the meeting").into(),
+            attached: tr("Attached to the meeting").into(),
+        },
+    };
+    for (hovered, name) in [
+        (None, ""),
+        (Some(88.), "-hover"),
+        (Some(276.), "-video"),
+        (Some(464.), "-annotation"),
+    ] {
+        let stack = stack.clone();
+        let window = cx
+            .open_window(size(px(WIDTH), px(stack_height(3))), |_, cx| {
+                cx.new(|cx| Cards::new(stack, Rc::new(|_| {}), cx))
+            })
+            .unwrap();
+        settle(cx);
+        if let Some(y) = hovered {
+            hover(cx, window, 144., y);
+            settle(cx);
+        }
+        let name = format!("capture-cards{name}-{}.png", appearance.name());
+        capture(cx, window, &out.join(name));
+    }
+
+    let picture = pictures::read(&shot, 4096).unwrap();
+    let window = cx
+        .open_window(size(px(1200.), px(760.)), |window, cx| {
+            cx.new(|cx| Area::new(Rc::new(|_| {}), window, cx))
+        })
+        .unwrap();
+    let region = picture.size(0);
+    window
+        .update(cx, |area, _, cx| {
+            let frame = Frame {
+                region: Rect::new(0., 0., region.width.0 as f64, region.height.0 as f64),
+                picture,
+                hint: tr("Drag to capture · Space for a window · Esc to cancel"),
+            };
+            area.show(Some(frame), cx);
+        })
+        .unwrap();
+    let picture = |cx: &mut HeadlessAppContext, name: &str| {
+        settle(cx);
+        let name = format!("capture-area{name}-{}.png", appearance.name());
+        capture(cx, window, &out.join(name));
+    };
+    picture(cx, "");
+    drag(cx, window, (300., 120.), (820., 420.));
+    picture(cx, "-chosen");
 }
 
 /// What shows over the other apps while the person dictates.
@@ -455,36 +682,6 @@ fn capture_editor(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Pat
         .unwrap();
     cx.update_window(window.into(), |_, window, _| window.activate_window())
         .unwrap();
-    let drag = |cx: &mut HeadlessAppContext, from: (f32, f32), to: (f32, f32)| {
-        let button = MouseButton::Left;
-        let inputs = [
-            PlatformInput::MouseDown(MouseDownEvent {
-                button,
-                position: point(px(from.0), px(from.1)),
-                click_count: 1,
-                ..Default::default()
-            }),
-            PlatformInput::MouseMove(MouseMoveEvent {
-                position: point(px(to.0), px(to.1)),
-                pressed_button: Some(button),
-                ..Default::default()
-            }),
-            PlatformInput::MouseUp(MouseUpEvent {
-                button,
-                position: point(px(to.0), px(to.1)),
-                click_count: 1,
-                ..Default::default()
-            }),
-        ];
-        for input in inputs {
-            cx.update_window(window.into(), |_, window, cx| {
-                window.draw(cx).clear(cx);
-                window.dispatch_event(input, cx);
-            })
-            .unwrap();
-        }
-        settle(cx);
-    };
     let picture = |cx: &mut HeadlessAppContext, name: &str| {
         settle(cx);
         capture(
@@ -505,7 +702,7 @@ fn capture_editor(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Pat
         ("n", (760., 340.), (760., 340.)),
     ] {
         press(cx, window, tool);
-        drag(cx, from, to);
+        drag(cx, window, from, to);
     }
     press(cx, window, "v");
     click(cx, window, 340., 275.);
@@ -517,7 +714,7 @@ fn capture_editor(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Pat
     }
     picture(cx, "-text");
     press(cx, window, "escape c");
-    drag(cx, (250., 150.), (900., 600.));
+    drag(cx, window, (250., 150.), (900., 600.));
     picture(cx, "-crop");
     press(cx, window, "enter");
     click(cx, window, 730., 22.);
@@ -530,6 +727,42 @@ fn capture_editor(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Pat
     picture(cx, "-discard");
     cx.update_window(window.into(), |_, window, _| window.remove_window())
         .unwrap();
+}
+
+fn drag(
+    cx: &mut HeadlessAppContext,
+    window: impl Into<AnyWindowHandle>,
+    from: (f32, f32),
+    to: (f32, f32),
+) {
+    let (window, button) = (window.into(), MouseButton::Left);
+    let inputs = [
+        PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position: point(px(from.0), px(from.1)),
+            click_count: 1,
+            ..Default::default()
+        }),
+        PlatformInput::MouseMove(MouseMoveEvent {
+            position: point(px(to.0), px(to.1)),
+            pressed_button: Some(button),
+            ..Default::default()
+        }),
+        PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position: point(px(to.0), px(to.1)),
+            click_count: 1,
+            ..Default::default()
+        }),
+    ];
+    for input in inputs {
+        cx.update_window(window, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            window.dispatch_event(input, cx);
+        })
+        .unwrap();
+    }
+    settle(cx);
 }
 
 fn settle(cx: &mut HeadlessAppContext) {

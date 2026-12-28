@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use super::{
+    captures::CapturesView,
     contacts::{ContactsEvent, ContactsView},
     dictations::{DictationsEvent, DictationsView},
     folder_page::{FolderPage, FolderPageEvent},
@@ -24,6 +25,7 @@ use super::{
 };
 use crate::{
     annotate::{self, Annotated, act_name, annotate},
+    capture::{self, CaptureNews, captures},
     dictation::{Dictated, dictation},
     i18n::tr,
     library::Library,
@@ -65,6 +67,7 @@ enum Screen {
     Tasks,
     Notes,
     Dictations,
+    Captures,
     Folder(String),
     Contacts,
     Templates,
@@ -79,6 +82,7 @@ pub struct Shell {
     tasks: Entity<TasksPage>,
     trash: Entity<TrashPage>,
     dictations: Entity<DictationsView>,
+    captures: Entity<CapturesView>,
     contacts: Entity<ContactsView>,
     templates: Entity<TemplatesView>,
     folder: Option<(Entity<FolderPage>, Subscription)>,
@@ -97,6 +101,8 @@ pub struct Shell {
     closing: bool,
     /// And for an annotation to be discarded.
     discarding: bool,
+    /// And for a capture to be complete.
+    capturing: bool,
     focus: gpui::FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -109,6 +115,8 @@ impl Shell {
         let tasks = cx.new(|cx| TasksPage::new(library.clone(), overlays.clone(), cx));
         let trash = cx.new(|cx| TrashPage::new(library.clone(), overlays.clone(), cx));
         let dictations = cx.new(|cx| DictationsView::new(library.clone(), overlays.clone(), cx));
+        let screenshots =
+            cx.new(|cx| CapturesView::new(library.clone(), overlays.clone(), window, cx));
         let contacts = cx.new(|cx| ContactsView::new(library.clone(), overlays.clone(), cx));
         let templates = cx.new(|cx| TemplatesView::new(library.clone(), overlays.clone(), cx));
         let store = cx.global::<Store>();
@@ -184,6 +192,21 @@ impl Shell {
                     overlays.show_notice(toast.text.clone(), toast.failed, action, cx);
                 });
             }),
+            cx.subscribe(&captures(cx), |this, _, event, cx| {
+                let CaptureNews::Notice(toast) = event else {
+                    return;
+                };
+                let action = toast.act.clone().map(|act| {
+                    let name = capture::act_name(&act);
+                    let action: Action = Rc::new(move |_, cx| {
+                        captures(cx).update(cx, |captures, cx| captures.act(act.clone(), cx));
+                    });
+                    (name, action)
+                });
+                this.overlays.update(cx, |overlays, cx| {
+                    overlays.show_notice(toast.text.clone(), toast.failed, action, cx);
+                });
+            }),
             cx.subscribe(&summarizer(cx), |this, _, event, cx| {
                 this.overlays.update(cx, |overlays, cx| match event {
                     SummarizerEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
@@ -226,6 +249,7 @@ impl Shell {
             tasks,
             trash,
             dictations,
+            captures: screenshots,
             contacts,
             templates,
             folder: None,
@@ -240,6 +264,7 @@ impl Shell {
             creating: false,
             closing: false,
             discarding: false,
+            capturing: false,
             focus,
             _subscriptions: subscriptions,
         }
@@ -271,6 +296,23 @@ impl Shell {
             let discarded = annotate(cx).read(cx).finish(cx);
             cx.spawn_in(window, async move |this, cx| {
                 discarded.await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if this.may_close(window, cx) {
+                        window.remove_window();
+                    }
+                });
+            })
+            .detach();
+            return false;
+        }
+        if captures(cx).read(cx).phase() != capture::Phase::Idle && !self.capturing {
+            self.capturing = true;
+            self.overlays.update(cx, |overlays, cx| {
+                overlays.say(tr("Saving the recording before closing."), None, cx);
+            });
+            let finished = captures(cx).read(cx).finish(cx);
+            cx.spawn_in(window, async move |this, cx| {
+                finished.await;
                 let _ = this.update_in(cx, |this, window, cx| {
                     if this.may_close(window, cx) {
                         window.remove_window();
@@ -320,6 +362,9 @@ impl Shell {
         };
         if let Some(save) = save {
             save.detach();
+        }
+        if screen == Screen::Captures {
+            self.captures.update(cx, |captures, cx| captures.load(cx));
         }
         self.reading = false;
         self.screen = screen;
@@ -556,7 +601,7 @@ impl Shell {
                 ),
                 recording,
             ],
-            screens: vec![
+            screens: [
                 offer(tr("Tasks"), none(), "ListChecksIcon", |shell, _, cx| {
                     shell.show(Screen::Tasks, cx);
                 }),
@@ -566,6 +611,14 @@ impl Shell {
                 offer(tr("Dictations"), none(), "Mic01Icon", |shell, _, cx| {
                     shell.show(Screen::Dictations, cx);
                 }),
+            ]
+            .into_iter()
+            .chain(shows_captures().then(|| {
+                offer(tr("Captures"), none(), "Camera01Icon", |shell, _, cx| {
+                    shell.show(Screen::Captures, cx);
+                })
+            }))
+            .chain([
                 offer(tr("Contacts"), none(), "UsersIcon", |shell, _, cx| {
                     shell.show(Screen::Contacts, cx);
                 }),
@@ -578,7 +631,8 @@ impl Shell {
                 offer(tr("Trash"), none(), "TrashIcon", |shell, _, cx| {
                     shell.show(Screen::Trash, cx);
                 }),
-            ],
+            ])
+            .collect(),
             recent: self.recent.clone(),
             open_note: Rc::new(move |id, window, cx| {
                 let _ = notes.update(cx, |shell, cx| {
@@ -870,7 +924,20 @@ impl Shell {
                         None,
                         window,
                         cx.listener(|this, _, _, cx| this.show(Screen::Dictations, cx)),
-                    )),
+                    ))
+                    .children(shows_captures().then(|| {
+                        nav_row(
+                            row(
+                                "nav-captures",
+                                tr("Captures"),
+                                "Camera01Icon",
+                                self.screen == Screen::Captures,
+                            ),
+                            None,
+                            window,
+                            cx.listener(|this, _, _, cx| this.show(Screen::Captures, cx)),
+                        )
+                    })),
             )
             .child(
                 div()
@@ -1016,6 +1083,11 @@ impl Shell {
     }
 }
 
+/// Whether something can be captured or annotated on this computer.
+fn shows_captures() -> bool {
+    capture::available() || annotate::available()
+}
+
 #[cfg(test)]
 impl Shell {
     pub(super) fn open_view(&self) -> Option<Entity<NoteView>> {
@@ -1024,6 +1096,10 @@ impl Shell {
 
     pub(super) fn dictations(&self) -> &Entity<DictationsView> {
         &self.dictations
+    }
+
+    pub(super) fn captures(&self) -> &Entity<CapturesView> {
+        &self.captures
     }
 
     pub(super) fn library(&self) -> &Entity<Library> {
@@ -1042,6 +1118,7 @@ impl Render for Shell {
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
             (Screen::Trash, _) => self.trash.clone().into_any_element(),
             (Screen::Dictations, _) => self.dictations.clone().into_any_element(),
+            (Screen::Captures, _) => self.captures.clone().into_any_element(),
             (Screen::Contacts, _) => self.contacts.clone().into_any_element(),
             (Screen::Templates, _) => self.templates.clone().into_any_element(),
             (Screen::Folder(path), _) if !self.reading => {
@@ -1093,7 +1170,10 @@ impl Render for Shell {
                     .when(
                         !matches!(
                             self.screen,
-                            Screen::Contacts | Screen::Dictations | Screen::Templates
+                            Screen::Captures
+                                | Screen::Contacts
+                                | Screen::Dictations
+                                | Screen::Templates
                         ),
                         |view| {
                             view.bg(colors.bg_base)

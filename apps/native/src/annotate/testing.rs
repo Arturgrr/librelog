@@ -32,6 +32,8 @@ pub struct Desk {
     pub videos: Vec<VideoImport>,
     pub written: Vec<(String, Option<TranscriptInput>)>,
     pub made: Vec<Finalized>,
+    /// Those of before.
+    pub listed: Vec<Listed>,
     pub ink: Vec<bool>,
     pub cancelled: usize,
     pub kept: Vec<Kept>,
@@ -59,6 +61,7 @@ impl Default for Desk {
             videos: Vec::new(),
             written: Vec::new(),
             made: Vec::new(),
+            listed: Vec::new(),
             ink: Vec::new(),
             cancelled: 0,
             kept: Vec::new(),
@@ -257,7 +260,7 @@ impl Outside for FakeOutside {
                 video: None,
                 frames: Vec::new(),
             });
-            Ok(made.collect())
+            Ok(made.chain(it.listed.clone()).collect())
         })
     }
 

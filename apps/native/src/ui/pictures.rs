@@ -27,6 +27,15 @@ pub enum Shown {
     Missing,
 }
 
+impl Shown {
+    pub fn picture(self) -> Option<Arc<RenderImage>> {
+        match self {
+            Self::Picture(picture) => Some(picture),
+            Self::Reading | Self::Missing => None,
+        }
+    }
+}
+
 struct Entry {
     shown: Shown,
     /// Being read, for the first time or once more.

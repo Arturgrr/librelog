@@ -1,3 +1,4 @@
+mod captures;
 mod dictations;
 
 use std::{
@@ -32,6 +33,11 @@ const NEW_NOTE: &str = if cfg!(target_os = "macos") {
     "ctrl-n"
 };
 
+/// The made up screen of a test.
+struct Screen(crate::capture::testing::FakeOutside);
+
+impl gpui::Global for Screen {}
+
 fn open(
     cx: &mut TestAppContext,
 ) -> (
@@ -64,6 +70,10 @@ fn open(
         .unwrap();
         let outside = FakeOutside::default();
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
+        let screen = crate::capture::testing::FakeOutside::default();
+        screen.keeps_in(store.profile().join("captures"));
+        crate::capture::install(|_, messages| screen.listen(messages), cx).unwrap();
+        cx.set_global(Screen(screen));
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys, cx).unwrap();
     });

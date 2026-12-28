@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui::{
-    ClipboardItem, Context, DispatchPhase, ElementInputHandler, Entity, EventEmitter,
+    AnyView, ClipboardItem, Context, DispatchPhase, ElementInputHandler, Entity, EventEmitter,
     ExternalPaths, FocusHandle, Focusable, ListAlignment, ListState, MouseButton, Pixels, Point,
     Render, SharedString, Subscription, Window, canvas, div, list, prelude::*, px,
 };
@@ -72,6 +72,8 @@ pub struct EditorPane {
     emitted_revision: u64,
     list: ListState,
     list_count: usize,
+    /// Scrolls with the text, after it.
+    footer: Option<(AnyView, Subscription)>,
     projection: HashMap<u64, Arc<ProjectedBlock>>,
     projecting: HashSet<u64>,
     pending_reveal: Option<usize>,
@@ -122,6 +124,7 @@ impl EditorPane {
             emitted_revision: 0,
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             list_count: 0,
+            footer: None,
             projection: HashMap::new(),
             projecting: HashSet::new(),
             pending_reveal: None,
@@ -165,6 +168,7 @@ impl EditorPane {
             Err(error) => {
                 self.model = None;
                 self.list_count = 0;
+                self.reset_list();
                 self.message = Some(error);
             }
         }
@@ -229,8 +233,20 @@ impl EditorPane {
     fn reset_list(&mut self) {
         let top = self.list.logical_scroll_top();
         self.layouts.clear();
-        self.list.reset(self.list_count);
+        self.list
+            .reset(self.list_count + usize::from(self.footer.is_some()));
         self.list.scroll_to(top);
+    }
+
+    pub fn set_footer<V: Render>(&mut self, footer: Entity<V>, cx: &mut Context<Self>) {
+        let changes = cx.observe(&footer, |this, _, cx| {
+            this.list
+                .remeasure_items(this.list_count..this.list_count + 1);
+            cx.notify();
+        });
+        self.footer = Some((footer.into(), changes));
+        self.reset_list();
+        cx.notify();
     }
 
     fn apply_command(model: &mut EditorModel, command: BlockCommand) -> EditResult<()> {
@@ -1145,6 +1161,8 @@ impl Render for EditorPane {
         let toolbar = self.toolbar(caret, window, cx);
         self.layouts.clear();
         let colors = theme(window);
+        let footer = self.footer.as_ref().map(|(view, _)| view.clone());
+        let text = self.list_count;
         let blocks = cx.entity();
         let viewport = cx.entity();
         let handler = cx.entity();
@@ -1190,6 +1208,9 @@ impl Render for EditorPane {
                     .w_full()
                     .child(
                         list(self.list.clone(), move |index, window, cx| {
+                            if let Some(footer) = footer.clone().filter(|_| index == text) {
+                                return footer.into_any_element();
+                            }
                             let block =
                                 blocks.update(cx, |this, cx| this.render_block(index, window, cx));
                             div()

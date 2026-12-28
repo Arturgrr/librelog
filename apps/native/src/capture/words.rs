@@ -163,7 +163,7 @@ pub fn problem(message: &str) -> Toast {
 /// What the engine and the shortcuts say went wrong, in the person's language.
 pub fn in_language(message: &str) -> SharedString {
     let message = message.trim();
-    let known = match message {
+    match message {
         "Capture is only available in the macOS app." => {
             tr("Screenshots and recordings are only available in the macOS app.")
         }
@@ -190,11 +190,8 @@ pub fn in_language(message: &str) -> SharedString {
         "This shortcut is already used by another Librelog shortcut. Choose another one." => {
             tr("This shortcut is already used by another Librelog shortcut. Choose another one.")
         }
-        _ => {
-            return with_details(message).unwrap_or_else(|| dictation::words::in_language(message));
-        }
-    };
-    known
+        _ => with_details(message).unwrap_or_else(|| dictation::words::in_language(message)),
+    }
 }
 
 /// The ones with a path or a reason in them.

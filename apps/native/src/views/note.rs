@@ -9,6 +9,7 @@ use tokio::task::JoinHandle;
 
 use super::{
     meeting::{MeetingEvent, MeetingView},
+    meeting_captures::MeetingCaptures,
     overlays::{Anchor, Overlays},
     record,
     summary::{SummaryEvent, SummaryView},
@@ -290,6 +291,11 @@ impl NoteView {
                 self.pages.push(open);
             } else if page.kind == PageKind::Note || page.has_text(&self.stored_title) {
                 let pane = cx.new(|cx| EditorPane::new(page.body.clone(), window, cx));
+                if page.kind == PageKind::Note {
+                    let (id, overlays) = (self.id.clone(), self.overlays.clone());
+                    let captures = cx.new(|cx| MeetingCaptures::new(id, overlays, cx));
+                    pane.update(cx, |pane, cx| pane.set_footer(captures, cx));
+                }
                 let changes = cx.subscribe(&pane, |this, pane, event, cx| match event {
                     EditorEvent::Changed => {
                         for open in &mut this.pages {
