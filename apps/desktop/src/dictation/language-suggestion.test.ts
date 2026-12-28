@@ -23,19 +23,12 @@ vi.mock("~/shared/config", () => ({
 
 import {
   languageToOffer,
-  reportedLanguage,
   useLanguageSuggestion,
 } from "./language-suggestion";
 
 describe("dictation language suggestion", () => {
   it("offers the language most words were heard in unless it was chosen or turned down", () => {
-    const heard = reportedLanguage([
-      { metadata: { language: "pt" } },
-      { metadata: { language: "en" } },
-      { metadata: { language: "pt" } },
-      { metadata: null },
-    ]);
-    expect(heard).toBe("pt");
+    const heard = "pt";
     expect(languageToOffer({ chosen: "en", heard, dismissed: [] })).toBe("pt");
     expect(languageToOffer({ chosen: "pt-BR", heard, dismissed: [] })).toBe(
       null,

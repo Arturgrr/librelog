@@ -333,7 +333,7 @@ describe("useRunBatch", () => {
     expect(() =>
       persist?.(
         [{ text: "cancelled", start_ms: 0, end_ms: 100, channel: 0 }],
-        [],
+        null,
       ),
     ).not.toThrow();
     fail(
@@ -367,7 +367,7 @@ describe("useRunBatch", () => {
     expect(stopTranscriptionMock).toHaveBeenCalledTimes(1);
   });
 
-  test("promotes the complete streamed transcript before retention", async () => {
+  test("promotes the complete transcript before retention", async () => {
     let finishTranscription: (() => void) | undefined;
     startTranscriptionMock.mockImplementation(
       () =>
@@ -385,8 +385,13 @@ describe("useRunBatch", () => {
       expect(startTranscriptionMock).toHaveBeenCalledTimes(1);
     });
     const persist = startTranscriptionMock.mock.calls[0]?.[1]?.handlePersist;
-    persist?.([{ text: "hello", start_ms: 0, end_ms: 100, channel: 0 }], []);
-    persist?.([{ text: "world", start_ms: 100, end_ms: 200, channel: 0 }], []);
+    persist?.(
+      [
+        { text: "hello", start_ms: 0, end_ms: 100, channel: 0 },
+        { text: "world", start_ms: 100, end_ms: 200, channel: 0 },
+      ],
+      null,
+    );
 
     expect(saveBatchTranscriptMock).not.toHaveBeenCalled();
     expect(deleteProcessedAudioForRetentionMock).not.toHaveBeenCalled();
@@ -431,7 +436,7 @@ describe("useRunBatch", () => {
     startTranscriptionMock.mockImplementation(async (_params, options) => {
       options.handlePersist(
         [{ text: "recovered", start_ms: 0, end_ms: 100, channel: 0 }],
-        [],
+        null,
       );
     });
 
@@ -502,22 +507,22 @@ describe("useRunBatch", () => {
       startTranscriptionMock.mockImplementation(async (params, options) => {
         options.handlePersist(
           params.diarize_words.map(
-            (word: { word: string; start: number; end: number }) => ({
+            (
+              word: { word: string; start: number; end: number },
+              index: number,
+            ) => ({
               text: word.word,
               start_ms: Math.round(word.start * 1000),
               end_ms: Math.round(word.end * 1000),
               channel: 2,
+              speaker_index: speakers[index],
               metadata: {
                 timing: { source: "provider_word" },
                 shared_mic: true,
               },
             }),
           ),
-          speakers.map((speaker_index, wordIndex) => ({
-            wordIndex,
-            data: { type: "provider_speaker_index", speaker_index },
-          })),
-          { mode: "replace" },
+          null,
         );
       });
 
@@ -574,7 +579,7 @@ describe("useRunBatch", () => {
     startTranscriptionMock.mockImplementation(async (_params, options) => {
       options.handlePersist(
         [{ text: "recovered", start_ms: 0, end_ms: 100, channel: 0 }],
-        [],
+        null,
       );
     });
     let commit!: () => void;
@@ -635,7 +640,7 @@ describe("useRunBatch", () => {
     startTranscriptionMock.mockImplementation(async (_params, options) => {
       options.handlePersist(
         [{ text: "recovered", start_ms: 0, end_ms: 100, channel: 0 }],
-        [],
+        null,
       );
     });
     saveBatchTranscriptMock.mockRejectedValueOnce(
@@ -667,7 +672,7 @@ describe("useRunBatch", () => {
     startTranscriptionMock.mockImplementation(async (_params, options) => {
       options.handlePersist(
         [{ text: "custom", start_ms: 0, end_ms: 100, channel: 0 }],
-        [],
+        null,
       );
     });
 
@@ -695,26 +700,10 @@ describe("useRunBatch", () => {
     startTranscriptionMock.mockImplementation(async (_params, options) => {
       options.handlePersist(
         [
-          { text: "old", start_ms: 10_000, end_ms: 10_500, channel: 0 },
-          { text: "new", start_ms: 60_100, end_ms: 60_500, channel: 0 },
+          { text: "old", start_ms: 10_000, end_ms: 10_500, channel: 0, speaker_index: 0 },
+          { text: "new", start_ms: 60_100, end_ms: 60_500, channel: 0, speaker_index: 1 },
         ],
-        [
-          {
-            wordIndex: 0,
-            data: {
-              type: "provider_speaker_index",
-              speaker_index: 0,
-            },
-          },
-          {
-            wordIndex: 1,
-            data: {
-              type: "provider_speaker_index",
-              speaker_index: 1,
-            },
-          },
-        ],
-        { mode: "replace" },
+        null,
       );
     });
 
@@ -770,19 +759,10 @@ describe("useRunBatch", () => {
             start_ms: 60_100,
             end_ms: 60_500,
             channel: 1,
+            speaker_index: 3,
           },
         ],
-        [
-          {
-            wordIndex: 0,
-            data: {
-              type: "provider_speaker_index",
-              channel: 1,
-              speaker_index: 3,
-            },
-          },
-        ],
-        { mode: "replace" },
+        null,
       );
     });
 
@@ -834,8 +814,7 @@ describe("useRunBatch", () => {
               channel: 0,
             },
           ],
-          [],
-          { mode: "replace" },
+          null,
         );
       });
 
@@ -892,7 +871,7 @@ describe("useRunBatch", () => {
       startTranscriptionMock.mockImplementation(async (_params, options) => {
         options.handlePersist(
           [{ text: "replacement", start_ms: 0, end_ms: 100, channel: 0 }],
-          [],
+          null,
         );
       });
       const { result } = renderHook(() => useRunBatch("session-1"));
@@ -927,8 +906,7 @@ describe("useRunBatch", () => {
     startTranscriptionMock.mockImplementation(async (_params, options) => {
       options.handlePersist(
         [{ text: "old", start_ms: 10_000, end_ms: 10_500, channel: 0 }],
-        [],
-        { mode: "replace" },
+        null,
       );
     });
 
@@ -1005,7 +983,7 @@ describe("useRunBatch", () => {
     startTranscriptionMock.mockImplementation(async (_params, options) => {
       options.handlePersist(
         [{ text: "replacement", start_ms: 0, end_ms: 100, channel: 0 }],
-        [],
+        null,
       );
     });
     const { result } = renderHook(() => useRunBatch("session-1"));
@@ -1027,7 +1005,7 @@ describe("useRunBatch", () => {
     startTranscriptionMock.mockImplementation(async (_params, options) => {
       options.handlePersist(
         [{ text: "partial", start_ms: 0, end_ms: 100, channel: 0 }],
-        [],
+        null,
       );
       throw new Error("provider failed");
     });
@@ -1059,7 +1037,7 @@ describe("useRunBatch", () => {
       .mockImplementationOnce(async (_params, options) => {
         options.handlePersist(
           [{ text: "saved", start_ms: 0, end_ms: 100, channel: 0 }],
-          [],
+          null,
         );
       });
 

@@ -5,6 +5,7 @@ import {
   type BatchErrorCode,
   type TranscriptionEvent,
   type TranscriptionParams,
+  type TranscriptionResult,
   type TranscriptionSession,
   commands as transcriptionCommands,
   events as transcriptionEvents,
@@ -23,18 +24,6 @@ import { BatchResponseProcessingError } from "~/stt/batch-response-processing-er
 
 type BatchStore = BatchActions & BatchState;
 
-const SYNTHETIC_BATCH_PROGRESS_INITIAL = 0.06;
-const SYNTHETIC_BATCH_PROGRESS_MAX = 0.88;
-const SYNTHETIC_BATCH_PROGRESS_INTERVAL_MS = 800;
-const SYNTHETIC_BATCH_PROGRESS_TIME_CONSTANT_MS = 32_000;
-const SESSION_ALREADY_RUNNING_ERROR = "session already running";
-const OPENAI_PROGRESSIVE_BATCH_MODELS = new Set([
-  "gpt-transcribe",
-  "gpt-4o-transcribe",
-  "gpt-4o-mini-transcribe",
-  "gpt-4o-mini-transcribe-2025-12-15",
-]);
-
 export async function notifyBatchCompleted() {
   void playCompletionSound();
 }
@@ -50,23 +39,13 @@ export const runBatchSession = async <T extends BatchStore>(
     phase?: BatchPhase;
   },
 ) => {
-  const resumeFromRecovery = get().batch[sessionId]?.recovered === true;
+  const resume = get().batch[sessionId]?.recovered === true;
   get().handleBatchStarted(sessionId, options?.phase);
 
   let unlisten: (() => void) | undefined;
-  let syntheticProgressTimer: ReturnType<typeof setInterval> | undefined;
   let settled = false;
 
-  const stopSyntheticProgress = () => {
-    if (syntheticProgressTimer) {
-      clearInterval(syntheticProgressTimer);
-      syntheticProgressTimer = undefined;
-    }
-  };
-
   const cleanup = (clearSession = true) => {
-    stopSyntheticProgress();
-
     if (unlisten) {
       unlisten();
       unlisten = undefined;
@@ -79,21 +58,8 @@ export const runBatchSession = async <T extends BatchStore>(
     }
   };
 
-  let startedAt = Date.now();
-  if (shouldUseSyntheticBatchProgress(params)) {
-    get().updateBatchProgress(sessionId, SYNTHETIC_BATCH_PROGRESS_INITIAL);
-    syntheticProgressTimer = setInterval(() => {
-      get().updateBatchProgress(
-        sessionId,
-        syntheticBatchProgress(Date.now() - startedAt),
-      );
-    }, SYNTHETIC_BATCH_PROGRESS_INTERVAL_MS);
-  }
-
   const resolveSuccess = (
-    output: {
-      response: Parameters<BatchStore["handleBatchResponse"]>[1];
-    },
+    result: TranscriptionResult,
     resolve: () => void,
     reject: (reason?: unknown) => void,
   ) => {
@@ -104,11 +70,10 @@ export const runBatchSession = async <T extends BatchStore>(
     settled = true;
 
     try {
-      const handled = get().handleBatchResponse(sessionId, output.response);
-      if (handled === false) {
+      if (!get().handleBatchResult(sessionId, result)) {
         throw new Error(EMPTY_BATCH_TRANSCRIPT_ERROR);
       }
-      warnSpeakerSeparationFailed(sessionId, output.response);
+      warnSpeakerSeparationFailed(sessionId, result);
       cleanup();
     } catch (error) {
       console.error("[runBatch] error handling batch response", error);
@@ -176,19 +141,12 @@ export const runBatchSession = async <T extends BatchStore>(
         }
 
         if (payload.type === "progress") {
-          stopSyntheticProgress();
-          get().handleBatchResponseStreamed(sessionId, payload.event);
+          get().handleBatchProgress(sessionId, payload.percentage);
           return;
         }
 
         if (payload.type === "completed") {
-          resolveSuccess(
-            {
-              response: payload.response,
-            },
-            resolve,
-            reject,
-          );
+          resolveSuccess(payload.result, resolve, reject);
           return;
         }
 
@@ -212,66 +170,34 @@ export const runBatchSession = async <T extends BatchStore>(
           return;
         }
 
-        const startNative = () =>
-          transcriptionCommands
-            .startTranscription(params)
-            .then(async (result) => {
-              if (options?.signal?.aborted) {
-                try {
-                  if (result.status === "ok")
-                    await transcriptionCommands.stopTranscription(sessionId);
-                } finally {
-                  rejectStopped(reject);
-                }
-                return;
+        transcriptionCommands
+          .startTranscription(params, resume)
+          .then(async (result) => {
+            if (options?.signal?.aborted) {
+              try {
+                if (result.status === "ok")
+                  await transcriptionCommands.stopTranscription(sessionId);
+              } finally {
+                rejectStopped(reject);
               }
-              if (settled) {
-                return;
-              }
-
-              if (result.status === "error") {
-                const running = await findAdoptableBatchSession(
-                  params,
-                  result.error,
-                );
-                if (running) {
-                  startedAt = running.started_at_ms;
-                  return;
-                }
-                console.error(result.error);
-                rejectFailure(result.error, reject);
-              }
-            });
-
-        const resumeRecovered = async () => {
-          const session = await findRunningBatchSession(sessionId);
-          if (settled) {
-            return;
-          }
-          if (!session || !matchesBatchParams(session, params)) {
-            return startNative();
-          }
-          if (!session.completed) {
-            startedAt = session.started_at_ms;
-            return;
-          }
-          const response = await readCompletedBatchResponse(sessionId);
-          if (settled) {
-            return;
-          }
-          if (response) {
-            resolveSuccess({ response }, resolve, reject);
-            return;
-          }
-          return startNative();
-        };
-
-        const start = resumeFromRecovery ? resumeRecovered() : startNative();
-
-        start.catch((error) => {
-          console.error(error);
-          rejectFailure(error, reject);
-        });
+              return;
+            }
+            if (settled) {
+              return;
+            }
+            if (result.status === "error") {
+              console.error(result.error);
+              rejectFailure(result.error, reject);
+              return;
+            }
+            if (result.data.type === "completed") {
+              resolveSuccess(result.data.result, resolve, reject);
+            }
+          })
+          .catch((error) => {
+            console.error(error);
+            rejectFailure(error, reject);
+          });
       })
       .catch((error) => {
         console.error(error);
@@ -284,30 +210,17 @@ export const runBatchSession = async <T extends BatchStore>(
   }
 };
 
-async function findAdoptableBatchSession(
-  params: TranscriptionParams,
-  startError: string,
-) {
-  if (!startError.includes(SESSION_ALREADY_RUNNING_ERROR)) {
-    return undefined;
-  }
-  const running = await findRunningBatchSession(params.session_id);
-  return running && matchesBatchParams(running, params) ? running : undefined;
-}
-
 export async function hasConflictingBatchSession(params: TranscriptionParams) {
-  const running = await findRunningBatchSession(params.session_id);
-  return running !== undefined && !matchesBatchParams(running, params);
-}
-
-async function readCompletedBatchResponse(sessionId: string) {
-  const result =
-    await transcriptionCommands.getCompletedTranscription(sessionId);
-  if (result.status === "error") {
-    console.error("[runBatch] failed to read completed batch", result.error);
-    return undefined;
+  try {
+    const result = await transcriptionCommands.transcriptionConflicts(params);
+    if (result.status === "ok") {
+      return result.data;
+    }
+    console.error("[runBatch] failed to list batch sessions", result.error);
+  } catch (error) {
+    console.error("[runBatch] failed to list batch sessions", error);
   }
-  return result.data?.response;
+  return false;
 }
 
 export async function acknowledgeCompletedBatch(sessionId: string) {
@@ -320,31 +233,6 @@ export async function acknowledgeCompletedBatch(sessionId: string) {
   } catch (error) {
     console.error("[runBatch] failed to acknowledge batch", error);
   }
-}
-
-async function findRunningBatchSession(sessionId: string) {
-  try {
-    const result = await transcriptionCommands.listTranscriptionSessions();
-    if (result.status === "error") {
-      console.error("[runBatch] failed to list batch sessions", result.error);
-      return undefined;
-    }
-    return result.data.find((session) => session.session_id === sessionId);
-  } catch (error) {
-    console.error("[runBatch] failed to list batch sessions", error);
-    return undefined;
-  }
-}
-
-function matchesBatchParams(
-  session: TranscriptionSession,
-  params: TranscriptionParams,
-) {
-  return (
-    session.file_path === params.file_path &&
-    session.provider === params.provider &&
-    (session.model ?? null) === (params.model ?? null)
-  );
 }
 
 export async function recoverRunningBatchSessions<T extends BatchStore>(
@@ -381,7 +269,7 @@ export async function recoverRunningBatchSessions<T extends BatchStore>(
         case "started":
           return;
         case "progress":
-          get().handleBatchResponseStreamed(sessionId, payload.event);
+          get().handleBatchProgress(sessionId, payload.percentage);
           return;
         case "completed":
           if (resumable.has(sessionId)) {
@@ -457,44 +345,12 @@ export async function recoverRunningBatchSessions<T extends BatchStore>(
   };
 }
 
-export function shouldUseSyntheticBatchProgress(params: TranscriptionParams) {
-  if (params.provider === "soniqo" || params.provider === "local_diarization") {
-    return false;
-  }
-
-  if (params.provider === "whispercpp") {
-    return false;
-  }
-
-  if (params.provider === "openai") {
-    return !OPENAI_PROGRESSIVE_BATCH_MODELS.has(params.model ?? "");
-  }
-
-  return true;
-}
-
-export function syntheticBatchProgress(elapsedMs: number) {
-  const elapsed = Math.max(0, elapsedMs);
-  const eased =
-    1 - Math.exp(-elapsed / SYNTHETIC_BATCH_PROGRESS_TIME_CONSTANT_MS);
-  return Math.min(
-    SYNTHETIC_BATCH_PROGRESS_MAX,
-    SYNTHETIC_BATCH_PROGRESS_INITIAL +
-      eased * (SYNTHETIC_BATCH_PROGRESS_MAX - SYNTHETIC_BATCH_PROGRESS_INITIAL),
-  );
-}
-
 /** The transcript arrived, but the step that tells speakers apart failed. */
 function warnSpeakerSeparationFailed(
   sessionId: string,
-  response: { metadata?: unknown },
+  { speaker_separation_error: error }: TranscriptionResult,
 ) {
-  const metadata = response.metadata;
-  const error =
-    metadata && typeof metadata === "object" && !Array.isArray(metadata)
-      ? (metadata as Record<string, unknown>).speaker_separation_error
-      : undefined;
-  if (typeof error !== "string" || !error) return;
+  if (!error) return;
   toast.warning(t`Speaker separation failed`, {
     id: `speaker-separation-${sessionId}`,
     description: t`The transcript was saved, but everyone on each side is one speaker. ${error}`,

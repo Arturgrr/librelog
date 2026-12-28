@@ -1,67 +1,26 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { EMPTY_BATCH_TRANSCRIPT_ERROR } from "./batch";
-import {
-  recoverRunningBatchSessions,
-  runBatchSession,
-  shouldUseSyntheticBatchProgress,
-  syntheticBatchProgress,
-} from "./general-batch";
+import { recoverRunningBatchSessions, runBatchSession } from "./general-batch";
 
 import { BatchResponseProcessingError } from "~/stt/batch-response-processing-error";
 
 const {
-  isFocusedMock,
-  isVisibleMock,
-  acknowledgeCompletedTranscriptionMock,
-  getCompletedTranscriptionMock,
   listTranscriptionSessionsMock,
   listenMock,
   playCompletionSoundMock,
-  requestAppAttentionMock,
-  shouldShowNotificationMock,
-  showNotificationMock,
   startTranscriptionMock,
   stopTranscriptionMock,
 } = vi.hoisted(() => ({
-  isFocusedMock: vi.fn(),
-  isVisibleMock: vi.fn(),
-  acknowledgeCompletedTranscriptionMock: vi.fn(),
-  getCompletedTranscriptionMock: vi.fn(),
   listTranscriptionSessionsMock: vi.fn(),
   listenMock: vi.fn(),
   playCompletionSoundMock: vi.fn(),
-  requestAppAttentionMock: vi.fn(),
-  shouldShowNotificationMock: vi.fn(),
-  showNotificationMock: vi.fn(),
   startTranscriptionMock: vi.fn(),
   stopTranscriptionMock: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/api/window", () => ({
-  UserAttentionType: { Critical: 1, Informational: 2 },
-  getCurrentWindow: () => ({
-    isFocused: isFocusedMock,
-    isVisible: isVisibleMock,
-  }),
-}));
-
 vi.mock("~/shared/completion-sound", () => ({
   playCompletionSound: playCompletionSoundMock,
-}));
-
-vi.mock("~/shared/app-attention", () => ({
-  requestAppAttention: requestAppAttentionMock,
-}));
-
-vi.mock("~/shared/notification-policy", () => ({
-  shouldShowNotification: shouldShowNotificationMock,
-}));
-
-vi.mock("@anlg/plugin-notification", () => ({
-  commands: {
-    showNotification: showNotificationMock,
-  },
 }));
 
 vi.mock("@anlg/plugin-transcription", () => ({
@@ -71,23 +30,70 @@ vi.mock("@anlg/plugin-transcription", () => ({
     },
   },
   commands: {
-    acknowledgeCompletedTranscription: acknowledgeCompletedTranscriptionMock,
-    getCompletedTranscription: getCompletedTranscriptionMock,
     listTranscriptionSessions: listTranscriptionSessionsMock,
     startTranscription: startTranscriptionMock,
     stopTranscription: stopTranscriptionMock,
   },
 }));
 
+const result = {
+  words: [
+    {
+      text: " hello",
+      start_ms: 0,
+      end_ms: 400,
+      channel: 0,
+      metadata: { timing: { source: "provider_word" } },
+    },
+  ],
+  language: null,
+  speaker_separation_error: null,
+};
+
+const params = {
+  session_id: "session-1",
+  provider: "deepgram" as const,
+  file_path: "/tmp/session.wav",
+  base_url: "",
+  api_key: "",
+};
+
+const makeStore = (overrides: Record<string, unknown> = {}) => ({
+  batch: {} as Record<string, { percentage: number; recovered?: boolean }>,
+  batchPersist: {},
+  handleBatchStarted: vi.fn(),
+  handleBatchRecovered: vi.fn(),
+  handleBatchResult: vi.fn(() => true),
+  handleBatchCompleted: vi.fn(),
+  clearBatchPersist: vi.fn(),
+  clearBatchSession: vi.fn(),
+  handleBatchProgress: vi.fn(),
+  handleBatchFailed: vi.fn(),
+  handleBatchStopped: vi.fn(),
+  updateBatchProgress: vi.fn(),
+  setBatchPersist: vi.fn(),
+  ...overrides,
+});
+
+/** Starts natively, then the job tells `events`. */
+const mockJob = (events: Record<string, unknown>[], type = "started") => {
+  let emit!: (event: { payload: unknown }) => void;
+  listenMock.mockImplementation(async (handler) => {
+    emit = handler;
+    return vi.fn();
+  });
+  startTranscriptionMock.mockImplementation(async () => {
+    queueMicrotask(() => {
+      for (const event of events)
+        emit({ payload: { session_id: "session-1", ...event } });
+    });
+    return { status: "ok", data: { type } };
+  });
+};
+
 describe("runBatchSession", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    isFocusedMock.mockResolvedValue(true);
-    isVisibleMock.mockResolvedValue(true);
-    showNotificationMock.mockResolvedValue({ status: "ok", data: null });
-    playCompletionSoundMock.mockResolvedValue(undefined);
-    requestAppAttentionMock.mockResolvedValue(undefined);
-    shouldShowNotificationMock.mockResolvedValue(true);
   });
 
   test.each(["ok", "error"])(
@@ -95,8 +101,7 @@ describe("runBatchSession", () => {
     async (status) => {
       const abort = new AbortController();
       let resolveStart!: (value: unknown) => void;
-      const unlisten = vi.fn();
-      listenMock.mockResolvedValue(unlisten);
+      listenMock.mockResolvedValue(vi.fn());
       startTranscriptionMock.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
@@ -104,1175 +109,163 @@ describe("runBatchSession", () => {
           }),
       );
       stopTranscriptionMock.mockResolvedValue({ status: "ok", data: null });
-      const stopped = vi.fn();
-      const run = runBatchSession(
-        () => ({
-          batch: {},
-          batchPreview: {},
-          batchPersist: {},
-          handleBatchStarted: vi.fn(),
-          handleBatchRecovered: vi.fn(),
-          handleBatchResponse: vi.fn(),
-          handleBatchCompleted: vi.fn(),
-          clearBatchPersist: vi.fn(),
-          clearBatchSession: vi.fn(),
-          handleBatchResponseStreamed: vi.fn(),
-          handleBatchFailed: vi.fn(),
-          handleBatchStopped: stopped,
-          updateBatchProgress: vi.fn(),
-          setBatchPersist: vi.fn(),
-        }),
-        "dictation",
-        {
-          session_id: "dictation",
-          provider: "deepgram",
-          file_path: "/tmp/dictation.wav",
-          base_url: "",
-          api_key: "",
-        },
-        { signal: abort.signal },
-      );
+      const store = makeStore();
+      const run = runBatchSession(() => store, "session-1", params, {
+        signal: abort.signal,
+      });
       const rejected = expect(run).rejects.toThrow("Transcription stopped.");
       await Promise.resolve();
       await Promise.resolve();
       abort.abort();
       resolveStart(
         status === "ok"
-          ? { status, data: null }
-          : { status, error: "Startup failed" },
+          ? { status: "ok", data: { type: "started" } }
+          : { status: "error", error: "failed" },
       );
       await rejected;
-      if (status === "ok")
-        expect(stopTranscriptionMock).toHaveBeenCalledWith("dictation");
-      else expect(stopTranscriptionMock).not.toHaveBeenCalled();
-      expect(stopped).toHaveBeenCalledWith("dictation");
-      expect(unlisten).toHaveBeenCalledOnce();
+      expect(store.handleBatchStopped).toHaveBeenCalledWith("session-1");
+      expect(stopTranscriptionMock).toHaveBeenCalledTimes(
+        status === "ok" ? 1 : 0,
+      );
     },
   );
 
-  test("uses synthetic progress only for blocking batch providers", () => {
-    expect(
-      shouldUseSyntheticBatchProgress({
-        session_id: "session-1",
-        provider: "deepgram",
-        file_path: "/tmp/session.wav",
-        base_url: "",
-        api_key: "",
-      }),
-    ).toBe(true);
-    expect(
-      shouldUseSyntheticBatchProgress({
-        session_id: "session-1",
-        provider: "soniqo",
-        file_path: "/tmp/session.wav",
-        base_url: "soniqo://local",
-        api_key: "",
-      }),
-    ).toBe(false);
-    expect(
-      shouldUseSyntheticBatchProgress({
-        session_id: "session-1",
-        provider: "openai",
-        file_path: "/tmp/session.wav",
-        model: "gpt-4o-transcribe",
-        base_url: "",
-        api_key: "",
-      }),
-    ).toBe(false);
-  });
-
-  test("caps synthetic progress before completion", () => {
-    expect(syntheticBatchProgress(0)).toBe(0.06);
-    expect(syntheticBatchProgress(60_000)).toBeLessThan(0.88);
-    expect(syntheticBatchProgress(10_000_000)).toBe(0.88);
-  });
-
-  test("ticks synthetic progress for blocking batch providers", async () => {
-    vi.useFakeTimers();
-
-    try {
-      const handleBatchStarted = vi.fn();
-      const handleBatchResponse = vi.fn();
-      const handleBatchCompleted = vi.fn();
-      const clearBatchPersist = vi.fn();
-      const clearBatchSession = vi.fn();
-      const handleBatchResponseStreamed = vi.fn();
-      const handleBatchFailed = vi.fn();
-      const handleBatchStopped = vi.fn();
-      const updateBatchProgress = vi.fn();
-      const setBatchPersist = vi.fn();
-
-      let handler:
-        | ((event: {
-            payload: {
-              type: string;
-              session_id: string;
-              response?: unknown;
-              mode?: "direct" | "streamed";
-            };
-          }) => void)
-        | undefined;
-      let resolveStart: ((value: unknown) => void) | undefined;
-
-      listenMock.mockImplementation(async (cb) => {
-        handler = cb;
-        return vi.fn();
-      });
-
-      startTranscriptionMock.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            resolveStart = resolve;
-          }),
+  test.each(["started", "following"])(
+    "a run that is %s mirrors progress and hands over the result",
+    async (type) => {
+      mockJob(
+        [
+          { type: "started" },
+          { type: "progress", percentage: 0.42 },
+          { type: "completed", result },
+        ],
+        type,
       );
+      const store = makeStore();
 
-      const runPromise = runBatchSession(
-        () => ({
-          batch: {},
-          batchPreview: {},
-          batchPersist: {},
-          handleBatchStarted,
-          handleBatchRecovered: vi.fn(),
-          handleBatchResponse,
-          handleBatchCompleted,
-          clearBatchPersist,
-          clearBatchSession,
-          handleBatchResponseStreamed,
-          handleBatchFailed,
-          handleBatchStopped,
-          updateBatchProgress,
-          setBatchPersist,
-        }),
-        "session-1",
-        {
-          session_id: "session-1",
-          provider: "deepgram",
-          file_path: "/tmp/session.wav",
-          base_url: "",
-          api_key: "",
-        },
-      );
+      await runBatchSession(() => store, "session-1", params);
 
-      await Promise.resolve();
-      await Promise.resolve();
+      expect(startTranscriptionMock).toHaveBeenCalledWith(params, false);
+      expect(store.handleBatchProgress).toHaveBeenCalledWith("session-1", 0.42);
+      expect(store.handleBatchResult).toHaveBeenCalledWith("session-1", result);
+      expect(store.clearBatchPersist).toHaveBeenCalledWith("session-1");
+      expect(store.clearBatchSession).toHaveBeenCalledWith("session-1");
+      expect(store.handleBatchFailed).not.toHaveBeenCalled();
+    },
+  );
 
-      expect(updateBatchProgress).toHaveBeenCalledWith("session-1", 0.06);
-
-      vi.advanceTimersByTime(1_600);
-
-      expect(
-        updateBatchProgress.mock.calls.some(
-          ([, percentage]) => percentage > 0.06 && percentage < 0.88,
-        ),
-      ).toBe(true);
-
-      handler?.({
-        payload: {
-          type: "completed",
-          session_id: "session-1",
-          mode: "direct",
-          response: {
-            metadata: null,
-            results: { channels: [] },
-          },
-        },
-      });
-      resolveStart?.({ status: "ok", data: null });
-
-      await runPromise;
-
-      const callCount = updateBatchProgress.mock.calls.length;
-      vi.advanceTimersByTime(1_600);
-      expect(updateBatchProgress).toHaveBeenCalledTimes(callCount);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test("keeps synthetic progress when the backend emits started", async () => {
-    vi.useFakeTimers();
-
-    try {
-      const handleBatchStarted = vi.fn();
-      const handleBatchResponse = vi.fn();
-      const handleBatchCompleted = vi.fn();
-      const clearBatchPersist = vi.fn();
-      const clearBatchSession = vi.fn();
-      const handleBatchResponseStreamed = vi.fn();
-      const handleBatchFailed = vi.fn();
-      const handleBatchStopped = vi.fn();
-      const updateBatchProgress = vi.fn();
-      const setBatchPersist = vi.fn();
-
-      let handler:
-        | ((event: {
-            payload: {
-              type: string;
-              session_id: string;
-              response?: unknown;
-              mode?: "direct" | "streamed";
-            };
-          }) => void)
-        | undefined;
-      let resolveStart: ((value: unknown) => void) | undefined;
-
-      listenMock.mockImplementation(async (cb) => {
-        handler = cb;
-        return vi.fn();
-      });
-
-      startTranscriptionMock.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            resolveStart = resolve;
-          }),
-      );
-
-      const runPromise = runBatchSession(
-        () => ({
-          batch: {},
-          batchPreview: {},
-          batchPersist: {},
-          handleBatchStarted,
-          handleBatchRecovered: vi.fn(),
-          handleBatchResponse,
-          handleBatchCompleted,
-          clearBatchPersist,
-          clearBatchSession,
-          handleBatchResponseStreamed,
-          handleBatchFailed,
-          handleBatchStopped,
-          updateBatchProgress,
-          setBatchPersist,
-        }),
-        "session-1",
-        {
-          session_id: "session-1",
-          provider: "deepgram",
-          file_path: "/tmp/session.wav",
-          base_url: "",
-          api_key: "",
-        },
-      );
-
-      await Promise.resolve();
-      await Promise.resolve();
-
-      handler?.({
-        payload: {
-          type: "started",
-          session_id: "session-1",
-        },
-      });
-
-      expect(handleBatchStarted).toHaveBeenCalledTimes(1);
-      expect(updateBatchProgress).toHaveBeenCalledWith("session-1", 0.06);
-
-      handler?.({
-        payload: {
-          type: "completed",
-          session_id: "session-1",
-          mode: "direct",
-          response: {
-            metadata: null,
-            results: { channels: [] },
-          },
-        },
-      });
-      resolveStart?.({ status: "ok", data: null });
-
-      await runPromise;
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test("resolves from the completed event and persists the response", async () => {
-    const handleBatchStarted = vi.fn();
-    const handleBatchResponse = vi.fn();
-    const handleBatchCompleted = vi.fn();
-    const clearBatchPersist = vi.fn();
-    const clearBatchSession = vi.fn();
-    const handleBatchResponseStreamed = vi.fn();
-    const handleBatchFailed = vi.fn();
-    const handleBatchStopped = vi.fn();
-    const updateBatchProgress = vi.fn();
-    const setBatchPersist = vi.fn();
-
-    let handler:
-      | ((event: {
-          payload: {
-            type: string;
-            session_id: string;
-            response?: unknown;
-            mode?: "direct" | "streamed";
-          };
-        }) => void)
-      | undefined;
-
-    listenMock.mockImplementation(async (cb) => {
-      handler = cb;
-      return vi.fn();
+  test("a recovered run takes the result that was kept for it", async () => {
+    listenMock.mockResolvedValue(vi.fn());
+    startTranscriptionMock.mockResolvedValue({
+      status: "ok",
+      data: { type: "completed", result },
+    });
+    const store = makeStore({
+      batch: { "session-1": { percentage: 1, recovered: true } },
     });
 
-    startTranscriptionMock.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          queueMicrotask(() => {
-            handler?.({
-              payload: {
-                type: "completed",
-                session_id: "session-1",
-                mode: "streamed",
-                response: {
-                  metadata: null,
-                  results: { channels: [] },
-                },
-              },
-            });
-            resolve({
-              status: "ok",
-              data: null,
-            });
-          });
-        }),
-    );
+    await runBatchSession(() => store, "session-1", params);
 
-    await runBatchSession(
-      () => ({
-        batch: {},
-        batchPreview: {},
-        batchPersist: {},
-        handleBatchStarted,
-        handleBatchRecovered: vi.fn(),
-        handleBatchResponse,
-        handleBatchCompleted,
-        clearBatchPersist,
-        clearBatchSession,
-        handleBatchResponseStreamed,
-        handleBatchFailed,
-        handleBatchStopped,
-        updateBatchProgress,
-        setBatchPersist,
-      }),
-      "session-1",
-      {
-        session_id: "session-1",
-        provider: "deepgram",
-        file_path: "/tmp/session.wav",
-        base_url: "",
-        api_key: "",
-      },
-    );
-
-    expect(handleBatchStarted).toHaveBeenCalledWith("session-1", undefined);
-    expect(handleBatchResponse).toHaveBeenCalledWith("session-1", {
-      metadata: null,
-      results: { channels: [] },
-    });
-    expect(clearBatchPersist).toHaveBeenCalledWith("session-1");
-    expect(clearBatchSession).toHaveBeenCalledWith("session-1");
-    expect(handleBatchFailed).not.toHaveBeenCalled();
-    expect(handleBatchResponseStreamed).not.toHaveBeenCalled();
-    expect(showNotificationMock).not.toHaveBeenCalled();
-  });
-
-  test("marks response processing failures after completion as terminal", async () => {
-    const processingError = new Error("database is locked");
-    const handleBatchStarted = vi.fn();
-    const handleBatchResponse = vi.fn(() => {
-      throw processingError;
-    });
-    const handleBatchCompleted = vi.fn();
-    const clearBatchPersist = vi.fn();
-    const clearBatchSession = vi.fn();
-    const handleBatchResponseStreamed = vi.fn();
-    const handleBatchFailed = vi.fn();
-    const handleBatchStopped = vi.fn();
-    const updateBatchProgress = vi.fn();
-    const setBatchPersist = vi.fn();
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-
-    let handler:
-      | ((event: {
-          payload: {
-            type: string;
-            session_id: string;
-            response?: unknown;
-            mode?: "direct" | "streamed";
-          };
-        }) => void)
-      | undefined;
-
-    listenMock.mockImplementation(async (cb) => {
-      handler = cb;
-      return vi.fn();
-    });
-
-    startTranscriptionMock.mockImplementation(async () => {
-      queueMicrotask(() => {
-        handler?.({
-          payload: {
-            type: "completed",
-            session_id: "session-1",
-            mode: "direct",
-            response: {
-              metadata: null,
-              results: { channels: [] },
-            },
-          },
-        });
-      });
-      return { status: "ok", data: null };
-    });
-
-    const run = runBatchSession(
-      () => ({
-        batch: {},
-        batchPreview: {},
-        batchPersist: {},
-        handleBatchStarted,
-        handleBatchRecovered: vi.fn(),
-        handleBatchResponse,
-        handleBatchCompleted,
-        clearBatchPersist,
-        clearBatchSession,
-        handleBatchResponseStreamed,
-        handleBatchFailed,
-        handleBatchStopped,
-        updateBatchProgress,
-        setBatchPersist,
-      }),
-      "session-1",
-      {
-        session_id: "session-1",
-        provider: "deepgram",
-        file_path: "/tmp/session.wav",
-        base_url: "https://api.deepgram.com/v1",
-        api_key: "test-key",
-      },
-    );
-
-    await expect(run).rejects.toMatchObject({
-      name: BatchResponseProcessingError.name,
-      cause: processingError,
-    });
-    expect(startTranscriptionMock).toHaveBeenCalledOnce();
-    expect(handleBatchFailed).toHaveBeenCalledWith(
-      "session-1",
-      "database is locked",
-    );
-    expect(clearBatchPersist).toHaveBeenCalledWith("session-1");
-    expect(clearBatchSession).not.toHaveBeenCalled();
-    consoleError.mockRestore();
+    expect(startTranscriptionMock).toHaveBeenCalledWith(params, true);
+    expect(store.handleBatchResult).toHaveBeenCalledWith("session-1", result);
   });
 
   test.each([
     { notifyOnCompletion: undefined, expectedSounds: 1 },
     { notifyOnCompletion: false, expectedSounds: 0 },
   ])(
-    "plays $expectedSounds completion sounds without a notification or Dock bounce when notifyOnCompletion is $notifyOnCompletion",
+    "plays $expectedSounds completion sounds when notifyOnCompletion is $notifyOnCompletion",
     async ({ notifyOnCompletion, expectedSounds }) => {
-      isFocusedMock.mockResolvedValue(false);
-
-      const handleBatchStarted = vi.fn();
-      const handleBatchResponse = vi.fn();
-      const handleBatchCompleted = vi.fn();
-      const clearBatchPersist = vi.fn();
-      const clearBatchSession = vi.fn();
-      const handleBatchResponseStreamed = vi.fn();
-      const handleBatchFailed = vi.fn();
-      const handleBatchStopped = vi.fn();
-      const updateBatchProgress = vi.fn();
-      const setBatchPersist = vi.fn();
-
-      let handler:
-        | ((event: {
-            payload: {
-              type: string;
-              session_id: string;
-              response?: unknown;
-              mode?: "direct" | "streamed";
-            };
-          }) => void)
-        | undefined;
-
-      listenMock.mockImplementation(async (cb) => {
-        handler = cb;
-        return vi.fn();
+      mockJob([{ type: "completed", result }]);
+      await runBatchSession(() => makeStore(), "session-1", params, {
+        notifyOnCompletion,
       });
-
-      startTranscriptionMock.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            queueMicrotask(() => {
-              handler?.({
-                payload: {
-                  type: "completed",
-                  session_id: "session-1",
-                  mode: "streamed",
-                  response: {
-                    metadata: null,
-                    results: { channels: [] },
-                  },
-                },
-              });
-              resolve({
-                status: "ok",
-                data: null,
-              });
-            });
-          }),
-      );
-
-      await runBatchSession(
-        () => ({
-          batch: {},
-          batchPreview: {},
-          batchPersist: {},
-          handleBatchStarted,
-          handleBatchRecovered: vi.fn(),
-          handleBatchResponse,
-          handleBatchCompleted,
-          clearBatchPersist,
-          clearBatchSession,
-          handleBatchResponseStreamed,
-          handleBatchFailed,
-          handleBatchStopped,
-          updateBatchProgress,
-          setBatchPersist,
-        }),
-        "session-1",
-        {
-          session_id: "session-1",
-          provider: "deepgram",
-          file_path: "/tmp/session.wav",
-          base_url: "",
-          api_key: "",
-        },
-        { notifyOnCompletion },
-      );
-
-      expect(showNotificationMock).not.toHaveBeenCalled();
-      expect(requestAppAttentionMock).not.toHaveBeenCalled();
       expect(playCompletionSoundMock).toHaveBeenCalledTimes(expectedSounds);
     },
   );
 
-  test("forwards streamed progress events before completion", async () => {
-    const handleBatchStarted = vi.fn();
-    const handleBatchResponse = vi.fn();
-    const handleBatchCompleted = vi.fn();
-    const clearBatchPersist = vi.fn();
-    const clearBatchSession = vi.fn();
-    const handleBatchResponseStreamed = vi.fn();
-    const handleBatchFailed = vi.fn();
-    const handleBatchStopped = vi.fn();
-    const updateBatchProgress = vi.fn();
-    const setBatchPersist = vi.fn();
-
-    let handler:
-      | ((event: {
-          payload: {
-            type: string;
-            session_id: string;
-            event?: unknown;
-            response?: unknown;
-            mode?: "direct" | "streamed";
-          };
-        }) => void)
-      | undefined;
-
-    listenMock.mockImplementation(async (cb) => {
-      handler = cb;
-      return vi.fn();
-    });
-
-    const progressEvent = {
-      type: "progress" as const,
-      percentage: 0.42,
-      partial_text: "hello there",
-    };
-
-    startTranscriptionMock.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          queueMicrotask(() => {
-            handler?.({
-              payload: {
-                type: "progress",
-                session_id: "session-1",
-                event: progressEvent,
-              },
-            });
-            handler?.({
-              payload: {
-                type: "completed",
-                session_id: "session-1",
-                mode: "streamed",
-                response: {
-                  metadata: null,
-                  results: { channels: [] },
-                },
-              },
-            });
-            resolve({
-              status: "ok",
-              data: null,
-            });
-          });
+  test.each([true, false])(
+    "a result that can't be kept is terminal (empty=%s)",
+    async (empty) => {
+      mockJob([{ type: "completed", result }]);
+      const processingError = new Error("disk full");
+      const store = makeStore({
+        handleBatchResult: vi.fn(() => {
+          if (empty) return false;
+          throw processingError;
         }),
-    );
-
-    await runBatchSession(
-      () => ({
-        batch: {},
-        batchPreview: {},
-        batchPersist: {},
-        handleBatchStarted,
-        handleBatchRecovered: vi.fn(),
-        handleBatchResponse,
-        handleBatchCompleted,
-        clearBatchPersist,
-        clearBatchSession,
-        handleBatchResponseStreamed,
-        handleBatchFailed,
-        handleBatchStopped,
-        updateBatchProgress,
-        setBatchPersist,
-      }),
-      "session-1",
-      {
-        session_id: "session-1",
-        provider: "deepgram",
-        file_path: "/tmp/session.wav",
-        base_url: "",
-        api_key: "",
-      },
-    );
-
-    expect(handleBatchResponseStreamed).toHaveBeenCalledWith(
-      "session-1",
-      progressEvent,
-    );
-    expect(handleBatchResponse).toHaveBeenCalledWith("session-1", {
-      metadata: null,
-      results: { channels: [] },
-    });
-    expect(handleBatchFailed).not.toHaveBeenCalled();
-  });
-
-  test.each([
-    { recovery: false, empty: true },
-    { recovery: true, empty: true },
-    { recovery: false, empty: false },
-    { recovery: true, empty: false },
-  ])(
-    "classifies persist failures (recovery=$recovery, empty=$empty)",
-    async ({ recovery, empty }) => {
-      const message = empty ? EMPTY_BATCH_TRANSCRIPT_ERROR : "disk full";
-      const handleBatchStarted = vi.fn();
-      const handleBatchResponse = vi.fn(() => {
-        if (empty) return false;
-        throw new Error(message);
-      });
-      const handleBatchCompleted = vi.fn();
-      const clearBatchPersist = vi.fn();
-      const clearBatchSession = vi.fn();
-      const handleBatchResponseStreamed = vi.fn();
-      const handleBatchFailed = vi.fn();
-      const handleBatchStopped = vi.fn();
-      const updateBatchProgress = vi.fn();
-      const setBatchPersist = vi.fn();
-
-      let handler:
-        | ((event: {
-            payload: {
-              type: string;
-              session_id: string;
-              response?: unknown;
-              mode?: "direct" | "streamed";
-            };
-          }) => void)
-        | undefined;
-
-      listenMock.mockImplementation(async (cb) => {
-        handler = cb;
-        return vi.fn();
-      });
-
-      startTranscriptionMock.mockImplementation(async () => {
-        queueMicrotask(() => {
-          handler?.({
-            payload: {
-              type: "completed",
-              session_id: "session-1",
-              mode: "direct",
-              response: {
-                metadata: null,
-                results: { channels: [] },
-              },
-            },
-          });
-        });
-
-        return {
-          status: "ok",
-          data: null,
-        };
       });
 
       await expect(
-        runBatchSession(
-          () => ({
-            batch: {},
-            batchPreview: {},
-            batchPersist: {},
-            handleBatchStarted,
-            handleBatchRecovered: vi.fn(),
-            handleBatchResponse,
-            handleBatchCompleted,
-            clearBatchPersist,
-            clearBatchSession,
-            handleBatchResponseStreamed,
-            handleBatchFailed,
-            handleBatchStopped,
-            updateBatchProgress,
-            setBatchPersist,
-          }),
-          "session-1",
-          {
-            session_id: "session-1",
-            provider: "deepgram",
-            file_path: "/tmp/session.wav",
-            base_url: "",
-            api_key: "",
-          },
-          { recovery },
-        ),
-      ).rejects.toThrow(
-        empty ? EMPTY_BATCH_TRANSCRIPT_ERROR : BatchResponseProcessingError,
+        runBatchSession(() => store, "session-1", params),
+      ).rejects.toMatchObject(
+        empty
+          ? { message: EMPTY_BATCH_TRANSCRIPT_ERROR }
+          : {
+              name: BatchResponseProcessingError.name,
+              cause: processingError,
+            },
       );
 
-      expect(handleBatchFailed).toHaveBeenCalledWith("session-1", message);
-      expect(clearBatchPersist).toHaveBeenCalledWith("session-1");
-      expect(clearBatchSession).not.toHaveBeenCalled();
+      expect(store.handleBatchFailed).toHaveBeenCalledWith(
+        "session-1",
+        empty ? EMPTY_BATCH_TRANSCRIPT_ERROR : "disk full",
+      );
+      expect(store.clearBatchPersist).toHaveBeenCalledWith("session-1");
+      expect(store.clearBatchSession).not.toHaveBeenCalled();
     },
   );
 
   test("rejects when the transcription is stopped", async () => {
-    const handleBatchStarted = vi.fn();
-    const handleBatchResponse = vi.fn();
-    const handleBatchCompleted = vi.fn();
-    const clearBatchPersist = vi.fn();
-    const clearBatchSession = vi.fn();
-    const handleBatchResponseStreamed = vi.fn();
-    const handleBatchFailed = vi.fn();
-    const handleBatchStopped = vi.fn();
-    const updateBatchProgress = vi.fn();
-    const setBatchPersist = vi.fn();
-
-    let handler:
-      | ((event: {
-          payload:
-            | { type: "started"; session_id: string }
-            | { type: "stopped"; session_id: string };
-        }) => void)
-      | undefined;
-
-    listenMock.mockImplementation(async (cb) => {
-      handler = cb;
-      return vi.fn();
-    });
-
-    startTranscriptionMock.mockImplementation(async () => {
-      queueMicrotask(() => {
-        handler?.({
-          payload: {
-            type: "stopped",
-            session_id: "session-1",
-          },
-        });
-      });
-
-      return { status: "ok", data: null };
-    });
+    mockJob([{ type: "stopped" }]);
+    const store = makeStore();
 
     await expect(
-      runBatchSession(
-        () => ({
-          batch: {},
-          batchPreview: {},
-          batchPersist: {},
-          handleBatchStarted,
-          handleBatchRecovered: vi.fn(),
-          handleBatchResponse,
-          handleBatchCompleted,
-          clearBatchPersist,
-          clearBatchSession,
-          handleBatchResponseStreamed,
-          handleBatchFailed,
-          handleBatchStopped,
-          updateBatchProgress,
-          setBatchPersist,
-        }),
-        "session-1",
-        {
-          session_id: "session-1",
-          provider: "deepgram",
-          file_path: "/tmp/session.wav",
-          base_url: "",
-          api_key: "",
-        },
-      ),
+      runBatchSession(() => store, "session-1", params),
     ).rejects.toThrow("Transcription stopped.");
 
-    expect(handleBatchStopped).toHaveBeenCalledWith("session-1");
-    expect(handleBatchFailed).not.toHaveBeenCalled();
-    expect(clearBatchSession).not.toHaveBeenCalled();
+    expect(store.handleBatchStopped).toHaveBeenCalledWith("session-1");
+    expect(store.handleBatchFailed).not.toHaveBeenCalled();
+    expect(store.clearBatchSession).not.toHaveBeenCalled();
   });
 
   test.each(["timed_out", "direct_request_failed"] as const)(
-    "reports recovery provider failure %s",
+    "reports provider failure %s",
     async (code) => {
-      const handleBatchStarted = vi.fn();
-      const handleBatchResponse = vi.fn();
-      const handleBatchCompleted = vi.fn();
-      const clearBatchPersist = vi.fn();
-      const clearBatchSession = vi.fn();
-      const handleBatchResponseStreamed = vi.fn();
-      const handleBatchFailed = vi.fn();
-      const handleBatchStopped = vi.fn();
-      const updateBatchProgress = vi.fn();
-      const setBatchPersist = vi.fn();
-
-      let handler:
-        | ((event: {
-            payload:
-              | {
-                  type: "failed";
-                  session_id: string;
-                  code: "timed_out" | "direct_request_failed";
-                  error: string;
-                }
-              | { type: "started"; session_id: string };
-          }) => void)
-        | undefined;
-
-      listenMock.mockImplementation(async (cb) => {
-        handler = cb;
-        return vi.fn();
-      });
-
-      startTranscriptionMock.mockImplementation(async () => {
-        queueMicrotask(() => {
-          handler?.({
-            payload: {
-              type: "failed",
-              session_id: "session-1",
-              code,
-              error:
-                "Transcription timed out after 60 seconds without progress.",
-            },
-          });
-        });
-
-        return { status: "ok", data: null };
-      });
+      mockJob([{ type: "failed", code, error: "no progress" }]);
+      const store = makeStore();
 
       await expect(
-        runBatchSession(
-          () => ({
-            batch: {},
-            batchPreview: {},
-            batchPersist: {},
-            handleBatchStarted,
-            handleBatchRecovered: vi.fn(),
-            handleBatchResponse,
-            handleBatchCompleted,
-            clearBatchPersist,
-            clearBatchSession,
-            handleBatchResponseStreamed,
-            handleBatchFailed,
-            handleBatchStopped,
-            updateBatchProgress,
-            setBatchPersist,
-          }),
-          "session-1",
-          {
-            session_id: "session-1",
-            provider: "deepgram",
-            file_path: "/tmp/session.wav",
-            base_url: "",
-            api_key: "",
-          },
-          { recovery: true },
-        ),
-      ).rejects.toBe(
-        "Transcription timed out after 60 seconds without progress.",
-      );
+        runBatchSession(() => store, "session-1", params),
+      ).rejects.toBe("no progress");
 
-      expect(handleBatchFailed).toHaveBeenCalledWith(
+      expect(store.handleBatchFailed).toHaveBeenCalledWith(
         "session-1",
-        "Transcription timed out after 60 seconds without progress.",
+        "no progress",
         code === "timed_out" ? "timed_out" : "failed",
         code,
       );
-      expect(handleBatchStopped).not.toHaveBeenCalled();
     },
   );
+
+  test("reports a start Rust refuses", async () => {
+    listenMock.mockResolvedValue(vi.fn());
+    startTranscriptionMock.mockResolvedValue({
+      status: "error",
+      error: "batch error: session already running",
+    });
+    const store = makeStore();
+
+    await expect(
+      runBatchSession(() => store, "session-1", params),
+    ).rejects.toBe("batch error: session already running");
+    expect(store.handleBatchFailed).toHaveBeenCalled();
+  });
 });
 
 describe("batch recovery after reload", () => {
-  const makeStore = (overrides: Record<string, unknown> = {}) => ({
-    batch: {} as Record<string, { percentage: number; recovered?: boolean }>,
-    batchPreview: {},
-    batchPersist: {},
-    handleBatchStarted: vi.fn(),
-    handleBatchRecovered: vi.fn(),
-    handleBatchResponse: vi.fn(() => true),
-    handleBatchCompleted: vi.fn(),
-    clearBatchPersist: vi.fn(),
-    clearBatchSession: vi.fn(),
-    handleBatchResponseStreamed: vi.fn(),
-    handleBatchFailed: vi.fn(),
-    handleBatchStopped: vi.fn(),
-    updateBatchProgress: vi.fn(),
-    setBatchPersist: vi.fn(),
-    ...overrides,
-  });
-
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  test("adopts a Rust batch that is still running for the same file", async () => {
-    let emit!: (event: { payload: unknown }) => void;
-    listenMock.mockImplementation(async (handler) => {
-      emit = handler;
-      return vi.fn();
-    });
-    startTranscriptionMock.mockResolvedValue({
-      status: "error",
-      error: "batch error: session already running",
-    });
-    listTranscriptionSessionsMock.mockImplementation(async () => {
-      queueMicrotask(() =>
-        emit({
-          payload: {
-            type: "completed",
-            session_id: "session-1",
-            mode: "direct",
-            response: { metadata: {}, results: { channels: [] } },
-          },
-        }),
-      );
-      return {
-        status: "ok",
-        data: [
-          {
-            session_id: "session-1",
-            file_path: "/tmp/session.wav",
-            provider: "soniqo",
-            model: null,
-            started_at_ms: Date.now() - 5_000,
-          },
-        ],
-      };
-    });
-    const store = makeStore();
-
-    await runBatchSession(
-      () => store,
-      "session-1",
-      {
-        session_id: "session-1",
-        provider: "soniqo",
-        file_path: "/tmp/session.wav",
-        base_url: "",
-        api_key: "",
-      },
-      { notifyOnCompletion: false },
-    );
-
-    expect(store.handleBatchResponse).toHaveBeenCalledOnce();
-    expect(store.handleBatchFailed).not.toHaveBeenCalled();
-  });
-
-  test("replays a result Rust kept for a recovered batch without restarting it", async () => {
-    listenMock.mockResolvedValue(vi.fn());
-    const response = { metadata: {}, results: { channels: [] } };
-    listTranscriptionSessionsMock.mockResolvedValue({
-      status: "ok",
-      data: [
-        {
-          session_id: "session-1",
-          file_path: "/tmp/session.wav",
-          provider: "soniqo",
-          model: null,
-          started_at_ms: 0,
-          resume_context: null,
-          completed: true,
-        },
-      ],
-    });
-    getCompletedTranscriptionMock.mockResolvedValue({
-      status: "ok",
-      data: { session_id: "session-1", response },
-    });
-    acknowledgeCompletedTranscriptionMock.mockResolvedValue({
-      status: "ok",
-      data: null,
-    });
-    const store = makeStore({
-      batch: { "session-1": { percentage: 1, recovered: true } },
-    });
-
-    await runBatchSession(
-      () => store,
-      "session-1",
-      {
-        session_id: "session-1",
-        provider: "soniqo",
-        file_path: "/tmp/session.wav",
-        base_url: "",
-        api_key: "",
-      },
-      { notifyOnCompletion: false },
-    );
-
-    expect(startTranscriptionMock).not.toHaveBeenCalled();
-    expect(store.handleBatchResponse).toHaveBeenCalledWith(
-      "session-1",
-      response,
-    );
-    expect(acknowledgeCompletedTranscriptionMock).not.toHaveBeenCalled();
-  });
-
-  test("waits for a running recovered batch instead of restarting it", async () => {
-    let emit!: (event: { payload: unknown }) => void;
-    listenMock.mockImplementation(async (handler) => {
-      emit = handler;
-      return vi.fn();
-    });
-    const response = { metadata: {}, results: { channels: [] } };
-    listTranscriptionSessionsMock.mockImplementation(async () => {
-      queueMicrotask(() =>
-        emit({
-          payload: { type: "completed", session_id: "session-1", response },
-        }),
-      );
-      return {
-        status: "ok",
-        data: [
-          {
-            session_id: "session-1",
-            file_path: "/tmp/session.wav",
-            provider: "soniqo",
-            model: null,
-            started_at_ms: 0,
-            resume_context: null,
-            completed: false,
-          },
-        ],
-      };
-    });
-    const store = makeStore({
-      batch: { "session-1": { percentage: 0.5, recovered: true } },
-    });
-
-    await runBatchSession(
-      () => store,
-      "session-1",
-      {
-        session_id: "session-1",
-        provider: "soniqo",
-        file_path: "/tmp/session.wav",
-        base_url: "",
-        api_key: "",
-      },
-      { notifyOnCompletion: false },
-    );
-
-    expect(startTranscriptionMock).not.toHaveBeenCalled();
-    expect(store.handleBatchResponse).toHaveBeenCalledWith(
-      "session-1",
-      response,
-    );
-  });
-
-  test("does not adopt a running batch for a different file", async () => {
-    listenMock.mockResolvedValue(vi.fn());
-    startTranscriptionMock.mockResolvedValue({
-      status: "error",
-      error: "batch error: session already running",
-    });
-    listTranscriptionSessionsMock.mockResolvedValue({
-      status: "ok",
-      data: [
-        {
-          session_id: "session-1",
-          file_path: "/tmp/other.wav",
-          provider: "soniqo",
-          model: null,
-          started_at_ms: 0,
-        },
-      ],
-    });
-    const store = makeStore();
-
-    await expect(
-      runBatchSession(
-        () => store,
-        "session-1",
-        {
-          session_id: "session-1",
-          provider: "soniqo",
-          file_path: "/tmp/session.wav",
-          base_url: "",
-          api_key: "",
-        },
-        { notifyOnCompletion: false },
-      ),
-    ).rejects.toBe("batch error: session already running");
-  });
-
-  test("does not adopt a running batch started with a different provider", async () => {
-    listenMock.mockResolvedValue(vi.fn());
-    startTranscriptionMock.mockResolvedValue({
-      status: "error",
-      error: "batch error: session already running",
-    });
-    listTranscriptionSessionsMock.mockResolvedValue({
-      status: "ok",
-      data: [
-        {
-          session_id: "session-1",
-          file_path: "/tmp/session.wav",
-          provider: "deepgram",
-          model: "nova-3",
-          started_at_ms: 0,
-        },
-      ],
-    });
-    const store = makeStore();
-
-    await expect(
-      runBatchSession(
-        () => store,
-        "session-1",
-        {
-          session_id: "session-1",
-          provider: "soniqo",
-          file_path: "/tmp/session.wav",
-          base_url: "",
-          api_key: "",
-        },
-        { notifyOnCompletion: false },
-      ),
-    ).rejects.toBe("batch error: session already running");
   });
 
   test("does not recover a batch that finished while sessions were listed", async () => {
@@ -1420,8 +413,7 @@ describe("batch recovery after reload", () => {
       payload: {
         type: "completed",
         session_id: "running",
-        mode: "direct",
-        response: { metadata: {}, results: { channels: [] } },
+        result,
       },
     });
 

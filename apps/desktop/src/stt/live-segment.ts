@@ -17,28 +17,6 @@ export enum ChannelProfile {
   MixedCapture = 2,
 }
 
-export type WordLike = {
-  text: string;
-  start_ms: number;
-  end_ms: number;
-  channel: ChannelProfile;
-  metadata?: TranscriptWordMetadata | null;
-};
-
-type SpeakerHintData =
-  | {
-      type: "provider_speaker_index";
-      speaker_index: number;
-      provider?: string;
-      channel?: number;
-    }
-  | { type: "user_speaker_assignment"; human_id: string };
-
-export type RuntimeSpeakerHint = {
-  wordIndex: number;
-  data: SpeakerHintData;
-};
-
 export type RenderLabelContext = {
   getSelfHumanId: () => string | undefined;
   getHumanName: (id: string) => string | undefined;

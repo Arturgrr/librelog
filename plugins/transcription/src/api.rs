@@ -292,10 +292,29 @@ pub struct TranscriptionSession {
     pub completed: bool,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
-pub struct CompletedTranscription {
-    pub session_id: String,
-    pub response: owhisper_interface::batch::Response,
+/// What a finished transcription gives the transcript; no words when nothing was said.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, specta::Type)]
+pub struct TranscriptionResult {
+    pub words: Vec<anlg_transcript::BatchTranscriptWord>,
+    /// The language most of the words were heard in, when the model says.
+    pub language: Option<String>,
+    /// Why the step that tells speakers apart failed: the words are kept, but everyone on each
+    /// side is one speaker.
+    pub speaker_separation_error: Option<String>,
+}
+
+/// How a transcription that was asked for goes on.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TranscriptionStart {
+    Started,
+    /// The same one is already running, for a window that was closed or reloaded since: its
+    /// events tell how it ends.
+    Following,
+    /// The same one had finished with nobody there to take the result.
+    Completed {
+        result: TranscriptionResult,
+    },
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -313,13 +332,13 @@ pub enum TranscriptionEvent {
     #[serde(rename = "progress")]
     Progress {
         session_id: String,
-        event: owhisper_interface::batch_stream::BatchStreamEvent,
+        /// From 0 to 1; estimated from the time it takes when the provider tells nothing.
+        percentage: f64,
     },
     #[serde(rename = "completed")]
     Completed {
         session_id: String,
-        response: owhisper_interface::batch::Response,
-        mode: TranscriptionRunMode,
+        result: TranscriptionResult,
     },
     #[serde(rename = "stopped")]
     Stopped { session_id: String },
@@ -515,38 +534,6 @@ impl From<listener2::BatchRunOutput> for TranscriptionOutput {
             session_id: value.session_id,
             mode: value.mode,
             response: value.response,
-        }
-    }
-}
-
-impl From<listener2::BatchEvent> for TranscriptionEvent {
-    fn from(value: listener2::BatchEvent) -> Self {
-        match value {
-            listener2::BatchEvent::BatchStarted { session_id } => Self::Started { session_id },
-            listener2::BatchEvent::BatchCompleted { .. } => {
-                unreachable!("batch completed is represented by transcription completed")
-            }
-            listener2::BatchEvent::BatchResponse {
-                session_id,
-                response,
-                mode,
-            } => Self::Completed {
-                session_id,
-                response,
-                mode,
-            },
-            listener2::BatchEvent::BatchResponseStreamed { session_id, event } => {
-                Self::Progress { session_id, event }
-            }
-            listener2::BatchEvent::BatchFailed {
-                session_id,
-                code,
-                error,
-            } => Self::Failed {
-                session_id,
-                code,
-                error,
-            },
         }
     }
 }

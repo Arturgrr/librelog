@@ -53,7 +53,7 @@ import {
 } from "./hud-position";
 import { InputChannels } from "./input-channels";
 import { InsertionOptions } from "./insertion-options";
-import { reportedLanguage, useLanguageSuggestion } from "./language-suggestion";
+import { useLanguageSuggestion } from "./language-suggestion";
 import {
   rankDictationKeywords,
   readDictationField,
@@ -1603,8 +1603,8 @@ function ActiveDictation() {
             languages: current.current.chosen
               ? [current.current.chosen]
               : undefined,
-            handlePersist: (words) => {
-              reported = reportedLanguage(words);
+            handlePersist: (words, language) => {
+              reported = language;
               text = words
                 .slice()
                 .sort((a, b) => a.start_ms - b.start_ms)

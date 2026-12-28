@@ -642,64 +642,33 @@ export const useRunBatch = (
 
       const persist =
         handlePersist ??
-        ((words, hints, persistOptions) => {
-          if (words.length === 0) {
-            return;
-          }
-
-          const newWords: WordWithId[] = [];
-          const newWordIds: string[] = [];
-
-          words.forEach((word) => {
+        ((words) => {
+          transcriptId ??= id();
+          stagedWords = [];
+          stagedHints = [];
+          for (const word of words) {
             const wordId = id();
-
-            newWords.push({
+            stagedWords.push({
               id: wordId,
               text: word.text,
               start_ms: word.start_ms,
               end_ms: word.end_ms,
               channel: word.channel,
-              metadata: word.metadata
-                ? JSON.stringify(word.metadata)
-                : undefined,
+              metadata: JSON.stringify(word.metadata),
             });
-
-            newWordIds.push(wordId);
-          });
-
-          const newHints: SpeakerHintWithId[] = [];
-
-          hints.forEach((hint) => {
-            if (hint.data.type !== "provider_speaker_index") {
-              return;
+            if (word.speaker_index != null) {
+              stagedHints.push({
+                id: id(),
+                word_id: wordId,
+                type: "provider_speaker_index",
+                value: JSON.stringify({
+                  provider: target.provider,
+                  channel: word.channel,
+                  speaker_index: word.speaker_index,
+                }),
+              });
             }
-
-            const wordId = newWordIds[hint.wordIndex];
-            const word = words[hint.wordIndex];
-
-            if (!wordId || !word) {
-              return;
-            }
-
-            newHints.push({
-              id: id(),
-              word_id: wordId,
-              type: "provider_speaker_index",
-              value: JSON.stringify({
-                provider: hint.data.provider ?? target.provider,
-                channel: hint.data.channel ?? word.channel,
-                speaker_index: hint.data.speaker_index,
-              }),
-            });
-          });
-
-          transcriptId ??= id();
-          if (persistOptions?.mode === "replace") {
-            stagedWords = [];
-            stagedHints = [];
           }
-          stagedWords.push(...newWords);
-          stagedHints.push(...newHints);
         });
 
       const jobId = options?.recovery ? `${sessionId}:recovery` : sessionId;
