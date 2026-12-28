@@ -8,6 +8,7 @@ on:
     branches:
       - main
     paths:
+      - .github/actions/install_desktop_deps/**
       - .github/workflows/native_ci.yaml
       - apps/native/**
       - apps/desktop/src/i18n/locales/**
@@ -39,6 +40,7 @@ on:
       - Cargo.toml
   pull_request:
     paths:
+      - .github/actions/install_desktop_deps/**
       - .github/workflows/native_ci.yaml
       - apps/native/**
       - apps/desktop/src/i18n/locales/**
@@ -144,5 +146,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # For the Metal toolchain, which building the on-device models takes.
+      - uses: ./.github/actions/install_desktop_deps
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo test --locked --lib
