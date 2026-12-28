@@ -21,16 +21,14 @@ import {
 } from "@anlg/ui/components/ui/select";
 
 import { setFolderDefaults, useFolderDefaults } from "./defaults";
+import { requestFolderMove, useFolderDialog } from "./dialog-state";
+import { FolderPills } from "./picker";
 import { useFolderSelection } from "./selection";
 
-import { openFolder } from "~/main/nav";
-import { renameNamedFolder, updateFolderIcon } from "~/session/folder-catalog";
+import { updateFolderIcon } from "~/session/folder-catalog";
 import { resolvedFolderIcon } from "~/session/folder-icon";
 import { folderDisplayName, normalizeFolderPath } from "~/session/folders";
 import { useFolderIcons } from "~/session/queries";
-import { useSidebarNotes } from "~/sidebar/note-filter";
-import { useTabs } from "~/store/zustand/tabs";
-import { TagRow } from "~/tags/tag-picker";
 import { useUserTemplates } from "~/templates/queries";
 import { TemplateIconPicker } from "~/templates/template-icon-picker";
 
@@ -50,14 +48,13 @@ export function EditFolderDialog({
 }) {
   const { t } = useLingui();
   const icons = useFolderIcons();
-  const { iconOverrides, setIconOverride, rekeyIconOverride } =
-    useFolderSelection();
+  const { iconOverrides, setIconOverride } = useFolderSelection();
   const defaults = useFolderDefaults(path);
   const templates = useUserTemplates();
   const initial = {
     name: folderDisplayName(path),
     icon: resolvedFolderIcon(path, icons, iconOverrides),
-    tags: defaults.tags,
+    folders: defaults.folders,
     templateId: defaults.templateId,
   };
   const save = useMutation({
@@ -70,23 +67,16 @@ export function EditFolderDialog({
       }
       await setFolderDefaults({
         path,
-        tags: value.tags,
+        folders: value.folders,
         templateId: value.templateId,
       });
-      if (`${parent}${name}` === path) return path;
-      const renamed = await renameNamedFolder(path, `${parent}${name}`);
-      rekeyIconOverride(path, renamed);
-      return renamed;
-    },
-    onSuccess: (renamed) => {
-      onClose();
-      if (
-        renamed !== path &&
-        useSidebarNotes.getState().folderFilter === path &&
-        useTabs.getState().currentTab?.type === "folders"
-      ) {
-        openFolder(renamed);
+      if (`${parent}${name}` !== path) {
+        await requestFolderMove(path, `${parent}${name}`);
       }
+    },
+    // The question about joining two folders takes this one's place.
+    onSuccess: () => {
+      if (useFolderDialog.getState().dialog?.kind !== "join") onClose();
     },
   });
   const form = useForm({
@@ -144,24 +134,26 @@ export function EditFolderDialog({
               </form.Field>
             </div>
           </div>
-          <form.Field name="tags">
+          <form.Field name="folders">
             {(field) => (
               <div className="flex flex-col gap-1.5">
                 <span className="font-medium">
-                  <Trans>Folder tags</Trans>
+                  <Trans>Also in</Trans>
                 </span>
                 <span className="text-muted-foreground text-xs">
-                  <Trans>Every new note in the folder starts with them.</Trans>
+                  <Trans>
+                    Every new note in the folder starts in these too.
+                  </Trans>
                 </span>
-                <TagRow
-                  label={t`Folder tags`}
-                  tags={field.state.value}
-                  onAdd={(tag) =>
-                    field.handleChange([...field.state.value, tag])
+                <FolderPills
+                  label={t`Also in`}
+                  folders={field.state.value}
+                  onAdd={(folder) =>
+                    field.handleChange([...field.state.value, folder])
                   }
-                  onRemove={(tag) =>
+                  onRemove={(folder) =>
                     field.handleChange(
-                      field.state.value.filter((item) => item !== tag),
+                      field.state.value.filter((item) => item !== folder),
                     )
                   }
                 />
@@ -202,11 +194,7 @@ export function EditFolderDialog({
           </form.Field>
           {save.error ? (
             <p role="alert" className="text-danger text-xs">
-              {save.error.message === "folder_target_exists" ? (
-                <Trans>There is already a folder with this name.</Trans>
-              ) : (
-                <Trans>Could not save the folder.</Trans>
-              )}
+              <Trans>Could not save the folder.</Trans>
             </p>
           ) : null}
           <DialogFooter>

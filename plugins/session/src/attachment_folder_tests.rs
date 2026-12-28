@@ -1,4 +1,5 @@
 use anlg_db_core::Db;
+use anlg_fs_sync_core::FsSyncCore;
 use sqlx::{Row, SqlitePool};
 
 use crate::attachments::{
@@ -497,11 +498,14 @@ async fn rename_folder_catalog_rewrites_exact_and_nested_paths() {
     .await
     .unwrap();
 
+    let vault = tempfile::tempdir().unwrap();
     rename_folder_catalog(
         db.pool(),
+        &FsSyncCore::new(vault.path().to_path_buf()),
         RenameFolderCatalogRequest {
             old_path: "a".to_string(),
             new_path: "b".to_string(),
+            merge: false,
         },
     )
     .await
@@ -541,6 +545,43 @@ async fn rename_folder_catalog_rewrites_exact_and_nested_paths() {
 }
 
 #[tokio::test]
+async fn a_folder_that_cannot_move_on_disk_stays_in_the_database_too() {
+    let db = test_db().await;
+    sqlx::query("INSERT INTO sessions (id, folder_path) VALUES ('s-1', 'a'), ('s-2', 'b')")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let vault = tempfile::tempdir().unwrap();
+    let note = "550e8400-e29b-41d4-a716-446655440000";
+    for folder in ["a", "b"] {
+        std::fs::create_dir_all(vault.path().join("sessions").join(folder).join(note)).unwrap();
+    }
+    let files = FsSyncCore::new(vault.path().to_path_buf());
+    let request = |merge| RenameFolderCatalogRequest {
+        old_path: "a".to_string(),
+        new_path: "b".to_string(),
+        merge,
+    };
+
+    assert_eq!(
+        rename_folder_catalog(db.pool(), &files, request(false)).await,
+        Err("folder_target_exists".to_string())
+    );
+    assert!(
+        rename_folder_catalog(db.pool(), &files, request(true))
+            .await
+            .is_err()
+    );
+
+    let paths: Vec<String> = sqlx::query_scalar("SELECT folder_path FROM sessions ORDER BY id")
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(paths, ["a", "b"]);
+    assert!(vault.path().join("sessions/a").join(note).exists());
+}
+
+#[tokio::test]
 async fn delete_folder_catalog_tombstones_nested_and_clears_sessions() {
     let db = test_db().await;
     sqlx::query(
@@ -564,8 +605,10 @@ async fn delete_folder_catalog_tombstones_nested_and_clears_sessions() {
     .await
     .unwrap();
 
+    let vault = tempfile::tempdir().unwrap();
     delete_folder_catalog(
         db.pool(),
+        &FsSyncCore::new(vault.path().to_path_buf()),
         DeleteFolderCatalogRequest {
             path: "a".to_string(),
         },
@@ -597,6 +640,45 @@ async fn delete_folder_catalog_tombstones_nested_and_clears_sessions() {
         session_paths,
         vec!["".to_string(), "".to_string(), "other".to_string()]
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn deleting_a_folder_keeps_the_directory_another_one_shares() {
+    let db = test_db().await;
+    sqlx::query("INSERT INTO folders (id, path) VALUES ('f-1', 'Work'), ('f-2', 'work')")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let vault = tempfile::tempdir().unwrap();
+    let sessions = vault.path().join("sessions");
+    let plan = sessions.join("Work/materials/plan.pdf");
+    std::fs::create_dir_all(plan.parent().unwrap()).unwrap();
+    std::fs::write(&plan, "plan").unwrap();
+    // As a disk that ignores case has it.
+    if !sessions.join("work").exists() {
+        std::os::unix::fs::symlink(sessions.join("Work"), sessions.join("work")).unwrap();
+    }
+    let files = FsSyncCore::new(vault.path().to_path_buf());
+    let delete = async |path: &str| {
+        delete_folder_catalog(
+            db.pool(),
+            &files,
+            DeleteFolderCatalogRequest {
+                path: path.to_string(),
+            },
+        )
+        .await
+        .unwrap()
+    };
+
+    delete("Work").await;
+    assert!(plan.exists());
+    let live: Vec<String> = sqlx::query_scalar("SELECT path FROM folders WHERE deleted_at IS NULL")
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(live, ["work"]);
 }
 
 #[tokio::test]

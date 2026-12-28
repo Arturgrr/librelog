@@ -27,11 +27,6 @@ const QUICK_TOGGLES = [
     description: "Show the Folders section in the sidebar.",
   },
   {
-    key: "sidebar_show_tags",
-    label: "Sidebar tags",
-    description: "Show the Tags section in the sidebar.",
-  },
-  {
     key: "show_tray_icon",
     label: "Tray icon",
     description: "Show the menu bar / system tray icon.",

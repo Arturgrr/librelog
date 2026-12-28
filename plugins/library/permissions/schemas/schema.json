@@ -379,6 +379,18 @@
           "markdownDescription": "Denies the read_app_dictations command without any pre-configured scope."
         },
         {
+          "description": "Enables the read_app_vocabulary command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-app-vocabulary",
+          "markdownDescription": "Enables the read_app_vocabulary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_app_vocabulary command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-app-vocabulary",
+          "markdownDescription": "Denies the read_app_vocabulary command without any pre-configured scope."
+        },
+        {
           "description": "Enables the read_text_replacements command without any pre-configured scope.",
           "type": "string",
           "const": "allow-read-text-replacements",
@@ -415,10 +427,10 @@
           "markdownDescription": "Denies the stop command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-backup`\n- `allow-preview-backup`\n- `allow-restore-backup`\n- `allow-stop`\n- `allow-preview-import-files`\n- `allow-preview-import-service`\n- `allow-preview-apple-notes`\n- `allow-import-previewed`\n- `allow-read-app-dictations`\n- `allow-read-text-replacements`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-backup`\n- `allow-preview-backup`\n- `allow-restore-backup`\n- `allow-stop`\n- `allow-preview-import-files`\n- `allow-preview-import-service`\n- `allow-preview-apple-notes`\n- `allow-import-previewed`\n- `allow-read-app-dictations`\n- `allow-read-app-vocabulary`\n- `allow-read-text-replacements`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-backup`\n- `allow-preview-backup`\n- `allow-restore-backup`\n- `allow-stop`\n- `allow-preview-import-files`\n- `allow-preview-import-service`\n- `allow-preview-apple-notes`\n- `allow-import-previewed`\n- `allow-read-app-dictations`\n- `allow-read-text-replacements`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-backup`\n- `allow-preview-backup`\n- `allow-restore-backup`\n- `allow-stop`\n- `allow-preview-import-files`\n- `allow-preview-import-service`\n- `allow-preview-apple-notes`\n- `allow-import-previewed`\n- `allow-read-app-dictations`\n- `allow-read-app-vocabulary`\n- `allow-read-text-replacements`"
         }
       ]
     }

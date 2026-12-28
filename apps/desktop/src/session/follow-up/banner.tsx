@@ -98,7 +98,6 @@ function PreviousMeeting({
                 selfHumanId={selfHumanId}
                 showNote={false}
                 showFolder={false}
-                showTags={false}
               />
             ))}
           </ul>

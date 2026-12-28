@@ -48,6 +48,7 @@ import { initializeSelfUpdate } from "./shared/self-update";
 import { bootstrapThemeFromSettings } from "./shared/theme/apply";
 import { AppThemeProvider } from "./shared/theme/provider";
 import type { ThemePreference } from "./shared/theme/resolve";
+import { initializeWebviewState } from "./shared/webview-state";
 import { createAITaskStore } from "./store/zustand/ai-task";
 import { listenerStore } from "./store/zustand/listener/instance";
 
@@ -154,13 +155,18 @@ async function renderApp() {
     startInteractionProfiler();
   }
 
-  await Promise.all([
+  const [restored] = await Promise.all([
+    isMainWindow && initializeWebviewState(),
     bootstrapThemeFromSettings(),
     initializeAppStoreBuild(),
     initializeManagedPolicy(),
     initializePortableCopy(),
     initializeSelfUpdate(),
   ]);
+  if (restored) {
+    window.location.reload();
+    return;
+  }
   const root = ReactDOM.createRoot(rootElement);
   root.render(
     <StrictMode>

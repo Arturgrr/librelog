@@ -4,6 +4,7 @@ mod test_fixtures;
 pub mod audio;
 pub mod error;
 pub mod folder;
+mod folder_move;
 pub mod frontmatter;
 pub mod json;
 pub mod path;
@@ -16,6 +17,7 @@ pub mod types;
 pub use runtime::*;
 
 pub use error::{Error, Result};
+pub use folder_move::{FolderMove, RenamedMaterial};
 pub use path::{build_session_dir, is_uuid, normalize_folder_path, resolve_path_inside_base};
 pub use session::find_session_dir;
 pub use types::*;
@@ -47,47 +49,6 @@ impl FsSyncCore {
         Ok(result)
     }
 
-    pub fn move_session(
-        &self,
-        session_id: &str,
-        from_folder_path: &str,
-        target_folder_path: &str,
-    ) -> Result<MoveSessionResult> {
-        let from_folder_path = normalize_folder_path(from_folder_path)?;
-        let target_folder_path = normalize_folder_path(target_folder_path)?;
-
-        if from_folder_path == target_folder_path {
-            return Err(Error::Path("session_move_noop".into()));
-        }
-
-        let source = build_session_dir(&self.sessions_dir, &from_folder_path, session_id)?;
-        if !source.exists() {
-            return Err(Error::Path("session_source_missing".into()));
-        }
-
-        let target = build_session_dir(&self.sessions_dir, &target_folder_path, session_id)?;
-        if target.exists() {
-            return Err(Error::Path("session_target_exists".into()));
-        }
-
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::rename(&source, &target)?;
-
-        tracing::info!(
-            "Moved session {} from {:?} to {:?}",
-            session_id,
-            source,
-            target
-        );
-
-        Ok(MoveSessionResult {
-            session_id: session_id.to_string(),
-            folder_id: target_folder_path,
-        })
-    }
-
     pub fn create_folder(&self, folder_path: &str) -> Result<()> {
         let folder_path = normalize_folder_path(folder_path)?;
         let folder = self.sessions_dir.join(folder_path);
@@ -99,90 +60,6 @@ impl FsSyncCore {
         std::fs::create_dir_all(&folder)?;
         tracing::info!("Created folder: {:?}", folder);
         Ok(())
-    }
-
-    pub fn rename_folder(&self, old_path: &str, new_path: &str) -> Result<RenameFolderResult> {
-        let old_path = normalize_folder_path(old_path)?;
-        let new_path = normalize_folder_path(new_path)?;
-
-        if old_path.is_empty() || new_path.is_empty() {
-            return Err(Error::Path("folder_rename_root_not_allowed".into()));
-        }
-        if old_path == new_path {
-            return Err(Error::Path("folder_rename_noop".into()));
-        }
-
-        let source = self.sessions_dir.join(&old_path);
-        let target = self.sessions_dir.join(&new_path);
-
-        if !source.exists() {
-            return Err(Error::Path("folder_source_missing".into()));
-        }
-
-        if target.exists() {
-            return Err(Error::Path("folder_target_exists".into()));
-        }
-
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-
-        std::fs::rename(&source, &target)?;
-        tracing::info!("Renamed folder from {:?} to {:?}", source, target);
-
-        let mut updates = Vec::new();
-        folder::collect_session_updates(&self.sessions_dir, &new_path, &mut updates);
-        updates.sort_by(|a, b| a.session_id.cmp(&b.session_id));
-
-        Ok(RenameFolderResult { updates })
-    }
-
-    pub fn delete_folder(&self, folder_path: &str) -> Result<()> {
-        let folder_path = normalize_folder_path(folder_path)?;
-        if folder_path.is_empty() {
-            return Err(Error::Path("folder_delete_root_not_allowed".into()));
-        }
-        let folder = self.sessions_dir.join(folder_path);
-
-        if !folder.exists() {
-            return Ok(());
-        }
-
-        if self.folder_contains_sessions(&folder)? {
-            return Err(Error::Path(
-                "Cannot delete folder containing sessions. Move or delete sessions first."
-                    .to_string(),
-            ));
-        }
-
-        std::fs::remove_dir_all(&folder)?;
-        tracing::info!("Deleted folder: {:?}", folder);
-        Ok(())
-    }
-
-    fn folder_contains_sessions(&self, folder: &PathBuf) -> Result<bool> {
-        let entries = std::fs::read_dir(folder)?;
-
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-
-            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-                continue;
-            };
-
-            if is_uuid(name) && path.join("_meta.json").exists() {
-                return Ok(true);
-            }
-
-            if !is_uuid(name) && self.folder_contains_sessions(&path)? {
-                return Ok(true);
-            }
-        }
-
-        Ok(false)
     }
 
     pub fn attachment_save(
@@ -503,197 +380,7 @@ mod tests {
     use assert_fs::prelude::*;
 
     use super::*;
-    use crate::test_fixtures::{UUID_1, UUID_2};
-
-    #[test]
-    fn move_session_to_folder() {
-        let temp = TempDir::new().unwrap();
-        temp.child("sessions")
-            .child(UUID_1)
-            .create_dir_all()
-            .unwrap();
-        temp.child("sessions")
-            .child(UUID_1)
-            .child("_meta.json")
-            .write_str("{}")
-            .unwrap();
-
-        let core = FsSyncCore::new(temp.path().to_path_buf());
-        let result = core.move_session(UUID_1, "", "work").unwrap();
-
-        temp.child("sessions")
-            .child("work")
-            .child(UUID_1)
-            .assert(predicates::path::exists());
-        assert_eq!(
-            result,
-            MoveSessionResult {
-                session_id: UUID_1.into(),
-                folder_id: "work".into(),
-            }
-        );
-    }
-
-    #[test]
-    fn move_session_to_root() {
-        let temp = TempDir::new().unwrap();
-        temp.child("sessions")
-            .child("work")
-            .child(UUID_1)
-            .create_dir_all()
-            .unwrap();
-        temp.child("sessions")
-            .child("work")
-            .child(UUID_1)
-            .child("_meta.json")
-            .write_str("{}")
-            .unwrap();
-
-        let core = FsSyncCore::new(temp.path().to_path_buf());
-        let result = core.move_session(UUID_1, "work", "").unwrap();
-
-        temp.child("sessions")
-            .child(UUID_1)
-            .assert(predicates::path::exists());
-        assert_eq!(
-            result,
-            MoveSessionResult {
-                session_id: UUID_1.into(),
-                folder_id: "".into(),
-            }
-        );
-    }
-
-    #[test]
-    fn move_session_missing_source_errors() {
-        let temp = TempDir::new().unwrap();
-        temp.child("sessions").create_dir_all().unwrap();
-
-        let core = FsSyncCore::new(temp.path().to_path_buf());
-        let result = core.move_session(UUID_1, "", "work");
-
-        assert!(matches!(result, Err(Error::Path(message)) if message == "session_source_missing"));
-    }
-
-    #[test]
-    fn move_session_existing_target_errors() {
-        let temp = TempDir::new().unwrap();
-        temp.child("sessions")
-            .child(UUID_1)
-            .create_dir_all()
-            .unwrap();
-        temp.child("sessions")
-            .child(UUID_1)
-            .child("_meta.json")
-            .write_str("{}")
-            .unwrap();
-        temp.child("sessions")
-            .child("work")
-            .child(UUID_1)
-            .create_dir_all()
-            .unwrap();
-        temp.child("sessions")
-            .child("work")
-            .child(UUID_1)
-            .child("_meta.json")
-            .write_str("{}")
-            .unwrap();
-
-        let core = FsSyncCore::new(temp.path().to_path_buf());
-        let result = core.move_session(UUID_1, "", "work");
-
-        assert!(matches!(result, Err(Error::Path(message)) if message == "session_target_exists"));
-    }
-
-    #[test]
-    fn rename_folder_target_exists_errors() {
-        let temp = TempDir::new().unwrap();
-        temp.child("sessions")
-            .child("old")
-            .create_dir_all()
-            .unwrap();
-        temp.child("sessions")
-            .child("new")
-            .create_dir_all()
-            .unwrap();
-
-        let core = FsSyncCore::new(temp.path().to_path_buf());
-        let result = core.rename_folder("old", "new");
-
-        assert!(matches!(result, Err(Error::Path(message)) if message == "folder_target_exists"));
-    }
-
-    #[test]
-    fn rename_folder_returns_updated_sessions() {
-        let temp = TempDir::new().unwrap();
-        temp.child("sessions")
-            .child("old")
-            .child(UUID_1)
-            .create_dir_all()
-            .unwrap();
-        temp.child("sessions")
-            .child("old")
-            .child(UUID_1)
-            .child("_meta.json")
-            .write_str("{}")
-            .unwrap();
-        temp.child("sessions")
-            .child("old")
-            .child("nested")
-            .child(UUID_2)
-            .create_dir_all()
-            .unwrap();
-        temp.child("sessions")
-            .child("old")
-            .child("nested")
-            .child(UUID_2)
-            .child("_meta.json")
-            .write_str("{}")
-            .unwrap();
-
-        let core = FsSyncCore::new(temp.path().to_path_buf());
-        let result = core.rename_folder("old", "new").unwrap();
-
-        assert_eq!(
-            result,
-            RenameFolderResult {
-                updates: vec![
-                    FolderSessionUpdate {
-                        session_id: UUID_1.into(),
-                        folder_id: "new".into(),
-                    },
-                    FolderSessionUpdate {
-                        session_id: UUID_2.into(),
-                        folder_id: "new/nested".into(),
-                    },
-                ],
-            }
-        );
-    }
-
-    #[test]
-    fn delete_folder_with_sessions_errors() {
-        let temp = TempDir::new().unwrap();
-        temp.child("sessions")
-            .child("work")
-            .child(UUID_1)
-            .create_dir_all()
-            .unwrap();
-        temp.child("sessions")
-            .child("work")
-            .child(UUID_1)
-            .child("_meta.json")
-            .write_str("{}")
-            .unwrap();
-
-        let core = FsSyncCore::new(temp.path().to_path_buf());
-        let result = core.delete_folder("work");
-
-        assert!(result.is_err());
-        temp.child("sessions")
-            .child("work")
-            .assert(predicates::path::exists());
-    }
+    use crate::test_fixtures::UUID_1;
 
     #[test]
     fn create_folder_rejects_traversal() {
@@ -707,35 +394,6 @@ mod tests {
             matches!(result, Err(Error::Path(message)) if message == "folder_path_traversal_not_allowed")
         );
         temp.child("outside").assert(predicates::path::missing());
-    }
-
-    #[test]
-    fn delete_folder_rejects_traversal() {
-        let temp = TempDir::new().unwrap();
-        temp.child("sessions").create_dir_all().unwrap();
-        temp.child("outside").create_dir_all().unwrap();
-        let core = FsSyncCore::new(temp.path().to_path_buf());
-
-        let result = core.delete_folder("../outside");
-
-        assert!(
-            matches!(result, Err(Error::Path(message)) if message == "folder_path_traversal_not_allowed")
-        );
-        temp.child("outside").assert(predicates::path::exists());
-    }
-
-    #[test]
-    fn delete_folder_rejects_root() {
-        let temp = TempDir::new().unwrap();
-        temp.child("sessions").create_dir_all().unwrap();
-        let core = FsSyncCore::new(temp.path().to_path_buf());
-
-        let result = core.delete_folder("");
-
-        assert!(
-            matches!(result, Err(Error::Path(message)) if message == "folder_delete_root_not_allowed")
-        );
-        temp.child("sessions").assert(predicates::path::exists());
     }
 
     #[test]

@@ -96,7 +96,7 @@ Returns `folders` sorted by path, plus `pagination`. Each folder contains `path`
 
 ### `get_meeting`
 
-Accepts required string `meeting_id`. Returns meeting metadata, including `folder_path`, the canonical memo, summaries, participants, action items, `chapters` and `highlights`. Each chapter has a `title`, a one-line `summary`, and `start_ms` on the transcript timeline; meetings recorded without live chapters return an empty list. Each highlight is a transcript moment the user marked, with `start_ms` and `end_ms` on the transcript timeline, the highlighted `text` and an optional `comment`. Transcript words are intentionally separate.
+Accepts required string `meeting_id`. Returns meeting metadata, including `folder_path` and `tags` (the other folders it is in), the canonical memo, summaries, participants, action items, `chapters` and `highlights`. Each chapter has a `title`, a one-line `summary`, and `start_ms` on the transcript timeline; meetings recorded without live chapters return an empty list. Each highlight is a transcript moment the user marked, with `start_ms` and `end_ms` on the transcript timeline, the highlighted `text` and an optional `comment`. Transcript words are intentionally separate.
 
 ### `get_meeting_transcript`
 
@@ -234,7 +234,7 @@ The result is a pending proposal. It does not change the meeting until a human a
 
 ### `list_next_steps`
 
-Lists action items from the meetings the connection reads, newest meeting first.
+Lists action items from the meetings the connection reads, newest meeting first. Each has `folders`: its meeting's, the main one first, and its own. Tasks written outside a meeting are not listed.
 
 | Parameter | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -279,7 +279,7 @@ Returns `changed` and `meeting_id`. Needs permission to control the recording, w
 
 ### `get_context`
 
-Returns everything about a `person`, a project's `folder_path` or a `tag` at once: their meetings newest first, with participants and the start of each summary, and the next steps still open. Give at least one; several narrow the result. Optional `limit` caps the meetings.
+Returns everything about a `person`, a project's `folder_path` or a `tag` (a folder too, from before tags became folders) at once: their meetings newest first, with participants and the start of each summary, and the next steps still open. Give at least one; several narrow the result. Optional `limit` caps the meetings.
 
 ### `whats_new`
 

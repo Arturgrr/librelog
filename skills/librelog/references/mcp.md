@@ -48,7 +48,7 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 
 A connection may be given a single meeting. Then `list_meetings` returns only that one, and every tool that reaches further is refused: work with that meeting and don't ask for others.
 
-The user chooses in the app which folders, tags or meetings each connection reads. When a tool answers that the connection has no access, is turned off or may not write, tell the user to change it in Settings > Agents and integrations and stop: do not read the same data through the CLI or the database instead.
+The user chooses in the app which folders or meetings each connection reads. When a tool answers that the connection has no access, is turned off or may not write, tell the user to change it in Settings > Agents and integrations and stop: do not read the same data through the CLI or the database instead.
 
 Meeting objects include `folder_path`; it is `null` for meetings outside a folder.
 

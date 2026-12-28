@@ -7,7 +7,7 @@ use anlg_hooks::{HookResult, ShellCommand, run_shell_command};
 use sqlx::SqlitePool;
 
 pub const LAST_RUN_SETTING: &str = "external_hooks_last_run";
-const DEFAULT_TIMEOUT_SECONDS: u64 = 30;
+const TIMEOUT_SETTING: &str = "hook_timeout_seconds";
 const MAX_TIMEOUT_SECONDS: u64 = 600;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -77,6 +77,13 @@ async fn meeting_title(pool: &SqlitePool, meeting_id: &str) -> Option<String> {
     .flatten()
 }
 
+fn default_timeout_seconds() -> u64 {
+    anlg_settings_core::setting(TIMEOUT_SETTING)
+        .default_value()
+        .and_then(|seconds| seconds.as_u64())
+        .unwrap_or(MAX_TIMEOUT_SECONDS)
+}
+
 /// Runs the command set for `trigger`, when hooks are on and one is set.
 pub async fn run_hook(
     pool: &SqlitePool,
@@ -92,11 +99,11 @@ pub async fn run_hook(
         .await
         .and_then(|value| value.as_str().map(str::trim).map(str::to_string))
         .filter(|command| !command.is_empty())?;
-    let timeout = setting(pool, "hook_timeout_seconds")
+    let timeout = setting(pool, TIMEOUT_SETTING)
         .await
         .and_then(|value| value.as_f64())
         .filter(|seconds| seconds.is_finite() && *seconds >= 1.0)
-        .map_or(DEFAULT_TIMEOUT_SECONDS, |seconds| {
+        .map_or_else(default_timeout_seconds, |seconds| {
             (seconds as u64).min(MAX_TIMEOUT_SECONDS)
         });
 

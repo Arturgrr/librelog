@@ -1,10 +1,6 @@
-import type { SidebarNotesGroupBy } from "./note-filter";
-
 import { normalizeFolderPath } from "~/session/folders";
 
-export function parseSessionTagNames(
-  value: string | null | undefined,
-): string[] {
+export function parseFolderList(value: string | null | undefined): string[] {
   if (!value) {
     return [];
   }
@@ -32,31 +28,15 @@ export function parseSessionTagNames(
   }
 }
 
-export function resolveSidebarItemMeta({
-  folderId,
-  tags,
-  showFolder,
-  showTags,
-  groupBy,
+/** The folders a note's row shows, its main one first. */
+export function sidebarItemFolders({
+  folder_id,
+  extra_folder_ids = [],
 }: {
-  folderId?: string | null;
-  tags?: string[] | null;
-  showFolder: boolean;
-  showTags: boolean;
-  groupBy: SidebarNotesGroupBy;
-}): { folder: string; tags: string[] } {
-  return {
-    folder:
-      showFolder && groupBy !== "folder"
-        ? (normalizeFolderPath(folderId ?? "") ?? "")
-        : "",
-    tags:
-      showTags && groupBy !== "tag"
-        ? [...new Set((tags ?? []).map((tag) => tag.trim()).filter(Boolean))]
-        : [],
-  };
-}
-
-export function formatSidebarItemTags(tags: string[]): string {
-  return tags.map((tag) => `#${tag}`).join(" ");
+  folder_id?: string | null;
+  extra_folder_ids?: string[];
+}): string[] {
+  return [normalizeFolderPath(folder_id ?? ""), ...extra_folder_ids].filter(
+    (path): path is string => Boolean(path),
+  );
 }

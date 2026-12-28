@@ -167,6 +167,9 @@ pub struct BatchSessionControl {
     pub cancellation_token: CancellationToken,
     pub last_activity_tx: tokio::sync::watch::Sender<std::time::Instant>,
     pub terminal_state: StdMutex<BatchTerminalState>,
+    /// The provider told how far it is, so nothing is estimated any more.
+    pub progress_known: std::sync::atomic::AtomicBool,
+    pub heard: listener2::HeardLanguages,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,8 +243,11 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             listener2::commands::start_transcription::<tauri::Wry>,
             listener2::commands::stop_transcription::<tauri::Wry>,
             listener2::commands::list_transcription_sessions::<tauri::Wry>,
-            listener2::commands::get_completed_transcription::<tauri::Wry>,
+            listener2::commands::transcription_conflicts::<tauri::Wry>,
             listener2::commands::acknowledge_completed_transcription::<tauri::Wry>,
+            listener::commands::plan_after_stop,
+            listener::commands::after_repair_failure,
+            listener::commands::meeting_outcome,
             listener2::commands::parse_subtitle::<tauri::Wry>,
             listener2::commands::export_to_vtt::<tauri::Wry>,
             listener2::commands::is_supported_languages_batch::<tauri::Wry>,

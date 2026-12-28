@@ -1,24 +1,21 @@
 import { create } from "zustand";
 
 export type SidebarNoteFilter = "mine";
-export type SidebarNotesGroupBy = "date" | "folder" | "tag";
-export type SidebarNotesList = "notes" | "tags";
+export type SidebarNotesGroupBy = "date" | "folder";
 type SidebarNotesSortOrder = "newest" | "oldest";
 
 type SidebarNotesState = {
   noteFilter: SidebarNoteFilter;
   folderFilter: string | null;
-  /** Only notes with this tag, or one of its subtags. */
-  tagFilter: string | null;
-  list: SidebarNotesList;
+  /** Only notes in one of these folders or their subfolders; all when empty. */
+  folders: string[];
   groupBy: SidebarNotesGroupBy;
   sortOrder: SidebarNotesSortOrder;
   setView: (
     noteFilter: SidebarNoteFilter,
     folderFilter?: string | null,
   ) => void;
-  setTagFilter: (tagFilter: string | null) => void;
-  setList: (list: SidebarNotesList) => void;
+  setFolders: (folders: string[]) => void;
   setGroupBy: (groupBy: SidebarNotesGroupBy) => void;
   setSortOrder: (sortOrder: SidebarNotesSortOrder) => void;
 };
@@ -26,8 +23,7 @@ type SidebarNotesState = {
 const defaultSidebarNotes = {
   noteFilter: "mine" as const,
   folderFilter: null,
-  tagFilter: null,
-  list: "notes" as const,
+  folders: [] as string[],
   groupBy: "date" as const,
   sortOrder: "newest" as const,
 };
@@ -39,8 +35,7 @@ export const useSidebarNotes = create<SidebarNotesState>((set) => ({
       noteFilter,
       folderFilter: folderFilter ?? null,
     }),
-  setTagFilter: (tagFilter) => set({ tagFilter }),
-  setList: (list) => set({ list }),
+  setFolders: (folders) => set({ folders }),
   setGroupBy: (groupBy) => set({ groupBy }),
   setSortOrder: (sortOrder) => set({ sortOrder }),
 }));

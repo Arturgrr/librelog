@@ -8,13 +8,7 @@ pub enum CapturePhase {
     Finalizing,
 }
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
-#[serde(rename_all = "snake_case")]
-pub enum SummaryMode {
-    Regenerate,
-    IfEmpty,
-    Refresh,
-}
+pub use anlg_meeting_runtime::SummaryMode;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

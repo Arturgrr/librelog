@@ -7,6 +7,7 @@ use std::time::UNIX_EPOCH;
 
 use chrono::DateTime;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteRow};
 use sqlx::{Connection, Row};
 
@@ -18,14 +19,38 @@ use crate::{Error, ImportedMeeting, Result, Stop, document, folder_path, languag
 pub enum LocalApp {
     WisprFlow,
     Superwhisper,
+    VoiceInk,
+    Handy,
+    OpenWhispr,
 }
 
 impl LocalApp {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::WisprFlow => "Wispr Flow",
             Self::Superwhisper => "Superwhisper",
+            Self::VoiceInk => "VoiceInk",
+            Self::Handy => "Handy",
+            Self::OpenWhispr => "OpenWhispr",
         }
+    }
+
+    /// The first of the files it may keep `name` in that is there.
+    pub(crate) fn file(self, name: &str) -> Result<PathBuf> {
+        let (parent, folders): (_, &[&str]) = match self {
+            Self::WisprFlow => (dirs::data_dir(), &["Wispr Flow"]),
+            Self::Superwhisper => (None, &[]),
+            Self::VoiceInk => (dirs::data_dir(), &["com.prakashjoshipax.VoiceInk"]),
+            Self::Handy => (dirs::data_dir(), &["com.pais.handy"]),
+            // Electron's folder, under either name the app has given itself.
+            Self::OpenWhispr => (dirs::config_dir(), &["open-whispr", "OpenWhispr"]),
+        };
+        parent
+            .into_iter()
+            .flat_map(|parent| folders.iter().map(move |folder| parent.join(folder)))
+            .map(|folder| folder.join(name))
+            .find(|path| path.is_file())
+            .ok_or(Error::NotFound(self.name()))
     }
 }
 
@@ -34,6 +59,8 @@ impl LocalApp {
 pub struct ImportedDictation {
     /// The same each time it is read, so importing again adds nothing.
     pub id: String,
+    /// The id an earlier version of Librelog may have added it with.
+    pub former_id: Option<String>,
     /// Unix milliseconds.
     pub created_at: i64,
     pub raw_text: String,
@@ -51,13 +78,7 @@ pub struct TextReplacement {
 
 pub async fn read_dictations(app: LocalApp, stop: &Stop) -> Result<Vec<ImportedDictation>> {
     match app {
-        LocalApp::WisprFlow => {
-            let database = dirs::data_dir()
-                .map(|dir| dir.join("Wispr Flow/flow.sqlite"))
-                .filter(|path| path.is_file())
-                .ok_or(Error::NotFound(app.name()))?;
-            wispr_flow(&database).await
-        }
+        LocalApp::WisprFlow => wispr_flow(&app.file("flow.sqlite")?).await,
         LocalApp::Superwhisper => {
             let folders: Vec<PathBuf> = superwhisper_folders()
                 .await
@@ -72,12 +93,15 @@ pub async fn read_dictations(app: LocalApp, stop: &Stop) -> Result<Vec<ImportedD
                 .await
                 .map_err(|error| Error::Io(std::io::Error::other(error)))?
         }
+        LocalApp::VoiceInk => voice_ink(&app.file("default.store")?).await,
+        LocalApp::Handy => handy(&app.file("history.db")?).await,
+        LocalApp::OpenWhispr => open_whispr(&app.file("transcriptions.db")?).await,
     }
 }
 
 /// https://superwhisper.com/docs/get-started/interface-history and, for a
 /// folder chosen in its settings, /docs/get-started/optimizing-with-ai
-async fn superwhisper_folders() -> Vec<PathBuf> {
+pub(crate) async fn superwhisper_folders() -> Vec<PathBuf> {
     if cfg!(windows) {
         return dirs::data_local_dir()
             .map(|dir| dir.join("com.superwhisper.app/recordings"))
@@ -135,6 +159,7 @@ fn superwhisper(folders: &[PathBuf], stop: &Stop) -> Result<Vec<ImportedDictatio
             };
             dictations.push(ImportedDictation {
                 id: format!("superwhisper-{}", entry.file_name().to_string_lossy()),
+                former_id: None,
                 created_at,
                 raw_text: raw.unwrap_or(written).to_owned(),
                 final_text: written.to_owned(),
@@ -147,45 +172,23 @@ fn superwhisper(folders: &[PathBuf], stop: &Stop) -> Result<Vec<ImportedDictatio
 }
 
 async fn wispr_flow(database: &Path) -> Result<Vec<ImportedDictation>> {
-    // Every column, so one that an older or newer version lacks is only empty.
     // Its audio and screenshots stay behind: they can be gigabytes.
     let mut copy = Copy::of(database).await?;
-    let columns: Vec<String> = sqlx::query("SELECT name FROM pragma_table_info('History')")
-        .fetch_all(&mut copy.connection)
-        .await
-        .map_err(damaged)?
-        .iter()
-        .filter_map(|row| row.try_get("name").ok())
-        .collect();
-    let wanted = [
-        "transcriptEntityId",
-        "timestamp",
-        "asrText",
-        "formattedText",
-        "editedText",
-        "app",
-        "detectedLanguage",
-        "language",
-    ];
-    let known: Vec<&str> = wanted
-        .into_iter()
-        .filter(|name| columns.iter().any(|column| column == name))
-        .collect();
-    if !["transcriptEntityId", "timestamp"]
-        .iter()
-        .all(|name| known.contains(name))
-    {
-        return Err(Error::Changed("Wispr Flow"));
-    }
-    let select = known
-        .iter()
-        .map(|name| format!("CAST(\"{name}\" AS TEXT) AS \"{name}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let rows = sqlx::query(sqlx::AssertSqlSafe(format!("SELECT {select} FROM History")))
-        .fetch_all(&mut copy.connection)
-        .await
-        .map_err(damaged)?;
+    let rows = copy
+        .rows(
+            "History",
+            &["transcriptEntityId", "timestamp"],
+            &[
+                "asrText",
+                "formattedText",
+                "editedText",
+                "app",
+                "detectedLanguage",
+                "language",
+            ],
+        )
+        .await?
+        .ok_or(Error::Changed("Wispr Flow"))?;
     copy.close().await;
 
     Ok(rows
@@ -198,11 +201,166 @@ async fn wispr_flow(database: &Path) -> Result<Vec<ImportedDictation>> {
                 .or_else(|| raw.clone())?;
             Some(ImportedDictation {
                 id: format!("wispr-flow-{}", field("transcriptEntityId")?),
+                former_id: None,
                 created_at: timestamp(&field("timestamp")?)?,
                 raw_text: raw.unwrap_or_else(|| written.clone()),
                 final_text: written,
                 app_name: field("app"),
                 language: field("detectedLanguage").or_else(|| field("language")),
+            })
+        })
+        .collect())
+}
+
+/// SwiftData's store of the model in
+/// https://github.com/Beingpax/VoiceInk/blob/main/VoiceInk/Infrastructure/Persistence/Models/Transcription.swift
+async fn voice_ink(database: &Path) -> Result<Vec<ImportedDictation>> {
+    let mut copy = Copy::of(database).await?;
+    let rows = copy
+        .rows(
+            "ZTRANSCRIPTION",
+            &["ZTEXT", "ZTIMESTAMP"],
+            &["ZRAWTEXT", "ZENHANCEDTEXT", "ZTRANSCRIPTIONSTATUS"],
+        )
+        .await?
+        .ok_or(Error::Changed("VoiceInk"))?;
+    copy.close().await;
+    Ok(rows
+        .iter()
+        .filter(|row| {
+            // One that failed holds the reason as its text.
+            field(row, "ZTRANSCRIPTIONSTATUS").is_none_or(|status| status == "completed")
+        })
+        .filter_map(|row| {
+            let text = field(row, "ZTEXT");
+            let written = field(row, "ZENHANCEDTEXT")
+                .filter(|text| !enhancement_failed(text))
+                .or_else(|| text.clone())?;
+            let heard = text.unwrap_or_else(|| written.clone());
+            let seconds: f64 = field(row, "ZTIMESTAMP")?.parse().ok()?;
+            // Whole seconds, all that VoiceInk's own CSV file keeps.
+            let created_at = (seconds.floor() as i64 + APPLE_EPOCH) * 1000;
+            Some(ImportedDictation {
+                id: csv_id(created_at, &heard),
+                former_id: misread(&heard).map(|text| csv_id(created_at, &text)),
+                created_at,
+                raw_text: field(row, "ZRAWTEXT").unwrap_or(heard),
+                final_text: written,
+                app_name: None,
+                language: None,
+            })
+        })
+        .collect())
+}
+
+/// How a completed dictation's enhanced text begins when it is only why the enhancement failed, in
+/// each language VoiceInk has: its `Transcription+History.swift` and `Localizable.xcstrings`.
+/// `import-dictations-csv.ts` has the same list.
+const ENHANCEMENT_FAILED: [&str; 5] = [
+    "enhancement failed:",
+    "verbesserung fehlgeschlagen:",
+    "échec de l'amélioration\u{a0}:",
+    "ai補正に失敗しました：",
+    "润色失败：",
+];
+
+fn enhancement_failed(text: &str) -> bool {
+    let text = text.to_lowercase();
+    ENHANCEMENT_FAILED
+        .iter()
+        .any(|start| text.starts_with(start))
+}
+
+/// Seconds from 1970 to 2001, where Apple's dates start.
+const APPLE_EPOCH: i64 = 978_307_200;
+
+/// The id `import-dictations-csv.ts` gives the same dictation, so a history
+/// that came from VoiceInk's CSV file isn't added again.
+fn csv_id(created_at: i64, heard: &str) -> String {
+    let digest: String = Sha256::digest(format!("{created_at}\n{heard}"))
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("csv-{digest}")
+}
+
+/// The text `import-dictations-csv.ts` read before 0.26 where VoiceInk's CSV file doubles the quotes
+/// of a field without putting it in quotes; `None` where it read the text itself.
+fn misread(heard: &str) -> Option<String> {
+    if !heard.contains('"') || heard.contains([',', '\n']) {
+        return None;
+    }
+    let doubled = heard.replace('"', "\"\"");
+    let rest = doubled.trim_start_matches('"');
+    // Quotes at the start passed for those around the field.
+    let quotes = ((doubled.len() - rest.len()) / 2).saturating_sub(1);
+    Some(format!("{}{rest}", "\"".repeat(quotes)).trim().to_owned())
+}
+
+/// https://github.com/cjpais/Handy/blob/main/src-tauri/src/managers/history.rs
+async fn handy(database: &Path) -> Result<Vec<ImportedDictation>> {
+    let mut copy = Copy::of(database).await?;
+    let rows = copy
+        .rows(
+            "transcription_history",
+            &["id", "timestamp", "transcription_text"],
+            &["post_processed_text", "language", "source_name"],
+        )
+        .await?
+        .ok_or(Error::Changed("Handy"))?;
+    copy.close().await;
+    Ok(rows
+        .iter()
+        // Named when it is a file that was transcribed, not a dictation.
+        .filter(|row| field(row, "source_name").is_none())
+        .filter_map(|row| {
+            let raw = field(row, "transcription_text");
+            let written = field(row, "post_processed_text").or_else(|| raw.clone())?;
+            let time = field(row, "timestamp")?;
+            Some(ImportedDictation {
+                id: format!("handy-{time}-{}", field(row, "id")?),
+                former_id: None,
+                created_at: timestamp(&time)?,
+                raw_text: raw.unwrap_or_else(|| written.clone()),
+                final_text: written,
+                app_name: None,
+                language: field(row, "language"),
+            })
+        })
+        .collect())
+}
+
+/// https://github.com/OpenWhispr/openwhispr/blob/main/src/helpers/database.js
+async fn open_whispr(database: &Path) -> Result<Vec<ImportedDictation>> {
+    let mut copy = Copy::of(database).await?;
+    let rows = copy
+        .rows(
+            "transcriptions",
+            &["id", "text", "timestamp"],
+            &["raw_text", "status", "deleted_at"],
+        )
+        .await?
+        .ok_or(Error::Changed("OpenWhispr"))?;
+    copy.close().await;
+    Ok(rows
+        .iter()
+        .filter(|row| {
+            field(row, "deleted_at").is_none()
+                && field(row, "status").is_none_or(|status| status == "completed")
+        })
+        .filter_map(|row| {
+            let written = field(row, "text")?;
+            let time = field(row, "timestamp")?;
+            Some(ImportedDictation {
+                id: format!("openwhispr-{time}-{}", field(row, "id")?),
+                former_id: None,
+                // SQLite's CURRENT_TIMESTAMP is in UTC and doesn't say so.
+                created_at: timestamp(&format!("{time} +00:00")).or_else(|| timestamp(&time))?,
+                raw_text: field(row, "raw_text").unwrap_or_else(|| written.clone()),
+                final_text: written,
+                app_name: None,
+                language: None,
             })
         })
         .collect())
@@ -361,13 +519,13 @@ fn apple_note(note: AppleNote) -> Option<ImportedMeeting> {
 
 /// A database copied with what it hasn't folded in yet, for as long as it is
 /// read.
-struct Copy {
+pub(crate) struct Copy {
     connection: SqliteConnection,
     _dir: tempfile::TempDir,
 }
 
 impl Copy {
-    async fn of(database: &Path) -> Result<Self> {
+    pub(crate) async fn of(database: &Path) -> Result<Self> {
         let dir = tempfile::tempdir()?;
         let copy = dir.path().join("copy.sqlite");
         for end in ["", "-wal"] {
@@ -393,8 +551,41 @@ impl Copy {
         })
     }
 
+    /// These columns of every row, as text. One of `optional` that an older or
+    /// newer version of the app lacks is only empty; without the table or one
+    /// of `needed` there is nothing to read.
+    pub(crate) async fn rows(
+        &mut self,
+        table: &str,
+        needed: &[&str],
+        optional: &[&str],
+    ) -> Result<Option<Vec<SqliteRow>>> {
+        let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)")
+            .bind(table)
+            .fetch_all(&mut self.connection)
+            .await
+            .map_err(damaged)?;
+        let known = |name: &&&str| columns.iter().any(|column| column == **name);
+        if !needed.iter().all(|name| known(&name)) {
+            return Ok(None);
+        }
+        let select = needed
+            .iter()
+            .chain(optional.iter().filter(known))
+            .map(|name| format!("CAST(\"{name}\" AS TEXT) AS \"{name}\""))
+            .collect::<Vec<_>>()
+            .join(", ");
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {select} FROM \"{table}\""
+        )))
+        .fetch_all(&mut self.connection)
+        .await
+        .map(Some)
+        .map_err(damaged)
+    }
+
     /// Before its folder goes: Windows keeps an open file.
-    async fn close(self) {
+    pub(crate) async fn close(self) {
         let _ = self.connection.close().await;
     }
 }
@@ -403,7 +594,7 @@ fn damaged(error: sqlx::Error) -> Error {
     Error::Damaged(error.to_string())
 }
 
-fn field(row: &SqliteRow, name: &str) -> Option<String> {
+pub(crate) fn field(row: &SqliteRow, name: &str) -> Option<String> {
     row.try_get::<Option<String>, _>(name)
         .ok()
         .flatten()
@@ -447,10 +638,10 @@ fn modified(path: &Path) -> Option<i64> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    async fn database(path: &Path, statements: &[&'static str]) -> SqliteConnection {
+    pub(crate) async fn database(path: &Path, statements: &[&'static str]) -> SqliteConnection {
         let options = SqliteConnectOptions::new()
             .filename(path)
             .create_if_missing(true)
@@ -489,6 +680,7 @@ mod tests {
             [
                 ImportedDictation {
                     id: "wispr-flow-a".into(),
+                    former_id: None,
                     created_at: 1_777_629_600_000,
                     raw_text: "hello there".into(),
                     final_text: "Hello there.".into(),
@@ -497,6 +689,7 @@ mod tests {
                 },
                 ImportedDictation {
                     id: "wispr-flow-b".into(),
+                    former_id: None,
                     created_at: 1_777_629_600_000,
                     raw_text: "only heard".into(),
                     final_text: "only heard".into(),
@@ -506,6 +699,98 @@ mod tests {
             ]
         );
         assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn voiceink_dictations_are_the_ones_its_csv_file_brings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("default.store");
+        let _open = database(
+            &path,
+            &[
+                "CREATE TABLE ZTRANSCRIPTION (Z_PK INTEGER PRIMARY KEY, ZTIMESTAMP TIMESTAMP,
+                 ZTEXT VARCHAR, ZENHANCEDTEXT VARCHAR, ZTRANSCRIPTIONSTATUS VARCHAR)",
+                "INSERT INTO ZTRANSCRIPTION VALUES
+                 (1, 799322400.75, 'hi, ana', 'Hi, Ana.', 'completed'),
+                 (2, 799322401, 'older one', NULL, NULL),
+                 (3, 799322402, 'The transcription was canceled.', NULL, 'canceled'),
+                 (4, 799322403, 'as heard', 'Enhancement failed: No API key.', 'completed'),
+                 (5, 799322404, 'so gehört', 'VERBESSERUNG fehlgeschlagen: Zeit', 'completed'),
+                 (6, 799322400, '\"hi\" she said \"ok\"', NULL, 'completed')",
+            ],
+        )
+        .await;
+        let found = voice_ink(&path).await.unwrap();
+        assert_eq!(found.len(), 5);
+        assert_eq!(found[0].created_at, 1_777_629_600_000);
+        assert_eq!(
+            (found[0].raw_text.as_str(), found[0].final_text.as_str()),
+            ("hi, ana", "Hi, Ana.")
+        );
+        assert_eq!(found[2].final_text, "as heard");
+        assert_eq!(found[3].final_text, "so gehört");
+        // The same row through import-dictations-csv.ts, in its test.
+        assert_eq!(found[0].id, "csv-d5ca22a6b7f037d30486bbb5dc3a7f0c");
+        assert_eq!(found[0].former_id, None);
+        assert_eq!(found[4].id, "csv-f206a2da1aef858e8aa8fa64ead097b6");
+        assert_eq!(
+            found[4].former_id.as_deref(),
+            Some("csv-746660423d9dfd760e8b4cf765744c12")
+        );
+    }
+
+    #[test]
+    fn quotes_are_misread_as_the_csv_file_was_read_before() {
+        assert_eq!(misread("no quotes"), None);
+        assert_eq!(misread(r#""a", b"#), None);
+        for (heard, read) in [
+            (r#"say "hi" now"#, r#"say ""hi"" now"#),
+            (r#""hi" she"#, r#"hi"" she"#),
+            (r#"" hi"#, "hi"),
+        ] {
+            assert_eq!(misread(heard).as_deref(), Some(read));
+        }
+    }
+
+    #[tokio::test]
+    async fn handy_and_openwhispr_histories_leave_out_what_is_not_a_dictation() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.db");
+        let _handy = database(
+            &path,
+            &[
+                "CREATE TABLE transcription_history (id INTEGER, timestamp INTEGER,
+                 transcription_text TEXT, post_processed_text TEXT, source_name TEXT)",
+                "INSERT INTO transcription_history VALUES
+                 (1, 1777629600, 'bom dia', 'Bom dia.', NULL),
+                 (2, 1777629600, 'a file', NULL, 'talk.mp3')",
+            ],
+        )
+        .await;
+        let path_open = dir.path().join("transcriptions.db");
+        let _open = database(
+            &path_open,
+            &[
+                "CREATE TABLE transcriptions (id INTEGER, text TEXT, timestamp DATETIME,
+                 raw_text TEXT, status TEXT, deleted_at TEXT)",
+                "INSERT INTO transcriptions VALUES
+                 (1, 'Bom dia.', '2026-05-01 10:00:00', 'bom dia', 'completed', NULL),
+                 (2, 'gone', '2026-05-01 10:00:00', NULL, 'completed', '2026-05-02'),
+                 (3, 'failed', '2026-05-01 10:00:00', NULL, 'failed', NULL)",
+            ],
+        )
+        .await;
+        for found in [
+            handy(&path).await.unwrap(),
+            open_whispr(&path_open).await.unwrap(),
+        ] {
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].created_at, 1_777_629_600_000);
+            assert_eq!(
+                (found[0].raw_text.as_str(), found[0].final_text.as_str()),
+                ("bom dia", "Bom dia.")
+            );
+        }
     }
 
     #[tokio::test]

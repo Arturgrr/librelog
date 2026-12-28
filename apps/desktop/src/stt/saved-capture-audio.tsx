@@ -16,6 +16,7 @@ import {
 } from "./window-control";
 
 import { useLiveQuery } from "~/db";
+import { setWebviewState } from "~/shared/webview-state";
 
 const DISMISSED_SAVED_CAPTURE_AUDIO_KEY =
   "librelog:dismissed-saved-capture-audio-prompts";
@@ -54,7 +55,7 @@ function rememberDismissedSavedCaptureAudioPrompt(promptKey: string) {
       (key) => key !== promptKey,
     );
     keys.push(promptKey);
-    localStorage.setItem(
+    setWebviewState(
       DISMISSED_SAVED_CAPTURE_AUDIO_KEY,
       JSON.stringify(keys.slice(-MAX_DISMISSED_SAVED_CAPTURE_AUDIO_PROMPTS)),
     );

@@ -3,6 +3,8 @@
 //! `app_settings.value_json`, and a key without a valid row falls back to
 //! the legacy settings document.
 
+use anlg_settings_core::setting;
+
 use crate::{Error, Result};
 
 const LEGACY_SETTINGS_ID: &str = "legacy_settings_document";
@@ -24,28 +26,32 @@ async fn row(
     Ok(value.and_then(|value| serde_json::from_str(&value).ok()))
 }
 
-/// A setting stored as text: the row's string, or the legacy document's at
-/// `path`.
-pub async fn text(
-    connection: &mut sqlx::SqliteConnection,
-    id: &str,
-    path: &[&str],
-) -> Result<Option<String>> {
+/// A setting stored as text: the row's string, or the legacy document's.
+pub async fn text(connection: &mut sqlx::SqliteConnection, id: &str) -> Result<Option<String>> {
     if let Some(serde_json::Value::String(value)) = row(connection, id).await? {
         return Ok(Some(value));
     }
-    Ok(legacy(connection, path)
+    Ok(legacy(connection, id)
         .await?
         .and_then(|value| value.as_str().map(str::to_string)))
 }
 
-/// A setting that holds a JSON array, stored as its JSON text. `split` reads
-/// a legacy comma-separated list, as the app does for its list settings.
+/// [`text`], or the setting's default when nothing is stored.
+pub async fn text_or_default(connection: &mut sqlx::SqliteConnection, id: &str) -> Result<String> {
+    if let Some(value) = text(connection, id).await? {
+        return Ok(value);
+    }
+    Ok(match setting(id).default_value() {
+        Some(serde_json::Value::String(value)) => value,
+        _ => String::new(),
+    })
+}
+
+/// A setting that holds a JSON array, stored as its JSON text. A legacy
+/// comma-separated list is read where the app does.
 pub async fn array(
     connection: &mut sqlx::SqliteConnection,
     id: &str,
-    path: &[&str],
-    split: bool,
 ) -> Result<Vec<serde_json::Value>> {
     if let Some(values) = row(connection, id)
         .await?
@@ -53,9 +59,9 @@ pub async fn array(
     {
         return Ok(values);
     }
-    Ok(legacy(connection, path)
+    Ok(legacy(connection, id)
         .await?
-        .and_then(|value| parse_array(value, split))
+        .and_then(|value| parse_array(value, setting(id).is_list))
         .unwrap_or_default())
 }
 
@@ -79,13 +85,10 @@ fn parse_array(value: serde_json::Value, split: bool) -> Option<Vec<serde_json::
 
 async fn legacy(
     connection: &mut sqlx::SqliteConnection,
-    path: &[&str],
+    id: &str,
 ) -> Result<Option<serde_json::Value>> {
-    let mut value = row(connection, LEGACY_SETTINGS_ID).await?;
-    for key in path {
-        value = value.and_then(|mut value| value.get_mut(*key).map(serde_json::Value::take));
-    }
-    Ok(value)
+    let document = row(connection, LEGACY_SETTINGS_ID).await?;
+    Ok(document.and_then(|document| setting(id).in_old_file(&document).cloned()))
 }
 
 /// Stores `values` as the JSON text the app keeps for a list setting.

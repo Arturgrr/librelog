@@ -513,7 +513,8 @@ describe("session SQLite operations", () => {
         enhanced_note_count: 0,
         meeting_chat_count: 0,
         manual_participant_count: 0,
-        tag_count: 0,
+        extra_folder_count: 0,
+        task_count: 0,
       },
     ]);
 
@@ -527,7 +528,8 @@ describe("session SQLite operations", () => {
     ["enhanced note", { enhanced_note_count: 1 }],
     ["captured meeting chat", { meeting_chat_count: 1 }],
     ["manual participant", { manual_participant_count: 1 }],
-    ["tag", { tag_count: 1 }],
+    ["other folder", { extra_folder_count: 1 }],
+    ["task", { task_count: 1 }],
   ])("keeps a session with %s data", async (_label, overrides) => {
     mocks.execute.mockResolvedValueOnce([
       {
@@ -538,7 +540,8 @@ describe("session SQLite operations", () => {
         enhanced_note_count: 0,
         meeting_chat_count: 0,
         manual_participant_count: 0,
-        tag_count: 0,
+        extra_folder_count: 0,
+        task_count: 0,
         ...overrides,
       },
     ]);

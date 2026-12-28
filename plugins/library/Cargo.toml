@@ -20,6 +20,7 @@ tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 
 anlg-agent-access = { workspace = true }
 anlg-backup = { workspace = true }
+anlg-db-app = { workspace = true }
 anlg-db-core = { workspace = true }
 anlg-meeting-import = { workspace = true }
 

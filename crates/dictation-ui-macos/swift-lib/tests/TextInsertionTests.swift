@@ -119,6 +119,9 @@ final class TextInsertionTests: XCTestCase {
     XCTAssertFalse(left.isReleased(flags: .maskCommand, keyDown: false, at: start))
     XCTAssertFalse(left.isReleased(flags: .maskCommand, keyDown: false, at: at(0.1)))
     XCTAssertTrue(left.isReleased(flags: .maskCommand, keyDown: false, at: at(0.2)))
+    // Live typing asks again with no time to wait, but not much later.
+    XCTAssertTrue(left.isReleased(flags: .maskCommand, keyDown: false, at: at(0.4)))
+    XCTAssertFalse(left.isReleased(flags: .maskCommand, keyDown: false, at: at(5)))
 
     var held = ModifierRelease()
     for second in 0..<5 {

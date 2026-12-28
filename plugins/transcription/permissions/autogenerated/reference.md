@@ -55,7 +55,7 @@ Default permissions for the plugin
 - `allow-start-transcription`
 - `allow-stop-transcription`
 - `allow-list-transcription-sessions`
-- `allow-get-completed-transcription`
+- `allow-transcription-conflicts`
 - `allow-acknowledge-completed-transcription`
 - `allow-extract-voiceprint-candidates`
 - `allow-promote-voiceprint-candidates`
@@ -64,6 +64,9 @@ Default permissions for the plugin
 - `allow-delete-processed-session-audio`
 - `allow-storage-usage`
 - `allow-delete-session-audio-older-than`
+- `allow-plan-after-stop`
+- `allow-after-repair-failure`
+- `allow-meeting-outcome`
 - `allow-parse-subtitle`
 - `allow-export-to-vtt`
 - `allow-is-supported-languages-batch`
@@ -189,6 +192,32 @@ Enables the acknowledge_stopped_capture command without any pre-configured scope
 <td>
 
 Denies the acknowledge_stopped_capture command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-after-repair-failure`
+
+</td>
+<td>
+
+Enables the after_repair_failure command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-after-repair-failure`
+
+</td>
+<td>
+
+Denies the after_repair_failure command without any pre-configured scope.
 
 </td>
 </tr>
@@ -690,32 +719,6 @@ Denies the get_capture_state command without any pre-configured scope.
 <tr>
 <td>
 
-`transcription:allow-get-completed-transcription`
-
-</td>
-<td>
-
-Enables the get_completed_transcription command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`transcription:deny-get-completed-transcription`
-
-</td>
-<td>
-
-Denies the get_completed_transcription command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
 `transcription:allow-get-current-microphone-device`
 
 </td>
@@ -1184,6 +1187,32 @@ Denies the mark_capture_audio_saved command without any pre-configured scope.
 <tr>
 <td>
 
+`transcription:allow-meeting-outcome`
+
+</td>
+<td>
+
+Enables the meeting_outcome command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-meeting-outcome`
+
+</td>
+<td>
+
+Denies the meeting_outcome command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `transcription:allow-parse-subtitle`
 
 </td>
@@ -1203,6 +1232,32 @@ Enables the parse_subtitle command without any pre-configured scope.
 <td>
 
 Denies the parse_subtitle command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-plan-after-stop`
+
+</td>
+<td>
+
+Enables the plan_after_stop command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-plan-after-stop`
+
+</td>
+<td>
+
+Denies the plan_after_stop command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1931,6 +1986,32 @@ Enables the suggest_providers_for_languages_live command without any pre-configu
 <td>
 
 Denies the suggest_providers_for_languages_live command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-transcription-conflicts`
+
+</td>
+<td>
+
+Enables the transcription_conflicts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-transcription-conflicts`
+
+</td>
+<td>
+
+Denies the transcription_conflicts command without any pre-configured scope.
 
 </td>
 </tr>

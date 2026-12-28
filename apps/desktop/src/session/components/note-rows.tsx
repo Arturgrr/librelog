@@ -1,10 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
 
+import { FolderLine } from "~/folders/pill";
 import { useDateTimeText } from "~/shared/hooks/useDateTimeText";
 import { RowButton, RowCard } from "~/shared/ui/page";
+import { sidebarItemFolders } from "~/sidebar/item-fields";
 import type { TimelineSessionRow } from "~/sidebar/timeline/utils";
 import { useTabs } from "~/store/zustand/tabs";
-import { TagLine } from "~/tags/tag";
 
 export type NoteRowsItem = TimelineSessionRow & { id: string };
 
@@ -27,7 +28,7 @@ export function NoteRows({ notes }: { notes: NoteRowsItem[] }) {
           <span className="truncate font-medium">
             {note.title || t`Untitled`}
           </span>
-          <TagLine tags={note.tags ?? []} max={3} />
+          <FolderLine folders={sidebarItemFolders(note)} />
         </RowButton>
       ))}
     </RowCard>

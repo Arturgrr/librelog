@@ -42,6 +42,9 @@ async fn run_tombstone_statements(
             .await
             .map_err(|error| error.to_string())?;
     }
+    anlg_db_app::keep_session_tags_filed(conn, session_id)
+        .await
+        .map_err(|error| error.to_string())?;
     anlg_db_app::update_entity_mentions_tombstone(conn, session_id, tombstone, restore)
         .await
         .map_err(|error| error.to_string())?;

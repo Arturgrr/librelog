@@ -320,13 +320,21 @@ scope: AgentScope | null; last_checked_at: string | null; last_used_at: string |
  */
 export type AgentScope = ({ all_meetings?: boolean; 
 /**
- * Folder paths; a folder includes its subfolders.
+ * Folder paths; a folder includes its subfolders. Only the notes whose
+ * main folder it is, unless it is in `whole_folders` too.
  */
 folders?: string[]; 
 /**
- * Tag names, compared without case.
+ * Tags chosen before they became folders, compared without case: the
+ * notes that had the tag, while they stay in its folder.
  */
 tags?: string[]; 
+/**
+ * Those of `folders` that include every note filed in them. Access given
+ * before tags became folders lacks this, as does what an older build
+ * writes, so neither grows without the person agreeing.
+ */
+whole_folders?: string[]; 
 /**
  * The id of the one meeting it reads. It wins over everything above, so a
  * scope that names a meeting never reaches another one.
@@ -404,7 +412,12 @@ chapters?: MeetingChapter[];
 /**
  * Transcript moments the user highlighted, in meeting order.
  */
-highlights?: MeetingHighlight[]; tags?: string[] }
+highlights?: MeetingHighlight[]; 
+/**
+ * The other folders the meeting is in, besides `folder_path`. They were
+ * its tags.
+ */
+tags?: string[] }
 /**
  * One topic of a meeting, from `start_ms` (on the meeting's transcript
  * timeline) to the next chapter's start.

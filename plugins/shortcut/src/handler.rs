@@ -176,7 +176,11 @@ mod macos {
                 true
             }
             sm::TapEvent::Mouse { button, down } => {
-                chords.event(Key::Button(button), down, now, input).consume
+                let taken = chords.event(Key::Button(button), down, now, input).consume;
+                if taken && down {
+                    sm::own_presses::note();
+                }
+                taken
             }
             sm::TapEvent::Key(key) => {
                 if let Some(change) = key.modifier_change {

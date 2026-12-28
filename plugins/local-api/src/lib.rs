@@ -1,3 +1,4 @@
+mod ai_tasks;
 mod automations;
 mod browser_meeting;
 mod commands;
@@ -77,6 +78,8 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             automations::trigger_automations::<tauri::Wry>,
             automations::attach_automations::<tauri::Wry>,
             automations::dispatch_automations,
+            ai_tasks::attach_ai_tasks,
+            ai_tasks::dispatch_ai_tasks,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -88,6 +91,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
+            app.manage(ai_tasks::AiTasks::default());
             app.manage(automations::Automations::default());
             app.manage(mcp_server::McpServer::default());
             mirror::spawn(app.app_handle().clone());

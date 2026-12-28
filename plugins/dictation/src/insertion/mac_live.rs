@@ -8,12 +8,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use anlg_dictation_core::context::{WindowFacts, is_browser};
-use anlg_dictation_core::live_canvas::{Canvas, Ended, LiveCanvas, Pressed, is_canvas_editor};
+use anlg_dictation_core::live_canvas::{Canvas, LiveCanvas, Pressed, is_canvas_editor};
 use anlg_dictation_ui_macos as native;
 use anlg_shortcut_macos::{EventTap, TapEvent, own_presses};
 use tokio::sync::Mutex;
 
-use super::{LANE, LiveTypingEnd};
+use super::{LANE, LiveTypingEnd, other_insertions, page_is_gone};
 use crate::return_to_app::{ReturnTarget, front_now};
 
 /// How long a finished dictation waits for the shortcut's modifiers to come up, and how long the
@@ -22,14 +22,6 @@ const RELEASE_WAIT: Duration = Duration::from_secs(2);
 const BRIEF_WAIT: Duration = Duration::from_millis(200);
 /// How long a shortcut the tap heard may take to be counted as Librelog's own.
 const OWN_PRESS_WAIT: Duration = Duration::from_millis(80);
-
-/// Everything else Librelog inserts or erases, such as an earlier dictation, which changes the text
-/// typed live as much as the person would.
-static OTHER_INSERTIONS: AtomicU64 = AtomicU64::new(0);
-
-pub fn note_insertion() {
-    OTHER_INSERTIONS.fetch_add(1, Ordering::SeqCst);
-}
 
 struct Session {
     token: String,
@@ -69,11 +61,14 @@ impl Editor {
                 TapEvent::Key(key) if key.key.is_some() && !key.repeat => {
                     keys.fetch_add(1, Ordering::SeqCst);
                 }
-                // The other buttons don't move the caret, and may be a dictation shortcut.
                 TapEvent::Mouse {
                     button: 1 | 2,
                     down: true,
                 } => clicked.store(true, Ordering::SeqCst),
+                // The other buttons may be a dictation shortcut, counted as Librelog's own then.
+                TapEvent::Mouse { down: true, .. } => {
+                    keys.fetch_add(1, Ordering::SeqCst);
+                }
                 _ => {}
             }
         })
@@ -84,7 +79,7 @@ impl Editor {
             keys,
             clicked,
             own_presses,
-            insertions: OTHER_INSERTIONS.load(Ordering::SeqCst),
+            insertions: other_insertions(),
             _tap: tap,
         })
     }
@@ -95,18 +90,25 @@ impl Editor {
 }
 
 impl Canvas for Editor {
+    /// Asks for nothing to be pressed, which still waits for the modifiers.
+    fn released(&mut self, wait: bool) -> bool {
+        let wait = if wait { RELEASE_WAIT } else { BRIEF_WAIT };
+        native::retype(0, "", wait) != native::Retyped::ModifierHeld
+    }
+
     fn untouched(&mut self) -> bool {
         if self.typed() {
             std::thread::sleep(OWN_PRESS_WAIT);
         }
         !self.typed()
             && !self.clicked.load(Ordering::SeqCst)
-            && OTHER_INSERTIONS.load(Ordering::SeqCst) == self.insertions
+            && other_insertions() == self.insertions
             && front_now().as_ref() == Some(&self.front)
     }
 
-    fn retype(&mut self, erase: usize, text: &str, wait: bool) -> Pressed {
-        match native::retype(erase, text, if wait { RELEASE_WAIT } else { BRIEF_WAIT }) {
+    fn retype(&mut self, erase: usize, text: &str) -> Pressed {
+        // No time to wait: what `untouched` said only holds right now.
+        match native::retype(erase, text, Duration::ZERO) {
             native::Retyped::Done => Pressed::Done,
             native::Retyped::ModifierHeld => Pressed::Held,
             native::Retyped::Refused => Pressed::Refused,
@@ -134,8 +136,11 @@ async fn blocking<T: Send + 'static, R: Send + 'static>(
 /// insertions before anything is typed. `false` once it can't type live.
 pub async fn update(token: &str, text: &str, tentative: &str) -> bool {
     let mut session = SESSION.lock().await;
-    if session.as_ref().is_some_and(|open| open.token != token) {
-        return false;
+    if let Some(open) = session.as_ref().filter(|open| open.token != token) {
+        if !page_is_gone(&open.token, token) {
+            return false;
+        }
+        *session = None;
     }
     // An earlier dictation going in right now ends first.
     let _lane = LANE.lock().await;
@@ -184,14 +189,7 @@ pub async fn finish(token: &str, text: Option<String>) -> LiveTypingEnd {
     })
     .await;
     match ended {
-        Some((_, Ended::Placed)) => LiveTypingEnd {
-            placed: true,
-            rest: None,
-        },
-        Some((_, Ended::Rest(rest))) => LiveTypingEnd {
-            placed: false,
-            rest: text.map(|_| rest),
-        },
+        Some((_, ended)) => LiveTypingEnd::typed(ended, text.as_deref()),
         None => LiveTypingEnd::untouched(text),
     }
 }

@@ -1,72 +1,38 @@
 import { create } from "zustand";
 
+import { movedFolder } from "./names";
+
 import { type TemplateIcon } from "~/templates/template-icon";
 
 export const useFolderSelection = create<{
   selectedPath: string | null;
-  deletedPrefixes: string[];
   iconOverrides: Record<string, TemplateIcon>;
   setSelectedPath: (path: string | null) => void;
-  markFolderDeleted: (path: string) => void;
   setIconOverride: (path: string, icon: TemplateIcon) => void;
-  clearIconOverride: (path: string, icon: TemplateIcon) => void;
-  rekeyIconOverride: (fromPath: string, toPath: string) => void;
+  /** The folder and what is in it moved, or are gone when `to` is null. */
+  followFolder: (from: string, to: string | null) => void;
 }>((set) => ({
   selectedPath: null,
-  deletedPrefixes: [],
   iconOverrides: {},
-  setSelectedPath: (selectedPath) =>
-    set((state) => ({
-      selectedPath,
-      deletedPrefixes: selectedPath
-        ? state.deletedPrefixes.filter(
-            (prefix) =>
-              selectedPath !== prefix && !selectedPath.startsWith(`${prefix}/`),
-          )
-        : state.deletedPrefixes,
-    })),
-  markFolderDeleted: (path) =>
-    set((state) => ({
-      selectedPath:
-        state.selectedPath === path ||
-        state.selectedPath?.startsWith(`${path}/`)
-          ? null
-          : state.selectedPath,
-      deletedPrefixes: state.deletedPrefixes.includes(path)
-        ? state.deletedPrefixes
-        : [...state.deletedPrefixes, path],
-    })),
+  setSelectedPath: (selectedPath) => set({ selectedPath }),
   setIconOverride: (path, icon) =>
     set((state) => ({
       iconOverrides: { ...state.iconOverrides, [path]: icon },
     })),
-  clearIconOverride: (path, icon) =>
-    set((state) => {
-      if (state.iconOverrides[path] !== icon) {
-        return state;
-      }
-      const { [path]: _, ...rest } = state.iconOverrides;
-      return { iconOverrides: rest };
-    }),
-  rekeyIconOverride: (fromPath, toPath) =>
-    set((state) => {
-      if (fromPath === toPath || !state.iconOverrides[fromPath]) {
-        return state;
-      }
-      const { [fromPath]: icon, ...rest } = state.iconOverrides;
-      return { iconOverrides: { ...rest, [toPath]: icon } };
-    }),
+  followFolder: (from, to) =>
+    set((state) => ({
+      selectedPath:
+        state.selectedPath && movedFolder(state.selectedPath, from, to),
+      iconOverrides: Object.fromEntries(
+        Object.entries(state.iconOverrides).flatMap(([path, icon]) => {
+          const moved = movedFolder(path, from, to);
+          return moved === null ? [] : [[moved, icon]];
+        }),
+      ),
+    })),
 }));
 
 export function useActiveFolderPath(folders: string[]): string | null {
   const selectedPath = useFolderSelection((state) => state.selectedPath);
-  const deletedPrefixes = useFolderSelection((state) => state.deletedPrefixes);
-  const isDeleted = (path: string) =>
-    deletedPrefixes.some(
-      (prefix) => path === prefix || path.startsWith(`${prefix}/`),
-    );
-  if (selectedPath !== null && !isDeleted(selectedPath)) {
-    return selectedPath;
-  }
-  return folders.find((folder) => !isDeleted(folder)) ?? null;
+  return selectedPath ?? folders[0] ?? null;
 }

@@ -262,8 +262,9 @@ function General() {
                 Show the preview's words underlined in the field as you speak,
                 then replace them with the finished text. On Wayland it needs a
                 compositor such as Hyprland or Sway, or IBus, as GNOME has.
-                Elsewhere it works in GTK apps, and other apps get the text when
-                you finish.
+                Elsewhere it works in GTK apps and, on X11, in Google Docs, Word
+                on the web, Zoho Writer and ONLYOFFICE. Other apps get the text
+                when you finish.
               </Trans>
             }
           />
@@ -272,12 +273,13 @@ function General() {
           <SettingToggle
             setting="dictation_live_typing_canvas"
             id="live-typing-canvas"
-            title={<Trans>Type live into Google Docs, Sheets and Slides</Trans>}
+            title={<Trans>Type live into web documents</Trans>}
             description={
               <Trans>
-                Experimental. Types the preview's words as you speak and
-                corrects them until the finished text replaces them. If you type
-                or click meanwhile, it stops and adds only what is missing.
+                Experimental. In Google Docs, Word on the web, Zoho Writer and
+                ONLYOFFICE, types the preview's words as you speak and corrects
+                them until the finished text replaces them. If you type or click
+                meanwhile, it stops and adds only what is missing.
               </Trans>
             }
           />

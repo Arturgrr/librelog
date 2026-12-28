@@ -282,7 +282,10 @@ fn a_value_put_back_is_hidden_again_without_the_words_that_named_it() {
 
 #[test]
 fn an_unreadable_setting_is_an_error() {
-    assert_eq!(kinds_from_setting(None).unwrap(), DEFAULT_KINDS);
+    assert_eq!(
+        kinds_from_setting(None).unwrap(),
+        [Kind::Cards, Kind::Documents, Kind::Secrets]
+    );
     assert_eq!(
         kinds_from_setting(Some("[\"emails\"]")).unwrap(),
         [Kind::Emails]

@@ -86,8 +86,14 @@ export async function readImportFile(
  * quote inside one is a quote. Lenient otherwise: a quote opens a field only
  * where it starts, and text after a closing quote is kept. The one refusal is
  * a quoted field the text ends inside.
+ *
+ * With `bareQuotesDoubled`, as VoiceInk writes them, quotes are doubled also in
+ * a field that isn't quoted: one that starts with an even number of them.
  */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(
+  text: string,
+  { bareQuotesDoubled = false } = {},
+): string[][] {
   const records: string[][] = [];
   let record: string[] = [];
   let field = "";
@@ -106,7 +112,15 @@ export function parseCsv(text: string): string[][] {
       }
       continue;
     }
-    if (character === '"' && field === "") {
+    if (
+      bareQuotesDoubled &&
+      character === '"' &&
+      characters[index + 1] === '"' &&
+      (field !== "" || startsBare(characters, index))
+    ) {
+      field += '"';
+      index += 1;
+    } else if (character === '"' && field === "") {
       quoted = true;
     } else if (character === ",") {
       record.push(field);
@@ -127,6 +141,15 @@ export function parseCsv(text: string): string[][] {
     records.push(record);
   }
   return records;
+}
+
+/** Whether the quotes at `index`, where a field starts, are all of its text and none around it. */
+function startsBare(characters: string[], index: number) {
+  let end = index;
+  while (characters[end] === '"') end += 1;
+  const next = characters[end];
+  // Nothing but two quotes is an empty field.
+  return (end - index) % 2 === 0 && next !== undefined && !/[,\r\n]/.test(next);
 }
 
 /** The rows that name something, after a header naming the first column one of `headers`. */
@@ -301,6 +324,57 @@ export function mergeReplacements(
     summary.added.push(from);
   }
   return { replacements: next, summary };
+}
+
+/**
+ * The Dictionary with what another app was taught added after what it holds.
+ * Unlike a file the person edits and brings back, the other app never changes
+ * an entry that is already here, turned off or not, and of its own duplicates
+ * the first counts.
+ */
+export function mergeOutsideVocabulary(
+  entries: (VocabularyEntry & { disabled?: boolean })[],
+  replacements: Replacement[],
+  found: {
+    terms: string[];
+    replacements: { shortcut: string; phrase: string }[];
+  },
+) {
+  const once = <T>(items: T[], name: (item: T) => string) => {
+    const seen = new Set<string>();
+    return items.filter((item) => {
+      const known = seen.has(key(name(item)));
+      seen.add(key(name(item)));
+      return !known;
+    });
+  };
+  const terms = once(found.terms, (term) => term);
+  const phrases = once(found.replacements, ({ shortcut }) => shortcut);
+  const known = new Set(replacements.map(({ from }) => key(from)));
+  const fresh = phrases.filter(({ shortcut }) => !known.has(key(shortcut)));
+
+  const words = mergeDictionary(
+    entries,
+    terms.map((term) => ({ term, soundsLike: [] })),
+  );
+  const phrased = mergeReplacements(
+    replacements,
+    fresh.map(({ shortcut, phrase }) => ({ from: shortcut, to: phrase })),
+  );
+  const skipped = words.summary.skipped + phrased.summary.skipped;
+  return {
+    entries: words.entries,
+    replacements: phrased.replacements,
+    newTerms: words.summary.added,
+    newReplacements: phrased.replacements.slice(replacements.length),
+    alreadyHere:
+      terms.length +
+      phrases.length -
+      words.summary.added.length -
+      phrased.summary.added.length -
+      skipped,
+    skipped,
+  };
 }
 
 function field(value: string) {

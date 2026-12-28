@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
+  isMain: true,
+  short: false,
+  requestMainEnhance: vi.fn(),
   model: { modelId: "test-model" } as any,
 }));
 
@@ -18,12 +21,17 @@ vi.mock("~/ai/hooks", () => ({
   useSummaryFallbackModel: () => null,
 }));
 
+vi.mock("~/ai/task-window-sync", () => ({
+  isMainAITaskHostWindow: () => mocks.isMain,
+  requestMainEnhance: mocks.requestMainEnhance,
+}));
+
 vi.mock("~/session/queries", () => ({
   useEnhancedNote: () => ({ templateId: "template-1" }),
 }));
 
 vi.mock("~/session/queries/short-meeting", () => ({
-  useIsShortMeeting: () => false,
+  useIsShortMeeting: () => mocks.short,
 }));
 
 vi.mock("~/store/zustand/ai-task/task-configs", () => ({
@@ -56,6 +64,8 @@ function renderError() {
 describe("EnhanceError", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.isMain = true;
+    mocks.short = false;
   });
 
   afterEach(cleanup);
@@ -81,6 +91,21 @@ describe("EnhanceError", () => {
         enhancedNoteId: "note-1",
         templateId: "template-1",
       },
+    });
+  });
+
+  it("asks the main window to retry from a popped-out note", () => {
+    mocks.isMain = false;
+    mocks.short = true;
+    renderError();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.requestMainEnhance).toHaveBeenCalledWith("session-1", {
+      templateId: "template-1",
+      targetNoteId: "note-1",
+      short: true,
     });
   });
 });

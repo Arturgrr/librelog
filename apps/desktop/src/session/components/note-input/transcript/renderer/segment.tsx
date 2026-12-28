@@ -24,6 +24,7 @@ import { WordSpan } from "./word-span";
 
 import { createHighlightSegments } from "~/session/components/note-input/search/matching";
 import { useConfigValue } from "~/shared/config";
+import { getTranscriptionLanguages } from "~/stt/capabilities";
 import type { Segment, SegmentWord } from "~/stt/live-segment";
 import {
   splitTranscriptSpeaker,
@@ -82,13 +83,20 @@ export const SegmentRenderer = memo(
     editMode?: boolean;
   }) => {
     const hideFillers = useConfigValue("transcript_hide_fillers");
+    const mainLanguage = useConfigValue("ai_language");
+    const spokenLanguages = useConfigValue("spoken_languages");
     const showConfidence = useConfigValue("transcript_show_confidence");
     const lines = useMemo(
       () =>
         groupWordsIntoLines(
-          hideFillers ? withoutFillerWords(segment.words) : segment.words,
+          hideFillers
+            ? withoutFillerWords(
+                segment.words,
+                getTranscriptionLanguages(mainLanguage, spokenLanguages),
+              )
+            : segment.words,
         ),
-      [hideFillers, segment.words],
+      [hideFillers, mainLanguage, spokenLanguages, segment.words],
     );
     const { selectMode, isSelected } = useTranscriptSelectionState();
     const isMarked = useTranscriptHighlightRanges();

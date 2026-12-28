@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   setFolderDefaults: vi.fn(),
   upload: vi.fn(),
   removeMaterial: vi.fn(),
+  renameWorkflowFolders: vi.fn(),
+  setSettingValue: vi.fn(),
 }));
 
 vi.mock("~/session/queries", () => ({
@@ -40,24 +42,48 @@ vi.mock("~/session/folder-instructions", () => ({
 }));
 vi.mock("./defaults", () => ({
   setFolderDefaults: mocks.setFolderDefaults,
-  useFolderDefaults: () => ({ tags: ["client/aurora"], templateId: "" }),
+  useFolderDefaults: () => ({ folders: ["Personal"], templateId: "" }),
 }));
 vi.mock("~/templates/queries", () => ({ useUserTemplates: () => [] }));
-vi.mock("~/tags/tag-picker", () => ({
-  TagRow: ({
-    tags,
+vi.mock("./picker", () => ({
+  FolderList: ({ onPick }: { onPick: (path: string) => void }) => (
+    <button type="button" onClick={() => onPick("Personal")}>
+      Pick Personal
+    </button>
+  ),
+  FolderPills: ({
+    folders,
     onAdd,
   }: {
-    tags: string[];
-    onAdd: (tag: string) => void;
+    folders: string[];
+    onAdd: (folder: string) => void;
   }) => (
-    <button type="button" onClick={() => onAdd("weekly")}>
-      {tags.join(" ")}
+    <button type="button" onClick={() => onAdd("Weekly")}>
+      {folders.join(" ")}
     </button>
   ),
 }));
-vi.mock("~/main/folder-tree", () => ({
-  useFolderNoteCounts: () => new Map([["Work/Design", 3]]),
+vi.mock("./filed-items", () => ({ FiledItems: () => null }));
+vi.mock("./note-counts", () => ({
+  useFolderNoteCounts: () =>
+    new Map([
+      ["Work", 4],
+      ["Work/Design", 3],
+    ]),
+}));
+vi.mock("~/chat/scope/ask", () => ({ useAskAboutFolder: () => vi.fn() }));
+vi.mock("~/automations/workflows", () => ({
+  renameWorkflowFolders: mocks.renameWorkflowFolders,
+}));
+vi.mock("~/settings/queries", () => ({
+  getStoredSettingValues: async () => ({
+    values: { watched_folder_destination: "Work/Design" },
+  }),
+  setSettingValue: mocks.setSettingValue,
+}));
+vi.mock("~/session/queries/folders", () => ({
+  loadFolderPaths: async () => mocks.folders,
+  useFolderPaths: () => mocks.folders,
 }));
 vi.mock("~/session/components/note-rows", () => ({
   NoteRows: ({ notes }: { notes: { id: string }[] }) => (
@@ -71,12 +97,14 @@ vi.mock("~/sidebar/timeline/queries", () => ({
   }),
 }));
 vi.mock("~/tasks/queries", () => ({
+  actionItemFolders: (item: { folders: string[] }) => item.folders,
   useActionItems: () => [
-    { id: "send the plan", sessionId: "inside", done: false },
-    { id: "already sent", sessionId: "inside", done: true },
-    { id: "of another folder", sessionId: "outside", done: false },
+    { id: "send the plan", folders: ["Work/Design"], done: false },
+    { id: "already sent", folders: ["Work"], done: true },
+    { id: "of another folder", folders: ["Personal"], done: false },
   ],
 }));
+vi.mock("~/tasks/add-form", () => ({ AddTaskForm: () => null }));
 vi.mock("~/tasks/task-row", () => ({
   TaskRow: ({ item }: { item: { id: string } }) => <li>{item.id}</li>,
 }));
@@ -91,6 +119,8 @@ vi.mock("~/shared/owner-user", () => ({ useLocalUserId: () => "me" }));
 vi.mock("~/shared/useNewNote", () => ({ useNewNote: () => vi.fn() }));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
 
+import { useFolderDialog } from "./dialog-state";
+import { FolderDialogs } from "./dialogs";
 import { TabContentFolders } from "./index";
 import { useFolderSelection } from "./selection";
 
@@ -102,6 +132,7 @@ function open(path: string) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <TabContentFolders />
+      <FolderDialogs />
     </QueryClientProvider>,
   );
 }
@@ -122,9 +153,9 @@ beforeEach(() => {
   mocks.folders = ["Work", "Work/Design", "Personal"];
   mocks.materials = [];
   useTabs.setState({ tabs: [], currentTab: null });
+  useFolderDialog.setState({ dialog: null });
   useFolderSelection.setState({
     selectedPath: null,
-    deletedPrefixes: [],
     iconOverrides: {},
   });
 });
@@ -175,7 +206,7 @@ it("adds and removes files", async () => {
   await waitFor(() => expect(mocks.upload.mock.calls[0]?.[0]).toBe(file));
 });
 
-it("keeps a nested folder under its parent when renaming it, with its tags", async () => {
+it("keeps a nested folder under its parent when renaming it, with the folders its notes start in", async () => {
   mocks.renameNamedFolder.mockResolvedValue("Work/Research");
   open("Work/Design");
   await chooseAction("Edit folder");
@@ -190,18 +221,19 @@ it("keeps a nested folder under its parent when renaming it, with its tags", asy
   );
 
   fireEvent.change(name, { target: { value: "Research" } });
-  fireEvent.click(screen.getByRole("button", { name: "client/aurora" }));
+  fireEvent.click(screen.getByRole("button", { name: "Personal" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
     expect(mocks.renameNamedFolder).toHaveBeenCalledWith(
       "Work/Design",
       "Work/Research",
+      { merge: false },
     ),
   );
   expect(mocks.setFolderDefaults).toHaveBeenCalledWith({
     path: "Work/Design",
-    tags: ["client/aurora", "weekly"],
+    folders: ["Personal", "Weekly"],
     templateId: "",
   });
   expect(mocks.updateFolderIcon).not.toHaveBeenCalled();
@@ -213,7 +245,7 @@ it("asks before deleting a folder, then leaves it", async () => {
   mocks.deleteNamedFolder.mockResolvedValue(undefined);
   open("Work");
   await chooseAction("Delete folder");
-  expect(screen.getByText(/Notes stay in All notes/)).toBeTruthy();
+  expect(screen.getByText(/Tasks stay too/)).toBeTruthy();
   expect(mocks.deleteNamedFolder).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Delete folder" }));
   await waitFor(() =>
@@ -222,4 +254,34 @@ it("asks before deleting a folder, then leaves it", async () => {
   await waitFor(() =>
     expect(useTabs.getState().currentTab?.type).toBe("notes"),
   );
+  // What pointed at it follows, and not what points at one alike.
+  await waitFor(() =>
+    expect(mocks.setSettingValue).toHaveBeenCalledWith(
+      "watched_folder_destination",
+      "",
+    ),
+  );
+  const change = mocks.renameWorkflowFolders.mock.calls[0]![0];
+  expect(["Work", "#work", "Personal", "personal"].map(change)).toEqual([
+    null,
+    null,
+    "Personal",
+    "personal",
+  ]);
+});
+
+it("moves a folder, and asks before joining it with one of the same name", async () => {
+  mocks.folders = ["Work", "Work/Design", "Personal", "Personal/design"];
+  open("Work/Design");
+  await chooseAction("Move folder");
+  fireEvent.click(screen.getByRole("button", { name: "Pick Personal" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Join" }));
+  await waitFor(() =>
+    expect(mocks.renameNamedFolder).toHaveBeenCalledWith(
+      "Work/Design",
+      "Personal/design",
+      { merge: true },
+    ),
+  );
+  expect(mocks.renameNamedFolder).toHaveBeenCalledTimes(1);
 });

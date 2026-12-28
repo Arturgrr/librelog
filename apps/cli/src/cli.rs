@@ -113,7 +113,7 @@ pub enum Command {
         /// Serve over HTTP on 127.0.0.1 instead of stdio, for clients that take a URL
         #[arg(long)]
         http: bool,
-        #[arg(long, default_value_t = crate::mcp_http::DEFAULT_PORT, requires = "http", help = "Port for --http; 0 picks a free one")]
+        #[arg(long, default_value_t = crate::mcp_http::default_port(), requires = "http", help = "Port for --http; 0 picks a free one")]
         port: u16,
         /// The bearer token --http asks for; a new one is printed when left out
         #[arg(

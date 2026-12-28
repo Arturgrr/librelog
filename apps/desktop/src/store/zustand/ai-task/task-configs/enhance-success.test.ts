@@ -326,7 +326,6 @@ describe("enhanceSuccess.onSuccess", () => {
           taskType: "title",
           status: "success",
           streamedText: "Old title",
-          abortController: null,
         }),
       }),
     );
@@ -371,7 +370,6 @@ describe("enhanceSuccess.onSuccess", () => {
             taskType: "title",
             status: "generating",
             streamedText: "",
-            abortController: null,
           }),
         }),
       ),

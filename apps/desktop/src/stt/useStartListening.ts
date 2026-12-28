@@ -44,10 +44,6 @@ import {
   useSessionParticipantHumanIds,
 } from "~/stt/queries";
 
-export {
-  getPostCaptureAction,
-  getPostCaptureRepairReasons,
-} from "./capture-lifecycle";
 export { sendMeetingRecordingDisclosure } from "./meeting-disclosure";
 export { useResumeListeningLifecycle } from "./resume-listening";
 

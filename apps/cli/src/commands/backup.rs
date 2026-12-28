@@ -217,8 +217,17 @@ async fn restore(args: &Args, file: &Path, options: RestoreOptions, json: bool) 
         control(),
     )
     .await;
+    // A backup from before tags became folders brings tags. When this fails
+    // the app does it when it opens.
+    let filed = match &restored {
+        Ok(_) => anlg_db_app::file_tags_into_folders(db.pool()).await,
+        Err(_) => Ok(()),
+    };
     db.pool().close().await;
     let restored = restored.map_err(failed("restore backup"))?;
+    if let Err(error) = filed {
+        eprintln!("The tags in the backup become folders when Librelog opens: {error}");
+    }
     let live = if restored.added.is_empty() {
         true
     } else {

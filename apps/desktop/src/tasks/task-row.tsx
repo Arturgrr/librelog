@@ -10,34 +10,35 @@ import { Input } from "@anlg/ui/components/ui/input";
 import { toast } from "@anlg/ui/components/ui/toast";
 import { cn } from "@anlg/utils";
 
+import { TaskPlacePicker } from "./place-picker";
 import {
   type ActionItem,
-  actionItemTags,
+  actionItemFolders,
   deleteActionItem,
   localIsoDate,
+  moveActionItem,
+  placeOf,
   setActionItemDone,
+  type TaskPlace,
   updateActionItem,
 } from "./queries";
 
+import { removeItemFolder } from "~/folders/membership";
+import { FolderLine, FolderPill } from "~/folders/pill";
 import { formatCitationTime } from "~/session/citations/markers";
 import { openCitedSource } from "~/session/citations/open";
 import { IconButton } from "~/shared/ui/icon-button";
-import { addItemTags, removeItemTag } from "~/tags/queries";
-import { TagLine } from "~/tags/tag";
-import { TagRow } from "~/tags/tag-picker";
 
 export function TaskRow({
   item,
   selfHumanId,
   showNote = true,
   showFolder = true,
-  showTags = true,
 }: {
   item: ActionItem;
   selfHumanId: string | null;
   showNote?: boolean;
   showFolder?: boolean;
-  showTags?: boolean;
 }) {
   const { t, i18n } = useLingui();
   const [editing, setEditing] = useState(false);
@@ -87,8 +88,11 @@ export function TaskRow({
             <Trans>Due {due}</Trans>
           </span>
         ) : null}
-        {showFolder && item.folderPath ? (
-          <span>{item.folderPath.split("/").join(" / ")}</span>
+        {showFolder ? (
+          <FolderLine
+            folders={actionItemFolders(item)}
+            className="text-xs leading-[inherit]"
+          />
         ) : null}
         {note ? (
           <span className="flex min-w-0 gap-1">
@@ -99,9 +103,6 @@ export function TaskRow({
               </span>
             ) : null}
           </span>
-        ) : null}
-        {showTags ? (
-          <TagLine tags={actionItemTags(item)} className="leading-[inherit]" />
         ) : null}
       </span>
     </>
@@ -166,6 +167,11 @@ function TaskEditForm({
     }) => updateActionItem(item.id, value, selfHumanId),
     onSuccess: onDone,
     onError: () => toast.error(t`Could not save the task.`),
+  });
+  const place = item.movable ? placeOf(item) : null;
+  const move = useMutation({
+    mutationFn: (next: TaskPlace) => moveActionItem(item.id, place, next),
+    onError: () => toast.error(t`Could not move the task.`),
   });
   const form = useForm({
     defaultValues: {
@@ -247,13 +253,22 @@ function TaskEditForm({
             />
           )}
         </form.Field>
+        {item.movable ? (
+          <TaskPlacePicker
+            place={place}
+            onChange={(next) => move.mutate(next)}
+          />
+        ) : null}
+        {item.folders
+          .filter((path) => place?.type !== "folder" || path !== place.path)
+          .map((path) => (
+            <FolderPill
+              key={path}
+              path={path}
+              onRemove={() => void removeItemFolder("task", item.id, path)}
+            />
+          ))}
       </div>
-      <TagRow
-        label={t`Task tags`}
-        tags={item.tags}
-        onAdd={(tag) => void addItemTags("task", item.id, [tag])}
-        onRemove={(tag) => void removeItemTag("task", item.id, tag)}
-      />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
           <Trans>Cancel</Trans>

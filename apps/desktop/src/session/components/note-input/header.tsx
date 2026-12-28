@@ -9,7 +9,6 @@ import { HeaderViewEnhanced } from "./header-enhanced";
 import { HeaderViewRaw } from "./header-raw";
 import { HeaderViewTranscript } from "./header-transcript";
 
-import { FolderPicker } from "~/session/components/folder-picker";
 import {
   useCanShowTranscript,
   useHasTranscript,
@@ -18,10 +17,6 @@ import { useEnhancedNotes } from "~/session/hooks/useEnhancedNotes";
 import { deleteEnhancedNote } from "~/session/queries";
 import { type EditorView } from "~/store/zustand/tabs/schema";
 import { useListener } from "~/stt/contexts";
-
-export function Header({ sessionId }: { sessionId: string }) {
-  return <FolderPicker sessionId={sessionId} align="end" />;
-}
 
 export function SessionViewSwitcher({
   sessionId,

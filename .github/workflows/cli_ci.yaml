@@ -28,6 +28,7 @@ on:
       - crates/language/**
       - crates/owhisper-interface/**
       - crates/onnx/**
+      - crates/settings-core/**
       - crates/template-app/**
       - crates/text-embedding/**
       - crates/tiptap/**
@@ -65,6 +66,7 @@ on:
       - crates/language/**
       - crates/owhisper-interface/**
       - crates/onnx/**
+      - crates/settings-core/**
       - crates/template-app/**
       - crates/text-embedding/**
       - crates/tiptap/**

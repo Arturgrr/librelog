@@ -620,12 +620,10 @@ const createSessionEventHandlers = <T extends LiveStore>(
     }
 
     if (payload.type === "transcript_delta") {
-      const delta = payload.delta as unknown as LiveTranscriptDelta;
-      get().handleTranscriptDelta(targetSessionId, delta, {
-        updateLivePreview:
-          get().live.sessionId === targetSessionId &&
-          get().live.liveTranscriptionActive === true,
-      });
+      get().handleTranscriptDelta(
+        targetSessionId,
+        payload.delta as unknown as LiveTranscriptDelta,
+      );
       return;
     }
 

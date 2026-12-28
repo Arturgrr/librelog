@@ -111,8 +111,8 @@ pub struct Dictation {
 
 /// How far back the app keeps dictations, as an SQLite date modifier;
 /// `None` keeps them all.
-fn retention_modifier(retention: Option<&str>) -> Option<&'static str> {
-    match retention.unwrap_or("week") {
+fn retention_modifier(retention: &str) -> Option<&'static str> {
+    match retention {
         "day" => Some("-1 days"),
         "month" => Some("-30 days"),
         "off" | "forever" => None,
@@ -132,12 +132,8 @@ pub async fn history(
         .acquire()
         .await
         .map_err(|error| Error::operation("read dictation history", error.to_string()))?;
-    let retention = settings::text(
-        &mut connection,
-        "dictation_history_retention",
-        &["dictation", "history_retention"],
-    )
-    .await?;
+    let retention =
+        settings::text_or_default(&mut connection, "dictation_history_retention").await?;
     // Entries the app has not purged yet but would no longer show.
     let mut rows: Vec<Dictation> = sqlx::query_as(
         "SELECT id, created_at, duration_ms, target_app_name, target_app_id, provider,
@@ -150,7 +146,7 @@ pub async fn history(
          ORDER BY created_at DESC, id DESC
          LIMIT ?4 OFFSET ?5",
     )
-    .bind(retention_modifier(retention.as_deref()))
+    .bind(retention_modifier(&retention))
     .bind(query.filter(|query| !query.trim().is_empty()))
     .bind(app.filter(|app| !app.trim().is_empty()))
     .bind(i64::from(limit) + 1)

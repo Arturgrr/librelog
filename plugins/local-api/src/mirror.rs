@@ -29,8 +29,7 @@ const WATCHED_TABLES: &[&str] = &[
     "search_index_dirty",
     "sessions",
     "session_participants",
-    "session_tags",
-    "tags",
+    "session_extra_folders",
     "action_items",
     "humans",
     "app_settings",
@@ -342,10 +341,8 @@ async fn session_states(pool: &SqlitePool) -> Result<Vec<SessionState>, String> 
                       || COALESCE(p.deleted_at, ''), ',')
                   FROM session_participants AS p WHERE p.session_id = s.id), '')
              || char(31) || COALESCE((SELECT group_concat(
-                    t.name || ':' || COALESCE(link.deleted_at, '') || ':'
-                      || COALESCE(t.deleted_at, ''), ',')
-                  FROM session_tags AS link JOIN tags AS t ON t.id = link.tag_id
-                  WHERE link.session_id = s.id), '')
+                    extra.folder_path, ',')
+                  FROM session_extra_folders AS extra WHERE extra.session_id = s.id), '')
              || char(31) || COALESCE((SELECT group_concat(
                     a.id || ':' || a.status || ':' || a.text || ':' || a.assignee_human_id
                       || ':' || a.due_at || ':' || a.updated_at || ':'

@@ -22,6 +22,9 @@ import { SettingSwitchRow } from "~/settings/setting-row";
 export type AgentAccess = {
   allMeetings: boolean;
   folders: string[];
+  /** Those of `folders` that include every note filed in them. */
+  wholeFolders: string[];
+  /** Given before tags became folders: the notes that had them. */
   tags: string[];
   annotations: boolean;
   writeNotes: boolean;
@@ -34,6 +37,7 @@ export type AgentAccess = {
 export const NO_ACCESS: AgentAccess = {
   allMeetings: false,
   folders: [],
+  wholeFolders: [],
   tags: [],
   annotations: false,
   writeNotes: false,
@@ -58,10 +62,8 @@ export function useAccessSummary() {
     const parts: string[] = [];
     if (access.allMeetings) parts.push(t`All meetings`);
     else {
-      if (access.folders.length > 0)
-        parts.push(t`Folders: ${access.folders.join(", ")}`);
-      if (access.tags.length > 0)
-        parts.push(t`Tags: ${access.tags.join(", ")}`);
+      const folders = [...access.folders, ...access.tags.map(tagLabel)];
+      if (folders.length > 0) parts.push(t`Folders: ${folders.join(", ")}`);
     }
     if (access.annotations) parts.push(t`Annotations`);
     if (access.writeNotes) parts.push(t`Writes notes`);
@@ -69,6 +71,10 @@ export function useAccessSummary() {
     return parts.join(" · ");
   };
 }
+
+const tagLabel = (tag: string) => `#${tag}`;
+
+type TagFolderRow = { name: string; folder_path: string };
 
 type MeetingMode = "all" | "some" | "none";
 
@@ -92,11 +98,38 @@ export function AgentAccessEditor({
     params: [],
     mapRows: (rows) => rows.map((row) => row.path),
   });
-  const { data: tags = [] } = useLiveQuery<{ name: string }, string[]>({
-    sql: "SELECT DISTINCT name FROM tags WHERE deleted_at IS NULL AND name <> '' ORDER BY name",
+
+  const { data: tagFolders = [] } = useLiveQuery<TagFolderRow, TagFolderRow[]>({
+    sql: "SELECT name, folder_path FROM tags WHERE deleted_at IS NULL AND folder_path IS NOT NULL ORDER BY folder_path",
     params: [],
-    mapRows: (rows) => rows.map((row) => row.name),
+    enabled: value.tags.length > 0,
   });
+  const foldersOfTag = (tag: string) =>
+    tagFolders
+      .filter(
+        ({ name }) => name.trim().toLowerCase() === tag.trim().toLowerCase(),
+      )
+      .map((row) => row.folder_path);
+  const wholeFolders = value.folders.filter((path) =>
+    value.wholeFolders.includes(path),
+  );
+  const earlierFolders = value.folders.filter(
+    (path) => !value.wholeFolders.includes(path),
+  );
+  const canWiden =
+    earlierFolders.length > 0 ||
+    value.tags.some((tag) => foldersOfTag(tag).length > 0);
+  const widen = () => {
+    const all = [
+      ...new Set([...value.folders, ...value.tags.flatMap(foldersOfTag)]),
+    ];
+    onChange({
+      ...value,
+      folders: all,
+      wholeFolders: all,
+      tags: value.tags.filter((tag) => foldersOfTag(tag).length === 0),
+    });
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -111,12 +144,14 @@ export function AgentAccessEditor({
             onChange({
               ...value,
               allMeetings: next === "all",
-              ...(next === "some" ? {} : { folders: [], tags: [] }),
+              ...(next === "some"
+                ? {}
+                : { folders: [], wholeFolders: [], tags: [] }),
               ...(next === "none" ? { writeNotes: false } : {}),
             });
           }}
           options={[
-            { value: "some", label: t`Folders and tags` },
+            { value: "some", label: t`Folders` },
             { value: "all", label: t`All` },
             { value: "none", label: t`None` },
           ]}
@@ -127,16 +162,49 @@ export function AgentAccessEditor({
               label={<Trans>Folders, with their subfolders</Trans>}
               placeholder={t`Add a folder…`}
               known={folders}
-              value={value.folders}
-              onChange={(next) => onChange({ ...value, folders: next })}
+              value={wholeFolders}
+              onChange={(next) =>
+                onChange({
+                  ...value,
+                  folders: [...new Set([...earlierFolders, ...next])],
+                  wholeFolders: next,
+                })
+              }
             />
-            <NameList
-              label={<Trans>Tags</Trans>}
-              placeholder={t`Add a tag…`}
-              known={tags}
-              value={value.tags}
-              onChange={(next) => onChange({ ...value, tags: next })}
-            />
+            {earlierFolders.length + value.tags.length > 0 && (
+              <div className="flex flex-col items-start gap-1.5">
+                <NamePills
+                  names={[...earlierFolders, ...value.tags.map(tagLabel)]}
+                  onRemove={(index) =>
+                    onChange({
+                      ...value,
+                      folders: value.folders.filter(
+                        (path) => path !== earlierFolders[index],
+                      ),
+                      tags: value.tags.filter(
+                        (_, at) => at !== index - earlierFolders.length,
+                      ),
+                    })
+                  }
+                />
+                <p className="text-muted-foreground text-xs">
+                  <Trans>
+                    Chosen before tags became folders. The agent still reads
+                    only what it could then, so some notes in them stay out.
+                  </Trans>
+                </p>
+                {canWiden && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={widen}
+                  >
+                    <Trans>Include every note in these folders</Trans>
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -157,8 +225,8 @@ export function AgentAccessEditor({
         description={
           <Trans>
             Also rename them, move them between folders and propose items in a
-            live meeting. Only in the folders and tags above. Every change is in
-            the history, and changes to notes can be undone.
+            live meeting. Only in the folders above. Every change is in the
+            history, and changes to notes can be undone.
           </Trans>
         }
         checked={value.writeNotes}
@@ -185,6 +253,35 @@ export function AgentAccessEditor({
   );
 }
 
+function NamePills({
+  names,
+  onRemove,
+}: {
+  names: string[];
+  onRemove: (index: number) => void;
+}) {
+  const { t } = useLingui();
+  return (
+    <ul className="flex flex-wrap gap-1">
+      {names.map((name, index) => (
+        <li
+          key={name}
+          className="bg-layer-2 flex items-center gap-1 rounded px-2 py-0.5 text-xs"
+        >
+          {name}
+          <button
+            type="button"
+            aria-label={t`Remove ${name}`}
+            onClick={() => onRemove(index)}
+          >
+            <X className="size-3" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function NameList({
   label,
   placeholder,
@@ -198,7 +295,6 @@ function NameList({
   value: string[];
   onChange: (value: string[]) => void;
 }) {
-  const { t } = useLingui();
   const listId = useId();
   const [draft, setDraft] = useState("");
   const add = (name: string) => {
@@ -211,23 +307,10 @@ function NameList({
     <div className="flex flex-col gap-1.5">
       <span className="text-muted-foreground text-xs">{label}</span>
       {value.length > 0 && (
-        <ul className="flex flex-wrap gap-1">
-          {value.map((name) => (
-            <li
-              key={name}
-              className="bg-layer-2 flex items-center gap-1 rounded px-2 py-0.5 text-xs"
-            >
-              {name}
-              <button
-                type="button"
-                aria-label={t`Remove ${name}`}
-                onClick={() => onChange(value.filter((item) => item !== name))}
-              >
-                <X className="size-3" />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <NamePills
+          names={value}
+          onRemove={(index) => onChange(value.filter((_, at) => at !== index))}
+        />
       )}
       <div className="flex gap-1">
         <Input

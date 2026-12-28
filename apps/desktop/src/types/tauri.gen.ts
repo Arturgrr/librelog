@@ -102,6 +102,22 @@ async setRecentlyOpenedSessions(v: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async loadWebviewState() : Promise<Result<Partial<{ [key in string]: string }> | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("load_webview_state") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async saveWebviewState(values: Partial<{ [key in string]: string }>) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_webview_state", { values }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async checkEmbeddedCli() : Promise<Result<EmbeddedCliStatus, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("check_embedded_cli") };

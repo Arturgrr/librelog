@@ -6,6 +6,9 @@
 //! through the compositor where it lets apps be the input method, else
 //! through IBus where it runs (GNOME). See [`anlg_wayland_input`].
 //!
+//! In an X11 session, the web editors that draw their own text get the words
+//! as keys: see [`super::canvas`].
+//!
 //! Otherwise AT-SPI's `EditableText` types them, which needs no permission
 //! and no keystrokes. Only GTK fields take it: Qt counts `InsertText`'s
 //! length in UTF-16 units (see `route`), and browsers and Electron expose no
@@ -21,7 +24,11 @@ use tokio::sync::Mutex;
 
 use anlg_wayland_input::{ibus, typing};
 
+use anlg_dictation_core::live_canvas::LiveCanvas;
+
 use super::accessible::{self, Focus};
+use super::canvas::Editor;
+use crate::insertion::{LANE, LiveTypingEnd, page_is_gone};
 
 /// The dictation typing live now, and where.
 enum State {
@@ -37,6 +44,11 @@ enum State {
         editable: EditableTextProxy<'static>,
         typed: Typed,
     },
+    /// Keys, in an editor that draws its own text.
+    Canvas {
+        token: String,
+        typing: Box<(LiveCanvas, Editor)>,
+    },
     /// This dictation can't type live: it is inserted when it finishes.
     Off {
         token: String,
@@ -46,7 +58,27 @@ enum State {
 impl State {
     fn token(&self) -> &str {
         match self {
-            Self::Shown { token, .. } | Self::Typing { token, .. } | Self::Off { token } => token,
+            Self::Shown { token, .. }
+            | Self::Typing { token, .. }
+            | Self::Canvas { token, .. }
+            | Self::Off { token } => token,
+        }
+    }
+}
+
+impl State {
+    /// Lets go of the field or the keyboard without another word. What was typed stays; what is
+    /// only shown goes.
+    async fn give_up(self) {
+        match self {
+            Self::Shown { preedit, .. } => {
+                preedit.finish(None).await;
+            }
+            // Its keyboard waits for the browser before it takes back the keys it lent.
+            Self::Canvas { typing, .. } => {
+                let _ = blocking(move || drop(typing)).await;
+            }
+            Self::Typing { .. } | Self::Off { .. } => {}
         }
     }
 }
@@ -139,8 +171,13 @@ pub async fn update(token: &str, text: &str, tentative: &str) -> bool {
     let mut state = STATE.lock().await;
     // Another dictation's text stays as it typed it: only its own finish
     // could tell what to put there.
-    if state.as_ref().is_some_and(|state| state.token() != token) {
-        return false;
+    if let Some(held) = state.as_ref().filter(|state| state.token() != token) {
+        if !page_is_gone(held.token(), token) {
+            return false;
+        }
+        if let Some(stale) = state.take() {
+            stale.give_up().await;
+        }
     }
     if state.is_none() {
         *state = Some(match Preedit::begin().await {
@@ -148,7 +185,7 @@ pub async fn update(token: &str, text: &str, tentative: &str) -> bool {
                 token: token.to_string(),
                 preedit,
             },
-            Err(shown) => match begin(token).await {
+            Err(shown) => match begin_anywhere(token).await {
                 Ok(typing) => typing,
                 Err(error) => {
                     tracing::info!(%shown, %error, "live typing is unavailable for this dictation");
@@ -175,6 +212,31 @@ pub async fn update(token: &str, text: &str, tentative: &str) -> bool {
         });
         return typing;
     }
+    if matches!(*state, Some(State::Canvas { .. })) {
+        let Some(State::Canvas { token, mut typing }) = state.take() else {
+            return false;
+        };
+        // An earlier insertion going in right now ends first.
+        let _lane = LANE.lock().await;
+        let words = format!("{text}{tentative}");
+        let shown = blocking(move || {
+            let (canvas, editor) = &mut *typing;
+            let shown = canvas.show(editor, &words);
+            (typing, shown)
+        })
+        .await;
+        return match shown {
+            Ok((typing, shown)) => {
+                *state = Some(State::Canvas { token, typing });
+                shown
+            }
+            Err(error) => {
+                tracing::warn!(%error, "live typing stopped");
+                *state = Some(State::Off { token });
+                false
+            }
+        };
+    }
     let Some(State::Typing {
         text: field,
         editable,
@@ -197,32 +259,64 @@ pub async fn update(token: &str, text: &str, tentative: &str) -> bool {
 }
 
 /// Ends the dictation `token`'s live typing: replaces what it typed with
-/// `text`, or removes it with `None`. `true` when the field now holds `text`
-/// where the typing was, so the dictation needs no other insertion.
-pub async fn finish(token: &str, text: Option<&str>) -> bool {
+/// `text`, or removes it with `None`. What it says is placed is in the field,
+/// where the typing was, and needs no other insertion.
+pub async fn finish(token: &str, text: Option<String>) -> LiveTypingEnd {
     let mut state = STATE.lock().await;
     if state.as_ref().is_none_or(|state| state.token() != token) {
-        return false;
+        return LiveTypingEnd::untouched(text);
     }
-    let Some(State::Typing {
-        text: field,
-        editable,
-        mut typed,
-        ..
-    }) = (match state.take() {
-        Some(State::Shown { preedit, .. }) => return preedit.finish(text).await,
-        state => state,
-    })
-    else {
-        return false;
-    };
-    match retype(&field, &editable, &mut typed, text.unwrap_or_default()).await {
-        Ok(()) => text.is_some(),
-        Err(error) => {
-            tracing::warn!(%error, "live typing could not finish");
-            false
+    let placed = match state.take() {
+        Some(State::Shown { preedit, .. }) => preedit.finish(text.as_deref()).await,
+        Some(State::Typing {
+            text: field,
+            editable,
+            mut typed,
+            ..
+        }) => {
+            let wanted = text.as_deref().unwrap_or_default();
+            match retype(&field, &editable, &mut typed, wanted).await {
+                Ok(()) => text.is_some(),
+                Err(error) => {
+                    tracing::warn!(%error, "live typing could not finish");
+                    false
+                }
+            }
         }
+        Some(State::Canvas { typing, .. }) => {
+            let _lane = LANE.lock().await;
+            let wanted = text.clone();
+            let ended = blocking(move || {
+                let (canvas, mut editor) = *typing;
+                canvas.finish(&mut editor, wanted.as_deref())
+            })
+            .await;
+            return match ended {
+                Ok(ended) => LiveTypingEnd::typed(ended, text.as_deref()),
+                Err(error) => {
+                    tracing::warn!(%error, "live typing could not finish");
+                    LiveTypingEnd::untouched(text)
+                }
+            };
+        }
+        Some(State::Off { .. }) | None => false,
+    };
+    if placed {
+        LiveTypingEnd { placed, rest: None }
+    } else {
+        LiveTypingEnd::untouched(text)
     }
+}
+
+/// Where nothing can show underlined: a canvas editor's keys, else a GTK field's text.
+async fn begin_anywhere(token: &str) -> Result<State, String> {
+    if let Some(editor) = Editor::open().await {
+        return Ok(State::Canvas {
+            token: token.to_string(),
+            typing: Box::new((LiveCanvas::default(), editor)),
+        });
+    }
+    begin(token).await
 }
 
 async fn begin(token: &str) -> Result<State, String> {
@@ -378,6 +472,20 @@ mod tests {
     use std::sync::{Arc, Mutex as StdMutex};
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_reloaded_page_takes_over_from_the_dictation_it_forgot() {
+        STATE.lock().await.replace(State::Off {
+            token: "page-1/a".into(),
+        });
+        // One that still finishes keeps its place.
+        assert!(!update("page-1/b", "hello", "").await);
+        assert_eq!(STATE.lock().await.as_ref().unwrap().token(), "page-1/a");
+        update("page-2/c", "hello", "").await;
+        assert_eq!(STATE.lock().await.as_ref().unwrap().token(), "page-2/c");
+        finish("page-2/c", None).await;
+        assert!(STATE.lock().await.is_none());
+    }
 
     #[test]
     fn an_edit_keeps_what_was_typed_right() {

@@ -1,6 +1,8 @@
 import { useCallback, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
+import { setWebviewState } from "~/shared/webview-state";
+
 const EXPANDED_KEY = "librelog:sidebar-expanded";
 
 /** The primary sidebar: expanded shows labels, collapsed is a rail of icons. */
@@ -11,7 +13,7 @@ export function useLeftSidebar() {
   const [autoCollapsed, setAutoCollapsed] = useState(false);
   const expanded = preferredExpanded && !autoCollapsed;
   const setExpanded = useCallback((value: boolean) => {
-    window.localStorage.setItem(EXPANDED_KEY, String(value));
+    setWebviewState(EXPANDED_KEY, String(value));
     setPreferredExpanded(value);
     setAutoCollapsed(false);
   }, []);

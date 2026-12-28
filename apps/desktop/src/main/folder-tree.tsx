@@ -1,7 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
-import { create } from "zustand";
+import { type DragEvent, useState } from "react";
 
 import { CaretRight, Plus } from "@anlg/ui/components/icons";
 import { toast } from "@anlg/ui/components/ui/toast";
@@ -13,8 +12,17 @@ import {
   hasSessionContextDragData,
   readSessionMentionDragData,
 } from "~/chat/context/session-drag";
+import { useCollapsedFolders } from "~/folders/collapsed";
+import { useFolderDialog, useRequestFolderMove } from "~/folders/dialog-state";
+import {
+  endFolderDrag,
+  folderDropTarget,
+  startFolderDrag,
+  useFolderDrag,
+} from "~/folders/drag";
+import { tellAutomations } from "~/folders/membership";
+import { useFolderNoteCounts } from "~/folders/note-counts";
 import { useFolderSelection } from "~/folders/selection";
-import { createNamedFolder } from "~/session/folder-catalog";
 import { resolvedFolderIcon } from "~/session/folder-icon";
 import { folderDisplayName } from "~/session/folders";
 import {
@@ -25,65 +33,15 @@ import {
 import { useNativeContextMenu } from "~/shared/hooks/useNativeContextMenu";
 import { IconButton } from "~/shared/ui/icon-button";
 import { NAV_INDENT_PX, NavLabel, NavRow } from "~/shared/ui/nav-row";
-import { FolderNameDialog } from "~/sidebar/folder-name-dialog";
 import { useSidebarNotes } from "~/sidebar/note-filter";
-import { useTimelineSessionsTable } from "~/sidebar/timeline/queries";
 import { useTabs } from "~/store/zustand/tabs";
 import { TemplateIconGlyph } from "~/templates/template-icon";
-
-const COLLAPSED_KEY = "librelog:collapsed-folders";
-
-const useCollapsedFolders = create<{
-  paths: string[];
-  toggle: (path: string) => void;
-}>((set) => ({
-  paths: readCollapsedFolders(),
-  toggle: (path) =>
-    set((state) => {
-      const paths = state.paths.includes(path)
-        ? state.paths.filter((item) => item !== path)
-        : [...state.paths, path];
-      window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(paths));
-      return { paths };
-    }),
-}));
-
-function readCollapsedFolders(): string[] {
-  try {
-    const value: unknown = JSON.parse(
-      window.localStorage.getItem(COLLAPSED_KEY) ?? "[]",
-    );
-    return Array.isArray(value)
-      ? value.filter((item) => typeof item === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-export function useFolderNoteCounts(): Map<string, number> {
-  const sessions = useTimelineSessionsTable();
-  const counts = new Map<string, number>();
-  for (const row of Object.values(sessions ?? {})) {
-    const parents = new Set<string>();
-    for (const path of [row.folder_id ?? "", ...(row.extra_folder_ids ?? [])]) {
-      if (!path) continue;
-      const parts = path.split("/");
-      for (let end = 1; end <= parts.length; end++) {
-        parents.add(parts.slice(0, end).join("/"));
-      }
-    }
-    for (const path of parents) counts.set(path, (counts.get(path) ?? 0) + 1);
-  }
-  return counts;
-}
 
 export function FolderTree({ rail }: { rail: boolean }) {
   const { t } = useLingui();
   const folders = useFolderPaths();
   const icons = useFolderIcons();
   const iconOverrides = useFolderSelection((state) => state.iconOverrides);
-  const deletedPrefixes = useFolderSelection((state) => state.deletedPrefixes);
   const folderFilter = useSidebarNotes((state) => state.folderFilter);
   const inFolder = useTabs(
     ({ currentTab }) =>
@@ -92,17 +50,15 @@ export function FolderTree({ rail }: { rail: boolean }) {
   const counts = useFolderNoteCounts();
   const collapsed = useCollapsedFolders((state) => state.paths);
   const toggle = useCollapsedFolders((state) => state.toggle);
-  const [creating, setCreating] = useState<{ parent: string } | null>(null);
+  const show = useFolderDialog((state) => state.show);
+  const dragged = useFolderDrag((state) => state.path);
+  const topLevel = useFolderDrop("");
 
   const under = (path: string, prefix: string) => path.startsWith(`${prefix}/`);
-  const visible = folders.filter(
-    (path) =>
-      !deletedPrefixes.some(
-        (prefix) => path === prefix || under(path, prefix),
-      ) &&
-      (rail
-        ? !path.includes("/")
-        : !collapsed.some((prefix) => under(path, prefix))),
+  const visible = folders.filter((path) =>
+    rail
+      ? !path.includes("/")
+      : !collapsed.some((prefix) => under(path, prefix)),
   );
 
   return (
@@ -110,19 +66,29 @@ export function FolderTree({ rail }: { rail: boolean }) {
       {rail ? (
         <hr className="border-border-muted" />
       ) : (
-        <NavLabel
-          action={
-            <IconButton
-              label={t`New folder`}
-              className="size-6"
-              onClick={() => setCreating({ parent: "" })}
-            >
-              <Plus size={14} />
-            </IconButton>
-          }
+        <div
+          {...topLevel.handlers}
+          className={cn([
+            "rounded-sm",
+            topLevel.dropping && "outline-ring outline-1",
+          ])}
         >
-          {t`Folders`}
-        </NavLabel>
+          <NavLabel
+            action={
+              <IconButton
+                label={t`New folder`}
+                className="size-6"
+                onClick={() => show({ kind: "create", parent: "" })}
+              >
+                <Plus size={14} />
+              </IconButton>
+            }
+          >
+            {dragged?.includes("/")
+              ? t`Drop here for the top level`
+              : t`Folders`}
+          </NavLabel>
+        </div>
       )}
       {visible.map((path) => (
         <FolderRow
@@ -143,29 +109,37 @@ export function FolderTree({ rail }: { rail: boolean }) {
             />
           }
           onToggle={() => toggle(path)}
-          onNewSubfolder={() => setCreating({ parent: path })}
         />
       ))}
-      <FolderNameDialog
-        open={creating !== null}
-        title={
-          creating?.parent
-            ? t`New folder in ${folderDisplayName(creating.parent)}`
-            : t`New folder`
-        }
-        confirmLabel={t`Create`}
-        onOpenChange={(open) => {
-          if (!open) setCreating(null);
-        }}
-        onSubmit={async (name) => {
-          const parent = creating?.parent;
-          openFolder(
-            await createNamedFolder(parent ? `${parent}/${name}` : name),
-          );
-        }}
-      />
     </nav>
   );
+}
+
+/** Lets a folder be dropped on `parent`, or on the top level when it is "". */
+function useFolderDrop(parent: string) {
+  const [over, setOver] = useState(false);
+  const move = useRequestFolderMove();
+  const from = useFolderDrag((state) => state.path);
+  const to = folderDropTarget(from, parent);
+  return {
+    dropping: over && to !== null,
+    handlers: {
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        if (!to) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setOver(true);
+      },
+      onDragLeave: () => setOver(false),
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        setOver(false);
+        if (!from || !to) return;
+        event.preventDefault();
+        endFolderDrag();
+        move.mutate({ from, to });
+      },
+    },
+  };
 }
 
 function FolderRow({
@@ -176,7 +150,6 @@ function FolderRow({
   expanded,
   icon,
   onToggle,
-  onNewSubfolder,
 }: {
   path: string;
   rail: boolean;
@@ -185,19 +158,42 @@ function FolderRow({
   expanded: boolean | null;
   icon: React.ReactNode;
   onToggle: () => void;
-  onNewSubfolder: () => void;
 }) {
   const { t } = useLingui();
   const [dropping, setDropping] = useState(false);
+  const folder = useFolderDrop(path);
+  const show = useFolderDialog((state) => state.show);
   const move = useMutation({
-    mutationFn: (sessionId: string) =>
-      updateSession(sessionId, { folder_id: path }),
+    mutationFn: async (sessionId: string) => {
+      await updateSession(sessionId, { folder_id: path });
+      await tellAutomations(sessionId);
+    },
     onSuccess: () => toast.success(t`Note moved to ${path}`),
     onError: () => toast.error(t`Could not move the note.`),
   });
   const showMenu = useNativeContextMenu([
     { id: "open-folder", text: t`Open`, action: () => openFolder(path) },
-    { id: "new-subfolder", text: t`New subfolder…`, action: onNewSubfolder },
+    {
+      id: "new-subfolder",
+      text: t`New subfolder…`,
+      action: () => show({ kind: "create", parent: path }),
+    },
+    {
+      id: "rename-folder",
+      text: t`Rename…`,
+      action: () => show({ kind: "rename", path }),
+    },
+    {
+      id: "move-folder",
+      text: t`Move to…`,
+      action: () => show({ kind: "move", path }),
+    },
+    { separator: true },
+    {
+      id: "delete-folder",
+      text: t`Delete…`,
+      action: () => show({ kind: "delete", path }),
+    },
   ]);
   const depth = rail ? 0 : path.split("/").length - 1;
   const name = folderDisplayName(path);
@@ -210,22 +206,33 @@ function FolderRow({
         label={name}
         indent={rail ? 0 : depth + 1}
         active={active}
-        dropping={dropping}
+        dropping={dropping || folder.dropping}
         aside={
           count ? <span className="text-faint text-small">{count}</span> : null
         }
         onClick={() => openFolder(path)}
         onContextMenu={(event) => void showMenu(event)}
+        onDragStart={(event) => startFolderDrag(event, path)}
+        onDragEnd={endFolderDrag}
         onDragOver={(event) => {
-          if (!hasSessionContextDragData(event.dataTransfer)) return;
+          if (!hasSessionContextDragData(event.dataTransfer)) {
+            folder.handlers.onDragOver(event);
+            return;
+          }
           event.preventDefault();
           setDropping(true);
         }}
-        onDragLeave={() => setDropping(false)}
+        onDragLeave={() => {
+          setDropping(false);
+          folder.handlers.onDragLeave();
+        }}
         onDrop={(event) => {
           setDropping(false);
           const session = readSessionMentionDragData(event.dataTransfer);
-          if (!session) return;
+          if (!session) {
+            folder.handlers.onDrop(event);
+            return;
+          }
           event.preventDefault();
           move.mutate(session.id);
         }}

@@ -70,7 +70,7 @@ export type AutomationWorkflow = {
   trigger: WorkflowTrigger;
   /** Read only for the schedule trigger. */
   schedule: WorkflowSchedule;
-  /** The tag, or a tag above it, the tagged trigger waits for. */
+  /** The folder, or one above it, the tagged trigger waits for. */
   tag: string;
   conditions: { noteTypeId: string | null; noteSubtypeId: string | null };
   steps: WorkflowStep[];
@@ -507,18 +507,26 @@ export function mutateAutomationWorkflows(
   return next;
 }
 
-/** Follows a tag that got another name, or null when it was deleted. */
-export function renameWorkflowTags(
-  change: (tag: string) => string | null,
+/** Follows a folder that moved, or null when it was deleted. */
+export function renameWorkflowFolders(
+  change: (path: string) => string | null,
 ): Promise<void> {
   return mutateAutomationWorkflows((workflows) =>
     workflows.map((workflow) => {
-      const tag = workflow.tag && change(workflow.tag);
-      if (tag === workflow.tag) return workflow;
-      // Without its tag it waits for the person to choose another.
-      return tag
-        ? { ...workflow, tag }
-        : { ...workflow, tag: "", enabled: false };
+      const tag = workflow.tag && (change(workflow.tag) ?? "");
+      const steps = workflow.steps.map((step) =>
+        "folderPath" in step && step.folderPath
+          ? { ...step, folderPath: change(step.folderPath) ?? "" }
+          : step,
+      );
+      // Without its folder it waits for the person to choose another.
+      const lostTrigger = tag === "" && workflow.tag !== "";
+      return {
+        ...workflow,
+        tag,
+        steps,
+        enabled: workflow.enabled && !lostTrigger,
+      };
     }),
   );
 }

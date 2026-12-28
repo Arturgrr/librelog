@@ -11,6 +11,7 @@ pub static SUPPORTED_MODELS: &[LocalModel] = &[
     LocalModel::Gguf(GgufModel::ParakeetTdtV3),
     LocalModel::Gguf(GgufModel::ParakeetUltra),
     LocalModel::Gguf(GgufModel::Qwen3Asr06B),
+    LocalModel::Gguf(GgufModel::Qwen3Asr17B),
     LocalModel::Gguf(GgufModel::CohereTranscribe),
     LocalModel::Gguf(GgufModel::GigaAmV3),
     LocalModel::Gguf(GgufModel::NbWhisperMedium),
@@ -40,6 +41,7 @@ pub static SUPPORTED_MODELS: &[LocalModel] = &[
     LocalModel::Gguf(GgufModel::CohereTranscribe2Nano),
     LocalModel::Gguf(GgufModel::GigaAmMultilingual),
     LocalModel::Gguf(GgufModel::FluidSpeechPro),
+    LocalModel::Gguf(GgufModel::Ribbon1),
 ];
 
 #[derive(serde::Serialize, serde::Deserialize)]

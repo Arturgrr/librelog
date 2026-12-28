@@ -245,7 +245,11 @@ export type EnsureFolderCatalogRequest = { paths: string[] }
 export type MoveSessionContentsRequest = { source_session_id: string; target_session_id: string; rewrite_audio_ids: boolean; next_target_note: string | null; empty_source_note: string | null }
 export type PersistChatSessionProposalRequest = { id: string; session_id: string; kind: string; target_id: string; base_updated_at: string; current_markdown: string; proposed_markdown: string; source: string }
 export type RemoveSessionParticipantRequest = { mapping_id: string }
-export type RenameFolderCatalogRequest = { old_path: string; new_path: string }
+export type RenameFolderCatalogRequest = { old_path: string; new_path: string; 
+/**
+ * Joins the two when there is already a folder at `new_path`.
+ */
+merge: boolean }
 export type ResolveSessionConflictRequest = { conflict_id: string }
 export type ResolveSessionConflictsRequest = { session_id: string }
 export type RestoreDeletedSessionOutcome = "restored" | "alive" | "not_deleted"

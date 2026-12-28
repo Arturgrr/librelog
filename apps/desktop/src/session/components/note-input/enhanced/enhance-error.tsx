@@ -5,6 +5,10 @@ import { Button } from "@anlg/ui/components/ui/button";
 
 import { useAITask } from "~/ai/contexts";
 import { useLanguageModel, useSummaryFallbackModel } from "~/ai/hooks";
+import {
+  isMainAITaskHostWindow,
+  requestMainEnhance,
+} from "~/ai/task-window-sync";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useEnhancedNote } from "~/session/queries";
 import { useIsShortMeeting } from "~/session/queries/short-meeting";
@@ -24,10 +28,21 @@ export function EnhanceError({
   const fallback = useSummaryFallbackModel();
   const brief = useIsShortMeeting(sessionId);
   const generate = useAITask((state) => state.generate);
-  const templateId = useEnhancedNote(enhancedNoteId)?.templateId || undefined;
+  const note = useEnhancedNote(enhancedNoteId);
+  const templateId = note?.templateId || undefined;
 
   const handleRetry = () => {
     if (!model) return;
+
+    if (!isMainAITaskHostWindow()) {
+      void requestMainEnhance(sessionId, {
+        // Without one, the main window would pick the default template.
+        templateId: note ? (templateId ?? null) : undefined,
+        targetNoteId: note ? enhancedNoteId : undefined,
+        ...(brief ? { short: true } : {}),
+      });
+      return;
+    }
 
     const taskId = createTaskId(enhancedNoteId, "enhance");
     void generate(taskId, {

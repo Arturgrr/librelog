@@ -61,6 +61,18 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   trash: { type: "trash" },
 };
 
+/** Settings that had another name when tags were not folders yet. */
+const RENAMED_SETTINGS: Record<string, SettingId> = {
+  "suggest-tags": "suggest-folders",
+  "suggest-folder": "suggest-folders",
+  "suggest-new-tags": "suggest-new-folders",
+  "accept-suggested-tags": "accept-suggested-folders",
+  "tag-captures-and-dictations": "folders-of-captures-and-dictations",
+};
+
+const currentSetting = (setting: string | null) =>
+  setting ? (RENAMED_SETTINGS[setting] ?? setting) : null;
+
 /**
  * The setting a settings page scrolls to and highlights once it shows it;
  * with `record`, a shortcut row's recorder starts listening too.
@@ -84,8 +96,9 @@ export function revealSetting(
  */
 export function settingsLinkDestination({
   page,
-  setting,
+  setting: named,
 }: SettingsSearch): TabInput {
+  const setting = currentSetting(named);
   const place =
     setting && setting in SETTINGS_INDEX
       ? settingPlace(setting as SettingId)
@@ -101,5 +114,5 @@ export async function takeSettingsLink() {
   const search = result.data;
   await windowsCommands.windowShow({ type: "main" });
   useTabs.getState().openNew(settingsLinkDestination(search));
-  revealSetting(search.setting);
+  revealSetting(currentSetting(search.setting));
 }

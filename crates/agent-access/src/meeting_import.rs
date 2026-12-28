@@ -39,6 +39,9 @@ pub struct ImportedMeeting {
     pub source: String,
     /// What names it there, the same each time it is read.
     pub source_id: String,
+    /// The [`key`](Self::key) an earlier version gave it.
+    #[serde(default)]
+    pub former_key: Option<String>,
     pub title: String,
     /// Unix milliseconds.
     pub started_at: Option<i64>,
@@ -147,7 +150,7 @@ pub async fn import_meeting(pool: &SqlitePool, meeting: &ImportedMeeting) -> Res
         .take(MAX_TITLE_CHARS)
         .collect();
     let mut seen = HashSet::new();
-    let folders: Vec<String> = meeting
+    let wanted: Vec<String> = meeting
         .folders
         .iter()
         .filter_map(|path| normalize_folder_path(path))
@@ -158,11 +161,12 @@ pub async fn import_meeting(pool: &SqlitePool, meeting: &ImportedMeeting) -> Res
         let earlier: Option<bool> = sqlx::query_scalar(
             "SELECT deleted_at IS NOT NULL FROM sessions
              WHERE json_valid(metadata_json)
-               AND json_extract(metadata_json, '$.imported_from') = ?
+               AND json_extract(metadata_json, '$.imported_from') IN (?, ?)
                AND (deleted_at IS NULL OR trashed_at = deleted_at)
              ORDER BY deleted_at IS NOT NULL LIMIT 1",
         )
         .bind(&key)
+        .bind(&meeting.former_key)
         .fetch_optional(&mut *conn)
         .await
         .map_err(database("look up earlier imports"))?;
@@ -184,8 +188,15 @@ pub async fn import_meeting(pool: &SqlitePool, meeting: &ImportedMeeting) -> Res
         };
         let id = uuid::Uuid::new_v4().to_string();
         let failed = database("add the note");
-        for path in &folders {
-            ensure_folders(conn, path).await?;
+        let mut folders = Vec::new();
+        for path in &wanted {
+            let path = anlg_db_app::folder_as_written(conn, path)
+                .await
+                .map_err(&failed)?;
+            ensure_folders(conn, &path).await?;
+            if !folders.contains(&path) {
+                folders.push(path);
+            }
         }
         let folder = folders.first().map_or("", String::as_str);
         anlg_db_app::insert_session(conn, &id, &title, "", "", folder, &created_at)
@@ -206,14 +217,9 @@ pub async fn import_meeting(pool: &SqlitePool, meeting: &ImportedMeeting) -> Res
         .await
         .map_err(&failed)?;
         for path in folders.iter().skip(1) {
-            sqlx::query(
-                "INSERT OR IGNORE INTO session_extra_folders (session_id, folder_path) VALUES (?, ?)",
-            )
-            .bind(&id)
-            .bind(path)
-            .execute(&mut *conn)
-            .await
-            .map_err(&failed)?;
+            anlg_db_app::add_session_extra_folder(conn, &id, path)
+                .await
+                .map_err(&failed)?;
         }
         anlg_db_app::insert_empty_session_note(conn, &id, &note, &created_at)
             .await
@@ -512,6 +518,7 @@ mod tests {
         ImportedMeeting {
             source: "granola".into(),
             source_id: "not_1".into(),
+            former_key: None,
             title: "Reunião de lançamento".into(),
             started_at: Some(1_767_225_600_000),
             ended_at: Some(1_767_229_200_000),
@@ -568,6 +575,15 @@ mod tests {
         };
         assert_eq!(
             import_meeting(pool, &meeting()).await.unwrap(),
+            MeetingImport::Earlier(EarlierImport::Here)
+        );
+        let named_anew = ImportedMeeting {
+            source: "notion".into(),
+            former_key: Some(meeting().key()),
+            ..meeting()
+        };
+        assert_eq!(
+            import_meeting(pool, &named_anew).await.unwrap(),
             MeetingImport::Earlier(EarlierImport::Here)
         );
 

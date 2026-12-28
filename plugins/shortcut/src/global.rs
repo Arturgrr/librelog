@@ -1038,7 +1038,11 @@ fn note_own_press(state: ShortcutState) {
     if state == ShortcutState::Pressed {
         anlg_shortcut_macos::own_presses::note();
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    if state == ShortcutState::Pressed {
+        anlg_desktop_portal::note_shortcut_press();
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let _ = state;
 }
 

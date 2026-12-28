@@ -95,7 +95,7 @@ pub async fn run(
             .await
             .map_err(|error| Error::operation("hide private data", error.to_string()))?
     } else {
-        Redactor::new(anlg_pii::DEFAULT_KINDS)
+        Redactor::new(anlg_pii::kinds_from_setting(None).map_err(Error::InvalidRequest)?)
     };
     let transcript = redactor.redact(transcript);
     let summary = redactor.restore(&summarize(&provider, &transcript).await?);

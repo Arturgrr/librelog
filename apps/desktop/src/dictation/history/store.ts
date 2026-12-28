@@ -748,6 +748,8 @@ function parseVersions(json: string): DictationVersion[] {
 export type OutsideDictation = {
   /** The same each time it is read. */
   id: string;
+  /** The id an earlier version may have added it with. */
+  formerId?: string | null;
   createdAt: number;
   rawText: string;
   finalText: string;
@@ -797,7 +799,8 @@ async function planImport(
     blocked: privacy ? "privacy" : retention === "off" ? "off" : null,
   };
   for (const entry of [...found].sort((a, b) => b.createdAt - a.createdAt)) {
-    if (known.has(entry.id)) plan.alreadyHere += 1;
+    if (known.has(entry.id) || (entry.formerId && known.has(entry.formerId)))
+      plan.alreadyHere += 1;
     else if (isExcludedApp(outsideApp(entry.appName), excludedApps))
       plan.excluded += 1;
     else if (entry.createdAt < oldest) plan.tooOld += 1;

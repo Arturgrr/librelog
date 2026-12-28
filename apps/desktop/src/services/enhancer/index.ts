@@ -23,6 +23,7 @@ import {
 } from "~/session/content-queries";
 import { createTaskId } from "~/store/zustand/ai-task/task-configs";
 import {
+  AITaskInterruptedError,
   isRetryableAIError,
   type TaskFallbackModel,
   type TasksActions,
@@ -490,6 +491,16 @@ export class EnhancerService {
     });
   }
 
+  // The model did not fail, so this spends none of the job's attempts.
+  private postponeAutoEnhance(job: PendingAutoEnhanceJob) {
+    const key = this.failureKey(job);
+    this.autoEnhanceFailures.set(key, {
+      attempts: this.autoEnhanceFailures.get(key)?.attempts ?? 0,
+      nextAttemptAt: Date.now() + AUTO_ENHANCE_BACKOFF_BASE_MS,
+    });
+    this.schedulePendingAutoEnhanceResume();
+  }
+
   private handleAutoEnhanceError(sessionId: string, error: unknown) {
     this.activeAutoEnhance.delete(sessionId);
     this.clearRetry(sessionId);
@@ -645,7 +656,9 @@ export class EnhancerService {
         const taskState = aiTaskStore.getState().getState(enhanceTaskId);
         if (taskState?.status === "error") {
           if (opts?.pendingAutoEnhance && taskState.error) {
-            if (isRetryableAIError(taskState.error)) {
+            if (taskState.error instanceof AITaskInterruptedError) {
+              this.postponeAutoEnhance(opts.pendingAutoEnhance);
+            } else if (isRetryableAIError(taskState.error)) {
               await this.recordAutoEnhanceFailure(
                 sessionId,
                 opts.pendingAutoEnhance,

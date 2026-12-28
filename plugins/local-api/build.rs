@@ -31,6 +31,8 @@ const COMMANDS: &[&str] = &[
     "trigger_automations",
     "attach_automations",
     "dispatch_automations",
+    "attach_ai_tasks",
+    "dispatch_ai_tasks",
 ];
 
 fn main() {

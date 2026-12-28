@@ -116,7 +116,6 @@ describe("serializeEnhanceTasks", () => {
           taskType: "title",
           status: "success",
           streamedText: "Title",
-          abortController: null,
         },
       ],
       ...Array.from({ length: MAX_SYNCED_ENHANCE_TASKS + 1 }, (_, index) => [
@@ -128,7 +127,6 @@ describe("serializeEnhanceTasks", () => {
             index === MAX_SYNCED_ENHANCE_TASKS
               ? "x".repeat(MAX_AI_TASK_STREAM_CHARACTERS + 1)
               : `summary-${index}`,
-          abortController: null,
         },
       ]),
     ]) as any;

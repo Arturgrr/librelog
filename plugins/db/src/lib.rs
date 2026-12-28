@@ -218,6 +218,10 @@ async fn bootstrap_app_database<R: tauri::Runtime>(
     import::import_legacy_data(&app, db.pool())
         .await
         .map_err(|error| error.to_string())?;
+    // What it imported may have tags, which are folders now.
+    anlg_db_app::file_tags_into_folders(db.pool())
+        .await
+        .map_err(|error| error.to_string())?;
     Ok(())
 }
 

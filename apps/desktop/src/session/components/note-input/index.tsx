@@ -15,7 +15,7 @@ import type { JSONContent, NoteEditorRef } from "@anlg/editor/note";
 import { cn } from "@anlg/utils";
 
 import { Enhanced } from "./enhanced";
-import { Header, SessionViewSwitcher, useEditorTabs } from "./header";
+import { SessionViewSwitcher, useEditorTabs } from "./header";
 import { RawEditor } from "./raw";
 import { SearchBar } from "./search/bar";
 import { useSearch } from "./search/context";
@@ -349,7 +349,6 @@ const NoteInputContent = forwardRef<
                 handleTabChange={handleTabChange}
                 isTranscribing={shouldShowTranscriptSpinner}
               />
-              <Header sessionId={sessionId} />
             </div>
           </div>
         )}

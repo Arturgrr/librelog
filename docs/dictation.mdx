@@ -625,14 +625,24 @@ With the live preview on, **Settings > Dictation > Type live into the field** sh
 - On Wayland compositors that let an app be the input method, such as Hyprland, Sway and niri, and on desktops that run IBus, such as GNOME, the words show underlined. The finished text replaces them when you let go of the shortcut, and cancelling leaves nothing behind.
 - If you use another input method, such as Fcitx, it stays in charge and Librelog doesn't show the words there. With IBus, Librelog takes its place while you dictate and gives it back when you finish, so a Chinese or Japanese input method pauses meanwhile.
 - Where neither works, as usually on KDE Plasma or in an X11 session, Librelog types the words into GTK apps' fields through accessibility.
+- In an X11 session, it also types them into the [web documents](#type-while-you-speak-in-web-documents) below.
 - Password fields never show them. In any other field that can't, and for a text with more than one line, the dictation goes in at the end as usual.
 
-On macOS, **Type live into Google Docs, Sheets and Slides**, beside the live preview, does this in those three editors, in any browser. They hide their text from other apps, so Librelog types the words with the keyboard and corrects what changed with Backspace, and the finished text takes their place. It is experimental and off by default.
+#### Type while you speak in web documents
 
+Google Docs, Word on the web, Zoho Writer and the ONLYOFFICE document editor hide their text from other apps, so Librelog types the words with the keyboard and corrects what changed with Backspace, and the finished text takes their place. It is experimental and off by default.
+
+- On macOS, turn on **Type live into web documents**, beside the live preview. On Linux in an X11 session, **Type live into the field** covers them.
+- Librelog knows the editor by the page's address. Where the browser doesn't tell it, only Google Docs is recognized, by the window's title. ONLYOFFICE inside another site, such as Nextcloud, may not be recognized.
 - While you hold a modifier key, as to record in **Hold** mode, the words wait until you let go. **Tap** suits it best.
 - If you type, click or switch windows meanwhile, Librelog stops correcting, so it never erases what you wrote. The words typed so far stay, and only what follows them is added at the end.
+- Text you had selected is replaced as soon as the first words are typed, and cancelling doesn't bring it back.
 - A finished text of several lines is pasted instead, once the typed words are taken out.
-- The editor's own autocorrect may change a word as it is typed, which can leave a stray letter behind. Turn off **Automatic substitution** in Google Docs if that happens.
+- Words that editors rewrite as you type, such as `(c)`, `--` or a list's `1.`, and joined emoji wait for the finished text.
+- The editor's own autocorrect may still change a word as it is typed, which can leave a stray letter behind. Turn off **Automatic substitution** in Google Docs, or **AutoCorrect** in Word, if that happens.
+- On X11, an input method that composes characters, such as Pinyin, would take the keys: switch it off first.
+
+Spreadsheets and presentations get the text at the end, because Backspace there can erase a cell's suggestion, a shape or a slide instead of a letter. On Wayland, a compositor doesn't tell Librelog when you type or click, so it never corrects with Backspace there: the words show in web documents only where they can show underlined, as described above.
 
 ### XWayland
 
@@ -642,7 +652,7 @@ On Wayland, Librelog runs its windows through XWayland, so the dictation indicat
 
 **Dictations**, in the sidebar, lists your dictations, newest first: when you dictated, the app the text went to, the model that transcribed it, and the text before and after any cleanup. A dictation whose text could not be inserted is marked **Not inserted**, so you can copy it from there, and one made with **Dictate without processing** is marked **Without processing**. Search matches the text, the app and the model. The history stays on this computer: it is not synced, indexed for search or exported, and the MCP interface does not read it. `librelog dictation history` lists it in a terminal.
 
-Give a dictation [tags](/notes#tags) to find it with the notes on the same subject, or choose **Save as note** to turn it into one. To choose how long dictations are kept, open **History** in **Settings → Dictation**: 1 day, 7 days (the default), 30 days or forever. Older dictations and their audio are deleted when Librelog starts, when you change this, and every hour. **Off** stops saving new dictations; dictations already saved stay until you delete them or choose **Clear all**.
+Put a dictation in [folders](/notes#folders) to find it with the notes on the same subject, or choose **Save as note** to turn it into one. To choose how long dictations are kept, open **History** in **Settings → Dictation**: 1 day, 7 days (the default), 30 days or forever. Older dictations and their audio are deleted when Librelog starts, when you change this, and every hour. **Off** stops saving new dictations; dictations already saved stay until you delete them or choose **Clear all**.
 
 List apps under **Never save dictations from**, such as your password manager, to keep their dictations out of the history: they are inserted as usual, but neither their text nor their audio is saved, so they don't appear in **Paste a Dictation…**, **Copy recent dictation** or the statistics either. Name each app by name or bundle ID on macOS, or by name or program on Windows and Linux, one per line. The app is the one you started dictating in.
 

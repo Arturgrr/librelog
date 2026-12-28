@@ -774,9 +774,10 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::GetMeetingInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let meeting = access::get_meeting(self.db.pool(), input)
+        let mut meeting = access::get_meeting(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        self.scope().retain_folders(&mut meeting.tags);
         let meeting = access::local_meeting(self.db.pool(), meeting)
             .await
             .map_err(command_error)?;
@@ -903,9 +904,10 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::GetMeetingInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let export = access::get_meeting_export(self.db.pool(), input.meeting_id)
+        let mut export = access::get_meeting_export(self.db.pool(), input.meeting_id)
             .await
             .map_err(command_error)?;
+        self.scope().retain_folders(&mut export.meeting.tags);
         structured(&export)
     }
 
@@ -1602,22 +1604,14 @@ impl LibrelogMcpServer {
     )]
     async fn get_agent_profile(&self) -> std::result::Result<CallToolResult, McpError> {
         let mut connection = self.db.pool().acquire().await.map_err(internal_error)?;
-        let profile = crate::settings::text(
-            &mut connection,
-            "agent_profile_doc",
-            &["automations", "agent_profile_doc"],
-        )
-        .await
-        .map_err(internal_error)?
-        .unwrap_or_default();
-        let updated_at = crate::settings::text(
-            &mut connection,
-            "agent_profile_updated_at",
-            &["automations", "agent_profile_updated_at"],
-        )
-        .await
-        .map_err(internal_error)?
-        .filter(|value| !value.is_empty());
+        let profile = crate::settings::text(&mut connection, "agent_profile_doc")
+            .await
+            .map_err(internal_error)?
+            .unwrap_or_default();
+        let updated_at = crate::settings::text(&mut connection, "agent_profile_updated_at")
+            .await
+            .map_err(internal_error)?
+            .filter(|value| !value.is_empty());
         structured(&AgentProfile {
             profile,
             updated_at,
@@ -1640,14 +1634,10 @@ impl LibrelogMcpServer {
         Parameters(input): Parameters<SearchKnowledgeBaseInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
         let mut connection = self.db.pool().acquire().await.map_err(internal_error)?;
-        let stored = crate::settings::text(
-            &mut connection,
-            "knowledge_base_topics",
-            &["automations", "knowledge_base_topics"],
-        )
-        .await
-        .map_err(internal_error)?
-        .unwrap_or_default();
+        let stored = crate::settings::text(&mut connection, "knowledge_base_topics")
+            .await
+            .map_err(internal_error)?
+            .unwrap_or_default();
         let topics: Vec<KnowledgeTopic> = serde_json::from_str(&stored).unwrap_or_default();
         structured(&KnowledgeBase {
             topics: search_knowledge(
@@ -2119,7 +2109,7 @@ impl ServerHandler for LibrelogMcpServer {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog", crate::VERSION))
         .with_instructions(
-            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. get_meeting_captures returns the screenshots, recordings and annotations the user attached to a meeting while it was recorded, with their images and what was being said: read them with the transcript when you write up the meeting or its tasks. get_doubtful_segments lists what the transcript's model was unsure of, with its audio, to check a name or number before relying on it. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes, get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit, or propose_first_summary for a meeting without a summary; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Labels such as [CPF 1] or [EMAIL 2] stand for private values the user hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. get_meeting_captures returns the screenshots, recordings and annotations the user attached to a meeting while it was recorded, with their images and what was being said: read them with the transcript when you write up the meeting or its tasks. get_doubtful_segments lists what the transcript's model was unsure of, with its audio, to check a name or number before relying on it. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes, get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit, or propose_first_summary for a meeting without a summary; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Labels such as [CPF 1] or [EMAIL 2] stand for private values the user hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
         )
     }
 
@@ -2223,10 +2213,11 @@ impl ServerHandler for LibrelogMcpServer {
         }
         let mut contents = match request {
             ResourceRequest::Meeting { meeting_id } => {
-                let meeting =
+                let mut meeting =
                     access::get_meeting(self.db.pool(), access::GetMeetingInput { meeting_id })
                         .await
                         .map_err(command_error)?;
+                self.scope().retain_folders(&mut meeting.tags);
                 ResourceContents::text(meeting.to_markdown(), params.uri)
                     .with_mime_type("text/markdown")
             }

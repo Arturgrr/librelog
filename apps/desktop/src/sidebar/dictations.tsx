@@ -24,6 +24,8 @@ import {
   isFailedDictation,
   normalizeRetention,
 } from "~/dictation/history/store";
+import { useItemFolders } from "~/folders/membership";
+import { FolderLine } from "~/folders/pill";
 import { openSettingsPage } from "~/settings/links";
 import { useConfigValue } from "~/shared/config";
 import { useTimeText } from "~/shared/hooks/useDateTimeText";
@@ -33,8 +35,6 @@ import { IconButton } from "~/shared/ui/icon-button";
 import { ListEmpty, ListRow } from "~/shared/ui/list-row";
 import { NavLabel } from "~/shared/ui/nav-row";
 import { SearchBox } from "~/shared/ui/search-box";
-import { useItemTags } from "~/tags/queries";
-import { TagLine } from "~/tags/tag";
 
 const PAGE_SIZE = 50;
 
@@ -49,8 +49,8 @@ export function DictationsNav() {
     null,
   );
   const { entries, hasMore, isLoading } = useDictationHistory(query, limit);
-  const tagged = useConfigValue("tag_captures_and_dictations");
-  const tags = useItemTags("dictation");
+  const showFolders = useConfigValue("tag_captures_and_dictations");
+  const folders = useItemFolders("dictation");
   const openedId = useLibrarySelection((state) => state.dictationId);
   const retention = normalizeRetention(
     useConfigValue("dictation_history_retention"),
@@ -156,9 +156,9 @@ export function DictationsNav() {
                       <span className="shrink-0 font-mono">
                         {timeText(entry.createdAt)}
                       </span>
-                      {tagged ? (
-                        <TagLine
-                          tags={tags.get(entry.id) ?? []}
+                      {showFolders ? (
+                        <FolderLine
+                          folders={folders.get(entry.id) ?? []}
                           max={1}
                           className="leading-[inherit]"
                         />

@@ -18,6 +18,7 @@ anlg-gguf-model = { workspace = true }
 anlg-managed-policy = { workspace = true }
 anlg-pii = { workspace = true }
 anlg-portable = { workspace = true }
+anlg-settings-core = { workspace = true }
 anlg-text-embedding = { workspace = true }
 
 axum = { workspace = true }

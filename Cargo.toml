@@ -92,6 +92,7 @@ anlg-aec = { path = "crates/aec", package = "aec" }
 anlg-afconvert = { path = "crates/afconvert", package = "afconvert" }
 anlg-agent-access = { path = "crates/agent-access", package = "agent-access" }
 anlg-agent-core = { path = "crates/agent-core", package = "agent-core" }
+anlg-ai-task-runtime = { path = "crates/ai-task-runtime", package = "ai-task-runtime" }
 anlg-annotate-core = { path = "crates/annotate-core", package = "annotate-core" }
 anlg-annotate-macos = { path = "crates/annotate-macos", package = "annotate-macos" }
 anlg-app-intents-macos = { path = "crates/app-intents-macos", package = "app-intents-macos" }
@@ -152,6 +153,7 @@ anlg-local-stt-core = { path = "crates/local-stt-core", package = "local-stt-cor
 anlg-managed-policy = { path = "crates/managed-policy", package = "managed-policy" }
 anlg-mcp-client = { path = "crates/mcp-client", package = "mcp-client" }
 anlg-meeting-import = { path = "crates/meeting-import", package = "meeting-import" }
+anlg-meeting-runtime = { path = "crates/meeting-runtime", package = "meeting-runtime" }
 anlg-model-downloader = { path = "crates/model-downloader", package = "model-downloader" }
 anlg-mp3 = { path = "crates/mp3", package = "mp3" }
 anlg-notification = { path = "crates/notification", package = "notification" }
@@ -170,6 +172,7 @@ anlg-screen-movie = { path = "crates/screen-movie", package = "screen-movie" }
 anlg-screen-ocr = { path = "crates/screen-ocr", package = "screen-ocr" }
 anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }
 anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
+anlg-settings-core = { path = "crates/settings-core", package = "settings-core" }
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }
 anlg-storage = { path = "crates/storage", package = "storage" }
 anlg-summary = { path = "crates/summary", package = "summary" }

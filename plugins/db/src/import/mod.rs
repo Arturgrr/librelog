@@ -138,7 +138,13 @@ pub async fn rerun_legacy_import(pool: &SqlitePool, dry_run: bool) -> crate::Res
     .await?
     .ok_or_else(|| std::io::Error::other("no legacy import source has been recorded"))?;
 
-    legacy_vault::import_legacy_vault(pool, std::path::Path::new(&source_root), dry_run).await
+    let run_id =
+        legacy_vault::import_legacy_vault(pool, std::path::Path::new(&source_root), dry_run)
+            .await?;
+    if !dry_run {
+        anlg_db_app::file_tags_into_folders(pool).await?;
+    }
+    Ok(run_id)
 }
 
 pub async fn get_legacy_import_report(
