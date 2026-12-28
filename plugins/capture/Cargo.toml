@@ -13,7 +13,7 @@ tauri-plugin = { workspace = true, features = ["build"] }
 specta-typescript = { workspace = true }
 
 [dependencies]
-anlg-capture-engine = { workspace = true }
+anlg-capture-engine = { workspace = true, features = ["tokio"] }
 
 serde = { workspace = true }
 specta = { workspace = true }

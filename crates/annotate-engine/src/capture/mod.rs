@@ -1,18 +1,20 @@
 //! Recording with Capture's recorder on Linux: the desktop's portal and GStreamer.
 
+mod gstreamer;
+
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anlg_annotate_engine::overlay::{Screen, Stream};
-use anlg_annotate_engine::{AnnotateError, Recorder};
-use serde_json::Value;
-use tauri_plugin_capture::recorder::{
-    AreaPicker, Cancel, Desktop, Events, Gst, Leftovers, Parts, Picked,
-    Recorder as CaptureRecorder, Tools,
+pub use anlg_capture_engine::recorder::{AreaPicker, Cancel, Picked};
+use anlg_capture_engine::recorder::{
+    Desktop, Events, Gst, Leftovers, Parts, Recorder as CaptureRecorder, Tools,
 };
+use serde_json::Value;
 
-use crate::gstreamer::Gstreamer;
+use crate::overlay::{Screen, Stream};
+use crate::{AnnotateError, Recorder};
+use gstreamer::Gstreamer;
 
 struct Capture {
     recorder: CaptureRecorder,
@@ -55,25 +57,30 @@ impl Screen for Capture {
 /// makes the area, Space picks a window in the desktop's dialog instead,
 /// Return records the whole screen. Without Capture on this desktop, the
 /// whole screen.
-struct CaptureArea(tauri::AppHandle<tauri::Wry>);
+struct CaptureArea<F>(F);
 
-impl AreaPicker for CaptureArea {
+impl<F> AreaPicker for CaptureArea<F>
+where
+    F: Fn() -> Option<Arc<dyn AreaPicker>> + Send + Sync,
+{
     fn pick(
         &self,
         frame: &image::DynamicImage,
         hint: &str,
         cancel: &Cancel,
     ) -> Result<Picked, AnnotateError> {
-        match tauri_plugin_capture::recorder::area_picker(&self.0) {
+        match (self.0)() {
             Some(picker) => picker.pick(frame, hint, cancel),
             None => Ok(Picked::Whole),
         }
     }
 }
 
-pub(crate) fn recorder(
-    app: &tauri::AppHandle<tauri::Wry>,
+/// For [`crate::Host::recorder`]. `area` gives Capture's selector, once it is
+/// there.
+pub fn recorder(
     token_file: &Path,
+    area: impl Fn() -> Option<Arc<dyn AreaPicker>> + Send + Sync + 'static,
 ) -> std::io::Result<Recorder> {
     let desktop = Arc::new(Desktop::new()?);
     let gst: Arc<dyn Gst> = Arc::new(Tools::default());
@@ -83,7 +90,7 @@ pub(crate) fn recorder(
         leftovers: Leftovers::default(),
         cast: desktop,
         gst: gst.clone(),
-        picker: Arc::new(CaptureArea(app.clone())),
+        picker: Arc::new(CaptureArea(area)),
         events: events.clone(),
         token_file: token_file.to_path_buf(),
         // As Capture's: the longest wait for an encoder's first bytes.
