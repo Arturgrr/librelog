@@ -26,7 +26,12 @@ use crate::{
     },
 };
 
-const TABLES: &[&str] = &["templates", "item_folders", "app_settings"];
+const TABLES: &[&str] = &[
+    "templates",
+    "item_folders",
+    "app_settings",
+    "synced_preferences",
+];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 enum Shown {

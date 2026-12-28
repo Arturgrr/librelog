@@ -10,7 +10,7 @@ use super::{
     task_list::{Filter, GroupBy, TaskList, TaskListEvent, folder_chip, today, toggle_folder},
 };
 use crate::{
-    i18n::{day, fill, tr, tr_in},
+    i18n::{day, fill, time_text, tr, tr_in},
     library::Library,
     store::{Contents, Place, folders, is_under},
     ui::{
@@ -218,7 +218,7 @@ impl TasksPage {
             let mut detail = format!(
                 "{} {}",
                 day(note.created_at.date_naive(), false),
-                note.created_at.format("%H:%M")
+                time_text(note.created_at.time())
             );
             if open > 0 {
                 let count = fill(tr("Open tasks: {open}"), "open", &open.to_string());

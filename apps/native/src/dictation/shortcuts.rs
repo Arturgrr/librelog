@@ -3,7 +3,10 @@ use std::sync::Arc;
 use anlg_global_shortcuts::Shortcuts;
 use futures::{
     StreamExt as _,
-    channel::mpsc::{UnboundedSender, unbounded},
+    channel::{
+        mpsc::{UnboundedSender, unbounded},
+        oneshot,
+    },
 };
 use tokio::runtime::Handle;
 
@@ -17,6 +20,9 @@ pub enum Hold {
     Active(bool, bool),
     /// A dictation that no longer records can still be cancelled.
     Processing(bool),
+    /// Gives the keys back while the person records a shortcut, or takes them
+    /// again, and says when it is done.
+    LetGo(bool, oneshot::Sender<()>),
 }
 
 /// What the shortcuts are asked. Tests have none.
@@ -44,8 +50,30 @@ impl GlobalKeys {
         let shortcuts = hotkeys.shortcuts.clone();
         let (changes, mut asked) = unbounded();
         let all = shortcuts.clone();
+        let let_go = changes.clone();
+        hotkeys.on_let_go(move |on, done| {
+            let _ = let_go.unbounded_send(Hold::LetGo(on, done));
+        });
         runtime.spawn(async move {
+            let (mut keys, mut is_let_go) = (DictationKeys::default(), false);
             while let Some(change) = asked.next().await {
+                match change {
+                    Hold::LetGo(on, done) => {
+                        is_let_go = on;
+                        let held = if on { Default::default() } else { keys.clone() };
+                        if let Err(problem) = apply(&all, Hold::Keys(held)).await {
+                            let _ = messages.unbounded_send(Message::Held(Some(problem)));
+                        }
+                        let _ = done.send(());
+                        continue;
+                    }
+                    Hold::Keys(new) if is_let_go => {
+                        keys = new;
+                        continue;
+                    }
+                    Hold::Keys(ref new) => keys = new.clone(),
+                    _ => {}
+                }
                 let is_new = matches!(change, Hold::Keys(_));
                 let done = apply(&all, change).await;
                 if is_new || done.is_err() {
@@ -67,6 +95,7 @@ async fn apply(shortcuts: &Shortcuts, change: Hold) -> Result<(), String> {
         }
         Hold::Active(active, by_shortcut) => shortcuts.set_active(active, by_shortcut).await,
         Hold::Processing(processing) => shortcuts.set_processing(processing).await,
+        Hold::LetGo(..) => Ok(()),
     }
 }
 

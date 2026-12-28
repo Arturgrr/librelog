@@ -19,6 +19,7 @@ use crate::{
     },
     dictation::{self, testing::FakeDesktop},
     lock::{Ask, Locks},
+    preferences,
     recorder::{Phase, install, recorder},
     store::{self, Page, PageKind, Store, TemplateIcon},
     summarizer::{self, LeftOut, SummarizerEvent},
@@ -32,7 +33,7 @@ const NEW_NOTE: &str = if cfg!(target_os = "macos") {
     "ctrl-n"
 };
 
-fn open(
+pub(super) fn open(
     cx: &mut TestAppContext,
 ) -> (
     tempfile::TempDir,
@@ -47,6 +48,7 @@ fn open(
         load_fonts(cx).unwrap();
         bind_keys(cx);
         cx.set_global(store.clone());
+        preferences::install(cx).unwrap();
         let yes: Ask = Rc::new(|_, reply| reply(true));
         cx.set_global(Locks::new(Some(yes)));
         cx.set_global(silent());
@@ -72,7 +74,7 @@ fn open(
 }
 
 /// The database answers from its own threads, so this waits on what they change.
-fn until<T>(
+pub(super) fn until<T>(
     cx: &mut VisualTestContext,
     what: &str,
     mut check: impl FnMut(&mut VisualTestContext) -> Option<T>,

@@ -5216,6 +5216,7 @@ dependencies = [
  "chrono",
  "db-app",
  "db-core",
+ "desktop-portal",
  "dictation-core",
  "dictation-engine",
  "dictation-runtime",

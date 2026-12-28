@@ -18,7 +18,7 @@ use super::{
     template_page::add_chip,
 };
 use crate::{
-    i18n::{day, fill, tr},
+    i18n::{day, fill, time_text, tr},
     library::{Library, Live},
     store::{self, Dictation, DictationVersion, Dictations, Store},
     transcriber::{Again, TranscriberEvent, transcriber},
@@ -791,7 +791,11 @@ pub fn date_of(date: &str) -> Option<DateTime<Local>> {
 
 fn written_date(text: &str) -> String {
     match date_of(text) {
-        Some(date) => format!("{} {}", day(date.date_naive(), false), date.format("%H:%M")),
+        Some(date) => format!(
+            "{} {}",
+            day(date.date_naive(), false),
+            time_text(date.time())
+        ),
         None => text.to_owned(),
     }
 }

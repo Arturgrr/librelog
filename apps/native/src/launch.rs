@@ -15,18 +15,14 @@ use crate::{
     annotate,
     audio::OutputOf,
     dictation::{self, GlobalKeys, ThisComputer, hud},
-    hotkeys::Hotkeys,
-    i18n,
+    hotkeys::{Hotkeys, RecordableKeys},
     i18n::tr,
     lock::Locks,
-    recorder, store,
+    preferences, recorder, startup,
     store::Store,
     summarizer, transcriber,
-    ui::{
-        assets::Assets,
-        theme::{Appearance, load_fonts, set_appearance},
-    },
-    views::{Quit, Shell, bind_keys},
+    ui::{assets::Assets, theme::load_fonts},
+    views::{OpenSettings, Quit, Shell, bind_keys, settings},
 };
 
 /// Its own folder: until this app has everything the current one has, they must
@@ -79,18 +75,11 @@ fn profile(mut args: impl Iterator<Item = OsString>, data: &Path) -> anyhow::Res
 
 /// Applies the language, the fonts and the saved appearance.
 pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
-    i18n::set_language(&sys_locale::get_locale().unwrap_or_default());
     load_fonts(cx)?;
     bind_keys(cx);
-    let theme = store.block_on(|db| async move { store::setting(&db, "theme").await })?;
-    if let Some(appearance) = theme
-        .as_ref()
-        .and_then(|value| value.as_str())
-        .and_then(Appearance::parse)
-    {
-        set_appearance(appearance, cx);
-    }
     cx.set_global(store);
+    preferences::install(cx)?;
+    preferences::follow_the_look(cx);
     cx.set_global(Locks::of_the_computer());
     cx.set_global(OutputOf::the_computer());
     let keys = transcriber::keys_of_the_computer();
@@ -110,11 +99,16 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         |runtime, messages| GlobalKeys::new(&hotkeys, runtime, messages),
         cx,
     )?;
+    cx.set_global(RecordableKeys(hotkeys.clone()));
     annotate::install(
         transcriber::keys_of_the_computer(),
         annotate::computer(&hotkeys, cx),
         cx,
     )?;
+    cx.set_global(settings::ThisComputer(Arc::new(settings::Desktop(
+        Arc::new(ActualAudio),
+    ))));
+    startup::refresh();
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -128,6 +122,8 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         ..Default::default()
     };
     let mut menu = Menu::new("Librelog");
+    menu.items
+        .push(MenuItem::action(tr("Settings"), OpenSettings));
     menu.items.push(MenuItem::action(tr("Quit Librelog"), Quit));
     cx.set_menus(vec![menu]);
     let main = cx.open_window(options, |window, cx| cx.new(|cx| Shell::new(window, cx)))?;

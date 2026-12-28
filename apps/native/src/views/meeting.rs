@@ -2,16 +2,17 @@ use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
 use anlg_fs_sync_core::audio::AudioPeaks;
 use gpui::{
-    AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    FollowMode, HighlightStyle, Hsla, InteractiveText, KeyDownEvent, ListAlignment, ListState,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Rgba,
-    SharedString, StyledText, Subscription, Window, canvas, div, fill, list, point, prelude::*, px,
-    size,
+    App, AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, FollowMode, HighlightStyle, Hsla, InteractiveText, KeyDownEvent, ListAlignment,
+    ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
+    Rgba, SharedString, StyledText, Subscription, Window, canvas, div, fill, list, point,
+    prelude::*, px, size,
 };
 
 use super::{
     dialog::Dialog,
     menu::MenuItem,
+    note::{is_wide, note_width},
     overlays::{Anchor, Overlays, succeeded},
 };
 use crate::{
@@ -44,6 +45,8 @@ pub struct MeetingView {
     overlays: Entity<Overlays>,
     transcript: Rc<Transcript>,
     turns: ListState,
+    /// Whether the turns were measured in a note that fills the window.
+    wide: bool,
     /// What was just said, after the last turn, while the meeting is recorded.
     fresh: Option<Vec<String>>,
     /// Up to when the turns have what was said.
@@ -74,6 +77,7 @@ impl MeetingView {
             overlays,
             transcript: Rc::default(),
             turns: ListState::new(0, ListAlignment::Top, px(800.)),
+            wide: false,
             fresh: None,
             written_through: 0,
             player: None,
@@ -381,7 +385,7 @@ impl MeetingView {
             .id("player")
             .debug_selector(|| "player".into())
             .w_full()
-            .max_w(px(704.))
+            .max_w(note_width(cx))
             .rounded(radius::LG)
             .border(px(0.5))
             .border_color(colors.border_base)
@@ -503,7 +507,7 @@ impl MeetingView {
             .debug_selector(|| "transcribing".into())
             .a11y_status(tr("Transcribing…"), false)
             .w_full()
-            .max_w(px(704.))
+            .max_w(note_width(cx))
             .flex()
             .items_center()
             .gap_2()
@@ -541,7 +545,7 @@ impl MeetingView {
             )
     }
 
-    fn render_fresh(&self, index: usize, window: &Window) -> impl IntoElement + use<> {
+    fn render_fresh(&self, index: usize, window: &Window, cx: &App) -> impl IntoElement + use<> {
         let colors = theme(window);
         let said = self.fresh.clone().unwrap_or_default();
         div()
@@ -554,7 +558,7 @@ impl MeetingView {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(704.))
+                    .max_w(note_width(cx))
                     .flex()
                     .flex_col()
                     .gap_2()
@@ -573,7 +577,7 @@ impl MeetingView {
     ) -> gpui::AnyElement {
         let colors = theme(window);
         let Some(turn) = self.transcript.turns.get(index) else {
-            return self.render_fresh(index, window).into_any_element();
+            return self.render_fresh(index, window, cx).into_any_element();
         };
         let now = self.player.as_ref().and_then(|player| {
             let player = player.read(cx);
@@ -623,7 +627,7 @@ impl MeetingView {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(704.))
+                    .max_w(note_width(cx))
                     .children(turn.speaker.as_ref().map(|speaker| {
                         div()
                             .py_1()
@@ -644,6 +648,10 @@ impl MeetingView {
 
 impl Render for MeetingView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.wide != is_wide(cx) {
+            self.wide = !self.wide;
+            self.turns.remeasure();
+        }
         let player = self.player.clone();
         let progress = transcriber(cx).read(cx).progress(&self.note);
         let empty = self.transcript.turns.is_empty()
@@ -697,7 +705,7 @@ impl Render for MeetingView {
                             .debug_selector(|| "hindrance".into())
                             .a11y_status(text.clone(), false)
                             .w_full()
-                            .max_w(px(704.))
+                            .max_w(note_width(cx))
                             .text_size(TEXT)
                             .text_color(theme(window).text_muted)
                             .child(text),

@@ -162,3 +162,18 @@ msgstr "Não foi possível escrever o texto. Ele está no histórico de ditados.
 
 msgid "Release the shortcut's keys for the text to be typed. It is in the history of your dictations."
 msgstr "Solte as teclas do atalho para o texto ser escrito. Ele está no histórico de ditados."
+
+msgid "The text can hold {date}, {time}, {weekday} and {newline}, filled in when you dictate."
+msgstr "O texto pode ter {date}, {time}, {weekday} e {newline}, preenchidos quando você dita."
+
+msgid "Use a color such as #2563eb."
+msgstr "Use uma cor como #2563eb."
+
+msgid "Add an open app"
+msgstr "Adicionar um app aberto"
+
+msgid "Your AI model rewrites each dictation as the active prompt says, in place of cleanup, even with Clean up with AI off. Choose it here, or give a mode its own. If the model is slow or fails, your words are typed as you said them."
+msgstr "Seu modelo de IA reescreve cada ditado como o prompt ativo manda, no lugar da limpeza, mesmo com Limpar com IA desligado. Escolha aqui ou dê a um modo o seu próprio. Se o modelo demorar ou falhar, suas palavras são digitadas como você disse."
+
+msgid "Write {{vocabulary}} where your Dictionary's terms should go. Without it, they are listed after your prompt."
+msgstr "Escreva {{vocabulary}} onde os termos do seu Dicionário devem entrar. Sem isso, eles são listados depois do seu prompt."

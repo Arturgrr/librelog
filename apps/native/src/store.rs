@@ -64,6 +64,7 @@ pub use recordings::{
     delete_recording, list_missing_recordings, microphones, recorded_before, recording,
     settle_recording,
 };
+pub use settings::{SETTINGS_TABLES, Settings, is_managed_row, set_settings};
 pub use speech::{
     Keys, LiveModel, LiveSpeech, Speech, SpeechError, SpeechModel, load_annotate_speech,
     load_dictation_speech, load_live_speech, load_speech,
@@ -635,22 +636,20 @@ pub fn merged(base: &str, local: &str, stored: &str) -> anyhow::Result<Arc<str>>
 }
 
 pub async fn setting(db: &Db, key: &str) -> anyhow::Result<Option<Value>> {
-    let json = anlg_db_app::get_app_setting_json(db.pool(), key).await?;
+    let synced: Option<String> =
+        sqlx::query_scalar("SELECT value_json FROM synced_preferences WHERE id = ?")
+            .bind(key)
+            .fetch_optional(db.pool())
+            .await?;
+    let json = match synced {
+        Some(json) => Some(json),
+        None => anlg_db_app::get_app_setting_json(db.pool(), key).await?,
+    };
     Ok(json.and_then(|json| serde_json::from_str(&json).ok()))
 }
 
 pub async fn set_setting(db: &Db, key: &str, value: Value) -> anyhow::Result<()> {
-    sqlx::query(
-        "INSERT INTO app_settings (id, value_json, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           value_json = excluded.value_json, updated_at = excluded.updated_at",
-    )
-    .bind(key)
-    .bind(value.to_string())
-    .bind(now())
-    .execute(db.pool())
-    .await?;
-    Ok(())
+    set_settings(db, [(key.to_owned(), value)]).await
 }
 
 #[cfg(test)]

@@ -80,6 +80,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "Image01Icon",
     "KanbanIcon",
     "Key01Icon",
+    "KeyboardIcon",
     "Leaf01Icon",
     "LeftToRightListBulletIcon",
     "LeftToRightListNumberIcon",

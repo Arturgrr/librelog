@@ -15,8 +15,9 @@ use super::{
 };
 
 use crate::{
-    i18n::{day, fill, plural, tr},
+    i18n::{day, fill, plural, time_text, tr},
     library::Library,
+    preferences::preferences,
     store::{NoteItem, folders, is_under},
     ui::{
         a11y::Accessible,
@@ -308,6 +309,12 @@ impl NotesList {
         let id = note.id.clone();
         let title = title_or_untitled(&note.title);
         let menu = note.clone();
+        let folders = preferences(cx)
+            .read(cx)
+            .settings()
+            .is_on("sidebar_show_folder")
+            .then(|| folder_line(&note.folders, colors))
+            .flatten();
         let drag = NoteDrag {
             id: note.id.clone(),
             title: title.clone(),
@@ -358,7 +365,7 @@ impl NotesList {
                             .flex()
                             .flex_col()
                             .gap(px(2.))
-                            .children(folder_line(&note.folders, colors))
+                            .children(folders)
                             .child(
                                 div()
                                     .truncate()
@@ -400,7 +407,7 @@ fn lines(notes: &[&NoteItem], view: &View, now: DateTime<Local>) -> Vec<Line> {
         notes.to_vec()
     };
     let line = |note: &NoteItem, timed: bool| {
-        let time = note.created_at.format("%H:%M");
+        let time = time_text(note.created_at.time());
         let when = if timed {
             time.to_string()
         } else {
