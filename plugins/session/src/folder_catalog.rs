@@ -36,16 +36,6 @@ pub struct UpdateFolderIconRequest {
     pub icon_json: String,
 }
 
-async fn ensure_folder(conn: &mut SqliteConnection, path: &str) -> Result<(), String> {
-    anlg_db_app::revive_folder(conn, path)
-        .await
-        .map_err(|error| error.to_string())?;
-    anlg_db_app::insert_folder_if_missing(conn, &uuid::Uuid::new_v4().to_string(), path)
-        .await
-        .map_err(|error| error.to_string())?;
-    Ok(())
-}
-
 pub async fn ensure_folder_catalog(
     pool: &SqlitePool,
     request: EnsureFolderCatalogRequest,
@@ -56,7 +46,9 @@ pub async fn ensure_folder_catalog(
         .map_err(|error| error.to_string())?;
 
     for path in &request.paths {
-        ensure_folder(&mut transaction, path).await?;
+        anlg_db_app::ensure_folder(&mut transaction, path)
+            .await
+            .map_err(|error| error.to_string())?;
     }
 
     transaction
@@ -181,7 +173,9 @@ pub async fn update_folder_icon(
         .await
         .map_err(|error| error.to_string())?;
 
-    ensure_folder(&mut transaction, &request.path).await?;
+    anlg_db_app::ensure_folder(&mut transaction, &request.path)
+        .await
+        .map_err(|error| error.to_string())?;
     anlg_db_app::update_folder_icon(&mut transaction, &request.path, &request.icon_json)
         .await
         .map_err(|error| error.to_string())?;

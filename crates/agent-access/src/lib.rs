@@ -301,6 +301,8 @@ pub struct Meeting {
     /// Transcript moments the user highlighted, in meeting order.
     #[serde(default)]
     pub highlights: Vec<MeetingHighlight>,
+    /// The other folders the meeting is in, besides `folder_path`. They were
+    /// its tags.
     #[serde(default)]
     pub tags: Vec<String>,
 }
@@ -486,6 +488,26 @@ pub async fn list_folders(pool: &SqlitePool, input: ListFoldersInput) -> Result<
     })
 }
 
+/// The other folders a meeting is in, which were its tags, or those tags in a
+/// database from before.
+async fn meeting_tags(
+    pool: &SqlitePool,
+    meeting_id: &str,
+) -> std::result::Result<Vec<String>, sqlx::Error> {
+    let sql = if anlg_db_app::tags_are_folders(pool).await? {
+        "SELECT folder_path FROM session_extra_folders WHERE session_id = ? ORDER BY folder_path"
+    } else {
+        "SELECT tag.name FROM session_tags AS link
+         JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
+         WHERE link.session_id = ? AND link.deleted_at IS NULL AND tag.name != ''
+         ORDER BY tag.name"
+    };
+    sqlx::query_scalar(sql)
+        .bind(meeting_id)
+        .fetch_all(pool)
+        .await
+}
+
 pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Meeting> {
     let meeting_id = input.meeting_id;
     let (session, note, documents, participants, action_items, chapters_json, highlights, tags) =
@@ -497,14 +519,7 @@ pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Me
             anlg_db_app::list_session_action_items(pool, &meeting_id),
             anlg_db_app::get_session_chapters_json(pool, &meeting_id),
             anlg_db_app::list_session_transcript_highlights(pool, &meeting_id),
-            sqlx::query_scalar::<_, String>(
-                "SELECT tag.name FROM session_tags AS link
-             JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
-             WHERE link.session_id = ? AND link.deleted_at IS NULL AND tag.name != ''
-             ORDER BY tag.name",
-            )
-            .bind(&meeting_id)
-            .fetch_all(pool),
+            meeting_tags(pool, &meeting_id),
         )
         .map_err(|source| Error::Database {
             action: "load meeting",
@@ -1606,8 +1621,8 @@ mod tests {
              INSERT INTO humans (id, name) VALUES ('alice', 'Alice');
              INSERT INTO session_participants (id, session_id, human_id, display_name)
              VALUES ('p1', 'meeting-1', 'alice', 'Alice'), ('p2', 'meeting-1', 'me', 'Me');
-             INSERT INTO tags (id, name) VALUES ('t1', 'roadmap');
-             INSERT INTO session_tags (id, session_id, tag_id) VALUES ('st1', 'meeting-1', 't1');
+             INSERT INTO session_extra_folders (session_id, folder_path)
+             VALUES ('meeting-1', 'roadmap');
              INSERT INTO action_items (id, session_id, assignee_human_id, status, text, due_at)
              VALUES ('a1', 'meeting-1', 'alice', 'todo', 'Send the deck', '2026-07-20');
              INSERT INTO session_documents (id, session_id, kind, body_format, body)

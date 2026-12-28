@@ -138,16 +138,21 @@ pub async fn list_sessions(
 }
 
 pub async fn list_folder_paths(pool: &SqlitePool) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(
+    let mut query = QueryBuilder::<Sqlite>::new(
         "SELECT folder_path FROM sessions WHERE deleted_at IS NULL AND folder_path != ''
          UNION
          SELECT folder_path FROM folder_attachments WHERE deleted_at IS NULL AND folder_path != ''
          UNION
-         SELECT path FROM folders WHERE deleted_at IS NULL AND path != ''
-         ORDER BY 1",
-    )
-    .fetch_all(pool)
-    .await
+         SELECT path FROM folders WHERE deleted_at IS NULL AND path != ''",
+    );
+    if crate::has_session_extra_folders(pool).await? {
+        query.push(" UNION SELECT folder_path FROM session_extra_folders");
+    }
+    if crate::tags_are_folders(pool).await? {
+        query.push(" UNION SELECT folder_path FROM item_folders");
+    }
+    query.push(" ORDER BY 1");
+    query.build_query_scalar().fetch_all(pool).await
 }
 
 pub async fn get_session(

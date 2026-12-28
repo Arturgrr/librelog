@@ -4,7 +4,7 @@ use crate::session_content::TitleCorrection;
 use crate::transaction_utils::{js_iso8601_timestamp, rollback_row_count_mismatch};
 use anlg_db_app::{
     GeneratedSummaryBodyUpdate, PendingAutoEnhanceMatch, delete_pending_auto_enhance,
-    update_generated_summary_body, update_session_title, upsert_session_tag, upsert_tag,
+    file_session_by_tag, update_generated_summary_body, update_session_title,
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -196,37 +196,10 @@ pub async fn save_generated_summary(
         return Err(rollback_row_count_mismatch(transaction, 1, deleted, 1).await);
     }
 
-    let mut statement_index = 3;
     for tag_name in tag_names {
-        let tag_rows = upsert_tag(&mut transaction, user_id, &tag_name, &timestamp)
+        file_session_by_tag(&mut transaction, &session_id, &tag_name)
             .await
             .map_err(|error| error.to_string())?;
-        if tag_rows != 1 {
-            return Err(
-                rollback_row_count_mismatch(transaction, statement_index, tag_rows, 1).await,
-            );
-        }
-        statement_index += 1;
-
-        let session_tag_rows = upsert_session_tag(
-            &mut transaction,
-            &session_id,
-            user_id,
-            &tag_name,
-            &timestamp,
-        )
-        .await
-        .map_err(|error| error.to_string())?;
-        if session_tag_rows != 1 {
-            return Err(rollback_row_count_mismatch(
-                transaction,
-                statement_index,
-                session_tag_rows,
-                1,
-            )
-            .await);
-        }
-        statement_index += 1;
     }
 
     transaction
@@ -347,7 +320,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn saves_summary_tags_and_removes_matching_pending_setting_without_guard() {
+    async fn files_the_note_by_its_summary_tags_and_removes_matching_pending_setting_without_guard() {
         let db = test_db().await;
         insert_pending_setting(
             &db,
@@ -383,30 +356,12 @@ mod tests {
         assert_eq!(&updated_at[19..20], ".");
         assert!(updated_at.ends_with('Z'));
 
-        let tag_rows: Vec<(String, String)> =
-            sqlx::query_as("SELECT id, owner_user_id FROM tags ORDER BY id")
+        let folders: Vec<String> =
+            sqlx::query_scalar("SELECT folder_path FROM session_extra_folders ORDER BY folder_path")
                 .fetch_all(db.pool())
                 .await
                 .unwrap();
-        assert_eq!(
-            tag_rows,
-            [
-                (
-                    "launch".to_string(),
-                    "00000000-0000-0000-0000-000000000000".to_string()
-                ),
-                (
-                    "prep".to_string(),
-                    "00000000-0000-0000-0000-000000000000".to_string()
-                ),
-            ]
-        );
-        let session_tag_ids: Vec<String> =
-            sqlx::query_scalar("SELECT id FROM session_tags ORDER BY id")
-                .fetch_all(db.pool())
-                .await
-                .unwrap();
-        assert_eq!(session_tag_ids, ["session-1:launch", "session-1:prep"]);
+        assert_eq!(folders, ["launch", "prep"]);
         let pending_count: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM app_settings
              WHERE id = 'auto_enhance_pending:session-1'",
@@ -465,7 +420,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn stale_current_body_rolls_back_without_inserting_tags() {
+    async fn stale_current_body_rolls_back_without_making_folders() {
         let db = test_db().await;
         let mut request = request(vec!["launch"]);
         request.current_body = "stale body".to_string();
@@ -480,7 +435,7 @@ mod tests {
                 .fetch_one(db.pool())
                 .await
                 .unwrap();
-        let tag_count: i64 = sqlx::query_scalar("SELECT count(*) FROM tags")
+        let tag_count: i64 = sqlx::query_scalar("SELECT count(*) FROM folders")
             .fetch_one(db.pool())
             .await
             .unwrap();
@@ -525,7 +480,7 @@ mod tests {
         .fetch_one(db.pool())
         .await
         .unwrap();
-        let tag_count: i64 = sqlx::query_scalar("SELECT count(*) FROM tags")
+        let tag_count: i64 = sqlx::query_scalar("SELECT count(*) FROM folders")
             .fetch_one(db.pool())
             .await
             .unwrap();
@@ -552,7 +507,7 @@ mod tests {
                 .fetch_one(db.pool())
                 .await
                 .unwrap();
-        let tag_count: i64 = sqlx::query_scalar("SELECT count(*) FROM tags")
+        let tag_count: i64 = sqlx::query_scalar("SELECT count(*) FROM folders")
             .fetch_one(db.pool())
             .await
             .unwrap();

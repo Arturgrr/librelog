@@ -96,7 +96,9 @@ pub async fn search_meetings(
         input.from.as_deref(),
         input.to.as_deref(),
         input.folder_path.as_deref(),
-    )?;
+    )?
+    .with_extra_folders(pool)
+    .await?;
 
     let mut matches = Vec::new();
     let mut skipped = 0u32;
@@ -222,6 +224,7 @@ pub(crate) struct MeetingFilters {
     from: Option<String>,
     to: Option<String>,
     folder_path: Option<String>,
+    extra_folders: bool,
 }
 
 impl MeetingFilters {
@@ -240,7 +243,20 @@ impl MeetingFilters {
                 })
                 .transpose()?
                 .filter(|path| !path.is_empty()),
+            extra_folders: false,
         })
+    }
+
+    /// Finds notes by the other folders they are in too, when the database
+    /// has them.
+    pub(crate) async fn with_extra_folders(mut self, pool: &SqlitePool) -> Result<Self> {
+        self.extra_folders = anlg_db_app::has_session_extra_folders(pool)
+            .await
+            .map_err(|source| Error::Database {
+                action: "look up the folders",
+                source,
+            })?;
+        Ok(self)
     }
 
     pub(crate) fn push(&self, query: &mut QueryBuilder<Sqlite>) {
@@ -265,6 +281,17 @@ impl MeetingFilters {
             query.push_bind(folder_path.clone());
             query.push(") + 1) = ");
             query.push_bind(format!("{folder_path}/"));
+            if self.extra_folders {
+                query.push(
+                    " OR s.id IN (SELECT session_id FROM session_extra_folders WHERE folder_path = ",
+                );
+                query.push_bind(folder_path.clone());
+                query.push(" OR substr(folder_path, 1, length(");
+                query.push_bind(folder_path.clone());
+                query.push(") + 1) = ");
+                query.push_bind(format!("{folder_path}/"));
+                query.push(")");
+            }
             query.push(")");
         }
     }

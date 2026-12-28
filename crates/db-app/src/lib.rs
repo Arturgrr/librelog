@@ -4,6 +4,7 @@ mod attachment_ops;
 mod capture_lifecycle_ops;
 mod contact_ops;
 mod folder_catalog_ops;
+mod item_folder_ops;
 mod legacy_cloudsync;
 mod legacy_import;
 mod managed_settings;
@@ -23,6 +24,7 @@ mod session_transcript_ops;
 mod session_trash_ops;
 mod session_types;
 mod summary_ops;
+mod tag_folder_ops;
 mod template_ops;
 mod template_types;
 mod transcript_batch_ops;
@@ -38,6 +40,7 @@ pub use attachment_ops::*;
 pub use capture_lifecycle_ops::*;
 pub use contact_ops::*;
 pub use folder_catalog_ops::*;
+pub use item_folder_ops::*;
 pub use legacy_cloudsync::*;
 pub use legacy_import::*;
 pub use managed_settings::*;
@@ -58,6 +61,7 @@ pub use session_trash_ops::*;
 pub use session_types::*;
 use sha2::{Digest, Sha384};
 pub use summary_ops::*;
+pub use tag_folder_ops::*;
 pub use template_ops::*;
 pub use template_types::*;
 pub use transcript_batch_ops::*;
@@ -529,6 +533,10 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
         id: "20261224200000_summary_edits",
         sql: include_str!("../migrations/20261224200000_summary_edits.sql"),
     },
+    anlg_db_migrate::MigrationStep {
+        id: "20261228100000_item_folders",
+        sql: include_str!("../migrations/20261228100000_item_folders.sql"),
+    },
 ];
 
 pub fn schema() -> anlg_db_migrate::DbSchema {
@@ -609,6 +617,7 @@ pub async fn prepare_schema_with_progress(
     backfill_session_share_activation(db.pool()).await?;
     ensure_local_workspace_binding(db.pool()).await?;
     apply_managed_settings(db.pool()).await?;
+    file_tags_into_folders(db.pool()).await?;
     Ok(())
 }
 
