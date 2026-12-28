@@ -503,6 +503,14 @@ fn a_locked_note_hides_its_text_until_the_person_confirms(cx: &mut TestAppContex
         let text = shell.read_with(cx, |shell, cx| shell.open_text(cx))?;
         text.contains("between us").then_some(())
     });
+    // The menu offers what the list knows.
+    until(cx, "the lock in the list", |cx| {
+        shell.read_with(cx, |shell, cx| {
+            shell.library().read(cx).contents().notes[0]
+                .locked
+                .then_some(())
+        })
+    });
     choose(cx);
     until(cx, "the note without a lock", |_| {
         (!notes(&store)[0].locked).then_some(())

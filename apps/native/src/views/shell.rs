@@ -952,6 +952,10 @@ impl Shell {
         self.note.clone()
     }
 
+    pub(super) fn library(&self) -> &Entity<Library> {
+        &self.library
+    }
+
     pub(super) fn open_text(&self, cx: &App) -> Option<std::sync::Arc<str>> {
         self.note.as_ref()?.read(cx).text(cx)
     }
