@@ -42,7 +42,6 @@ const mocks = vi.hoisted(() => ({
       mutedBy: { you: false, callApp: false },
     },
     liveSegments: [],
-    liveCaptionText: "we should ship this",
     stop: vi.fn(),
   },
   subscribeListener: vi.fn(() => vi.fn()),

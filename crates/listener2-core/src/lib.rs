@@ -5,7 +5,8 @@ mod runtime;
 mod subtitle;
 
 pub use batch::{
-    BatchParams, BatchProvider, BatchRunMode, BatchRunOutput, KnownSpeaker,
+    BatchParams, BatchProvider, BatchRunMode, BatchRunOutput, ESTIMATED_PROGRESS_INTERVAL,
+    KnownSpeaker, SPEAKER_SEPARATION_ERROR_KEY, estimated_batch_progress, estimates_batch_progress,
     expects_progressive_batch, run_batch, uses_local_diarization,
 };
 pub use error::*;

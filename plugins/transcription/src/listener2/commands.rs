@@ -12,11 +12,12 @@ use tauri_plugin_fs_sync::FsSyncPluginExt;
 pub async fn start_transcription<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     params: TranscriptionParams,
-) -> Result<(), String> {
+    resume: bool,
+) -> Result<crate::TranscriptionStart, String> {
     let audio_session_id = params.session_id.split(':').next().unwrap_or_default();
     let _audio_guard = app.fs_sync().lock_session_audio(audio_session_id).await;
     app.listener2()
-        .start_transcription(params)
+        .start_transcription(params, resume)
         .await
         .map_err(|e| e.to_string())
 }
@@ -41,14 +42,16 @@ pub async fn list_transcription_sessions<R: tauri::Runtime>(
         .map_err(|e| e.to_string())
 }
 
+/// Whether the session has another transcription, running or finished and not taken yet, of
+/// another file or by another model.
 #[tauri::command]
 #[specta::specta]
-pub async fn get_completed_transcription<R: tauri::Runtime>(
+pub async fn transcription_conflicts<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    session_id: String,
-) -> Result<Option<crate::CompletedTranscription>, String> {
+    params: TranscriptionParams,
+) -> Result<bool, String> {
     app.listener2()
-        .get_completed_transcription(session_id)
+        .transcription_conflicts(&params)
         .map_err(|e| e.to_string())
 }
 

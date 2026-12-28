@@ -403,24 +403,13 @@ export function isStoppedTranscriptionError(error: unknown) {
   );
 }
 
-function isTranscriptionAuthenticationError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return /authentication failed|invalid_token|unauthorized|\b401\b/i.test(
-    message,
-  );
-}
-
-export function isTerminalTranscriptionError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
+/** The transcription ended, but its result can't be used, now or on another try. */
+export function isUnusableTranscriptionResult(error: unknown) {
   return (
     error instanceof BatchResponseProcessingError ||
-    message === EMPTY_CURRENT_CAPTURE_TRANSCRIPT_ERROR_MESSAGE ||
-    message === INCOMPLETE_BATCH_TRANSCRIPT_ERROR_MESSAGE ||
-    isTranscriptionAuthenticationError(error) ||
-    /corrupt or unsupported|unsupported (?:audio|data)|invalid audio|no speech|empty transcript/i.test(
-      message,
-    ) ||
-    /\b(?:400|403|404|413|415|422)\b|bad request|invalid api key/i.test(message)
+    (error instanceof Error &&
+      (error.message === EMPTY_CURRENT_CAPTURE_TRANSCRIPT_ERROR_MESSAGE ||
+        error.message === INCOMPLETE_BATCH_TRANSCRIPT_ERROR_MESSAGE))
   );
 }
 
@@ -642,64 +631,33 @@ export const useRunBatch = (
 
       const persist =
         handlePersist ??
-        ((words, hints, persistOptions) => {
-          if (words.length === 0) {
-            return;
-          }
-
-          const newWords: WordWithId[] = [];
-          const newWordIds: string[] = [];
-
-          words.forEach((word) => {
+        ((words) => {
+          transcriptId ??= id();
+          stagedWords = [];
+          stagedHints = [];
+          for (const word of words) {
             const wordId = id();
-
-            newWords.push({
+            stagedWords.push({
               id: wordId,
               text: word.text,
               start_ms: word.start_ms,
               end_ms: word.end_ms,
               channel: word.channel,
-              metadata: word.metadata
-                ? JSON.stringify(word.metadata)
-                : undefined,
+              metadata: JSON.stringify(word.metadata),
             });
-
-            newWordIds.push(wordId);
-          });
-
-          const newHints: SpeakerHintWithId[] = [];
-
-          hints.forEach((hint) => {
-            if (hint.data.type !== "provider_speaker_index") {
-              return;
+            if (word.speaker_index != null) {
+              stagedHints.push({
+                id: id(),
+                word_id: wordId,
+                type: "provider_speaker_index",
+                value: JSON.stringify({
+                  provider: target.provider,
+                  channel: word.channel,
+                  speaker_index: word.speaker_index,
+                }),
+              });
             }
-
-            const wordId = newWordIds[hint.wordIndex];
-            const word = words[hint.wordIndex];
-
-            if (!wordId || !word) {
-              return;
-            }
-
-            newHints.push({
-              id: id(),
-              word_id: wordId,
-              type: "provider_speaker_index",
-              value: JSON.stringify({
-                provider: hint.data.provider ?? target.provider,
-                channel: hint.data.channel ?? word.channel,
-                speaker_index: hint.data.speaker_index,
-              }),
-            });
-          });
-
-          transcriptId ??= id();
-          if (persistOptions?.mode === "replace") {
-            stagedWords = [];
-            stagedHints = [];
           }
-          stagedWords.push(...newWords);
-          stagedHints.push(...newHints);
         });
 
       const jobId = options?.recovery ? `${sessionId}:recovery` : sessionId;
@@ -922,12 +880,7 @@ export const useRunBatch = (
           await deleteProcessedAudioForRetention(audioRetention, sessionId);
         }
       } catch (error) {
-        if (
-          error instanceof BatchResponseProcessingError ||
-          (error instanceof Error &&
-            (error.message === EMPTY_CURRENT_CAPTURE_TRANSCRIPT_ERROR_MESSAGE ||
-              error.message === INCOMPLETE_BATCH_TRANSCRIPT_ERROR_MESSAGE))
-        ) {
+        if (isUnusableTranscriptionResult(error)) {
           throw error;
         }
         throw new BatchResponseProcessingError(error);

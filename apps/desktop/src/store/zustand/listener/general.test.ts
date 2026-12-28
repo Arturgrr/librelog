@@ -229,34 +229,21 @@ describe("General Listener Slice", () => {
       expect(store.getState().live.postStopProcessingBySession.previous).toBe(
         true,
       );
-      expect(store.getState().liveCaptionText).toBe("before");
       store.getState().handleBatchStarted("previous");
       store.getState().setBatchPersist("previous", batchPersist);
       expect(
-        store.getState().handleBatchResponse("previous", {
-          metadata: null,
-          results: {
-            channels: [
-              {
-                alternatives: [
-                  {
-                    transcript: "previous batch",
-                    confidence: 1,
-                    words: [
-                      {
-                        word: "previous batch",
-                        start: 0,
-                        end: 1,
-                        confidence: 1,
-                        speaker: null,
-                        punctuated_word: null,
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          },
+        store.getState().handleBatchResult("previous", {
+          words: [
+            {
+              text: " previous batch",
+              start_ms: 0,
+              end_ms: 1000,
+              channel: 0,
+              metadata: { timing: { source: "provider_word" } },
+            },
+          ],
+          language: null,
+          speaker_separation_error: null,
         }),
       ).toBe(true);
       store.getState().clearBatchPersist("previous");
@@ -275,7 +262,6 @@ describe("General Listener Slice", () => {
       expect(nextPersist).toHaveBeenCalledTimes(3);
       expect(previousPersist).toHaveBeenCalledOnce();
       expect(batchPersist).toHaveBeenCalledOnce();
-      expect(store.getState().liveCaptionText).toBe("beforeduringafter");
       expect(stopCaptureMock).not.toHaveBeenCalled();
     } finally {
       finishSummary();
@@ -327,15 +313,9 @@ describe("General Listener Slice", () => {
 
     test("getSessionMode returns running_batch when session is in batch", () => {
       const sessionId = "session-456";
-      const { handleBatchResponseStreamed, getSessionMode } = store.getState();
+      const { handleBatchProgress, getSessionMode } = store.getState();
 
-      const mockEvent = {
-        type: "progress" as const,
-        percentage: 0.5,
-        partial_text: "test",
-      };
-
-      handleBatchResponseStreamed(sessionId, mockEvent);
+      handleBatchProgress(sessionId, 0.5);
       expect(getSessionMode(sessionId)).toBe("running_batch");
     });
 
@@ -469,679 +449,48 @@ describe("General Listener Slice", () => {
   });
 
   describe("Batch State", () => {
-    test("handleBatchResponseStreamed tracks progress per session", () => {
+    test("progress keeps the phase it was started with and a result ends it", () => {
       const sessionId = "session-progress";
-      const { handleBatchResponseStreamed, clearBatchSession } =
-        store.getState();
+      const persist = vi.fn();
+      const {
+        getSessionMode,
+        handleBatchProgress,
+        handleBatchResult,
+        handleBatchStarted,
+        setBatchPersist,
+      } = store.getState();
 
-      const mockEvent = {
-        type: "segment" as const,
-        percentage: 0.5,
-        response: {
-          type: "Results" as const,
-          start: 0,
-          duration: 5,
-          is_final: false,
-          speech_final: false,
-          from_finalize: false,
-          channel: {
-            alternatives: [
-              {
-                transcript: "test",
-                languages: [],
-                words: [
-                  {
-                    word: "test",
-                    punctuated_word: "test",
-                    start: 0,
-                    end: 0.5,
-                    confidence: 0.9,
-                    speaker: null,
-                    language: null,
-                  },
-                ],
-                confidence: 0.9,
-              },
-            ],
-          },
-          metadata: {
-            request_id: "test-request",
-            model_info: {
-              name: "test-model",
-              version: "1.0",
-              arch: "test-arch",
-            },
-            model_uuid: "test-uuid",
-          },
-          channel_index: [0],
-        },
-      };
-
-      handleBatchResponseStreamed(sessionId, mockEvent);
-      expect(store.getState().batch[sessionId]).toEqual({
+      handleBatchStarted(sessionId, "refining_speakers");
+      setBatchPersist(sessionId, persist);
+      handleBatchProgress(sessionId, 0.5);
+      expect(store.getState().batch[sessionId]).toMatchObject({
         percentage: 0.5,
         isComplete: false,
-        phase: "transcribing",
-        terminalReason: undefined,
-        error: undefined,
-        errorCode: undefined,
+        phase: "refining_speakers",
       });
-      expect(
-        store.getState().batchPreview[sessionId]?.wordsByChannel[0],
-      ).toEqual([
+
+      const empty = {
+        words: [],
+        language: null,
+        speaker_separation_error: null,
+      };
+      expect(handleBatchResult(sessionId, empty)).toBe(false);
+      expect(getSessionMode(sessionId)).toBe("running_batch");
+
+      const words = [
         {
-          text: " test",
-          start_ms: 0,
-          end_ms: 500,
-          channel: 0,
-          metadata: {
-            confidence: 0.9,
-            timing: {
-              source: "provider_word",
-            },
-          },
-        },
-      ]);
-
-      clearBatchSession(sessionId);
-      expect(store.getState().batch[sessionId]).toBeUndefined();
-      expect(store.getState().batchPreview[sessionId]).toBeUndefined();
-    });
-
-    test("handleBatchResponseStreamed persists streamed transcript snapshots", () => {
-      const sessionId = "session-streamed-persist";
-      const persist = vi.fn();
-      const { handleBatchResponseStreamed, setBatchPersist } = store.getState();
-
-      setBatchPersist(sessionId, persist);
-
-      handleBatchResponseStreamed(sessionId, {
-        type: "segment",
-        percentage: 0.5,
-        response: {
-          type: "Results",
-          start: 0,
-          duration: 5,
-          is_final: false,
-          speech_final: false,
-          from_finalize: false,
-          channel: {
-            alternatives: [
-              {
-                transcript: "hello",
-                languages: [],
-                words: [
-                  {
-                    word: "hello",
-                    punctuated_word: "hello",
-                    start: 0,
-                    end: 0.5,
-                    confidence: 0.9,
-                    speaker: 1,
-                    language: null,
-                  },
-                ],
-                confidence: 0.9,
-              },
-            ],
-          },
-          metadata: {
-            request_id: "test-request",
-            model_info: {
-              name: "test-model",
-              version: "1.0",
-              arch: "test-arch",
-            },
-            model_uuid: "test-uuid",
-          },
-          channel_index: [0],
-        },
-      });
-
-      expect(persist).toHaveBeenCalledWith(
-        [
-          {
-            text: " hello",
-            start_ms: 0,
-            end_ms: 500,
-            channel: 0,
-            metadata: {
-              confidence: 0.9,
-              timing: {
-                source: "provider_word",
-              },
-            },
-          },
-        ],
-        [
-          {
-            wordIndex: 0,
-            data: {
-              type: "provider_speaker_index",
-              speaker_index: 1,
-            },
-          },
-        ],
-        { mode: "replace" },
-      );
-    });
-
-    test("handleBatchResponse persists transcript-only batch responses", () => {
-      const sessionId = "session-transcript-only-batch";
-      const persist = vi.fn();
-      const { handleBatchStarted, handleBatchResponse, setBatchPersist } =
-        store.getState();
-
-      handleBatchStarted(sessionId);
-      setBatchPersist(sessionId, persist);
-
-      expect(
-        handleBatchResponse(sessionId, {
-          metadata: { duration: 120, timing_source: "provider_word" },
-          results: {
-            channels: [
-              {
-                alternatives: [
-                  {
-                    transcript: "hello world",
-                    confidence: 0.9,
-                    words: [],
-                  },
-                ],
-              },
-            ],
-          },
-        }),
-      ).toBe(true);
-
-      expect(persist).toHaveBeenCalledWith(
-        [
-          {
-            text: " hello",
-            start_ms: 0,
-            end_ms: 400,
-            channel: 0,
-            metadata: {
-              timing: {
-                source: "synthetic_text",
-              },
-            },
-          },
-          {
-            text: " world",
-            start_ms: 400,
-            end_ms: 800,
-            channel: 0,
-            metadata: {
-              timing: {
-                source: "synthetic_text",
-              },
-            },
-          },
-        ],
-        [],
-        { mode: "replace" },
-      );
-      expect(store.getState().batch[sessionId]).toBeUndefined();
-    });
-
-    test("handleBatchResponse keeps synthetic chunk provenance on individual words", () => {
-      const sessionId = "session-synthetic-channel-chunks";
-      const persist = vi.fn();
-      const { handleBatchStarted, handleBatchResponse, setBatchPersist } =
-        store.getState();
-      handleBatchStarted(sessionId);
-      setBatchPersist(sessionId, persist);
-
-      const channel = (transcript: string, channelIndex: number) => ({
-        alternatives: [
-          {
-            transcript,
-            confidence: 1,
-            words: transcript.split(" ").map((word, index) => ({
-              word,
-              punctuated_word: word,
-              start: index * 0.4,
-              end: (index + 1) * 0.4,
-              confidence: 1,
-              channel: channelIndex,
-              speaker: null,
-            })),
-          },
-        ],
-      });
-      handleBatchResponse(sessionId, {
-        metadata: {
-          duration: 29.5,
-          timing_source: "synthetic_text",
-          timing_sources_by_channel: ["synthetic_text", "synthetic_text"],
-          synthetic_chunks: [
-            { channel: 0, start_seconds: 0, end_seconds: 29.5 },
-            { channel: 1, start_seconds: 0, end_seconds: 29.5 },
-          ],
-        },
-        results: {
-          channels: [channel("mic words", 0), channel("remote words", 1)],
-        },
-      });
-
-      const words = persist.mock.calls[0]?.[0];
-      expect(words).toHaveLength(4);
-      expect(words.map((word: { text: string }) => word.text.trim())).toEqual([
-        "mic",
-        "words",
-        "remote",
-        "words",
-      ]);
-      expect(
-        words.map(
-          (word: { metadata: { timing: unknown } }) => word.metadata.timing,
-        ),
-      ).toEqual(Array(4).fill({ source: "synthetic_text", chunk_start_ms: 0 }));
-    });
-
-    test("handleBatchResponse marks the shared mic of an in-person meeting so a save keeps it mixed", () => {
-      const sessionId = "session-shared-mic";
-      const persist = vi.fn();
-      const { handleBatchStarted, handleBatchResponse, setBatchPersist } =
-        store.getState();
-      handleBatchStarted(sessionId);
-      setBatchPersist(sessionId, persist);
-      handleBatchResponse(sessionId, {
-        metadata: { diarization: { shared_mic: true } },
-        results: {
-          channels: [
-            {
-              alternatives: [
-                {
-                  transcript: "hello there",
-                  confidence: 1,
-                  words: ["hello", "there"].map((word, index) => ({
-                    word,
-                    punctuated_word: word,
-                    start: index,
-                    end: index + 0.5,
-                    confidence: 1,
-                    channel: 2,
-                    speaker: index,
-                  })),
-                },
-              ],
-            },
-          ],
-        },
-      });
-
-      const words = persist.mock.calls[0]?.[0];
-      expect(
-        words.map(
-          (word: { metadata: { shared_mic?: boolean } }) =>
-            word.metadata.shared_mic,
-        ),
-      ).toEqual([true, true]);
-    });
-
-    test("handleBatchResponse finds chunk boundaries with unordered chunks and words", () => {
-      const sessionId = "session-unordered-synthetic-chunks";
-      const persist = vi.fn();
-      const { handleBatchStarted, handleBatchResponse, setBatchPersist } =
-        store.getState();
-      handleBatchStarted(sessionId);
-      setBatchPersist(sessionId, persist);
-      handleBatchResponse(sessionId, {
-        metadata: {
-          timing_source: "synthetic_text",
-          synthetic_chunks: [
-            { channel: 0, start_seconds: 10, end_seconds: 20 },
-            { channel: 0, start_seconds: 0, end_seconds: 10 },
-            { channel: 0, start_seconds: 30, end_seconds: 40 },
-          ],
-        },
-        results: {
-          channels: [
-            {
-              alternatives: [
-                {
-                  transcript: "later first boundary gap end",
-                  confidence: 1,
-                  words: [15, 0, 10, 25, 40].map((start, index) => ({
-                    word: String(index),
-                    punctuated_word: String(index),
-                    start,
-                    end: start + 0.4,
-                    confidence: 1,
-                    channel: 0,
-                    speaker: null,
-                  })),
-                },
-              ],
-            },
-          ],
-        },
-      });
-      const words = persist.mock.calls[0]?.[0] as Array<{
-        start_ms: number;
-        metadata: { timing: { chunk_start_ms?: number } };
-      }>;
-      expect(
-        words.map((word) => [
-          word.start_ms,
-          word.metadata.timing.chunk_start_ms,
-        ]),
-      ).toEqual([
-        [15_000, 10_000],
-        [0, 0],
-        [10_000, 10_000],
-        [25_000, undefined],
-        [40_000, undefined],
-      ]);
-    });
-
-    test("handleBatchResponse retains real segment timing without speaker labels", () => {
-      const sessionId = "session-provider-segments-no-speakers";
-      const persist = vi.fn();
-      const { handleBatchStarted, handleBatchResponse, setBatchPersist } =
-        store.getState();
-      handleBatchStarted(sessionId);
-      setBatchPersist(sessionId, persist);
-      handleBatchResponse(sessionId, {
-        metadata: { timing_source: "provider_segment_interpolated" },
-        results: {
-          channels: [
-            {
-              alternatives: [
-                {
-                  transcript: "timed words",
-                  confidence: 1,
-                  words: [1, 2].map((start, index) => ({
-                    word: ["timed", "words"][index],
-                    punctuated_word: ["timed", "words"][index],
-                    start,
-                    end: start + 0.4,
-                    confidence: 1,
-                    channel: 0,
-                    speaker: null,
-                  })),
-                },
-              ],
-            },
-          ],
-        },
-      });
-      const words = persist.mock.calls[0]?.[0] as Array<{
-        start_ms: number;
-        metadata: { timing: { source: string } };
-      }>;
-      expect(words.map((word) => word.start_ms)).toEqual([1_000, 2_000]);
-      expect(words.map((word) => word.metadata.timing.source)).toEqual([
-        "provider_segment_interpolated",
-        "provider_segment_interpolated",
-      ]);
-    });
-
-    test("handleBatchResponse keeps mixed channel timing sources separate", () => {
-      const sessionId = "session-mixed-channel-timing";
-      const persist = vi.fn();
-      const { handleBatchStarted, handleBatchResponse, setBatchPersist } =
-        store.getState();
-      handleBatchStarted(sessionId);
-      setBatchPersist(sessionId, persist);
-      handleBatchResponse(sessionId, {
-        metadata: {
-          timing_source: "diarized_speech",
-          timing_sources_by_channel: [
-            "synthetic_text",
-            "provider_segment_interpolated",
-          ],
-          synthetic_chunks: [
-            { channel: 0, start_seconds: 0, end_seconds: 29.5 },
-            { channel: 1, start_seconds: 0, end_seconds: 29.5 },
-          ],
-        },
-        results: {
-          channels: [
-            {
-              alternatives: [
-                {
-                  transcript: "mic",
-                  confidence: 1,
-                  words: [
-                    {
-                      word: "mic",
-                      punctuated_word: "mic",
-                      start: 0,
-                      end: 0.4,
-                      confidence: 1,
-                      channel: 0,
-                      speaker: null,
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              alternatives: [
-                {
-                  transcript: "remote fallback",
-                  confidence: 1,
-                  words: [
-                    {
-                      word: "remote",
-                      punctuated_word: "remote",
-                      start: 1,
-                      end: 2,
-                      confidence: 1,
-                      channel: 1,
-                      speaker: 0,
-                    },
-                    {
-                      word: "fallback",
-                      punctuated_word: "fallback",
-                      start: 2,
-                      end: 2.4,
-                      confidence: 1,
-                      channel: 1,
-                      speaker: null,
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      });
-
-      const [words, hints] = persist.mock.calls[0] ?? [];
-      expect(
-        words?.map(
-          (word: { metadata: { timing: unknown } }) => word.metadata.timing,
-        ),
-      ).toEqual([
-        { source: "synthetic_text", chunk_start_ms: 0 },
-        { source: "provider_segment_interpolated" },
-        { source: "synthetic_text", chunk_start_ms: 0 },
-      ]);
-      expect(hints).toEqual([
-        {
-          wordIndex: 1,
-          data: { type: "provider_speaker_index", speaker_index: 0 },
-        },
-      ]);
-    });
-
-    test("handleBatchResponseStreamed replaces preview with transcript-only result", () => {
-      const sessionId = "session-transcript-only-result";
-      const persist = vi.fn();
-      const { handleBatchResponseStreamed, setBatchPersist } = store.getState();
-
-      setBatchPersist(sessionId, persist);
-
-      handleBatchResponseStreamed(sessionId, {
-        type: "segment",
-        percentage: 0.5,
-        response: {
-          type: "Results",
-          start: 0,
-          duration: 120,
-          is_final: true,
-          speech_final: true,
-          from_finalize: false,
-          channel: {
-            alternatives: [
-              {
-                transcript: "partial",
-                languages: [],
-                words: [],
-                confidence: 0.9,
-              },
-            ],
-          },
-          metadata: {
-            request_id: "test-request",
-            model_info: {
-              name: "test-model",
-              version: "1.0",
-              arch: "test-arch",
-            },
-            model_uuid: "test-uuid",
-          },
-          channel_index: [0],
-        },
-      });
-
-      handleBatchResponseStreamed(sessionId, {
-        type: "result",
-        response: {
-          metadata: { duration: 120, timing_source: "synthetic_text" },
-          results: {
-            channels: [
-              {
-                alternatives: [
-                  {
-                    transcript: "final transcript survived",
-                    confidence: 0.9,
-                    words: [],
-                  },
-                ],
-              },
-            ],
-          },
-        },
-      });
-
-      const finalWords = [
-        {
-          text: " final",
+          text: " hello",
           start_ms: 0,
           end_ms: 400,
           channel: 0,
-          metadata: {
-            timing: {
-              source: "synthetic_text",
-            },
-          },
-        },
-        {
-          text: " transcript",
-          start_ms: 400,
-          end_ms: 800,
-          channel: 0,
-          metadata: {
-            timing: {
-              source: "synthetic_text",
-            },
-          },
-        },
-        {
-          text: " survived",
-          start_ms: 800,
-          end_ms: 1200,
-          channel: 0,
-          metadata: {
-            timing: {
-              source: "synthetic_text",
-            },
-          },
+          metadata: { timing: { source: "provider_word" as const } },
         },
       ];
-
-      expect(persist).toHaveBeenLastCalledWith(finalWords, [], {
-        mode: "replace",
-      });
       expect(
-        store.getState().batchPreview[sessionId]?.wordsByChannel[0],
-      ).toEqual(finalWords);
-      expect(store.getState().batch[sessionId]?.isComplete).toBe(true);
-    });
-
-    test("handleBatchResponseStreamed persists transcript-only segment responses", () => {
-      const sessionId = "session-transcript-only-stream";
-      const persist = vi.fn();
-      const { handleBatchResponseStreamed, setBatchPersist } = store.getState();
-
-      setBatchPersist(sessionId, persist);
-
-      handleBatchResponseStreamed(sessionId, {
-        type: "segment",
-        percentage: 0.5,
-        response: {
-          type: "Results",
-          start: 4,
-          duration: 2,
-          is_final: true,
-          speech_final: true,
-          from_finalize: false,
-          channel: {
-            alternatives: [
-              {
-                transcript: "hello world",
-                languages: [],
-                words: [],
-                confidence: 0.9,
-              },
-            ],
-          },
-          metadata: {
-            request_id: "test-request",
-            model_info: {
-              name: "test-model",
-              version: "1.0",
-              arch: "test-arch",
-            },
-            model_uuid: "test-uuid",
-          },
-          channel_index: [1],
-        },
-      });
-
-      expect(persist).toHaveBeenCalledWith(
-        [
-          {
-            text: " hello",
-            start_ms: 4000,
-            end_ms: 5000,
-            channel: 1,
-            metadata: {
-              timing: {
-                source: "provider_segment_interpolated",
-              },
-            },
-          },
-          {
-            text: " world",
-            start_ms: 5000,
-            end_ms: 6000,
-            channel: 1,
-            metadata: {
-              timing: {
-                source: "provider_segment_interpolated",
-              },
-            },
-          },
-        ],
-        [],
-        { mode: "replace" },
-      );
+        handleBatchResult(sessionId, { ...empty, words, language: "pt" }),
+      ).toBe(true);
+      expect(persist).toHaveBeenCalledWith(words, "pt");
+      expect(getSessionMode(sessionId)).toBe("inactive");
     });
 
     test("handleBatchFailed preserves batch error for UI surfaces", () => {
@@ -1182,15 +531,10 @@ describe("General Listener Slice", () => {
 
     test("late progress cannot restart a stopped batch", () => {
       const sessionId = "session-batch-stopped";
-      const { handleBatchResponseStreamed, handleBatchStopped } =
-        store.getState();
+      const { handleBatchProgress, handleBatchStopped } = store.getState();
 
       handleBatchStopped(sessionId);
-      handleBatchResponseStreamed(sessionId, {
-        type: "progress",
-        percentage: 0.5,
-        partial_text: "late progress",
-      });
+      handleBatchProgress(sessionId, 0.5);
 
       expect(store.getState().batch[sessionId]).toEqual({
         percentage: 0,

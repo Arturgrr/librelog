@@ -112,8 +112,6 @@ describe("Transcript", () => {
       liveTranscriptionActive: boolean;
     };
     liveSegments: unknown[];
-    partialWordsByChannel: Record<number, unknown[]>;
-    partialHintsByChannel: Record<number, unknown[]>;
   };
   let transcripts: Array<{ id: string; hasWords: boolean }>;
 
@@ -142,8 +140,6 @@ describe("Transcript", () => {
         liveTranscriptionActive: true,
       },
       liveSegments: [],
-      partialWordsByChannel: {},
-      partialHintsByChannel: {},
     };
 
     useSessionTranscriptMetadataMock.mockImplementation(() => transcripts);

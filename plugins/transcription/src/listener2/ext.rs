@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -7,9 +8,10 @@ use anlg_transcription_core::listener2 as core;
 use tauri_specta::Event;
 use tokio::task::JoinHandle;
 
+use super::result::{HeardLanguages, transcription_result};
 use crate::{
     BatchSessionControl, BatchSessionEntry, BatchSessionRegistry, BatchTerminalState,
-    CompletedBatchEntry, TranscriptionEvent, TranscriptionParams,
+    CompletedBatchEntry, TranscriptionEvent, TranscriptionParams, TranscriptionStart,
 };
 
 const BATCH_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -22,10 +24,13 @@ pub struct Listener2<'a, R: tauri::Runtime, M: tauri::Manager<R>> {
 }
 
 impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener2<'a, R, M> {
+    /// Starts a transcription, or joins the same one when it is already running. With `resume` it
+    /// also takes the result of one that finished with nobody there; without, it starts over.
     pub async fn start_transcription(
         &self,
         params: TranscriptionParams,
-    ) -> Result<(), core::Error> {
+        resume: bool,
+    ) -> Result<TranscriptionStart, core::Error> {
         let state = self.manager.state::<crate::SharedState>();
         let guard = state.lock().await;
         let app = guard.app.clone();
@@ -36,6 +41,9 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener2<'a, R, M> {
             .state::<Arc<BatchSessionRegistry>>()
             .inner()
             .clone();
+        if let Some(joined) = join_transcription(&registry, &params, resume)? {
+            return Ok(joined);
+        }
         let session_id = params.session_id.clone();
         let file_path = params.file_path.clone();
         let provider = params.provider.clone();
@@ -46,6 +54,7 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener2<'a, R, M> {
             .map(|elapsed| elapsed.as_millis() as i64)
             .unwrap_or_default();
         let idle_timeout = batch_idle_timeout(&params);
+        let estimates_progress = core::estimates_batch_progress(&params.clone().into());
         let wait_for_native_completion = matches!(
             &params.provider,
             core::BatchProvider::Soniqo | core::BatchProvider::AppleSpeech
@@ -56,6 +65,8 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener2<'a, R, M> {
             cancellation_token: tokio_util::sync::CancellationToken::new(),
             last_activity_tx,
             terminal_state: std::sync::Mutex::new(BatchTerminalState::Running),
+            progress_known: AtomicBool::new(false),
+            heard: HeardLanguages::default(),
         });
 
         reserve_batch_session(
@@ -113,7 +124,7 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener2<'a, R, M> {
             };
             let Some(entry) = sessions.get_mut(&session_id) else {
                 abort_handle.abort();
-                return Ok(());
+                return Ok(TranscriptionStart::Started);
             };
 
             if !Arc::ptr_eq(&entry.control, &control) {
@@ -144,7 +155,11 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener2<'a, R, M> {
             if !wait_for_native_completion {
                 remove_batch_session(&registry, &session_id, &control);
             }
-            return Ok(());
+            return Ok(TranscriptionStart::Started);
+        }
+
+        if estimates_progress {
+            spawn_progress_estimate(app.clone(), session_id.clone(), control.clone());
         }
 
         if let Some(idle_timeout) = idle_timeout {
@@ -158,46 +173,23 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener2<'a, R, M> {
             );
         }
 
-        Ok(())
+        Ok(TranscriptionStart::Started)
     }
 
     pub fn list_transcription_sessions(
         &self,
     ) -> Result<Vec<crate::TranscriptionSession>, core::Error> {
-        let registry = self.manager.state::<Arc<BatchSessionRegistry>>();
-        let mut sessions = {
-            let running = lock_batch_sessions(&registry)?;
-            running_batch_sessions(&running)
-        };
-        let mut completed = lock_completed_batches(&registry)?;
-        prune_completed_batches(&registry, &mut completed, now_ms());
-        let completed_sessions: Vec<_> = completed
-            .values()
-            .filter(|entry| {
-                !sessions
-                    .iter()
-                    .any(|session| session.session_id == entry.session.session_id)
-            })
-            .map(|entry| entry.session.clone())
-            .collect();
-        sessions.extend(completed_sessions);
-        sessions.sort_by(|a, b| a.session_id.cmp(&b.session_id));
-        Ok(sessions)
+        list_sessions(&self.manager.state::<Arc<BatchSessionRegistry>>())
     }
 
-    pub fn get_completed_transcription(
+    pub fn transcription_conflicts(
         &self,
-        session_id: String,
-    ) -> Result<Option<crate::CompletedTranscription>, core::Error> {
+        params: &TranscriptionParams,
+    ) -> Result<bool, core::Error> {
         let registry = self.manager.state::<Arc<BatchSessionRegistry>>();
-        let mut completed = lock_completed_batches(&registry)?;
-        prune_completed_batches(&registry, &mut completed, now_ms());
-        Ok(completed
-            .get(&session_id)
-            .map(|entry| crate::CompletedTranscription {
-                session_id: session_id.clone(),
-                response: entry.response.clone(),
-            }))
+        Ok(list_sessions(&registry)?.iter().any(|session| {
+            session.session_id == params.session_id && !is_same_transcription(session, params)
+        }))
     }
 
     pub fn acknowledge_completed_transcription(&self, session_id: String) {
@@ -264,6 +256,67 @@ impl<R: tauri::Runtime, T: tauri::Manager<R>> Listener2PluginExt<R> for T {
     }
 }
 
+/// The running transcriptions, and the finished ones whose result nobody took yet.
+fn list_sessions(
+    registry: &BatchSessionRegistry,
+) -> Result<Vec<crate::TranscriptionSession>, core::Error> {
+    let mut sessions = running_batch_sessions(&*lock_batch_sessions(registry)?);
+    let mut completed = lock_completed_batches(registry)?;
+    prune_completed_batches(registry, &mut completed, now_ms());
+    let completed_sessions: Vec<_> = completed
+        .values()
+        .filter(|entry| {
+            !sessions
+                .iter()
+                .any(|session| session.session_id == entry.session.session_id)
+        })
+        .map(|entry| entry.session.clone())
+        .collect();
+    sessions.extend(completed_sessions);
+    sessions.sort_by(|a, b| a.session_id.cmp(&b.session_id));
+    Ok(sessions)
+}
+
+fn is_same_transcription(
+    session: &crate::TranscriptionSession,
+    params: &TranscriptionParams,
+) -> bool {
+    session.file_path == params.file_path
+        && session.model == params.model
+        && session
+            .provider
+            .as_ref()
+            .is_some_and(|provider| provider.to_string() == params.provider.to_string())
+}
+
+/// The transcription `params` ask for, when it is already there. One that has just finished still
+/// counts as running until its worker ends, and its result is what the asker needs: its events
+/// are over.
+fn join_transcription(
+    registry: &BatchSessionRegistry,
+    params: &TranscriptionParams,
+    resume: bool,
+) -> Result<Option<TranscriptionStart>, core::Error> {
+    let running = running_batch_sessions(&*lock_batch_sessions(registry)?)
+        .into_iter()
+        .any(|session| {
+            session.session_id == params.session_id && is_same_transcription(&session, params)
+        });
+    if !running && !resume {
+        return Ok(None);
+    }
+    let mut completed = lock_completed_batches(registry)?;
+    prune_completed_batches(registry, &mut completed, now_ms());
+    let result = completed
+        .get(&params.session_id)
+        .filter(|entry| is_same_transcription(&entry.session, params))
+        .map(|entry| transcription_result(&entry.response, &HeardLanguages::default()));
+    Ok(match result {
+        Some(result) => Some(TranscriptionStart::Completed { result }),
+        None => running.then_some(TranscriptionStart::Following),
+    })
+}
+
 struct TauriBatchRuntime {
     app: tauri::AppHandle,
     control: Arc<BatchSessionControl>,
@@ -284,13 +337,39 @@ impl core::BatchRuntime for TauriBatchRuntime {
             let _ = self.control.last_activity_tx.send(Instant::now());
         }
 
-        if let core::BatchEvent::BatchCompleted { .. } = event {
-            return;
-        }
-        if let core::BatchEvent::BatchResponse { response, .. } = &event {
-            store_completed_batch(&self.registry, self.session.clone(), response.clone());
-        }
-        let _ = TranscriptionEvent::from(event).emit(&self.app);
+        let event = match event {
+            core::BatchEvent::BatchStarted { session_id } => {
+                TranscriptionEvent::Started { session_id }
+            }
+            core::BatchEvent::BatchResponseStreamed { session_id, event } => {
+                self.control.progress_known.store(true, Ordering::Release);
+                self.control.heard.observe(&event);
+                TranscriptionEvent::Progress {
+                    session_id,
+                    percentage: event.percentage(),
+                }
+            }
+            core::BatchEvent::BatchResponse {
+                session_id,
+                response,
+                ..
+            } => {
+                let result = transcription_result(&response, &self.control.heard);
+                store_completed_batch(&self.registry, self.session.clone(), response);
+                TranscriptionEvent::Completed { session_id, result }
+            }
+            core::BatchEvent::BatchFailed {
+                session_id,
+                code,
+                error,
+            } => TranscriptionEvent::Failed {
+                session_id,
+                code,
+                error,
+            },
+            core::BatchEvent::BatchCompleted { .. } => return,
+        };
+        let _ = event.emit(&self.app);
     }
 
     fn is_cancelled(&self) -> bool {
@@ -610,6 +689,32 @@ fn batch_idle_timeout(params: &TranscriptionParams) -> Option<Duration> {
     core::expects_progressive_batch(&batch_params).then_some(BATCH_IDLE_TIMEOUT)
 }
 
+fn spawn_progress_estimate(
+    app: tauri::AppHandle,
+    session_id: String,
+    control: Arc<BatchSessionControl>,
+) {
+    let started = Instant::now();
+    tokio::spawn(async move {
+        let mut ticks = tokio::time::interval(core::ESTIMATED_PROGRESS_INTERVAL);
+        loop {
+            tokio::select! {
+                biased;
+                _ = control.cancellation_token.cancelled() => return,
+                _ = ticks.tick() => {}
+            }
+            if control.progress_known.load(Ordering::Acquire) {
+                return;
+            }
+            let _ = TranscriptionEvent::Progress {
+                session_id: session_id.clone(),
+                percentage: core::estimated_batch_progress(started.elapsed()),
+            }
+            .emit(&app);
+        }
+    });
+}
+
 fn spawn_idle_timeout_monitor(
     app: tauri::AppHandle,
     registry: Arc<BatchSessionRegistry>,
@@ -666,6 +771,8 @@ mod tests {
             cancellation_token: tokio_util::sync::CancellationToken::new(),
             last_activity_tx,
             terminal_state: std::sync::Mutex::new(BatchTerminalState::Running),
+            progress_known: AtomicBool::new(false),
+            heard: HeardLanguages::default(),
         })
     }
 
@@ -805,6 +912,108 @@ mod tests {
         load_completed_batches(&reloaded);
         assert!(lock_completed_batches(&reloaded).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn running_registry(params: &TranscriptionParams) -> Arc<BatchSessionRegistry> {
+        let registry = make_registry(make_control());
+        {
+            let mut sessions = registry.sessions.lock().unwrap();
+            let entry = sessions.get_mut("session-1").unwrap();
+            entry.abort_handle = Some(
+                tokio::runtime::Builder::new_current_thread()
+                    .build()
+                    .unwrap()
+                    .spawn(async {})
+                    .abort_handle(),
+            );
+            entry.file_path = params.file_path.clone();
+            entry.provider = Some(params.provider.clone());
+            entry.model = params.model.clone();
+        }
+        registry
+    }
+
+    #[test]
+    fn a_running_transcription_is_joined_only_for_the_same_file_provider_and_model() {
+        let params = transcription_params(core::BatchProvider::Deepgram, "", Some("nova-3"));
+        let registry = running_registry(&params);
+        for resume in [false, true] {
+            assert!(matches!(
+                join_transcription(&registry, &params, resume).unwrap(),
+                Some(TranscriptionStart::Following)
+            ));
+        }
+
+        for other in [
+            TranscriptionParams {
+                file_path: "/tmp/other.wav".to_string(),
+                ..params.clone()
+            },
+            TranscriptionParams {
+                provider: core::BatchProvider::Soniox,
+                ..params.clone()
+            },
+            TranscriptionParams {
+                model: None,
+                ..params.clone()
+            },
+        ] {
+            assert!(
+                join_transcription(&registry, &other, true)
+                    .unwrap()
+                    .is_none()
+            );
+            assert!(
+                list_sessions(&registry)
+                    .unwrap()
+                    .iter()
+                    .all(|session| !is_same_transcription(session, &other))
+            );
+        }
+    }
+
+    #[test]
+    fn a_kept_result_is_taken_by_a_resume_and_by_whoever_asks_as_its_worker_ends() {
+        let params = transcription_params(core::BatchProvider::Deepgram, "", Some("nova-3"));
+        let kept = |registry: &BatchSessionRegistry, file_path: &str| {
+            store_completed_batch(
+                registry,
+                crate::TranscriptionSession {
+                    file_path: file_path.to_string(),
+                    provider: Some(params.provider.clone()),
+                    model: params.model.clone(),
+                    ..completed_session("session-1")
+                },
+                empty_response(),
+            );
+        };
+
+        let registry = BatchSessionRegistry::default();
+        kept(&registry, &params.file_path);
+        assert!(
+            join_transcription(&registry, &params, false)
+                .unwrap()
+                .is_none()
+        );
+        assert!(matches!(
+            join_transcription(&registry, &params, true).unwrap(),
+            Some(TranscriptionStart::Completed { .. })
+        ));
+
+        let registry = running_registry(&params);
+        kept(&registry, &params.file_path);
+        assert!(matches!(
+            join_transcription(&registry, &params, false).unwrap(),
+            Some(TranscriptionStart::Completed { .. })
+        ));
+
+        let registry = BatchSessionRegistry::default();
+        kept(&registry, "/tmp/other.wav");
+        assert!(
+            join_transcription(&registry, &params, true)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]

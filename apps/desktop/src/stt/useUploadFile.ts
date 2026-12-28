@@ -14,7 +14,7 @@ import { commands as listener2Commands } from "@anlg/plugin-transcription";
 import { estimateUploadedAudioSessionCreatedAt } from "./audio-note-date";
 import { useListener } from "./contexts";
 import { fromResult } from "./fromResult";
-import { ChannelProfile } from "./segment";
+import { ChannelProfile } from "./live-segment";
 import { isStoppedTranscriptionError, useRunBatch } from "./useRunBatch";
 
 import { getEnhancerService } from "~/services/enhancer";

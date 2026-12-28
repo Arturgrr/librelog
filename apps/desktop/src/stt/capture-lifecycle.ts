@@ -31,7 +31,7 @@ import { persistTranscriptWrite } from "./persist-retry";
 import {
   canRunBatchTranscription,
   isStoppedTranscriptionError,
-  isTerminalTranscriptionError,
+  isUnusableTranscriptionResult,
   reconcileRefinedSpeakerClusters,
   separatedSpeakers,
   useRunBatch,
@@ -58,6 +58,7 @@ import {
 } from "~/session/queries";
 import { playCompletionSound } from "~/shared/completion-sound";
 import { useConfigValue } from "~/shared/config";
+import { unwrap } from "~/shared/unwrap";
 import { id } from "~/shared/utils";
 import { livePausedMs } from "~/store/zustand/listener/general-shared";
 import { listenerStore } from "~/store/zustand/listener/instance";
@@ -130,63 +131,6 @@ async function requestCaptureRecoverySafely(sessionId: string) {
   } catch (error) {
     console.error("[listener] failed to request capture recovery", error);
   }
-}
-
-type PostCaptureDetails = {
-  audioPath: string | null;
-  liveTranscriptionActive: boolean;
-  needsBatchRepair: boolean;
-  refineSpeakerDiarization?: boolean;
-  transcriptWriteFailed?: boolean;
-};
-
-export type PostCaptureRepairReason =
-  | "live_transcription_unavailable"
-  | "live_stream_incomplete"
-  | "settled_speaker_diarization"
-  | "transcript_persistence_failed";
-
-export function getPostCaptureRepairReasons(
-  details: PostCaptureDetails,
-): PostCaptureRepairReason[] {
-  const reasons: PostCaptureRepairReason[] = [];
-  if (!details.liveTranscriptionActive) {
-    reasons.push("live_transcription_unavailable");
-  }
-  if (details.needsBatchRepair) {
-    reasons.push("live_stream_incomplete");
-  }
-  if (details.refineSpeakerDiarization) {
-    reasons.push("settled_speaker_diarization");
-  }
-  if (details.transcriptWriteFailed) {
-    reasons.push("transcript_persistence_failed");
-  }
-  return reasons;
-}
-
-export function getPostCaptureAction(
-  details: PostCaptureDetails,
-  canRunBatch: boolean,
-) {
-  const liveTranscriptComplete =
-    details.liveTranscriptionActive &&
-    !details.needsBatchRepair &&
-    !details.transcriptWriteFailed;
-
-  if (liveTranscriptComplete && !details.refineSpeakerDiarization) {
-    return "enhance_only" as const;
-  }
-
-  if (!!details.audioPath && canRunBatch) {
-    return "batch_then_enhance" as const;
-  }
-
-  if (liveTranscriptComplete) {
-    return "enhance_only" as const;
-  }
-
-  return "none" as const;
 }
 
 export function useCaptureLifecycle(sessionId: string) {
@@ -868,26 +812,42 @@ export function useCaptureLifecycle(sessionId: string) {
         // Recovery chunks already repaired a chunked capture, so only a
         // provider that needs the whole recording or speaker refinement reads
         // the retained file again.
-        let postCaptureAction = pendingSummaryMode
-          ? ("enhance_only" as const)
-          : getPostCaptureAction(
-              {
-                ...details,
-                refineSpeakerDiarization,
-                transcriptWriteFailed: Boolean(transcriptWriteError),
-              },
+        const plan = unwrap(
+          await transcriptionCommands.planAfterStop({
+            has_audio: Boolean(details.audioPath),
+            live_transcription_active: details.liveTranscriptionActive,
+            needs_batch_repair: details.needsBatchRepair,
+            transcript_write_failed: Boolean(transcriptWriteError),
+            refine_speakers: refineSpeakerDiarization,
+            can_run_batch:
               canRunBatchRef.current &&
-                (!usesChunkedAudio ||
-                  batchFromRetainedAudio ||
-                  refineSpeakerDiarization),
-            );
-        const repairReasons = pendingSummaryMode
-          ? []
-          : getPostCaptureRepairReasons({
-              ...details,
-              refineSpeakerDiarization,
-              transcriptWriteFailed: Boolean(transcriptWriteError),
-            });
+              (!usesChunkedAudio ||
+                batchFromRetainedAudio ||
+                refineSpeakerDiarization),
+            summary_pending: Boolean(pendingSummaryMode),
+          }),
+        );
+        let postCaptureAction = plan.action;
+        const repairReasons = plan.reasons;
+        // Asked again at each step, since the transcript may still be saving.
+        const meetingOutcome = async (summaryScheduled = true) =>
+          unwrap(
+            await transcriptionCommands.meetingOutcome({
+              action: postCaptureAction,
+              repaired: batchCompleted,
+              summary_pending: pendingSummaryMode ?? null,
+              transcript_touched: transcriptTouched,
+              had_transcript: preserveExistingTranscript,
+              transcript_write_failed: Boolean(transcriptWriteError),
+              has_audio: Boolean(details.audioPath),
+              retain_audio: retainAudio,
+              recovered: Boolean(recoveredMarker),
+              chunked_audio: usesChunkedAudio,
+              needs_batch_repair: details.needsBatchRepair,
+              refresh_summary: refreshSummaryAfterRepair,
+              summary_scheduled: summaryScheduled,
+            }),
+          );
 
         let batchCompleted = false;
         if (postCaptureAction === "batch_then_enhance") {
@@ -959,26 +919,29 @@ export function useCaptureLifecycle(sessionId: string) {
               });
             }
           } catch (error) {
-            if (refineSpeakerDiarization) {
-              // The live transcript is complete and was not replaced, so a
-              // failed or stopped refinement finishes the meeting with it.
+            const failure = unwrap(
+              await transcriptionCommands.afterRepairFailure({
+                error: error instanceof Error ? error.message : String(error),
+                stopped: isStoppedTranscriptionError(error),
+                result_unusable: isUnusableTranscriptionResult(error),
+                refining: refineSpeakerDiarization,
+                superseded: refinementAbort.signal.aborted,
+              }),
+            );
+            if (failure.type === "keep_live_transcript") {
               console.warn("[listener] speaker refinement did not finish", {
                 sessionId,
                 error,
               });
               listenerStore.getState().clearBatchSession(sessionId);
               postCaptureAction = "enhance_only";
-              if (
-                requestRecoveryOnFailure &&
-                !refinementAbort.signal.aborted &&
-                !isStoppedTranscriptionError(error)
-              ) {
+              if (requestRecoveryOnFailure && failure.warn) {
                 toast.warning(t`Speakers could not be separated`, {
                   id: `speaker-refinement-${sessionId}`,
                   description: t`The live transcript was kept. Re-transcribe the meeting to try again.`,
                 });
               }
-            } else if (isStoppedTranscriptionError(error)) {
+            } else if (failure.type === "cancelled") {
               await persistTranscriptWrite(() =>
                 clearCaptureLifecycleMarker(sessionId, transcriptId),
               );
@@ -1002,7 +965,7 @@ export function useCaptureLifecycle(sessionId: string) {
                   "post-capture-batch-failed",
                 );
               }
-              if (isTerminalTranscriptionError(error)) {
+              if (failure.type === "give_up") {
                 try {
                   await clearCaptureLifecycleMarker(sessionId, transcriptId);
                   recoveryPending = false;
@@ -1038,18 +1001,7 @@ export function useCaptureLifecycle(sessionId: string) {
           );
         }
 
-        const emptyFreshCapture =
-          !recoveredMarker &&
-          !details.audioPath &&
-          !(usesChunkedAudio && details.needsBatchRepair) &&
-          !transcriptTouched &&
-          !transcriptWriteError;
-        const transcriptIsComplete =
-          Boolean(pendingSummaryMode) ||
-          batchCompleted ||
-          postCaptureAction === "enhance_only" ||
-          emptyFreshCapture;
-        if (!transcriptIsComplete) {
+        if (!(await meetingOutcome()).transcript_complete) {
           await requestRecovery();
           return;
         }
@@ -1078,12 +1030,8 @@ export function useCaptureLifecycle(sessionId: string) {
           return;
         }
 
-        const hasTranscriptEvidence =
-          Boolean(pendingSummaryMode) ||
-          preserveExistingTranscript ||
-          transcriptTouched ||
-          batchCompleted;
-        if (stoppedAtMs !== null && hasTranscriptEvidence) {
+        const { has_transcript: hasTranscript } = await meetingOutcome();
+        if (stoppedAtMs !== null && hasTranscript) {
           await persistTranscriptWrite(() =>
             completeCaptureTranscript(sessionId, transcriptId, stoppedAtMs),
           );
@@ -1111,24 +1059,9 @@ export function useCaptureLifecycle(sessionId: string) {
             console.error("[listener] failed to spell the transcript", error);
           });
         }
-        const shouldEnhance =
-          hasTranscriptEvidence &&
-          (transcriptIsComplete ||
-            (postCaptureAction === "none" &&
-              preserveExistingTranscript &&
-              !transcriptWriteError));
-
         let summaryScheduled = true;
-        if (shouldEnhance) {
-          const summaryMode =
-            pendingSummaryMode ??
-            (refreshSummaryAfterRepair ||
-            (preserveExistingTranscript &&
-              (transcriptTouched || batchCompleted))
-              ? "regenerate"
-              : batchCompleted
-                ? "refresh"
-                : "if_empty");
+        const { summary: summaryMode } = await meetingOutcome();
+        if (hasTranscript && summaryMode) {
           if (!pendingSummaryMode) {
             pendingSummaryMode = summaryMode;
             try {
@@ -1166,17 +1099,13 @@ export function useCaptureLifecycle(sessionId: string) {
           }
         }
 
-        const recoveryComplete =
-          !retainAudio ||
-          (!details.audioPath && !transcriptWriteError) ||
-          (transcriptIsComplete && summaryScheduled);
-        if (!recoveryComplete) {
+        if (!(await meetingOutcome(summaryScheduled)).recovery_complete) {
           await requestRecovery();
           return;
         }
 
         try {
-          if (details.audioPath && transcriptIsComplete) {
+          if (details.audioPath) {
             await maybeExtractVoiceprintCandidates({
               enabled: rememberSpeakers,
               sessionId,
@@ -1197,10 +1126,7 @@ export function useCaptureLifecycle(sessionId: string) {
 
         // Native capture cleanup and the retention sweep enforce deletion even
         // when legacy post-capture processing cannot finish.
-        if (
-          (postCaptureAction !== "batch_then_enhance" || batchCompleted) &&
-          !transcriptWriteError
-        ) {
+        if ((await meetingOutcome()).audio_processed) {
           await deleteProcessedAudioForRetention(audioRetention, sessionId);
         }
       };

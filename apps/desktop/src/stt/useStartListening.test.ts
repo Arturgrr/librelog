@@ -13,8 +13,6 @@ import {
 } from "./capture-completion";
 import { saveIncompleteCapture } from "./capture-result";
 import {
-  getPostCaptureAction,
-  getPostCaptureRepairReasons,
   sendMeetingRecordingDisclosure,
   useResumeListeningLifecycle,
   useStartListening,
@@ -165,8 +163,9 @@ vi.mock("@anlg/plugin-db", () => ({
   subscribe: vi.fn(async () => () => {}),
 }));
 
-vi.mock("@anlg/plugin-transcription", () => ({
+vi.mock("@anlg/plugin-transcription", async () => ({
   commands: {
+    ...(await import("./after-stop-test-core")).afterStopCommands,
     acknowledgeStoppedCapture: acknowledgeStoppedCaptureMock,
     getStoppedCapture: getStoppedCaptureMock,
     getCaptureAudioGaps: vi.fn(async () => ({ status: "ok", data: null })),
@@ -272,11 +271,7 @@ vi.mock("./useRunBatch", () => ({
       (error instanceof Error ? error.message : String(error)) ===
       "Transcription stopped.",
   ),
-  isTerminalTranscriptionError: vi.fn((error: unknown) =>
-    /corrupt or unsupported|no speech|authentication failed/i.test(
-      error instanceof Error ? error.message : String(error),
-    ),
-  ),
+  isUnusableTranscriptionResult: () => false,
   reconcileRefinedSpeakerClusters: vi.fn(
     async (_source: unknown, _words: unknown, hints: unknown) => hints,
   ),
@@ -418,134 +413,6 @@ function succeedNextNativePersistenceFlush() {
     }),
   );
 }
-
-describe("getPostCaptureAction", () => {
-  test.each([
-    {
-      name: "reports every reason that requires post-stop transcript repair",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: false,
-        needsBatchRepair: true,
-        transcriptWriteFailed: true,
-      },
-      expected: [
-        "live_transcription_unavailable",
-        "live_stream_incomplete",
-        "transcript_persistence_failed",
-      ],
-    },
-    {
-      name: "reports no repair reason for a complete persisted live transcript",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: true,
-        needsBatchRepair: false,
-      },
-      expected: [],
-    },
-    {
-      name: "reports settled diarization refinement for a multi-speaker cloud transcript",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: true,
-        needsBatchRepair: false,
-        refineSpeakerDiarization: true,
-      },
-      expected: ["settled_speaker_diarization"],
-    },
-  ])("$name", ({ input, expected }) => {
-    expect(getPostCaptureRepairReasons(input)).toEqual(expected);
-  });
-
-  test.each([
-    {
-      name: "runs batch then enhance after record-only capture finishes when audio is available",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: false,
-        needsBatchRepair: false,
-      },
-      canBatch: true,
-      expected: "batch_then_enhance",
-    },
-    {
-      name: "enhances immediately when live transcription already completed during recording",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: true,
-        needsBatchRepair: false,
-      },
-      canBatch: true,
-      expected: "enhance_only",
-    },
-    {
-      name: "refines a complete live transcript when settled diarization is required",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: true,
-        needsBatchRepair: false,
-        refineSpeakerDiarization: true,
-      },
-      canBatch: true,
-      expected: "batch_then_enhance",
-    },
-    {
-      name: "keeps a complete live transcript when settled diarization cannot run",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: true,
-        needsBatchRepair: false,
-        refineSpeakerDiarization: true,
-      },
-      canBatch: false,
-      expected: "enhance_only",
-    },
-    {
-      name: "repairs the full transcript after live transcription recovered",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: true,
-        needsBatchRepair: true,
-      },
-      canBatch: true,
-      expected: "batch_then_enhance",
-    },
-    {
-      name: "repairs the full transcript after a live database write fails",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: true,
-        needsBatchRepair: false,
-        transcriptWriteFailed: true,
-      },
-      canBatch: true,
-      expected: "batch_then_enhance",
-    },
-    {
-      name: "does nothing when batch fallback is needed but no transcription connection is available",
-      input: {
-        audioPath: "/tmp/session.wav" as string | null,
-        liveTranscriptionActive: false,
-        needsBatchRepair: false,
-      },
-      canBatch: false,
-      expected: "none",
-    },
-    {
-      name: "does nothing when capture finishes without a saved audio path",
-      input: {
-        audioPath: null as string | null,
-        liveTranscriptionActive: false,
-        needsBatchRepair: false,
-      },
-      canBatch: true,
-      expected: "none",
-    },
-  ])("$name", ({ input, canBatch, expected }) => {
-    expect(getPostCaptureAction(input, canBatch)).toBe(expected);
-  });
-});
 
 describe("useStartListening", () => {
   beforeEach(() => {

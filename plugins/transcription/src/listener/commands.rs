@@ -575,3 +575,29 @@ pub async fn render_transcript_segments(
 ) -> Result<Vec<RenderedTranscriptSegment>, String> {
     Ok(anlg_transcript::render_transcript_segments(params))
 }
+
+/// What to do with a recording that stopped, before its summary.
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_after_stop(
+    meeting: anlg_meeting_runtime::StoppedMeeting,
+) -> Result<anlg_meeting_runtime::AfterStopPlan, String> {
+    Ok(anlg_meeting_runtime::plan_after_stop(&meeting))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn after_repair_failure(
+    failure: anlg_meeting_runtime::RepairFailure,
+) -> Result<anlg_meeting_runtime::RepairFailureOutcome, String> {
+    Ok(anlg_meeting_runtime::after_repair_failure(&failure))
+}
+
+/// Whether the transcript is complete, which summary follows and what may be let go.
+#[tauri::command]
+#[specta::specta]
+pub async fn meeting_outcome(
+    progress: anlg_meeting_runtime::MeetingProgress,
+) -> Result<anlg_meeting_runtime::MeetingOutcome, String> {
+    Ok(anlg_meeting_runtime::meeting_outcome(&progress))
+}

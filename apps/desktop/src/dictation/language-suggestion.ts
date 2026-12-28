@@ -20,22 +20,6 @@ const NOTIFICATION_KEY_PREFIX = "dictation-language:";
 // Offered once per language until the app restarts, even when ignored.
 const offered = new Set<string>();
 
-/** The language most of a dictation's words were heard in, as the model reported it. */
-export function reportedLanguage(
-  words: readonly { metadata?: { language?: string | null } | null }[],
-): string | null {
-  const counts = new Map<string, number>();
-  for (const word of words) {
-    const language = word.metadata?.language;
-    if (language) counts.set(language, (counts.get(language) ?? 0) + 1);
-  }
-  let best: string | null = null;
-  for (const [language, count] of counts) {
-    if (!best || count > (counts.get(best) ?? 0)) best = language;
-  }
-  return best;
-}
-
 /**
  * The language to offer for the next dictations: the one this dictation was
  * heard in, unless it is the chosen one or the person said no to it before.
