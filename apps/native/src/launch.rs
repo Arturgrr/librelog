@@ -90,6 +90,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
 
 fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     prepare(store, cx)?;
+    preferences::take_the_languages(cx);
     hud::install(cx);
     let hotkeys = Hotkeys::new(cx);
     dictation::install(

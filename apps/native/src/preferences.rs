@@ -163,11 +163,34 @@ impl Look {
 /// The main language, with the region of the computer when it is of that
 /// language, for the dates.
 fn language(settings: &Settings, computer: &str) -> String {
-    let chosen = settings.text("ai_language");
+    let chosen = settings.chosen("ai_language");
+    let chosen = chosen
+        .and_then(|tag| Some(tag.as_str()?.trim().to_owned()))
+        .unwrap_or_default();
     if chosen.is_empty() || i18n::language_code(&chosen) == i18n::language_code(computer) {
         computer.to_owned()
     } else {
         chosen
+    }
+}
+
+/// The first time, the languages are the ones of the computer.
+pub fn take_the_languages(cx: &mut App) {
+    let settings = preferences(cx).read(cx).settings();
+    let mut spoken = sys_locale::get_locales();
+    let Some(main) = spoken.next().filter(|main| main != "C") else {
+        return;
+    };
+    let mut first = Vec::new();
+    if settings.chosen("ai_language").is_none() {
+        first.push(("ai_language", main.into()));
+    }
+    if settings.chosen("spoken_languages").is_none() {
+        let others = serde_json::json!(spoken.collect::<Vec<_>>());
+        first.push(("spoken_languages", others.to_string().into()));
+    }
+    if !first.is_empty() {
+        preferences(cx).update(cx, |it, cx| it.set(first, cx));
     }
 }
 
