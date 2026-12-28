@@ -129,6 +129,10 @@ pub struct GgufArtifact {
     pub variant: &'static str,
 }
 
+/// Librelog's own repository. A model published here is a file of the release
+/// whose tag is the artifact's `revision`; the others are on Hugging Face.
+const MODEL_RELEASES_REPOSITORY: &str = "Arturgrr/librelog";
+
 impl GgufArtifact {
     pub fn stored_filename(&self) -> &'static str {
         self.stored_as.unwrap_or(self.filename)
@@ -140,6 +144,12 @@ impl GgufArtifact {
     }
 
     pub fn download_url(&self) -> String {
+        if self.repository == MODEL_RELEASES_REPOSITORY {
+            return format!(
+                "https://github.com/{}/releases/download/{}/{}",
+                self.repository, self.revision, self.filename
+            );
+        }
         format!(
             "https://huggingface.co/{}/resolve/{}/{}",
             self.repository, self.revision, self.filename
@@ -148,6 +158,12 @@ impl GgufArtifact {
 
     /// The repository page at the pinned revision.
     pub fn source_url(&self) -> String {
+        if self.repository == MODEL_RELEASES_REPOSITORY {
+            return format!(
+                "https://github.com/{}/releases/tag/{}",
+                self.repository, self.revision
+            );
+        }
         format!(
             "https://huggingface.co/{}/tree/{}",
             self.repository, self.revision
@@ -307,6 +323,7 @@ impl GgufModel {
         GgufModel::CohereTranscribe2Nano,
         GgufModel::GigaAmMultilingual,
         GgufModel::FluidSpeechPro,
+        GgufModel::Ribbon1,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -487,11 +504,6 @@ mod tests {
                 );
                 assert_eq!(artifact.architecture, info.artifact.architecture);
                 assert_eq!(artifact.variant, info.artifact.variant);
-                assert_eq!(artifact.revision.len(), 40, "{model}");
-                assert!(
-                    artifact.revision.chars().all(|c| c.is_ascii_hexdigit()),
-                    "{model}"
-                );
                 assert_eq!(artifact.sha256.len(), 64, "{model}");
                 assert!(
                     artifact
@@ -501,6 +513,21 @@ mod tests {
                     "{model}"
                 );
                 assert!(artifact.bytes > 0, "{model}");
+                if artifact.repository == MODEL_RELEASES_REPOSITORY {
+                    assert_eq!(
+                        artifact.download_url(),
+                        format!(
+                            "https://github.com/Arturgrr/librelog/releases/download/{}/{}",
+                            artifact.revision, artifact.filename
+                        )
+                    );
+                    continue;
+                }
+                assert_eq!(artifact.revision.len(), 40, "{model}");
+                assert!(
+                    artifact.revision.chars().all(|c| c.is_ascii_hexdigit()),
+                    "{model}"
+                );
                 assert!(artifact.download_url().ends_with(&format!(
                     "/resolve/{}/{}",
                     artifact.revision, artifact.filename

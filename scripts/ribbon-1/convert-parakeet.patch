@@ -1,0 +1,27 @@
+diff --git a/scripts/convert-parakeet.py b/scripts/convert-parakeet.py
+index d4b26300..d2d053d8 100644
+--- a/scripts/convert-parakeet.py
++++ b/scripts/convert-parakeet.py
+@@ -147,6 +147,22 @@ VARIANT_PROFILES: dict[str, dict] = {
+         "license_name": "Creative Commons Attribution 4.0",
+         "license_link": "https://creativecommons.org/licenses/by/4.0/",
+     },
++    "ribbon-1": {
++        "variant": "tdt-0.6b-v3",
++        "display_name": "Ribbon 1",
++        "version": "v1",
++        "size_label": "0.6B",
++        "head_kind": "tdt",
++        "expected_vocab_size": 8198,
++        "languages": V3_LANGUAGES,
++        "lang_detect": True,
++        "author": "OpenWhispr",
++        "organization": "OpenWhispr",
++        "prefer_direct_load": True,
++        "license": "agpl-3.0",
++        "license_name": "GNU Affero General Public License v3.0",
++        "license_link": "https://www.gnu.org/licenses/agpl-3.0.html",
++    },
+     "orukeet": {
+         "variant": "tdt-0.6b-orukeet",
+         "display_name": "Orukeet",

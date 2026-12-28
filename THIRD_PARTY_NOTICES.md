@@ -155,7 +155,7 @@ These files link to the upstream code they were adapted from or written against.
 
 ## Models downloaded on request
 
-Settings › Transcription offers these transcribe.cpp models. They are not shipped with Librelog: each is downloaded from its publisher's Hugging Face repository only when you ask, pinned to the revision, size and SHA-256 below, and used unmodified on your device. Each keeps its own license, which Settings shows with the model.
+Settings › Transcription offers these transcribe.cpp models. They are not shipped with Librelog: each is downloaded from its publisher's Hugging Face repository, or for Ribbon 1 from Librelog's GitHub releases, only when you ask, pinned to the revision, size and SHA-256 below, and used unmodified on your device. Each keeps its own license, which Settings shows with the model.
 
 | Model | License | File (repository at revision) | Attribution |
 | --- | --- | --- | --- |
@@ -193,6 +193,7 @@ Settings › Transcription offers these transcribe.cpp models. They are not ship
 | Cohere Transcribe 2 Nano | Apache-2.0 | [handy-computer/cohere-transcribe-2.0-nano-gguf](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/tree/e964315c3683c5c767418452ccce0819f455ac11) `cohere-transcribe-2.0-nano-Q8_0.gguf` | Cohere Transcribe 2 Nano by Cohere Labs, licensed under the Apache License 2.0. Converted to GGUF and quantized by handy-computer; the weights were not retrained. |
 | GigaAM Multilingual v2 | MIT | [handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf](https://huggingface.co/handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf/tree/900498822f139362454a97a487a9e9778ca57b01) `gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf` | GigaAM Multilingual v2 (e2e RNN-T) by the GigaChat Team, MIT License. Converted to GGUF and quantized by handy-computer; the weights were not retrained. |
 | Fluid Speech Pro | CC-BY-4.0 | [TalkMate/fluid-speech-pro-gguf](https://huggingface.co/TalkMate/fluid-speech-pro-gguf/tree/d59dc79f7e04715c5b0ba07f01106f71ebea97dc) `fluid-speech-pro-Q8_0.gguf` | Fluid Speech Pro by FluidVoice. Built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra, both CC BY 4.0. Converted to GGUF and quantized to Q8_0 by TalkMate. Creative Commons Attribution 4.0 International (CC BY 4.0). |
+| Ribbon 1 | AGPL-3.0 | [Arturgrr/librelog](https://github.com/Arturgrr/librelog/releases/tag/model-ribbon-1) `ribbon-1-Q8_0.gguf`, from `ribbon-1.nemo` of [OpenWhispr/ribbon-1](https://huggingface.co/OpenWhispr/ribbon-1/tree/54e728bc1eaa755c71c825240fd751088f534d08) | Ribbon 1 by OpenWhispr, a fine-tune of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0), licensed under the GNU Affero General Public License v3.0. Converted to GGUF and quantized to Q8_0 by Librelog with transcribe.cpp 0.6.0 (`.github/workflows/ribbon-1.yaml`); the weights were not retrained. |
 
 On an x86_64 computer without a GPU, these models download a lighter Q4_K_M file instead, under the same license and attribution, quantized by handy-computer:
 
