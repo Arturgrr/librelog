@@ -10,11 +10,14 @@ use super::{Shell, bind_keys};
 use crate::{
     audio::{
         Player, State,
-        testing::{FakeSound, say_live, serve_live, serve_speech, silent, write_call},
+        testing::{
+            Answer, FakeSound, say_live, serve_live, serve_model, serve_speech, silent, write_call,
+        },
     },
     lock::{Ask, Locks},
     recorder::{Phase, install, recorder},
-    store::{self, Page, Store, TemplateIcon},
+    store::{self, Page, PageKind, Store, TemplateIcon},
+    summarizer::{self, LeftOut, SummarizerEvent},
     transcriber,
     ui::theme::load_fonts,
 };
@@ -45,7 +48,8 @@ fn open(
         cx.set_global(silent());
         let keys: store::Keys = Arc::new(|_| Ok(None));
         install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
-        transcriber::install(keys, cx).unwrap();
+        transcriber::install(keys.clone(), cx).unwrap();
+        summarizer::install(keys, cx).unwrap();
     });
     let (shell, cx) = cx.add_window_view(Shell::new);
     (folder, store, shell, cx)
@@ -984,4 +988,187 @@ fn a_recording_that_fails_to_be_transcribed_is_kept(cx: &mut TestAppContext) {
     assert!(reason.starts_with("Transcription failed: "), "{reason}");
     assert_eq!(said(&store, &note), "");
     assert!(store::recording(&store.files(), &note).unwrap().is_some());
+}
+
+fn choose_model(store: &Store, address: &str) {
+    let address = serde_json::json!({ "base_url": address, "api_key": "key" });
+    store.block_on(|db| async move {
+        for (key, value) in [
+            ("current_llm_provider", "custom".into()),
+            ("current_llm_model", "tiny".into()),
+            ("ai_provider:llm:custom", address),
+        ] {
+            store::set_setting(&db, key, value).await.unwrap();
+        }
+    });
+}
+
+fn is_about_tasks(question: &str) -> bool {
+    question.contains(anlg_note_summaries::ACTION_ITEMS_PROMPT)
+}
+
+fn summary_of(store: &Store, note: &str) -> String {
+    let note = note.to_owned();
+    let pages = store.block_on(|db| async move { store::load_note(&db, &note, true).await });
+    let mut pages = pages.unwrap().pages.unwrap().into_iter();
+    pages
+        .find(|page| page.kind == PageKind::Summary)
+        .map(|page| page.body.to_string())
+        .unwrap_or_default()
+}
+
+/// Gives a note a recording and what the server heard in it.
+fn hear(cx: &mut VisualTestContext, store: &Store, note: &str, words: &str) {
+    let words: Vec<_> = words.split(' ').collect();
+    let answer = heard(&words);
+    choose_server(store, &serve_speech(move || answer.clone()).unwrap());
+    let folder = store.files().resolve_session_dir(note).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    write_call(&folder.join("audio.wav"), 1).unwrap();
+    cx.update(|_, cx| {
+        transcriber::transcriber(cx).update(cx, |transcriber, cx| {
+            transcriber.start(note.to_owned(), None, cx);
+        });
+    });
+}
+
+const MEETING: &str = "Good morning everyone, the launch moves to the fifteenth of January \
+    because the approval of the final text is still missing and Ana sends it tomorrow, \
+    and then the team in charge of the launch reads it one last time";
+const SUMMARY: &str = "# Launch\n\n- The launch moves to January 15.\n- Ana sends the final text.";
+
+#[gpui::test]
+fn a_meeting_is_summarized_and_written_again_with_what_is_asked(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let (tell, asked) = std::sync::mpsc::channel();
+    let address = serve_model(move |question| {
+        if is_about_tasks(question) {
+            return Answer::Write(r#"{"items":[]}"#.into());
+        }
+        tell.send(question.to_owned()).unwrap();
+        Answer::Write(if question.contains("in Spanish") {
+            "# Lanzamiento\n\n- El lanzamiento pasa al 15 de enero.".into()
+        } else {
+            SUMMARY.into()
+        })
+    });
+    choose_model(&store, &address.unwrap());
+    let note = write_note(cx, &store, &shell, "First", "budget");
+    hear(cx, &store, &note, MEETING);
+    until(cx, "the summary", |_| {
+        summary_of(&store, &note)
+            .contains("Ana sends the final text.")
+            .then_some(())
+    });
+    let question = asked.recv().unwrap();
+    assert!(question.contains("fifteenth of January"), "{question}");
+    assert!(question.contains("budget"), "{question}");
+    // The note has a title, so nobody asks for another.
+    assert!(asked.try_recv().is_err());
+    assert_eq!(notes(&store)[0].title, "First");
+
+    let menu = |cx: &mut VisualTestContext, keys: &str| {
+        let tab = until(cx, "the tab", |cx| cx.debug_bounds("summary-menu"));
+        cx.simulate_click(tab.center(), Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+    };
+    // The person was writing, so the note stayed where it was.
+    assert!(cx.debug_bounds("summary-menu").is_none());
+    let tab = until(cx, "the page", |cx| cx.debug_bounds("page-summary"));
+    cx.simulate_click(tab.center(), Modifiers::default());
+    menu(cx, "down down enter");
+    until(cx, "the question", |cx| cx.debug_bounds("dialog"));
+    cx.simulate_input("in Spanish");
+    cx.simulate_keystrokes("enter");
+    until(cx, "the new summary", |_| {
+        summary_of(&store, &note)
+            .contains("El lanzamiento")
+            .then_some(())
+    });
+    assert!(!summary_of(&store, &note).contains("Ana sends"));
+}
+
+#[gpui::test]
+fn a_short_meeting_is_only_summarized_when_asked(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    choose_model(
+        &store,
+        &serve_model(|question| {
+            Answer::Write(if is_about_tasks(question) {
+                r#"{"items":[]}"#.into()
+            } else {
+                "They said good morning and left.".into()
+            })
+        })
+        .unwrap(),
+    );
+    let left_out = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let heard = left_out.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&summarizer::summarizer(cx), move |_, event, _| {
+            if let SummarizerEvent::LeftOut { why, .. } = event {
+                heard.borrow_mut().push(*why);
+            }
+        })
+        .detach();
+    });
+    let note = write_note(cx, &store, &shell, "First", "a");
+    hear(cx, &store, &note, "Good morning.");
+    until(cx, "it to be left out", |_| {
+        (*left_out.borrow() == [LeftOut::TooShort]).then_some(())
+    });
+    assert_eq!(summary_of(&store, &note), "");
+    let tab = until(cx, "the tab", |cx| cx.debug_bounds("summary"));
+    cx.simulate_click(tab.center(), Modifiers::default());
+    until(cx, "the offer", |cx| cx.debug_bounds("summary-write"));
+    click(cx, "summary-write");
+    until(cx, "the summary", |_| {
+        summary_of(&store, &note)
+            .contains("They said good morning")
+            .then_some(())
+    });
+    until(cx, "its tab", |cx| cx.debug_bounds("summary-menu"));
+}
+
+#[gpui::test]
+fn a_summary_can_be_stopped_and_tried_again_after_it_fails(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let next = Arc::new(std::sync::Mutex::new(Answer::Refuse(401)));
+    let given = next.clone();
+    let address = serve_model(move |question| match &*given.lock().unwrap() {
+        _ if is_about_tasks(question) => Answer::Write(r#"{"items":[]}"#.into()),
+        Answer::Refuse(status) => Answer::Refuse(*status),
+        Answer::Begin(text) => Answer::Begin(text.clone()),
+        Answer::Write(text) => Answer::Write(text.clone()),
+    });
+    choose_model(&store, &address.unwrap());
+    let note = write_note(cx, &store, &shell, "First", "a");
+    hear(cx, &store, &note, MEETING);
+    let tab = until(cx, "the tab", |cx| cx.debug_bounds("summary"));
+    cx.simulate_click(tab.center(), Modifiers::default());
+    until(cx, "the failure", |cx| cx.debug_bounds("summary-retry"));
+
+    *next.lock().unwrap() = Answer::Begin("# Launch\n\n- The launch moves to January".into());
+    click(cx, "summary-retry");
+    until(cx, "some text", |cx| {
+        cx.update(|_, cx| {
+            let summarizer = summarizer::summarizer(cx).read(cx);
+            let text = &summarizer.writing(&note)?.text;
+            text.contains("January").then_some(())
+        })
+    });
+    until(cx, "the progress", |cx| cx.debug_bounds("summary-status"));
+    click(cx, "summary-stop");
+    until(cx, "it to stop", |cx| cx.debug_bounds("summary-write"));
+    assert!(!summary_of(&store, &note).contains("January"));
+
+    *next.lock().unwrap() = Answer::Write(SUMMARY.into());
+    click(cx, "summary-write");
+    until(cx, "the summary", |_| {
+        summary_of(&store, &note)
+            .contains("Ana sends the final text.")
+            .then_some(())
+    });
 }

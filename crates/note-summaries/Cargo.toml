@@ -1,0 +1,21 @@
+[package]
+name = "note-summaries"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+anlg-db-app = { workspace = true }
+anlg-summary = { workspace = true }
+
+chrono = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "sqlite-unbundled", "macros"] }
+unicode-normalization = "0.1"
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+anlg-db-core = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }

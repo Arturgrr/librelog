@@ -1,9 +1,11 @@
 mod contacts;
 mod files;
 pub mod folders;
+mod intelligence;
 mod recordings;
 mod settings;
 mod speech;
+mod summary;
 mod tasks;
 mod templates;
 mod transcript;
@@ -36,12 +38,18 @@ pub use folders::{
     add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
     remove_note_folder, set_folder_instructions,
 };
+pub use intelligence::{ModelError, TextModel, Writers, has_text_model, load_writers};
 pub use recordings::{
     delete_recording, list_missing_recordings, microphones, recorded_before, recording,
     settle_recording,
 };
 pub use speech::{
     Keys, LiveSpeech, Speech, SpeechError, SpeechModel, load_live_speech, load_speech,
+};
+pub use summary::{
+    Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,
+    is_untitled, keep_summary, list_promised, load_summary_states, prepare_summary, save_summary,
+    summary_template, text_page,
 };
 pub use tasks::{
     Place, Task, TaskEdit, add_task, delete_task, move_task, remove_task_folder, set_task_done,
@@ -55,7 +63,8 @@ pub use templates::{
 };
 pub use transcript::{Speaker, Spoken, Transcript, Turn, load_transcript};
 pub use transcription::{
-    Capture, Saved, live_transcript, save_transcription, settle_live, text_is_complete,
+    Capture, Saved, has_transcript, live_transcript, save_transcription, settle_live,
+    text_is_complete,
 };
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,

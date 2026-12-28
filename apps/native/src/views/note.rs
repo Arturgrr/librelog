@@ -11,6 +11,7 @@ use super::{
     meeting::{MeetingEvent, MeetingView},
     overlays::{Anchor, Overlays},
     record,
+    summary::{SummaryEvent, SummaryView},
 };
 use crate::{
     editor::{EditorEvent, EditorPane},
@@ -18,7 +19,8 @@ use crate::{
     library::{Library, LibraryEvent},
     lock::{self, Locks},
     recorder::recorder,
-    store::{self, NewFile, NoteFiles, NoteText, Page, PageKind, Store, Transcript},
+    store::{self, Ask, NewFile, NoteFiles, NoteText, Page, PageKind, Store, Transcript},
+    summarizer::summarizer,
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, empty_state, icon, primary_button},
@@ -45,6 +47,15 @@ struct OpenPage {
     _changes: Subscription,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Spot {
+    /// The active one of the pages.
+    Page,
+    /// The summary that is not a page yet.
+    Summary,
+    Meeting,
+}
+
 pub enum NoteViewEvent {
     ChooseFolders(Point<Pixels>),
     /// A file could not be added.
@@ -63,21 +74,24 @@ pub struct NoteView {
     active: usize,
     /// There is one once something was recorded or transcribed.
     meeting: Option<(Entity<MeetingView>, Subscription)>,
-    /// Whether the meeting is on screen and not one of the pages.
-    in_meeting: bool,
+    summary: Entity<SummaryView>,
+    /// What is on screen.
+    spot: Spot,
+    summary_anchor: Anchor,
     recording: bool,
     /// And what is said in it is being written.
     heard: bool,
     overlays: Entity<Overlays>,
     fresh: bool,
     failed: bool,
+    summarizing: bool,
     folders_anchor: Anchor,
     /// One write or reload of this note at a time.
     turn: Arc<Mutex<()>>,
     save_timer: Task<()>,
     load: Task<()>,
     meeting_load: Task<()>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 5],
 }
 
 impl EventEmitter<NoteViewEvent> for NoteView {}
@@ -99,15 +113,30 @@ impl NoteView {
                 .label(tr("Session title"))
         });
         title.update(cx, |title, _| title.set_editor_keys(true));
+        let summary = cx.new(|cx| SummaryView::new(id.clone(), overlays.clone(), window, cx));
         let subscriptions = [
+            cx.subscribe(&summary, |this, _, event, cx| {
+                let SummaryEvent::Write(ask) = event;
+                this.write_summary(ask.clone(), cx);
+            }),
+            cx.observe_in(&summary, window, |this, _, window, cx| {
+                this.follow_summary(window, cx)
+            }),
             cx.subscribe_in(&title, window, |this, _, event, window, cx| match event {
                 InputEvent::Changed => this.save_soon(cx),
                 InputEvent::Submitted => this.focus_text(window, cx),
                 InputEvent::Rejected => {}
             }),
             cx.subscribe_in(&library, window, |this, _, event, window, cx| match event {
-                LibraryEvent::PagesChanged => this.reload(window, cx),
-                LibraryEvent::TranscriptsChanged => this.reload_meeting(cx),
+                LibraryEvent::PagesChanged => {
+                    this.reload(window, cx);
+                    this.reload_summary(cx);
+                }
+                LibraryEvent::SettingsChanged => this.reload_summary(cx),
+                LibraryEvent::TranscriptsChanged => {
+                    this.reload_meeting(cx);
+                    this.reload_summary(cx);
+                }
             }),
             cx.observe(&recorder(cx), |this, recorder, cx| {
                 let recorder = recorder.read(cx);
@@ -131,12 +160,15 @@ impl NoteView {
             files: Rc::default(),
             active: 0,
             meeting: None,
-            in_meeting: false,
+            summary,
+            spot: Spot::Page,
+            summary_anchor: Anchor::default(),
             recording,
             heard,
             overlays,
             fresh,
             failed: false,
+            summarizing: false,
             folders_anchor: Anchor::default(),
             turn: Arc::default(),
             save_timer: Task::ready(()),
@@ -239,7 +271,7 @@ impl NoteView {
             self.state = State::Locked;
             self.pages.clear();
             self.meeting = None;
-            self.in_meeting = false;
+            self.spot = Spot::Page;
             self.meeting_load = Task::ready(());
             cx.notify();
             return;
@@ -288,9 +320,18 @@ impl NoteView {
                 .position(|open| open.page.kind == PageKind::Summary),
         }
         .unwrap_or(0);
+        if self.spot == Spot::Summary
+            && let Some(index) = self
+                .pages
+                .iter()
+                .position(|open| open.page.kind == PageKind::Summary)
+        {
+            (self.spot, self.active) = (Spot::Page, index);
+        }
         if !matches!(self.state, State::Open) {
             self.state = State::Open;
             self.reload_meeting(cx);
+            self.reload_summary(cx);
         }
         if std::mem::take(&mut self.fresh) {
             self.title
@@ -324,13 +365,76 @@ impl NoteView {
                 let recording = recording.filter(|_| !this.recording);
                 if transcript.turns.is_empty() && recording.is_none() && !this.heard {
                     this.meeting = None;
-                    this.in_meeting = false;
+                    if this.spot == Spot::Meeting {
+                        this.spot = Spot::Page;
+                    }
                 } else {
                     this.show_meeting(transcript, recording, cx);
                 }
                 cx.notify();
             });
         });
+    }
+
+    fn reload_summary(&self, cx: &mut Context<Self>) {
+        if matches!(self.state, State::Open) {
+            self.summary.update(cx, |summary, cx| summary.reload(cx));
+        }
+    }
+
+    /// A summary that is written again starts from what is on screen now.
+    fn write_summary(&mut self, ask: Ask, cx: &mut Context<Self>) {
+        let (saved, note) = (self.save(cx), self.id.clone());
+        cx.spawn(async move |_, cx| {
+            if saved.await {
+                cx.update(|cx| {
+                    summarizer(cx).update(cx, |summarizer, cx| summarizer.start(note, ask, cx));
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Whether the summary has a tab of its own, because it is not a page yet.
+    fn has_summary_tab(&self, cx: &gpui::App) -> bool {
+        let summary = self.summary.read(cx);
+        let is_page = |id: &str| self.pages.iter().any(|open| open.page.id == id);
+        match summary.page(cx) {
+            Some(page) => !is_page(&page),
+            None => {
+                let none = self
+                    .pages
+                    .iter()
+                    .all(|open| open.page.kind == PageKind::Note);
+                none && !self.recording && summary.has_something(cx)
+            }
+        }
+    }
+
+    /// Shows a summary that begins, unless the person is writing in the note.
+    fn follow_summary(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The page is known once a model was found and there is enough to say.
+        let summary = self.summary.read(cx);
+        let page = summary.at_work(cx).then(|| summary.page(cx)).flatten();
+        if page.is_some() != self.summarizing {
+            self.summarizing = page.is_some();
+            let writing = self.title.focus_handle(cx).is_focused(window)
+                || self.spot == Spot::Page && self.focus_handle(cx).is_focused(window);
+            if let Some(page) = page.filter(|_| !writing) {
+                match self.pages.iter().position(|open| open.page.id == page) {
+                    Some(index) => (self.spot, self.active) = (Spot::Page, index),
+                    None => self.spot = Spot::Summary,
+                }
+            }
+        }
+        if self.spot == Spot::Summary && !self.has_summary_tab(cx) {
+            let written = self
+                .pages
+                .iter()
+                .position(|open| open.page.kind == PageKind::Summary);
+            (self.spot, self.active) = (Spot::Page, written.unwrap_or(0));
+        }
+        cx.notify();
     }
 
     fn show_meeting(
@@ -600,6 +704,21 @@ impl NoteView {
         )
     }
 
+    fn open_summary_menu(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let (page, position) = (
+            self.pages[self.active].page.id.clone(),
+            self.summary_anchor.below(),
+        );
+        self.summary.update(cx, |summary, cx| {
+            summary.open_menu(page, position, window, cx);
+        });
+    }
+
+    /// Whether what happens to the summary takes the place of the open page.
+    fn covers(&self, open: &OpenPage, cx: &gpui::App) -> bool {
+        self.summary.read(cx).page(cx).as_deref() == Some(open.page.id.as_str())
+    }
+
     fn render_tabs(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let mut tabs: Vec<_> = self
             .pages
@@ -612,24 +731,53 @@ impl NoteView {
                     PageKind::Summary if open.page.title == "Summary" => tr("Summary"),
                     PageKind::Summary => open.page.title.clone().into(),
                 };
-                let selected = !self.in_meeting && index == self.active;
-                tab(("page", index), label, selected, window).on_click(cx.listener(
-                    move |this, _, _, cx| {
+                let selected = self.spot == Spot::Page && index == self.active;
+                let menu = selected && open.page.kind == PageKind::Summary;
+                tab(("page", index), label, selected, window)
+                    .when(!selected && open.page.kind == PageKind::Summary, |view| {
+                        view.debug_selector(|| "page-summary".into())
+                    })
+                    .when(menu, |view| {
+                        view.debug_selector(|| "summary-menu".into())
+                            .relative()
+                            .gap_1()
+                            .child(icon("ArrowDown01Icon", px(12.), theme(window).icon_muted))
+                            .child(self.summary_anchor.track())
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if menu {
+                            this.open_summary_menu(window, cx);
+                            return;
+                        }
                         this.active = index;
-                        this.in_meeting = false;
+                        this.spot = Spot::Page;
                         cx.notify();
-                    },
-                ))
+                    }))
             })
             .collect();
-        if self.meeting.is_some() {
-            let transcript = tab("transcript", tr("Transcript"), self.in_meeting, window)
-                .debug_selector(|| "transcript".into())
+        if self.has_summary_tab(cx) {
+            let summary = tab("summary", tr("Summary"), self.spot == Spot::Summary, window)
+                .debug_selector(|| "summary".into())
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.in_meeting = true;
+                    this.spot = Spot::Summary;
                     window.focus(&this.focus_handle(cx), cx);
                     cx.notify();
                 }));
+            tabs.push(summary);
+        }
+        if self.meeting.is_some() {
+            let transcript = tab(
+                "transcript",
+                tr("Transcript"),
+                self.spot == Spot::Meeting,
+                window,
+            )
+            .debug_selector(|| "transcript".into())
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.spot = Spot::Meeting;
+                window.focus(&this.focus_handle(cx), cx);
+                cx.notify();
+            }));
             tabs.push(transcript);
         }
         div()
@@ -815,8 +963,20 @@ impl Render for NoteView {
         )
         .child(div().flex_1().min_h_0().map(|view| {
             match (&self.meeting, self.pages.get(self.active)) {
-                (Some((meeting, _)), _) if self.in_meeting => view.child(meeting.clone()),
-                (_, Some(open)) => view.child(open.pane.clone()),
+                (Some((meeting, _)), _) if self.spot == Spot::Meeting => {
+                    view.child(meeting.clone())
+                }
+                _ if self.spot == Spot::Summary => view.child(self.summary.clone()),
+                (_, Some(open)) if self.covers(open, cx) => view.child(self.summary.clone()),
+                (_, Some(open)) => {
+                    let banners = self
+                        .summary
+                        .update(cx, |summary, cx| summary.banners(&open.page.id, window, cx));
+                    view.flex()
+                        .flex_col()
+                        .children(banners.map(|view| view.flex_shrink_0()))
+                        .child(div().flex_1().min_h_0().child(open.pane.clone()))
+                }
                 _ => view,
             }
         }))
@@ -825,10 +985,11 @@ impl Render for NoteView {
 
 impl Focusable for NoteView {
     fn focus_handle(&self, cx: &gpui::App) -> gpui::FocusHandle {
-        if let Some((meeting, _)) = self.meeting.as_ref().filter(|_| self.in_meeting) {
+        if let Some((meeting, _)) = self.meeting.as_ref().filter(|_| self.spot == Spot::Meeting) {
             return meeting.focus_handle(cx);
         }
         match self.pages.get(self.active) {
+            _ if self.spot == Spot::Summary => self.summary.focus_handle(cx),
             Some(open) => open.pane.focus_handle(cx),
             None => self.title.focus_handle(cx),
         }

@@ -10,6 +10,7 @@ use std::{
 use anlg_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Error};
 use futures::stream;
 use rodio::mixer::mixer;
+use serde_json::{Value, json};
 
 use super::{Output, OutputOf};
 
@@ -67,35 +68,38 @@ pub fn write_call(path: &Path, seconds: u32) -> io::Result<()> {
     std::fs::write(path, file)
 }
 
+fn take_request(stream: &TcpStream) -> io::Result<Vec<u8>> {
+    let mut request = BufReader::new(stream);
+    let (mut length, mut in_pieces) = (0, false);
+    loop {
+        let mut line = String::new();
+        request.read_line(&mut line)?;
+        let line = line.trim().to_lowercase();
+        if line.is_empty() {
+            break;
+        } else if let Some(value) = line.strip_prefix("content-length:") {
+            length = value.trim().parse().unwrap_or(0);
+        }
+        in_pieces |= line == "transfer-encoding: chunked";
+    }
+    let mut body = Vec::new();
+    while in_pieces {
+        let mut size = String::new();
+        request.read_line(&mut size)?;
+        let size = u64::from_str_radix(size.trim(), 16).unwrap_or(0);
+        request.by_ref().take(size).read_to_end(&mut body)?;
+        io::copy(&mut request.by_ref().take(2), &mut io::sink())?;
+        in_pieces = size > 0;
+    }
+    request.take(length).read_to_end(&mut body)?;
+    Ok(body)
+}
+
 /// A transcription server of one's own, that gives an `answer` to each request:
 /// the status and the text. Says its address.
 pub fn serve_speech(
     mut answer: impl FnMut() -> (u16, String) + Send + 'static,
 ) -> io::Result<String> {
-    fn take_request(stream: &TcpStream) -> io::Result<()> {
-        let mut request = BufReader::new(stream);
-        let (mut length, mut in_pieces) = (0, false);
-        loop {
-            let mut line = String::new();
-            request.read_line(&mut line)?;
-            let line = line.trim().to_lowercase();
-            if line.is_empty() {
-                break;
-            } else if let Some(value) = line.strip_prefix("content-length:") {
-                length = value.trim().parse().unwrap_or(0);
-            }
-            in_pieces |= line == "transfer-encoding: chunked";
-        }
-        while in_pieces {
-            let mut size = String::new();
-            request.read_line(&mut size)?;
-            let size = u64::from_str_radix(size.trim(), 16).unwrap_or(0);
-            io::copy(&mut request.by_ref().take(size + 2), &mut io::sink())?;
-            in_pieces = size > 0;
-        }
-        io::copy(&mut request.take(length), &mut io::sink())?;
-        Ok(())
-    }
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/v1", listener.local_addr()?);
     std::thread::spawn(move || {
@@ -109,6 +113,68 @@ pub fn serve_speech(
                     body.len(),
                 );
             }
+        }
+    });
+    Ok(address)
+}
+
+/// What a text model does with a question.
+pub enum Answer {
+    Write(String),
+    /// Writes this and then nothing more, without an end.
+    Begin(String),
+    Refuse(u16),
+}
+
+/// A server with a text model of one's own, that gives an `answer` to what it is
+/// asked, in the way of OpenAI. Says its address.
+pub fn serve_model(answer: impl Fn(&str) -> Answer + Send + Sync + 'static) -> io::Result<String> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}/v1", listener.local_addr()?);
+    let answer = Arc::new(answer);
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let answer = answer.clone();
+            std::thread::spawn(move || {
+                let Ok(request) = take_request(&stream) else {
+                    return;
+                };
+                let request: Value = serde_json::from_slice(&request).unwrap_or_default();
+                let asked: Vec<_> = request["messages"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|message| message["content"].as_str())
+                    .collect();
+                let (text, ends) = match answer(&asked.join("\n\n")) {
+                    Answer::Write(text) => (text, true),
+                    Answer::Begin(text) => (text, false),
+                    Answer::Refuse(status) => {
+                        let _ = write!(
+                            stream,
+                            "HTTP/1.1 {status} No\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}",
+                        );
+                        return;
+                    }
+                };
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\
+                            connection: close\r\n\r\n";
+                let _ = stream.write_all(head.as_bytes());
+                for word in text.split_inclusive(' ') {
+                    let piece =
+                        json!({ "choices": [{ "index": 0, "delta": { "content": word } }] });
+                    let _ = write!(stream, "data: {piece}\n\n");
+                }
+                if ends {
+                    let end = json!({
+                        "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }],
+                    });
+                    let _ = write!(stream, "data: {end}\n\ndata: [DONE]\n\n");
+                } else {
+                    // Until whoever asked leaves.
+                    let _ = stream.read(&mut [0]);
+                }
+            });
         }
     });
     Ok(address)

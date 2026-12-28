@@ -6,6 +6,7 @@ pub mod library;
 pub mod lock;
 pub mod recorder;
 pub mod store;
+pub mod summarizer;
 pub mod transcriber;
 pub mod ui;
 pub mod views;

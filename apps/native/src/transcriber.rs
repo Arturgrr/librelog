@@ -8,6 +8,7 @@ use std::{
 
 use anlg_db_core::Db;
 use anlg_fs_sync_core::{FsSyncCore, audio};
+use anlg_meeting_runtime::SummaryMode;
 use anlg_transcription_core::listener2::{BatchEvent, BatchParams, BatchRuntime, run_batch};
 use anyhow::Context as _;
 use futures::{StreamExt as _, channel::mpsc};
@@ -28,6 +29,11 @@ pub enum TranscriberEvent {
     /// The first model failed and another one goes on.
     Fallback(SharedString),
     Failed(SharedString),
+    /// The note has its transcript, and may need a summary of it.
+    Done {
+        note: String,
+        summary: Option<SummaryMode>,
+    },
 }
 
 /// One recording that is being transcribed.
@@ -191,10 +197,14 @@ impl Transcriber {
         let (db, files, keys) = (store.db(), store.files(), self.keys.clone());
         let work = {
             let note = note.clone();
+            let capture = capture.clone();
             self.runtime
                 .spawn(async move { transcribe(&db, files, keys, &link, &note, capture).await })
         };
         let of = note.clone();
+        let summary = capture
+            .as_ref()
+            .map_or(Some(SummaryMode::IfEmpty), |capture| capture.summary(true));
         let work = cx.spawn(async move |this, cx| {
             while let Some(step) = taken.next().await {
                 let heard = this.update(cx, |this: &mut Self, cx| this.heard(&of, step, cx));
@@ -209,10 +219,16 @@ impl Transcriber {
                     Ok(Err(failure)) => Some(failure),
                     Err(error) => Some(Failure::Other(error.into())),
                 };
-                if let Some(failure) = failure {
-                    tracing::warn!(%failure, "a recording was not transcribed");
-                    if let Some(text) = failure.text() {
-                        cx.emit(TranscriberEvent::Failed(text));
+                match failure {
+                    None => cx.emit(TranscriberEvent::Done {
+                        note: of.clone(),
+                        summary,
+                    }),
+                    Some(failure) => {
+                        tracing::warn!(%failure, "a recording was not transcribed");
+                        if let Some(text) = failure.text() {
+                            cx.emit(TranscriberEvent::Failed(text));
+                        }
                     }
                 }
                 this.jobs.remove(&of);

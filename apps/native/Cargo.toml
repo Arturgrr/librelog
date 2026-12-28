@@ -22,15 +22,19 @@ anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
 anlg-dictation-core = { path = "../../crates/dictation-core", package = "dictation-core" }
 anlg-embedding = { path = "../../crates/embedding", package = "embedding" }
 anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
-anlg-language = { path = "../../crates/language", package = "language" }
+anlg-language = { path = "../../crates/language", package = "language", features = ["dominant"] }
 anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
+anlg-llm-client = { path = "../../crates/llm-client", package = "llm-client" }
 anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
 anlg-meeting-runtime = { path = "../../crates/meeting-runtime", package = "meeting-runtime" }
 anlg-meeting-transcripts = { path = "../../crates/meeting-transcripts", package = "meeting-transcripts" }
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }
+anlg-note-summaries = { path = "../../crates/note-summaries", package = "note-summaries" }
+anlg-pii = { path = "../../crates/pii", package = "pii" }
 anlg-secure-store = { path = "../../crates/secure-store", package = "secure-store" }
 anlg-settings-core = { path = "../../crates/settings-core", package = "settings-core" }
 anlg-storage = { path = "../../crates/storage", package = "storage" }
+anlg-summary = { path = "../../crates/summary", package = "summary" }
 anlg-template-app = { path = "../../crates/template-app", package = "template-app" }
 anlg-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
 anlg-transcribe-soniqo = { path = "../../crates/transcribe-soniqo", package = "transcribe-soniqo" }
@@ -53,6 +57,7 @@ markup5ever_rcdom = "=0.38.0"
 mime_guess = "2"
 owhisper-interface = { path = "../../crates/owhisper-interface" }
 ractor = { version = "0.15", features = ["async-trait"] }
+reqwest = "0.13"
 rodio = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

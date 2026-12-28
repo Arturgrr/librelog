@@ -7350,6 +7350,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 
 [[package]]
+name = "llm-client"
+version = "0.1.0"
+dependencies = [
+ "async-stream",
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
+ "pii",
+ "regex",
+ "reqwest 0.13.2",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+]
+
+[[package]]
 name = "local-auth"
 version = "0.1.0"
 dependencies = [
@@ -8090,6 +8107,23 @@ dependencies = [
  "sqlx",
  "tokio",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "note-summaries"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "db-app",
+ "db-core",
+ "serde",
+ "serde_json",
+ "specta",
+ "sqlx",
+ "summary",
+ "tokio",
+ "unicode-normalization",
  "uuid",
 ]
 
@@ -12699,9 +12733,12 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 name = "summary"
 version = "0.1.0"
 dependencies = [
+ "askama-utils",
  "regex",
  "serde",
+ "serde_json",
  "specta",
+ "template-app",
 ]
 
 [[package]]
@@ -14562,16 +14599,13 @@ dependencies = [
 name = "tauri-plugin-template"
 version = "0.1.0"
 dependencies = [
- "chrono",
- "db-app",
- "db-core",
  "gbnf",
  "language",
+ "note-summaries",
  "serde",
  "serde_json",
  "specta",
  "specta-typescript",
- "sqlx",
  "summary",
  "tauri",
  "tauri-plugin",
@@ -14579,7 +14613,6 @@ dependencies = [
  "tauri-specta",
  "template-app",
  "template-app-legacy",
- "tokio",
  "tracing",
 ]
 

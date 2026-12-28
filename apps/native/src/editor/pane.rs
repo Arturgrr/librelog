@@ -138,6 +138,12 @@ impl EditorPane {
         pane
     }
 
+    /// Only shows its text.
+    pub fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self
+    }
+
     /// Shows a text that changed somewhere else, with the caret where it was.
     pub fn set_body(&mut self, body: Arc<str>, cx: &mut Context<Self>) {
         match Document::parse(body) {

@@ -1,0 +1,182 @@
+//! Asks a text model for an answer and streams it, over the protocols the providers speak. What
+//! the settings call private is hidden before anything is sent and put back in the answer.
+
+mod answer;
+mod error;
+mod private;
+mod reply;
+mod request;
+mod sse;
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+use std::time::Duration;
+
+use futures_util::{Stream, StreamExt};
+use serde::{Deserialize, Serialize};
+
+pub use error::Error;
+
+use answer::Answer;
+use error::Failure;
+use reply::Reply;
+use request::Call;
+
+const RETRIES: u32 = 4;
+#[cfg(not(test))]
+const FIRST_DELAY: Duration = Duration::from_secs(2);
+#[cfg(test)]
+const FIRST_DELAY: Duration = Duration::from_millis(5);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    Anthropic,
+    OpenAiChat,
+    OpenAiResponses,
+    Google,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+}
+
+#[derive(Clone)]
+pub struct Model {
+    pub protocol: Protocol,
+    /// As the settings call it, e.g. "openrouter", "azure_openai", "ollama".
+    pub provider: String,
+    pub model: String,
+    /// Base URL such as `https://api.anthropic.com/v1`.
+    pub address: String,
+    /// Empty when there is none.
+    pub key: String,
+    pub effort: Option<Effort>,
+    /// Kinds of private data hidden from it. Empty for a model on this computer.
+    pub hidden: Vec<anlg_pii::Kind>,
+}
+
+impl fmt::Debug for Model {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Model")
+            .field("protocol", &self.protocol)
+            .field("provider", &self.provider)
+            .field("model", &self.model)
+            .field("address", &self.address)
+            .field("effort", &self.effort)
+            .field("hidden", &self.hidden)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Image {
+    pub media_type: String,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Request {
+    pub system: String,
+    pub prompt: String,
+    pub images: Vec<Image>,
+    pub max_tokens: Option<u32>,
+    pub temperature: Option<f64>,
+    pub top_p: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// It is alive but has no text to show.
+    Thinking,
+    Text(String),
+}
+
+/// Streams the answer; dropping the stream cancels the request. It never gives up on a model that
+/// stays silent: the caller watches for that, and sets the connect timeout on `http`.
+pub fn ask(
+    http: &reqwest::Client,
+    model: &Model,
+    request: Request,
+) -> impl Stream<Item = Result<Event, Error>> + Send + 'static + use<> {
+    let http = http.clone();
+    let model = model.clone();
+    async_stream::stream! {
+        let (request, hidden) = match private::hide(request, &model.hidden).await {
+            Ok(hidden) => hidden,
+            Err(error) => {
+                yield Err(error);
+                return;
+            }
+        };
+        let call = match Call::new(&model, &request) {
+            Ok(call) => call,
+            Err(error) => {
+                yield Err(error);
+                return;
+            }
+        };
+        drop(request);
+
+        let mut answer = Answer::new(hidden);
+        let mut begun = false;
+        let mut retries = 0;
+        loop {
+            let failure = 'attempt: {
+                let mut reply = match call.send(&http).await {
+                    Ok(response) => Reply::new(model.protocol, response),
+                    Err(failure) => break 'attempt failure,
+                };
+                loop {
+                    match reply.next().await {
+                        Ok(Some(part)) => {
+                            begun = true;
+                            yield Ok(answer.push(part));
+                        }
+                        Ok(None) => {
+                            for last in answer.finish() {
+                                yield last;
+                            }
+                            return;
+                        }
+                        Err(failure) => break 'attempt failure,
+                    }
+                }
+            };
+            if begun || !failure.again || retries == RETRIES {
+                yield Err(failure.error);
+                return;
+            }
+            tokio::time::sleep(delay(&failure, retries)).await;
+            retries += 1;
+        }
+    }
+}
+
+/// The whole answer of [`ask`].
+pub async fn answer(
+    http: &reqwest::Client,
+    model: &Model,
+    request: Request,
+) -> Result<String, Error> {
+    let mut events = std::pin::pin!(ask(http, model, request));
+    let mut text = String::new();
+    while let Some(event) = events.next().await {
+        if let Event::Text(more) = event? {
+            text.push_str(&more);
+        }
+    }
+    Ok(text)
+}
+
+fn delay(failure: &Failure, retries: u32) -> Duration {
+    const LONGEST_ASKED: Duration = Duration::from_secs(60);
+    failure
+        .wait
+        .filter(|wait| *wait < LONGEST_ASKED)
+        .unwrap_or(FIRST_DELAY * 2u32.pow(retries))
+}

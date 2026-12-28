@@ -132,3 +132,24 @@ msgstr "Transcrever"
 
 msgid "What is written during the meeting is only right for your main language. Transcribe the recording again to get the others."
 msgstr "O texto escrito durante a reunião só acompanha seu idioma principal. Transcreva a gravação de novo para ter os outros."
+
+msgid "Could not reach the AI model."
+msgstr "Não foi possível falar com o modelo de IA."
+
+msgid "The AI provider didn't accept the key. Check it in the settings."
+msgstr "O provedor de IA não aceitou a chave. Confira nas configurações."
+
+msgid "The limit or the credit of your AI provider account was reached."
+msgstr "O limite ou o crédito da sua conta no provedor de IA acabou."
+
+msgid "The meeting is too long for this AI model. Choose one that reads more."
+msgstr "A reunião é longa demais para este modelo de IA. Escolha um que leia mais texto."
+
+msgid "{model} doesn't run in this app yet. Choose another AI model."
+msgstr "{model} ainda não funciona neste app. Escolha outro modelo de IA."
+
+msgid "No summary yet"
+msgstr "Ainda sem resumo"
+
+msgid "Writing the summary…"
+msgstr "Escrevendo o resumo…"

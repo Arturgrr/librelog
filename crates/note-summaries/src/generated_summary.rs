@@ -10,8 +10,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::SqlitePool;
 
-const DEFAULT_USER_ID: &str = "00000000-0000-0000-0000-000000000000";
-const PENDING_AUTO_ENHANCE_SETTING_PREFIX: &str = "auto_enhance_pending:";
+pub(crate) const PENDING_AUTO_ENHANCE_SETTING_PREFIX: &str = "auto_enhance_pending:";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct PendingAutoEnhanceGuard {
@@ -93,7 +92,7 @@ pub async fn save_generated_summary(
 ) -> Result<(), String> {
     let SaveGeneratedSummaryRequest {
         session_id,
-        owner_user_id,
+        owner_user_id: _,
         note_id,
         current_body,
         current_body_format,
@@ -104,12 +103,6 @@ pub async fn save_generated_summary(
     } = request;
 
     let timestamp = js_iso8601_timestamp();
-    let trimmed_user_id = owner_user_id.trim();
-    let user_id = if trimmed_user_id.is_empty() {
-        DEFAULT_USER_ID
-    } else {
-        trimmed_user_id
-    };
     let pending_setting_id = format!("{PENDING_AUTO_ENHANCE_SETTING_PREFIX}{session_id}");
     let pending_match = pending_auto_enhance
         .as_ref()

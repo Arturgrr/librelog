@@ -1,0 +1,431 @@
+use std::sync::Arc;
+
+use anlg_db_core::Db;
+use anlg_llm_client::{Effort, Model, Protocol};
+use anyhow::Context as _;
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::{
+    settings::Settings,
+    speech::{Keys, chosen},
+};
+
+/// Where each provider answers unless the person chose another address. The
+/// ones left out have no address of their own.
+const ADDRESSES: &[(&str, &str)] = &[
+    (
+        "alibaba_cloud",
+        "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    ),
+    ("anthropic", "https://api.anthropic.com/v1"),
+    ("cerebras", "https://api.cerebras.ai/v1"),
+    ("chatgpt", "https://chatgpt.com/backend-api/codex"),
+    ("claude", "https://api.anthropic.com/v1"),
+    ("cohere", "https://api.cohere.ai/compatibility/v1"),
+    ("deepseek", "https://api.deepseek.com"),
+    ("fireworks", "https://api.fireworks.ai/inference/v1"),
+    ("github_copilot", "https://api.githubcopilot.com"),
+    (
+        "google_generative_ai",
+        "https://generativelanguage.googleapis.com/v1beta",
+    ),
+    ("grok", "https://api.x.ai/v1"),
+    ("groq", "https://api.groq.com/openai/v1"),
+    ("kimi_code", "https://api.kimi.com/coding/v1"),
+    ("lmstudio", "http://127.0.0.1:1234/v1"),
+    ("meta", "https://api.meta.ai/v1"),
+    ("mistral", "https://api.mistral.ai/v1"),
+    ("moonshot", "https://api.moonshot.ai/v1"),
+    ("ollama", "http://127.0.0.1:11434/v1"),
+    ("openai", "https://api.openai.com/v1"),
+    ("openrouter", "https://openrouter.ai/api/v1"),
+    ("scaleway", "https://api.scaleway.ai/v1"),
+    ("siliconflow", "https://api.siliconflow.com/v1"),
+    ("tinfoil", "https://inference.tinfoil.sh/v1"),
+    ("together", "https://api.together.xyz/v1"),
+    ("unsloth", "http://127.0.0.1:8888/v1"),
+    ("venice", "https://api.venice.ai/api/v1"),
+    ("xai", "https://api.x.ai/v1"),
+    ("zai", "https://api.z.ai/api/paas/v4"),
+];
+
+/// The ones whose address is always the person's own.
+const ADDRESSED: &[&str] = &[
+    "amazon_bedrock",
+    "azure_ai",
+    "azure_openai",
+    "cloudflare_workers_ai",
+    "custom",
+    "google_vertex_ai",
+    "litellm",
+];
+
+const KEYLESS: &[&str] = &["litellm", "lmstudio", "ollama"];
+
+/// The ones that run where their address says, which can be this computer.
+const LOCAL: &[&str] = &["lmstudio", "ollama", "unsloth"];
+
+/// What only the current app can talk to.
+const ELSEWHERE: &[&str] = &["antigravity", "apple_foundation", "builtin"];
+
+const LOCAL_CONTEXT: usize = 4_096;
+const CUSTOM_CONTEXT: usize = 8_192;
+const HOSTED_CONTEXT: usize = 128_000;
+const ANTHROPIC_MAX_TOKENS: u32 = 64_000;
+
+/// A text model, how to reach it and what was chosen for it.
+#[derive(Clone, Debug)]
+pub struct TextModel {
+    pub model: Model,
+    pub temperature: Option<f64>,
+    pub top_p: Option<f64>,
+    pub max_tokens: Option<u32>,
+    /// How many tokens of question and answer fit in it.
+    pub context: usize,
+    /// It runs on the person's own machine, which can take minutes to start.
+    pub slow_to_start: bool,
+}
+
+impl TextModel {
+    /// The size of a long answer. Only Anthropic has to be told one.
+    pub fn answer_limit(&self) -> Option<u32> {
+        let needed = self.model.protocol == Protocol::Anthropic;
+        self.max_tokens.or(needed.then_some(ANTHROPIC_MAX_TOKENS))
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ModelError {
+    #[error("AI is off")]
+    Off,
+    #[error("no AI provider is set up")]
+    NotSetUp,
+    #[error("{0} does not run in this app")]
+    NotHere(String),
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+/// The models that write summaries: the chosen one and the one that takes over
+/// when it fails.
+pub struct Writers {
+    pub model: TextModel,
+    pub fallback: Option<TextModel>,
+    pub http: reqwest::Client,
+}
+
+pub async fn load_writers(db: &Db, keys: &Keys) -> Result<Writers, ModelError> {
+    let settings = Arc::new(Settings::load(db).await?);
+    let keys = keys.clone();
+    tokio::task::spawn_blocking(move || {
+        if settings.is_on("intelligence_disabled") {
+            return Err(ModelError::Off);
+        }
+        let choice = |provider: &str, model: &str| (settings.text(provider), settings.text(model));
+        let main = choice("current_llm_provider", "current_llm_model");
+        let spare = choice("summary_fallback_provider", "summary_fallback_model");
+        let effort = chosen::<Option<Effort>>(&settings.text("current_llm_reasoning_effort"));
+        let model = reach(&settings, &keys, &main, effort)?;
+        let fallback = (spare != main)
+            .then(|| reach(&settings, &keys, &spare, None).ok())
+            .flatten();
+        Ok(Writers {
+            http: client(
+                &settings,
+                [Some(&model), fallback.as_ref()].into_iter().flatten(),
+            )?,
+            model,
+            fallback,
+        })
+    })
+    .await
+    .context("look for the model")?
+}
+
+/// Whether there is a model to write with, without asking for its key.
+pub async fn has_text_model(db: &Db) -> anyhow::Result<bool> {
+    let settings = Settings::load(db).await?;
+    let chosen = |key| !settings.text(key).is_empty();
+    Ok(!settings.is_on("intelligence_disabled")
+        && chosen("current_llm_provider")
+        && chosen("current_llm_model"))
+}
+
+fn reach(
+    settings: &Settings,
+    keys: &Keys,
+    (provider, model): &(String, String),
+    effort: Option<Effort>,
+) -> Result<TextModel, ModelError> {
+    if provider.is_empty() || model.is_empty() {
+        return Err(ModelError::NotSetUp);
+    }
+    let own = ADDRESSES.iter().find(|(name, _)| name == provider);
+    if ELSEWHERE.contains(&&**provider) || (own.is_none() && !ADDRESSED.contains(&&**provider)) {
+        return Err(ModelError::NotHere(model.clone()));
+    }
+    let saved = settings
+        .row(&format!("ai_provider:llm:{provider}"))
+        .or_else(|| settings.old_file()?.get("ai")?.get("llm")?.get(provider));
+    let field = |name: &str| {
+        let value = saved.and_then(|saved| saved.get(name)?.as_str());
+        value.map(str::trim).filter(|value| !value.is_empty())
+    };
+    let address = field("base_url")
+        .or(own.map(|(_, address)| *address))
+        .ok_or(ModelError::NotSetUp)?
+        .to_owned();
+    let key = match keys(&format!("llm:{provider}"))? {
+        Some(key) => key.trim().to_owned(),
+        // Older versions kept it beside the address.
+        None => field("api_key").unwrap_or_default().to_owned(),
+    };
+    if key.is_empty() && !KEYLESS.contains(&&**provider) {
+        return Err(ModelError::NotSetUp);
+    }
+    // A subscription's sign-in is no key: it expires and has rules of its own.
+    if key.starts_with('{') || matches!(&**provider, "grok" | "github_copilot") {
+        return Err(ModelError::NotHere(model.clone()));
+    }
+    let on_this_computer = runs_here(provider, model, &address);
+    let hidden = if on_this_computer {
+        Vec::new()
+    } else {
+        anlg_pii::kinds_from_setting(Some(&settings.text("privacy_redact_kinds")))
+            .map_err(anyhow::Error::msg)?
+    };
+    let limits = Limits::of(settings, provider, model);
+    let local = LOCAL.contains(&&**provider);
+    Ok(TextModel {
+        temperature: limits.number("temperature", 0., 2.),
+        top_p: limits.number("topP", 0., 1.),
+        max_tokens: limits.whole("maxTokens", 1., 1_000_000.),
+        context: limits
+            .whole("contextWindow", 1_024., 10_000_000.)
+            .map(|tokens| tokens as usize)
+            .unwrap_or(match &**provider {
+                _ if local => LOCAL_CONTEXT,
+                "custom" => CUSTOM_CONTEXT,
+                _ => HOSTED_CONTEXT,
+            }),
+        slow_to_start: local,
+        model: Model {
+            protocol: protocol_of(provider),
+            provider: provider.clone(),
+            model: model.clone(),
+            address,
+            key,
+            effort,
+            hidden,
+        },
+    })
+}
+
+fn protocol_of(provider: &str) -> Protocol {
+    match provider {
+        "anthropic" | "claude" => Protocol::Anthropic,
+        "google_generative_ai" => Protocol::Google,
+        "openai" | "azure_openai" | "chatgpt" => Protocol::OpenAiResponses,
+        _ => Protocol::OpenAiChat,
+    }
+}
+
+/// Whether nothing that the model is told leaves this computer. Servers here can
+/// be pointed elsewhere, and Ollama also has models that it runs in its cloud.
+fn runs_here(provider: &str, model: &str, address: &str) -> bool {
+    let model = model.to_lowercase();
+    LOCAL.contains(&provider)
+        && is_loopback(address)
+        && !model.ends_with("-cloud")
+        && !model.ends_with(":cloud")
+}
+
+fn is_loopback(address: &str) -> bool {
+    match url::Url::parse(address)
+        .ok()
+        .as_ref()
+        .and_then(url::Url::host)
+    {
+        Some(url::Host::Domain(name)) => name == "localhost" || name.ends_with(".localhost"),
+        Some(url::Host::Ipv4(address)) => address.is_loopback(),
+        Some(url::Host::Ipv6(address)) => address.is_loopback(),
+        None => false,
+    }
+}
+
+/// What the person set for one model.
+struct Limits(Value);
+
+impl Limits {
+    fn of(settings: &Settings, provider: &str, model: &str) -> Self {
+        let all: Value =
+            serde_json::from_str(&settings.text("llm_model_parameters")).unwrap_or_default();
+        Self(all[format!("{provider}:{model}")].clone())
+    }
+
+    /// Nothing when it is not between the two.
+    fn number(&self, name: &str, least: f64, most: f64) -> Option<f64> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Written {
+            Number(f64),
+            Text(String),
+        }
+        let number = match Written::deserialize(&self.0[name]).ok()? {
+            Written::Number(number) => number,
+            Written::Text(text) => text.trim().parse().ok()?,
+        };
+        (least..=most).contains(&number).then_some(number)
+    }
+
+    fn whole(&self, name: &str, least: f64, most: f64) -> Option<u32> {
+        self.number(name, least, most)
+            .filter(|number| number.fract() == 0.)
+            .map(|number| number as u32)
+    }
+}
+
+/// Reaches the providers through the proxy of the settings, and what is on this
+/// computer without any.
+fn client<'a>(
+    settings: &Settings,
+    models: impl Iterator<Item = &'a TextModel>,
+) -> anyhow::Result<reqwest::Client> {
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::none());
+    let (mode, proxy) = (
+        settings.text("network_proxy"),
+        settings.text("network_proxy_url"),
+    );
+    if mode == "direct" || models.into_iter().all(|it| is_loopback(&it.model.address)) {
+        builder = builder.no_proxy();
+    } else if mode == "custom" && !proxy.is_empty() {
+        let here = reqwest::NoProxy::from_string("localhost,127.0.0.1,::1");
+        builder = builder.proxy(
+            reqwest::Proxy::all(proxy)
+                .context("read the address of the proxy")?
+                .no_proxy(here),
+        );
+    }
+    Ok(builder.build()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::store::{Store, set_setting};
+
+    #[test]
+    fn the_providers_are_the_ones_of_the_current_app() {
+        let source = include_str!("../../../desktop/src/settings/ai/llm/shared.tsx");
+        let start = source.find("const _PROVIDERS").unwrap_or_default();
+        let (mut provider, mut addresses) = ("", Vec::new());
+        let (mut addressed, mut keyless, mut elsewhere) = (Vec::new(), Vec::new(), Vec::new());
+        let mut has_address = false;
+        for chunk in source[start..].split("    id: \"").skip(1) {
+            provider = chunk.split('"').next().unwrap_or(provider);
+            let address = chunk
+                .split_once("baseUrl: \"")
+                .and_then(|(_, rest)| rest.split('"').next());
+            has_address |= address.is_some();
+            let needs = chunk.split_once("requirements: [").unwrap().1;
+            let needs = &needs[..needs.find("],\n").unwrap()];
+            match address {
+                Some(address) => addresses.push((provider, address)),
+                None if needs.contains("base_url") => addressed.push(provider),
+                None => elsewhere.push(provider),
+            }
+            if !needs.contains("api_key") && !elsewhere.contains(&provider) {
+                keyless.push(provider);
+            }
+        }
+        assert!(has_address);
+        addresses.sort_unstable();
+        for list in [&mut addressed, &mut keyless, &mut elsewhere] {
+            list.sort_unstable();
+        }
+        assert_eq!(addresses, ADDRESSES);
+        assert_eq!(addressed, ADDRESSED);
+        assert_eq!(keyless, KEYLESS);
+        assert_eq!(elsewhere, ELSEWHERE);
+    }
+
+    #[test]
+    fn only_a_server_on_this_computer_is_told_everything() {
+        let here = "http://127.0.0.1:11434/v1";
+        for (provider, model, address, expected) in [
+            ("ollama", "qwen3", here, true),
+            ("ollama", "qwen3", "http://[::1]:1/v1", true),
+            ("ollama", "gpt-oss:120b-Cloud", here, false),
+            ("ollama", "glm:cloud", here, false),
+            ("ollama", "qwen3", "http://192.168.0.4:11434/v1", false),
+            ("ollama", "qwen3", "http://localhost.example.com/v1", false),
+            ("custom", "qwen3", here, false),
+        ] {
+            assert_eq!(
+                runs_here(provider, model, address),
+                expected,
+                "{model} at {address}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_model_is_the_one_chosen_in_the_current_app() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        store.block_on(|db| async move {
+            let keys: Keys = Arc::new(|name| {
+                Ok(match name {
+                    "llm:anthropic" => Some(" secret ".to_owned()),
+                    "llm:chatgpt" => Some(r#"{"type":"oauth"}"#.to_owned()),
+                    _ => None,
+                })
+            });
+            let choose = async |settings: &[(&str, Value)]| {
+                for (key, value) in settings {
+                    set_setting(&db, key, value.clone()).await.unwrap();
+                }
+            };
+            let load = async || load_writers(&db, &keys).await;
+            assert!(matches!(load().await, Err(ModelError::NotSetUp)));
+
+            choose(&[
+                ("current_llm_provider", json!("anthropic")),
+                ("current_llm_model", json!("claude")),
+                ("current_llm_reasoning_effort", json!("high")),
+                ("summary_fallback_provider", json!("ollama")),
+                ("summary_fallback_model", json!("qwen3")),
+                (
+                    "llm_model_parameters",
+                    json!(r#"{"anthropic:claude":{"temperature":"0.5","topP":3,"maxTokens":900}}"#),
+                ),
+            ])
+            .await;
+            let writers = load().await.unwrap();
+            let model = &writers.model;
+            assert_eq!(model.model.protocol, Protocol::Anthropic);
+            assert_eq!(model.model.key, "secret");
+            assert_eq!(model.model.effort, Some(Effort::High));
+            assert!(!model.model.hidden.is_empty());
+            assert_eq!((model.temperature, model.top_p), (Some(0.5), None));
+            assert_eq!(model.answer_limit(), Some(900));
+            assert_eq!(model.context, HOSTED_CONTEXT);
+            let fallback = writers.fallback.unwrap();
+            assert!(fallback.model.hidden.is_empty() && fallback.slow_to_start);
+            assert_eq!(fallback.model.effort, None);
+            assert_eq!(fallback.context, LOCAL_CONTEXT);
+
+            choose(&[("current_llm_provider", json!("openai"))]).await;
+            assert!(matches!(load().await, Err(ModelError::NotSetUp)));
+            choose(&[("current_llm_provider", json!("chatgpt"))]).await;
+            assert!(matches!(load().await, Err(ModelError::NotHere(_))));
+            choose(&[("intelligence_disabled", json!(true))]).await;
+            assert!(matches!(load().await, Err(ModelError::Off)));
+        });
+    }
+}

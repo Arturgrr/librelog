@@ -132,3 +132,24 @@ msgstr "Transcribe"
 
 msgid "What is written during the meeting is only right for your main language. Transcribe the recording again to get the others."
 msgstr "What is written during the meeting is only right for your main language. Transcribe the recording again to get the others."
+
+msgid "Could not reach the AI model."
+msgstr "Could not reach the AI model."
+
+msgid "The AI provider didn't accept the key. Check it in the settings."
+msgstr "The AI provider didn't accept the key. Check it in the settings."
+
+msgid "The limit or the credit of your AI provider account was reached."
+msgstr "The limit or the credit of your AI provider account was reached."
+
+msgid "The meeting is too long for this AI model. Choose one that reads more."
+msgstr "The meeting is too long for this AI model. Choose one that reads more."
+
+msgid "{model} doesn't run in this app yet. Choose another AI model."
+msgstr "{model} doesn't run in this app yet. Choose another AI model."
+
+msgid "No summary yet"
+msgstr "No summary yet"
+
+msgid "Writing the summary…"
+msgstr "Writing the summary…"

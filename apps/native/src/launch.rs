@@ -18,7 +18,7 @@ use crate::{
     lock::Locks,
     recorder, store,
     store::Store,
-    transcriber,
+    summarizer, transcriber,
     ui::{
         assets::Assets,
         theme::{Appearance, load_fonts, set_appearance},
@@ -92,7 +92,8 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(OutputOf::the_computer());
     let keys = transcriber::keys_of_the_computer();
     recorder::install(Arc::new(ActualAudio), keys.clone(), cx)?;
-    transcriber::install(keys, cx)
+    transcriber::install(keys.clone(), cx)?;
+    summarizer::install(keys, cx)
 }
 
 fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {

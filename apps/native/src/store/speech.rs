@@ -283,7 +283,7 @@ pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, Spe
 
 /// The Dictionary, when transcripts are spelled with it, and how close a word
 /// has to be.
-fn spelling(settings: &Settings) -> (Vec<VocabularyEntry>, FuzzySensitivity) {
+pub(super) fn spelling(settings: &Settings) -> (Vec<VocabularyEntry>, FuzzySensitivity) {
     let spells = settings.is_on("personalization_dictionary_meetings");
     (
         if spells {
@@ -321,7 +321,7 @@ async fn keywords(
 }
 
 /// The choice that a setting names, or the default one.
-fn chosen<T: Default + serde::de::DeserializeOwned>(name: &str) -> T {
+pub(super) fn chosen<T: Default + serde::de::DeserializeOwned>(name: &str) -> T {
     serde_json::from_value(name.into()).unwrap_or_default()
 }
 
@@ -467,7 +467,7 @@ async fn people(db: &Db, note: &str) -> anyhow::Result<(Vec<String>, Option<u32>
 }
 
 /// The terms with how they are misheard.
-fn dictionary(settings: &Settings) -> Vec<VocabularyEntry> {
+pub(super) fn dictionary(settings: &Settings) -> Vec<VocabularyEntry> {
     let read = |value: Value| match value {
         Value::String(term) => Some(VocabularyEntry {
             term,

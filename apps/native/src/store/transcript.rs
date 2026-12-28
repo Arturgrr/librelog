@@ -84,6 +84,33 @@ pub async fn load_transcript(
         .await?
         .and_then(|value| value.as_bool())
         .unwrap_or(true);
+    let rendered = render(db, note, &metadata, &rows, language).await?;
+    let hidden = hide_hesitations.then_some(rendered.languages.as_slice());
+    Ok(Transcript {
+        turns: rendered
+            .segments
+            .iter()
+            .map(|segment| turn(segment, hidden))
+            .chain(rendered.plain)
+            .collect(),
+    })
+}
+
+/// The transcripts of a note put together.
+pub(super) struct Rendered {
+    pub segments: Vec<RenderedTranscriptSegment>,
+    /// The ones that came without times.
+    pub plain: Vec<Turn>,
+    languages: Vec<String>,
+}
+
+pub(super) async fn render(
+    db: &Db,
+    note: &str,
+    metadata: &str,
+    rows: &[SessionTranscriptRow],
+    language: &str,
+) -> anyhow::Result<Rendered> {
     let owner = rows
         .iter()
         .map(|row| row.owner_user_id.clone())
@@ -92,7 +119,7 @@ pub async fn load_transcript(
     let mut inputs = Vec::new();
     let mut plain = Vec::new();
     let mut languages = HashSet::new();
-    for row in &rows {
+    for row in rows {
         match timed(db, row).await? {
             Some(input) => {
                 languages.insert(match row.language.trim() {
@@ -120,21 +147,18 @@ pub async fn load_transcript(
         .map(|person| person.human_id)
         .filter(|id| !id.is_empty() && Some(id) != owner.as_ref())
         .collect();
-    let languages: Vec<String> = languages.into_iter().collect();
     let segments = render_transcript_segments(RenderTranscriptRequest {
-        speaker_context: speaker_context(&metadata),
+        speaker_context: speaker_context(metadata),
         preview: None,
         humans: names(db, &inputs, &participants).await?,
         transcripts: inputs,
         participant_human_ids: participants,
         self_human_id: owner,
     });
-    Ok(Transcript {
-        turns: segments
-            .iter()
-            .map(|segment| turn(segment, hide_hesitations.then_some(languages.as_slice())))
-            .chain(plain)
-            .collect(),
+    Ok(Rendered {
+        segments,
+        plain,
+        languages: languages.into_iter().collect(),
     })
 }
 

@@ -107,6 +107,19 @@ impl Dialog {
         }
     }
 
+    /// Says something above what is typed.
+    pub fn describe(mut self, description: SharedString) -> Self {
+        self.description = Some(description);
+        self
+    }
+
+    pub fn placeholder(self, text: SharedString, cx: &mut Context<Self>) -> Self {
+        if let Some(input) = &self.input {
+            input.update(cx, |input, _| input.set_placeholder(text));
+        }
+        self
+    }
+
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.work.is_some() {
             return;
@@ -165,7 +178,11 @@ impl Render for Dialog {
             .a11y_dialog(self.title.clone())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
-            .w(px(320.))
+            .w(px(if self.input.is_some() && self.description.is_some() {
+                400.
+            } else {
+                320.
+            }))
             .p_4()
             .flex()
             .flex_col()

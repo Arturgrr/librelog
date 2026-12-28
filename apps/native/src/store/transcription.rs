@@ -1,4 +1,5 @@
 use anlg_db_core::Db;
+use anlg_meeting_runtime::{AfterStopAction, MeetingProgress, SummaryMode, meeting_outcome};
 use anlg_meeting_transcripts::{
     LiveTranscriptTarget, SaveBatchTranscriptOutcome, SaveBatchTranscriptRequest,
     save_batch_transcript, settle_live_transcript,
@@ -21,6 +22,44 @@ pub struct Capture {
     pub offset: u64,
     /// The transcript written while it was recorded.
     pub live: Option<String>,
+    /// The note had a transcript of an earlier recording.
+    pub had_transcript: bool,
+}
+
+impl Capture {
+    /// What the summary of the note needs now that the transcript has all of the
+    /// recording, which was `repaired` when it was transcribed again.
+    pub fn summary(&self, repaired: bool) -> Option<SummaryMode> {
+        let progress = MeetingProgress {
+            action: if repaired {
+                AfterStopAction::BatchThenEnhance
+            } else {
+                AfterStopAction::EnhanceOnly
+            },
+            repaired,
+            summary_pending: None,
+            transcript_touched: self.live.is_some(),
+            had_transcript: self.had_transcript,
+            transcript_write_failed: false,
+            has_audio: true,
+            retain_audio: true,
+            recovered: false,
+            chunked_audio: false,
+            needs_batch_repair: false,
+            refresh_summary: false,
+            summary_scheduled: false,
+        };
+        meeting_outcome(&progress).summary
+    }
+}
+
+/// Whether a note has a transcript `besides` one of them.
+pub async fn has_transcript(db: &Db, note: &str, besides: Option<&str>) -> anyhow::Result<bool> {
+    let found = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM transcripts
+         WHERE session_id = ? AND id IS NOT ? AND deleted_at IS NULL)",
+    );
+    Ok(found.bind(note).bind(besides).fetch_one(db.pool()).await?)
 }
 
 #[derive(Debug, PartialEq)]
@@ -103,12 +142,7 @@ pub async fn save_transcription(
             metadata: Some(serde_json::to_string(&word.metadata)?.into()),
         });
     }
-    let has_transcript: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM transcripts WHERE session_id = ? AND deleted_at IS NULL)",
-    )
-    .bind(note)
-    .fetch_one(db.pool())
-    .await?;
+    let has_transcript = has_transcript(db, note, None).await?;
     let started_at = match &capture {
         Some(capture) if has_transcript => capture.began,
         Some(capture) => capture.began.saturating_sub(capture.offset),

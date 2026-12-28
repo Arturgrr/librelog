@@ -20,6 +20,7 @@ mod place_picker;
 mod record;
 mod saver;
 mod shell;
+mod summary;
 mod task_list;
 mod tasks;
 mod template_page;

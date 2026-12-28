@@ -21,6 +21,8 @@ pub enum LibraryEvent {
     PagesChanged,
     /// Something wrote what was said in a meeting, or who said it.
     TranscriptsChanged,
+    /// Something wrote the settings.
+    SettingsChanged,
 }
 
 const TRANSCRIPT_TABLES: &[&str] = &[
@@ -83,6 +85,9 @@ impl Library {
                 .any(|table| tables.contains(*table))
         {
             cx.emit(LibraryEvent::TranscriptsChanged);
+        }
+        if all || tables.contains("app_settings") {
+            cx.emit(LibraryEvent::SettingsChanged);
         }
         if all || TABLES.iter().any(|table| tables.contains(*table)) {
             self.reload(cx);

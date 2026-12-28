@@ -26,16 +26,20 @@ on:
       - crates/language/**
       - crates/listener-core/**
       - crates/listener2-core/**
+      - crates/llm-client/**
       - crates/local-auth/**
       - crates/meeting-runtime/**
       - crates/meeting-transcripts/**
       - crates/mp3/**
       - crates/note-library/**
+      - crates/note-summaries/**
       - crates/owhisper-*/**
+      - crates/pii/**
       - crates/resampler/**
       - crates/secure-store/**
       - crates/settings-core/**
       - crates/storage/**
+      - crates/summary/**
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcri*/**
@@ -60,16 +64,20 @@ on:
       - crates/language/**
       - crates/listener-core/**
       - crates/listener2-core/**
+      - crates/llm-client/**
       - crates/local-auth/**
       - crates/meeting-runtime/**
       - crates/meeting-transcripts/**
       - crates/mp3/**
       - crates/note-library/**
+      - crates/note-summaries/**
       - crates/owhisper-*/**
+      - crates/pii/**
       - crates/resampler/**
       - crates/secure-store/**
       - crates/settings-core/**
       - crates/storage/**
+      - crates/summary/**
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcri*/**

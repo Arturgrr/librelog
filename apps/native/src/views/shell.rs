@@ -16,7 +16,7 @@ use super::{
     notes::{NotesEvent, NotesList, visible_folders},
     overlays::Overlays,
     palette::{Offer, Offers, Palette},
-    record,
+    record, summary,
     tasks::{TasksEvent, TasksPage, due_count},
     templates::TemplatesView,
     trash::TrashPage,
@@ -26,6 +26,7 @@ use crate::{
     library::Library,
     recorder::{Phase, RecorderEvent, recorder},
     store::{self, Store, folder_counts, folders},
+    summarizer::{SummarizerEvent, summarizer},
     transcriber::{TranscriberEvent, transcriber},
     ui::{
         a11y::Accessible,
@@ -140,6 +141,16 @@ impl Shell {
                 this.overlays.update(cx, |overlays, cx| match event {
                     TranscriberEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
                     TranscriberEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
+                    TranscriberEvent::Done { .. } => {}
+                });
+            }),
+            cx.subscribe(&summarizer(cx), |this, _, event, cx| {
+                this.overlays.update(cx, |overlays, cx| match event {
+                    SummarizerEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
+                    SummarizerEvent::LeftOut { note, why } => {
+                        summary::say_left_out(note.clone(), *why, overlays, cx);
+                    }
+                    SummarizerEvent::Written { .. } => {}
                 });
             }),
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()),

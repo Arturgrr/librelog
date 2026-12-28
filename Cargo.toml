@@ -147,6 +147,7 @@ anlg-intercept = { path = "crates/intercept", package = "intercept" }
 anlg-language = { path = "crates/language", package = "language" }
 anlg-listener-core = { path = "crates/listener-core", package = "listener-core" }
 anlg-listener2-core = { path = "crates/listener2-core", package = "listener2-core" }
+anlg-llm-client = { path = "crates/llm-client", package = "llm-client" }
 anlg-local-auth = { path = "crates/local-auth", package = "local-auth" }
 anlg-local-llm = { path = "crates/local-llm", package = "local-llm" }
 anlg-local-model = { path = "crates/local-model", package = "local-model" }
@@ -159,6 +160,7 @@ anlg-meeting-transcripts = { path = "crates/meeting-transcripts", package = "mee
 anlg-model-downloader = { path = "crates/model-downloader", package = "model-downloader" }
 anlg-mp3 = { path = "crates/mp3", package = "mp3" }
 anlg-note-library = { path = "crates/note-library", package = "note-library" }
+anlg-note-summaries = { path = "crates/note-summaries", package = "note-summaries" }
 anlg-notification = { path = "crates/notification", package = "notification" }
 anlg-notification-interface = { path = "crates/notification-interface", package = "notification-interface" }
 anlg-observability = { path = "crates/observability", package = "observability" }

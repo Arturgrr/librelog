@@ -4,7 +4,11 @@
 use std::{
     path::Path,
     rc::Rc,
-    sync::{Arc, mpsc},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::Duration,
 };
 
@@ -13,11 +17,14 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
 };
 use librelog_native::{
-    audio::testing::{FakeSound, say_live, serve_live, serve_speech, write_call},
+    audio::testing::{
+        Answer, FakeSound, say_live, serve_live, serve_model, serve_speech, write_call,
+    },
     i18n, launch,
     lock::Locks,
     recorder::{self, recorder},
-    store::{Keys, Store, set_setting},
+    store::{Ask, Keys, Store, set_setting},
+    summarizer::{self, summarizer},
     transcriber::{self, transcriber},
     ui::{
         assets::Assets,
@@ -30,6 +37,8 @@ use librelog_native::{
 const LOCKED: f32 = 440.;
 /// The note with a picture and files.
 const ILLUSTRATED: &str = "5b0c1a52-3f0e-4a52-9d0e-0d5b8b0f9a33";
+const SUMMARY: &str = "# Tela inicial\n\n- A equipe escolheu a tela que abre nas **tarefas**.\n\
+    - Os números do orçamento ficam na planilha.\n\n# Próximos passos\n\n- Ana manda o texto";
 const SEED: &str = include_str!("screens.sql");
 
 fn main() {
@@ -60,10 +69,22 @@ fn main() {
         }
     });
     let address = serde_json::json!({ "base_url": address.unwrap(), "api_key": "" });
+    let works = Arc::new(AtomicBool::new(true));
+    let working = works.clone();
+    let model = serve_model(move |_| {
+        if working.load(Ordering::Relaxed) {
+            Answer::Begin(SUMMARY.into())
+        } else {
+            Answer::Refuse(401)
+        }
+    });
+    let model = serde_json::json!({ "base_url": model.unwrap(), "api_key": "key" });
     let (say, lines) = mpsc::channel();
     let live = serde_json::json!({ "base_url": serve_live(lines).unwrap(), "api_key": "key" });
     store
         .block_on(|db| async move {
+            set_setting(&db, "ai_provider:llm:custom", model).await?;
+            set_setting(&db, "current_llm_model", "tiny".into()).await?;
             set_setting(&db, "ai_provider:stt:custom", live).await?;
             set_setting(&db, "current_stt_provider", "openai_compatible".into()).await?;
             set_setting(&db, "current_stt_model", "whisper".into()).await?;
@@ -82,7 +103,8 @@ fn main() {
         cx.set_global(Locks::new(Some(Rc::new(|_, _| {}))));
         let keys: Keys = Arc::new(|_| Ok(None));
         recorder::install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
-        transcriber::install(keys, cx).unwrap();
+        transcriber::install(keys.clone(), cx).unwrap();
+        summarizer::install(keys, cx).unwrap();
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
@@ -91,6 +113,14 @@ fn main() {
         })
         .unwrap();
     settle(&mut cx);
+    let write_with = |cx: &mut HeadlessAppContext, provider: &'static str| {
+        let store = cx.update(|cx| cx.global::<Store>().clone());
+        store
+            .block_on(|db| async move {
+                set_setting(&db, "current_llm_provider", provider.into()).await
+            })
+            .unwrap();
+    };
     for appearance in [Appearance::Dark, Appearance::Light] {
         cx.update(|cx| set_appearance(appearance, cx));
         let picture = |cx: &mut HeadlessAppContext, name: &str| {
@@ -110,7 +140,7 @@ fn main() {
         settle(&mut cx);
         hover(&mut cx, window, 700., 250.);
         picture(&mut cx, "note-files");
-        click(&mut cx, window, 585., 24.);
+        click(&mut cx, window, 650., 24.);
         settle(&mut cx);
         click(&mut cx, window, 800., 161.);
         picture(&mut cx, "transcript");
@@ -123,6 +153,36 @@ fn main() {
         cx.update(|cx| {
             transcriber(cx).update(cx, |transcriber, cx| transcriber.stop(ILLUSTRATED, cx));
         });
+        click(&mut cx, window, 585., 24.);
+        picture(&mut cx, "summary-off");
+        write_with(&mut cx, "custom");
+        picture(&mut cx, "summary-none");
+        let write = |cx: &mut HeadlessAppContext| {
+            cx.update(|cx| {
+                summarizer(cx).update(cx, |summarizer, cx| {
+                    summarizer.stop(ILLUSTRATED, cx);
+                    summarizer.start(ILLUSTRATED.into(), Ask::default(), cx);
+                });
+            });
+            std::thread::sleep(Duration::from_millis(800));
+        };
+        write(&mut cx);
+        picture(&mut cx, "summary-writing");
+        works.store(false, Ordering::Relaxed);
+        write(&mut cx);
+        picture(&mut cx, "summary-failed");
+        works.store(true, Ordering::Relaxed);
+        cx.update(|cx| {
+            summarizer(cx).update(cx, |summarizer, cx| summarizer.dismiss(ILLUSTRATED, cx));
+        });
+        write_with(&mut cx, "");
+        click(&mut cx, window, 340., 150.);
+        settle(&mut cx);
+        click(&mut cx, window, 585., 24.);
+        picture(&mut cx, "summary-menu");
+        press(&mut cx, window, "down down enter");
+        picture(&mut cx, "summary-options");
+        press(&mut cx, window, "escape");
         click(&mut cx, window, 340., LOCKED);
         picture(&mut cx, "note-locked");
         right_click(&mut cx, window, 340., LOCKED);

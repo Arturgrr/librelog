@@ -53,6 +53,8 @@ pub enum RecorderEvent {
     /// The note has a new recording, or more of the one it had, that still has to
     /// be transcribed.
     Recorded { note: String, capture: Capture },
+    /// And this one has all its text already.
+    Transcribed { note: String, capture: Capture },
     /// Something the person has to know.
     Trouble(SharedString),
 }
@@ -810,6 +812,7 @@ impl Recorder {
             ended: chrono::Utc::now().timestamp_millis().max(0) as u64,
             offset: self.offset,
             live: None,
+            had_transcript: false,
         };
         let id = note.clone();
         let settled = store.spawn(move |db| async move {
@@ -835,17 +838,21 @@ impl Recorder {
             if meeting.has_audio && !again {
                 store::text_is_complete(&db, &id).await?;
             }
-            anyhow::Ok((meeting.has_audio, again.then_some(capture)))
+            capture.had_transcript =
+                store::has_transcript(&db, &id, capture.live.as_deref()).await?;
+            anyhow::Ok(meeting.has_audio.then_some((capture, again)))
         });
         cx.spawn(async move |recorder, cx| {
             let settled = settled.await;
             let _ = recorder.update(cx, |recorder, cx| {
                 match settled {
-                    Ok(Ok((_, Some(capture)))) => {
+                    Ok(Ok(Some((capture, true)))) => {
                         cx.emit(RecorderEvent::Recorded { note, capture });
                     }
-                    Ok(Ok((true, None))) => {}
-                    Ok(Ok((false, None))) => {
+                    Ok(Ok(Some((capture, false)))) => {
+                        cx.emit(RecorderEvent::Transcribed { note, capture });
+                    }
+                    Ok(Ok(None)) => {
                         cx.emit(RecorderEvent::Trouble(tr("Nothing was recorded.")));
                     }
                     failed => tracing::error!(?failed, "could not list a recording"),

@@ -1,9 +1,30 @@
+mod opening;
+mod parts;
+mod prompts;
+mod record;
+mod sections;
+mod sources;
+mod title;
+
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use specta::Type;
+
+pub use opening::{check_opening, normalize_bullets};
+pub use parts::{
+    MIN_PART_TOKENS, estimate_tokens, group_by_budget, output_reserve_tokens, split_transcripts,
+};
+pub use prompts::{
+    IMAGE_CONTEXT_NOTE, about_me, brief_system_prompt, detail_guidance, instruction,
+    length_guidance, preferred_names,
+};
+pub use record::text_hash;
+pub use sections::{MemoHeadings, memo_sections, section_headings};
+pub use sources::{Source, Sources, attach_sources, collect_sources, strip_markers};
+pub use title::generated_title;
 
 const MIN_SUMMARY_CHARACTERS: usize = 320;
 const SECTION_GUIDANCE_CHARACTER_STEP: usize = 2_000;
@@ -316,6 +337,25 @@ fn is_js_whitespace(character: char) -> bool {
                 | '\u{3000}'
                 | '\u{FEFF}'
     )
+}
+
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+fn levenshtein(left: &str, right: &str) -> usize {
+    let right = right.chars().collect::<Vec<_>>();
+    let mut row = (0..=right.len()).collect::<Vec<_>>();
+    for (left_index, left_char) in left.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = left_index + 1;
+        for (right_index, right_char) in right.iter().enumerate() {
+            let substitution = diagonal + usize::from(left_char != *right_char);
+            diagonal = row[right_index + 1];
+            row[right_index + 1] = substitution.min(diagonal + 1).min(row[right_index] + 1);
+        }
+    }
+    row[right.len()]
 }
 
 fn clamp_f64(value: f64, minimum: f64, maximum: f64) -> f64 {
