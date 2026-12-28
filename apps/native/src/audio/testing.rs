@@ -1,5 +1,13 @@
-use std::{io, num::NonZero, path::Path, sync::Arc, time::Duration};
+use std::{
+    io,
+    num::NonZero,
+    path::Path,
+    sync::{Arc, mpsc},
+    time::Duration,
+};
 
+use anlg_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Error};
+use futures::stream;
 use rodio::mixer::mixer;
 
 use super::{Output, OutputOf};
@@ -56,4 +64,77 @@ pub fn write_call(path: &Path, seconds: u32) -> io::Result<()> {
     file.extend(size.to_le_bytes());
     file.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
     std::fs::write(path, file)
+}
+
+/// A microphone and a computer where a tone always sounds, or that can't be
+/// opened.
+pub struct FakeSound {
+    pub works: bool,
+}
+
+impl FakeSound {
+    fn open(&self, rate: u32, size: usize) -> Result<CaptureStream, Error> {
+        if !self.works {
+            return Err(Error::MicStreamInitializationFailed("no microphone".into()));
+        }
+        let pace = Duration::from_secs_f64(size as f64 / f64::from(rate));
+        Ok(CaptureStream::new(stream::unfold(
+            0_usize,
+            move |at| async move {
+                tokio::time::sleep(pace).await;
+                let samples: Arc<[f32]> = (at..at + size)
+                    .map(|at| 0.4 * (at as f32 / rate as f32 * 220. * std::f32::consts::TAU).sin())
+                    .collect();
+                let frame = CaptureFrame {
+                    raw_mic: samples.clone(),
+                    raw_speaker: samples,
+                    aec_mic: None,
+                };
+                Some((Ok(frame), at + size))
+            },
+        )))
+    }
+}
+
+impl AudioProvider for FakeSound {
+    fn open_capture(&self, config: CaptureConfig) -> Result<CaptureStream, Error> {
+        self.open(config.sample_rate, config.chunk_size)
+    }
+
+    fn open_speaker_capture(&self, rate: u32, size: usize) -> Result<CaptureStream, Error> {
+        self.open(rate, size)
+    }
+
+    fn open_mic_capture(
+        &self,
+        _: Option<String>,
+        rate: u32,
+        size: usize,
+    ) -> Result<CaptureStream, Error> {
+        self.open(rate, size)
+    }
+
+    fn default_device_name(&self) -> String {
+        "Microphone".into()
+    }
+
+    fn list_mic_devices(&self) -> Vec<String> {
+        vec![self.default_device_name()]
+    }
+
+    fn play_silence(&self) -> mpsc::Sender<()> {
+        mpsc::channel().0
+    }
+
+    fn play_bytes(&self, _: &'static [u8]) -> mpsc::Sender<()> {
+        mpsc::channel().0
+    }
+
+    fn probe_mic(&self, _: Option<String>) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn probe_speaker(&self) -> Result<(), Error> {
+        Ok(())
+    }
 }

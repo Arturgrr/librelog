@@ -18,6 +18,7 @@ use super::{
 use crate::{
     i18n::{fill, plural, tr, tr_in},
     lock::{self, Locks},
+    recorder::recorder,
     store::{self, NoteItem, Store, folder_counts, folders, is_under},
     ui::{
         components::{TEXT, floating, icon, title_or_untitled},
@@ -282,6 +283,12 @@ impl Shell {
             Some(note) => note.update(cx, |note, cx| note.save(cx)),
             None => Task::ready(true),
         };
+        let recorder = recorder(cx);
+        let recorded = if recorder.read(cx).holds(id) {
+            recorder.update(cx, |recorder, cx| recorder.finish(cx))
+        } else {
+            Task::ready(())
+        };
         let said = fill(
             tr("{title} moved to Trash"),
             "title",
@@ -289,6 +296,7 @@ impl Shell {
         );
         let id = id.to_owned();
         cx.spawn(async move |this, cx| {
+            recorded.await;
             let gone = id.clone();
             let deleted = saved.await && {
                 let work = cx.update(|cx| {

@@ -1,0 +1,210 @@
+use std::path::{Path, PathBuf};
+
+use anlg_audio_utils::source_from_path;
+use anlg_db_core::Db;
+use anlg_fs_sync_core::{FsSyncCore, audio};
+use anlg_listener_core::actors::{acknowledge_recovery_chunk, list_recovery_chunks};
+use anlg_note_library::attachments::{CatalogSessionAudioRequest, catalog_session_audio};
+use anyhow::Context as _;
+
+use super::setting;
+
+/// The recording of a note. Reads the disk, so not while drawing.
+pub fn recording(files: &FsSyncCore, note: &str) -> anyhow::Result<Option<PathBuf>> {
+    // A note whose id is not a UUID never had a folder on disk.
+    if uuid::Uuid::try_parse(note).is_err() {
+        return Ok(None);
+    }
+    Ok(audio::path(&files.resolve_session_dir(note)?))
+}
+
+/// Deletes the recording of a note and keeps its text.
+pub async fn delete_recording(db: &Db, files: &FsSyncCore, note: &str) -> anyhow::Result<()> {
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    anlg_db_app::tombstone_session_audio_attachment(
+        &mut transaction,
+        &anlg_db_app::session_audio_attachment_id(note),
+        note,
+    )
+    .await?;
+    transaction.commit().await?;
+    audio::delete(&files.resolve_session_dir(note)?)?;
+    anlg_db_app::mark_session_audio_absent(db.pool(), note).await?;
+    Ok(())
+}
+
+/// Keeps the recording in the list of the note's files, from where it is backed
+/// up and deleted.
+async fn list_recording(db: &Db, files: &FsSyncCore, note: &str) -> anyhow::Result<()> {
+    let folder = files.resolve_session_dir(note)?;
+    let recording = tokio::task::spawn_blocking(move || audio::metadata(&folder))
+        .await??
+        .context("there is no recording")?;
+    let listed = catalog_session_audio(
+        db.pool(),
+        CatalogSessionAudioRequest {
+            session_id: note.to_owned(),
+            filename: recording.filename,
+            content_type: recording.content_type,
+            size_bytes: recording.size_bytes as i64,
+            sha256: recording.sha256,
+        },
+    );
+    listed.await.map_err(anyhow::Error::msg)
+}
+
+/// What is left on the disk once a recording that began at `began` stopped.
+/// Says whether there is a recording.
+pub async fn settle_recording(
+    db: &Db,
+    files: &FsSyncCore,
+    note: &str,
+    began: u64,
+    complete: bool,
+) -> anyhow::Result<bool> {
+    let folder = files.resolve_session_dir(note)?;
+    let recorded = tokio::task::spawn_blocking(move || {
+        let recorded = audio::path(&folder).is_some_and(|path| has_sound(&path));
+        if complete && recorded {
+            // Pieces of the same sound, for when the whole file is broken.
+            remove_pieces(&folder, began)?;
+        } else if complete && list_recovery_chunks(&folder)?.is_empty() {
+            audio::delete(&folder)?;
+        }
+        anyhow::Ok(recorded)
+    })
+    .await??;
+    if recorded {
+        list_recording(db, files, note).await?;
+    }
+    Ok(recorded)
+}
+
+/// A file that got no sound still has a moment of silence in it.
+fn has_sound(path: &Path) -> bool {
+    source_from_path(path).is_ok_and(|mut sound| sound.any(|sample| sample != 0.))
+}
+
+fn remove_pieces(folder: &Path, began: u64) -> std::io::Result<()> {
+    // They come a page at a time.
+    loop {
+        let mut pieces = list_recovery_chunks(folder)?;
+        pieces.retain(|piece| piece.capture_started_at >= began);
+        if pieces.is_empty() {
+            return Ok(());
+        }
+        for piece in pieces {
+            acknowledge_recovery_chunk(folder, &piece.id)?;
+        }
+    }
+}
+
+/// Lists the recordings that are on the disk and that the app closed before
+/// listing.
+pub async fn list_missing_recordings(db: &Db, files: &FsSyncCore) -> anyhow::Result<()> {
+    // One that was deleted while its file could not be is not to come back.
+    let unlisted: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM sessions
+         WHERE deleted_at IS NULL AND NOT EXISTS (
+           SELECT 1 FROM session_attachments AS attachment
+           LEFT JOIN attachment_local_state AS local ON local.attachment_id = attachment.id
+           WHERE attachment.session_id = sessions.id
+             AND attachment.source_type = 'session_audio'
+             AND (attachment.deleted_at IS NULL
+               OR COALESCE(local.availability, 'present') <> 'absent')
+         )",
+    )
+    .fetch_all(db.pool())
+    .await?;
+    for note in unlisted {
+        if recording(files, &note)?.is_some_and(|path| has_sound(&path)) {
+            list_recording(db, files, &note).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The microphones in the order they are preferred, and the one chosen for when
+/// none of them is connected.
+pub async fn microphones(db: &Db) -> anyhow::Result<(Vec<String>, Option<String>)> {
+    let order = setting(db, "microphone_priority").await?;
+    let order = match order {
+        // Some settings are stored as the text of a list.
+        Some(serde_json::Value::String(text)) => serde_json::from_str(&text).unwrap_or_default(),
+        Some(list) => serde_json::from_value(list).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let chosen = setting(db, "microphone_device").await?;
+    let chosen = chosen.and_then(|name| name.as_str().map(str::to_owned));
+    Ok((order, chosen.filter(|name| !name.is_empty())))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::{
+        audio::testing::write_call,
+        store::{Store, create_note, set_setting},
+    };
+
+    async fn listed(db: &Db, note: &str) -> bool {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM session_attachments
+             WHERE session_id = ? AND deleted_at IS NULL",
+        )
+        .bind(note)
+        .fetch_one(db.pool())
+        .await
+        .map(|count: i64| count == 1)
+        .unwrap()
+    }
+
+    #[test]
+    fn a_recording_left_out_is_listed_once_and_a_deleted_one_does_not_come_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let files = store.files();
+        store.block_on(|db| async move {
+            let note = create_note(&db, "").await.unwrap();
+            let silent = create_note(&db, "").await.unwrap();
+            let at = files.resolve_session_dir(&note).unwrap();
+            std::fs::create_dir_all(&at).unwrap();
+            write_call(&at.join("audio.wav"), 1).unwrap();
+            for _ in 0..2 {
+                list_missing_recordings(&db, &files).await.unwrap();
+                assert!(listed(&db, &note).await);
+                assert!(!listed(&db, &silent).await);
+            }
+            delete_recording(&db, &files, &note).await.unwrap();
+            assert!(recording(&files, &note).unwrap().is_none());
+            list_missing_recordings(&db, &files).await.unwrap();
+            assert!(!listed(&db, &note).await);
+            // Recorded again after that, and the app closed.
+            write_call(&at.join("audio.wav"), 1).unwrap();
+            list_missing_recordings(&db, &files).await.unwrap();
+            assert!(listed(&db, &note).await);
+        });
+    }
+
+    #[test]
+    fn microphones_are_read_as_the_current_app_stores_them() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        store.block_on(|db| async move {
+            assert_eq!(microphones(&db).await.unwrap(), (vec![], None));
+            for order in [json!(["A", "B"]), json!("[\"A\",\"B\"]")] {
+                set_setting(&db, "microphone_priority", order)
+                    .await
+                    .unwrap();
+                set_setting(&db, "microphone_device", json!("C"))
+                    .await
+                    .unwrap();
+                let (order, chosen) = microphones(&db).await.unwrap();
+                assert_eq!(order, ["A", "B"]);
+                assert_eq!(chosen.as_deref(), Some("C"));
+            }
+        });
+    }
+}

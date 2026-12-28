@@ -1,8 +1,10 @@
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
+use anlg_audio_actual::ActualAudio;
 use anyhow::{Context as _, bail};
 use gpui::{
     App, AppContext as _, Bounds, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions,
@@ -14,7 +16,7 @@ use crate::{
     i18n,
     i18n::tr,
     lock::Locks,
-    store,
+    recorder, store,
     store::Store,
     ui::{
         assets::Assets,
@@ -87,7 +89,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(store);
     cx.set_global(Locks::of_the_computer());
     cx.set_global(OutputOf::the_computer());
-    Ok(())
+    recorder::install(Arc::new(ActualAudio), cx)
 }
 
 fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {

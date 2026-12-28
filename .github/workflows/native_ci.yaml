@@ -12,15 +12,21 @@ on:
       - apps/native/**
       - apps/desktop/src/i18n/locales/**
       - packages/design-system/src/tokens.css
-      - crates/audio-utils/**
+      - crates/aec/**
+      - crates/audio*/**
       - crates/db-app/**
       - crates/db-change/**
       - crates/db-core/**
       - crates/db-migrate/**
+      - crates/device-monitor/**
       - crates/dictation-core/**
       - crates/fs-sync-core/**
+      - crates/listener-core/**
       - crates/local-auth/**
+      - crates/mp3/**
       - crates/note-library/**
+      - crates/resampler/**
+      - crates/storage/**
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcript/**
@@ -31,15 +37,21 @@ on:
       - apps/native/**
       - apps/desktop/src/i18n/locales/**
       - packages/design-system/src/tokens.css
-      - crates/audio-utils/**
+      - crates/aec/**
+      - crates/audio*/**
       - crates/db-app/**
       - crates/db-change/**
       - crates/db-core/**
       - crates/db-migrate/**
+      - crates/device-monitor/**
       - crates/dictation-core/**
       - crates/fs-sync-core/**
+      - crates/listener-core/**
       - crates/local-auth/**
+      - crates/mp3/**
       - crates/note-library/**
+      - crates/resampler/**
+      - crates/storage/**
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcript/**
@@ -95,8 +107,8 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libxcb1-dev libxkbcommon-dev \
-            libxkbcommon-x11-dev mesa-vulkan-drivers
+            libasound2-dev libclang-dev libfontconfig-dev libfreetype-dev libpipewire-0.3-dev libpulse-dev \
+            libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo test --locked --all-features

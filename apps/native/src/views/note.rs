@@ -10,12 +10,14 @@ use tokio::task::JoinHandle;
 use super::{
     meeting::{MeetingEvent, MeetingView},
     overlays::{Anchor, Overlays},
+    record,
 };
 use crate::{
     editor::{EditorEvent, EditorPane},
     i18n::{language, tr},
     library::{Library, LibraryEvent},
     lock::{self, Locks},
+    recorder::recorder,
     store::{self, NewFile, NoteFiles, NoteText, Page, PageKind, Store, Transcript},
     ui::{
         a11y::Accessible,
@@ -63,6 +65,7 @@ pub struct NoteView {
     meeting: Option<(Entity<MeetingView>, Subscription)>,
     /// Whether the meeting is on screen and not one of the pages.
     in_meeting: bool,
+    recording: bool,
     overlays: Entity<Overlays>,
     fresh: bool,
     failed: bool,
@@ -72,7 +75,7 @@ pub struct NoteView {
     save_timer: Task<()>,
     load: Task<()>,
     meeting_load: Task<()>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<NoteViewEvent> for NoteView {}
@@ -104,7 +107,16 @@ impl NoteView {
                 LibraryEvent::PagesChanged => this.reload(window, cx),
                 LibraryEvent::TranscriptsChanged => this.reload_meeting(cx),
             }),
+            cx.observe(&recorder(cx), |this, recorder, cx| {
+                let recording = recorder.read(cx).holds(&this.id);
+                if this.recording != recording {
+                    this.recording = recording;
+                    this.reload_meeting(cx);
+                }
+                cx.notify();
+            }),
         ];
+        let recording = recorder(cx).read(cx).holds(&id);
         let mut view = Self {
             id,
             library,
@@ -116,6 +128,7 @@ impl NoteView {
             active: 0,
             meeting: None,
             in_meeting: false,
+            recording,
             overlays,
             fresh,
             failed: false,
@@ -302,6 +315,8 @@ impl NoteView {
                 Err(_) => return,
             };
             let _ = this.update(cx, |this, cx| {
+                // The file is being written.
+                let recording = recording.filter(|_| !this.recording);
                 if transcript.turns.is_empty() && recording.is_none() {
                     this.meeting = None;
                     this.in_meeting = false;
@@ -773,7 +788,8 @@ impl Render for NoteView {
                             .on_click(cx.listener(|this, _, _, cx| this.save(cx).detach()))
                             .child(tr("Try again")),
                     )
-                }),
+                })
+                .child(record::controls(&self.id, &self.overlays, window, cx)),
         )
         .child(
             div().flex().justify_center().px_6().pt_6().pb_4().child(

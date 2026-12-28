@@ -14,13 +14,17 @@ todo = "deny"
 too_many_arguments = "allow"
 
 [dependencies]
+anlg-audio = { path = "../../crates/audio", package = "audio" }
+anlg-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
 anlg-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" }
 anlg-db-app = { path = "../../crates/db-app", package = "db-app" }
 anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
 anlg-dictation-core = { path = "../../crates/dictation-core", package = "dictation-core" }
 anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
+anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }
+anlg-storage = { path = "../../crates/storage", package = "storage" }
 anlg-template-app = { path = "../../crates/template-app", package = "template-app" }
 anlg-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
 anlg-transcript = { path = "../../crates/transcript", package = "transcript" }
@@ -38,6 +42,7 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 intl_pluralrules = "7"
 markup5ever_rcdom = "=0.38.0"
 mime_guess = "2"
+ractor = { version = "0.15", features = ["async-trait"] }
 rodio = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

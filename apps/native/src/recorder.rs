@@ -1,0 +1,552 @@
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use anlg_audio::AudioProvider;
+use anlg_listener_core::{
+    ListenerRuntime, SessionDataEvent, SessionErrorEvent, SessionLifecycleEvent,
+    SessionProgressEvent, TranscriptionMode,
+    actors::{RootActor, RootArgs, RootMsg, SessionMsg, SessionParams, SourceActor, SourceMsg},
+};
+use anyhow::Context as _;
+use futures::{StreamExt as _, channel::mpsc, channel::oneshot};
+use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
+use ractor::{Actor as _, ActorRef, rpc::CallResult};
+use tokio::{runtime::Runtime, sync::OnceCell};
+
+use crate::{
+    i18n::tr,
+    store::{self, Store},
+};
+
+const TICK: Duration = Duration::from_millis(500);
+/// How many bars show how loud it is.
+pub const LEVELS: u8 = 4;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Phase {
+    #[default]
+    Idle,
+    Starting,
+    Recording,
+    /// Finishing the file.
+    Saving,
+}
+
+pub enum RecorderEvent {
+    /// Something the person has to know.
+    Trouble(SharedString),
+}
+
+enum Event {
+    Ended { note: String, failed: bool },
+    Level(u16),
+    Paused(bool),
+    Ready,
+    Trouble(String),
+}
+
+/// The part of the recorder that the audio threads talk to.
+struct Link {
+    profile: PathBuf,
+    events: mpsc::UnboundedSender<Event>,
+}
+
+impl Link {
+    fn send(&self, event: Event) {
+        let _ = self.events.unbounded_send(event);
+    }
+}
+
+impl anlg_storage::StorageRuntime for Link {
+    fn global_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        Ok(self.profile.clone())
+    }
+
+    fn vault_base(&self) -> Result<PathBuf, anlg_storage::Error> {
+        Ok(self.profile.clone())
+    }
+}
+
+impl ListenerRuntime for Link {
+    fn emit_lifecycle(&self, event: SessionLifecycleEvent) {
+        if let SessionLifecycleEvent::Inactive {
+            session_id, error, ..
+        } = event
+        {
+            self.send(Event::Ended {
+                note: session_id,
+                failed: error.is_some(),
+            });
+        }
+    }
+
+    fn emit_progress(&self, event: SessionProgressEvent) {
+        if matches!(event, SessionProgressEvent::AudioReady { .. }) {
+            self.send(Event::Ready);
+        }
+    }
+
+    fn emit_error(&self, event: SessionErrorEvent) {
+        if let SessionErrorEvent::AudioError { error, .. } = event {
+            self.send(Event::Trouble(error));
+        }
+    }
+
+    fn emit_data(&self, event: SessionDataEvent) {
+        match event {
+            SessionDataEvent::AudioAmplitude { mic, speaker, .. } => {
+                self.send(Event::Level(mic.max(speaker)));
+            }
+            SessionDataEvent::CapturePaused { value, .. } => self.send(Event::Paused(value)),
+            _ => {}
+        }
+    }
+}
+
+/// What runs the recordings. It also finishes the ones a crash interrupted.
+#[derive(Clone)]
+struct Engine {
+    runtime: Arc<Runtime>,
+    link: Arc<Link>,
+    audio: Arc<dyn AudioProvider>,
+    root: Arc<OnceCell<ActorRef<RootMsg>>>,
+}
+
+impl Engine {
+    async fn root(&self) -> anyhow::Result<&ActorRef<RootMsg>> {
+        self.root
+            .get_or_try_init(|| async {
+                let args = RootArgs {
+                    runtime: self.link.clone(),
+                    audio: self.audio.clone(),
+                };
+                let (root, _) = RootActor::spawn(None, RootActor, args)
+                    .await
+                    .context("start the recorder")?;
+                Ok(root)
+            })
+            .await
+    }
+
+    async fn start(&self, note: String, microphone: Option<String>) -> anyhow::Result<()> {
+        let params = SessionParams {
+            session_id: note,
+            retain_audio: Some(true),
+            languages: Vec::new(),
+            onboarding: false,
+            transcription_mode: TranscriptionMode::Batch,
+            model: String::new(),
+            base_url: String::new(),
+            api_key: String::new(),
+            keywords: Vec::new(),
+            keyword_boost: Default::default(),
+            mic_device: microphone,
+            participant_human_ids: Vec::new(),
+            self_human_id: None,
+            speaker_assignments: Vec::new(),
+            live_diarization: false,
+            noise_cleanup: false,
+            own_voice_only: false,
+            channel_languages: None,
+        };
+        let root = self.root().await?;
+        match root
+            .call(|reply| RootMsg::StartSession(params, reply), None)
+            .await?
+        {
+            CallResult::Success(started) => {
+                started.map_err(|error| anyhow::anyhow!("could not start: {error:?}"))
+            }
+            _ => anyhow::bail!("the recorder is gone"),
+        }
+    }
+}
+
+/// Records one meeting at a time into its note.
+pub struct Recorder {
+    engine: Engine,
+    phase: Phase,
+    note: Option<String>,
+    /// The time recorded until the last pause.
+    before: Duration,
+    /// Since when it records without a pause.
+    since: Option<Instant>,
+    level: u8,
+    paused: bool,
+    muted: bool,
+    /// When it started, in milliseconds since 1970.
+    began: u64,
+    /// Some of the sound could not be written to the file.
+    incomplete: bool,
+    /// Asked to stop while it was starting.
+    stop_wanted: bool,
+    waiting: Vec<oneshot::Sender<()>>,
+    ticks: Task<()>,
+    _events: Task<()>,
+}
+
+impl EventEmitter<RecorderEvent> for Recorder {}
+
+/// The recorder of the app.
+pub struct Recording(pub Entity<Recorder>);
+
+impl Global for Recording {}
+
+pub fn recorder(cx: &App) -> Entity<Recorder> {
+    cx.global::<Recording>().0.clone()
+}
+
+/// Sets what records the meetings, and lists the recordings that a crash left
+/// out.
+pub fn install(audio: Arc<dyn AudioProvider>, cx: &mut App) -> anyhow::Result<()> {
+    let store = cx.global::<Store>().clone();
+    let (sender, mut events) = mpsc::unbounded();
+    let engine = Engine {
+        runtime: Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .thread_name("librelog-recorder")
+                .enable_all()
+                .build()?,
+        ),
+        link: Arc::new(Link {
+            profile: store.profile().to_owned(),
+            events: sender,
+        }),
+        audio,
+        root: Arc::default(),
+    };
+    let (files, repairing) = (store.files(), engine.clone());
+    let ready = engine
+        .runtime
+        .spawn(async move { repairing.root().await.map(|_| ()) });
+    store.spawn(move |db| async move {
+        match ready.await {
+            Ok(Ok(())) => {
+                if let Err(error) = store::list_missing_recordings(&db, &files).await {
+                    tracing::error!(%error, "could not list the recordings left out");
+                }
+            }
+            failed => tracing::error!(?failed, "could not start the recorder"),
+        }
+    });
+    let recorder = cx.new(|cx| Recorder {
+        engine,
+        phase: Phase::Idle,
+        note: None,
+        before: Duration::ZERO,
+        since: None,
+        level: 0,
+        paused: false,
+        muted: false,
+        began: 0,
+        incomplete: false,
+        stop_wanted: false,
+        waiting: Vec::new(),
+        ticks: Task::ready(()),
+        _events: cx.spawn(async move |recorder, cx| {
+            while let Some(event) = events.next().await {
+                let heard = recorder.update(cx, |recorder: &mut Recorder, cx| {
+                    recorder.heard(event, cx);
+                });
+                if heard.is_err() {
+                    return;
+                }
+            }
+        }),
+    });
+    cx.set_global(Recording(recorder));
+    Ok(())
+}
+
+impl Recorder {
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    /// The note it records into, also while it starts and while it saves.
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
+
+    pub fn holds(&self, note: &str) -> bool {
+        self.note.as_deref() == Some(note)
+    }
+
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
+    pub fn muted(&self) -> bool {
+        self.muted
+    }
+
+    /// How loud it is, from 0 to `LEVELS`.
+    pub fn level(&self) -> u8 {
+        self.level
+    }
+
+    /// How much was recorded, without the pauses.
+    pub fn elapsed(&self) -> Duration {
+        self.before + self.since.map(|since| since.elapsed()).unwrap_or_default()
+    }
+
+    pub fn start(&mut self, note: String, cx: &mut Context<Self>) {
+        if self.phase != Phase::Idle {
+            return;
+        }
+        self.phase = Phase::Starting;
+        self.note = Some(note.clone());
+        self.before = Duration::ZERO;
+        self.since = None;
+        self.level = 0;
+        self.paused = false;
+        self.muted = false;
+        self.began = chrono::Utc::now().timestamp_millis().max(0) as u64;
+        self.incomplete = false;
+        self.stop_wanted = false;
+        cx.notify();
+
+        let engine = self.engine.clone();
+        let settings = cx
+            .global::<Store>()
+            .spawn(|db| async move { store::microphones(&db).await });
+        let started = self.engine.runtime.spawn(async move {
+            let (order, chosen) = settings.await??;
+            let audio = engine.audio.clone();
+            let microphone = if order.is_empty() {
+                chosen
+            } else {
+                let connected =
+                    tokio::task::spawn_blocking(move || audio.list_mic_devices()).await?;
+                order
+                    .into_iter()
+                    .find(|name| connected.contains(name))
+                    .or(chosen)
+            };
+            engine.start(note, microphone).await
+        });
+        cx.spawn(async move |recorder, cx| {
+            let outcome = started.await;
+            let _ = recorder.update(cx, |recorder, cx| {
+                if recorder.phase != Phase::Starting {
+                    return;
+                }
+                if let Ok(Ok(())) = outcome {
+                    recorder.phase = Phase::Recording;
+                    recorder.since = (!recorder.paused).then(Instant::now);
+                    recorder.tick(cx);
+                    if recorder.stop_wanted {
+                        recorder.stop(cx);
+                    }
+                    cx.notify();
+                    return;
+                }
+                tracing::error!(?outcome, "could not start recording");
+                recorder.rest(cx);
+                cx.emit(RecorderEvent::Trouble(tr("Couldn't start recording")));
+            });
+        })
+        .detach();
+    }
+
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
+        match self.phase {
+            Phase::Starting => self.stop_wanted = true,
+            Phase::Recording => {
+                self.phase = Phase::Saving;
+                self.hold_clock();
+                self.ticks = Task::ready(());
+                let engine = self.engine.clone();
+                self.engine.runtime.spawn(async move {
+                    let stopped = match engine.root().await {
+                        Ok(root) => root.call(RootMsg::StopSession, None).await.is_ok(),
+                        Err(_) => false,
+                    };
+                    if !stopped {
+                        tracing::error!("could not stop recording");
+                    }
+                });
+                cx.notify();
+            }
+            Phase::Idle | Phase::Saving => {}
+        }
+    }
+
+    /// Stops, and ends once the file is complete.
+    pub fn finish(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        if self.phase == Phase::Idle {
+            return Task::ready(());
+        }
+        let (sender, ended) = oneshot::channel();
+        self.waiting.push(sender);
+        self.stop(cx);
+        cx.spawn(async move |_, _| {
+            let _ = ended.await;
+        })
+    }
+
+    pub fn toggle_pause(&mut self, cx: &mut Context<Self>) {
+        let Some(note) = self.note.clone().filter(|_| self.phase == Phase::Recording) else {
+            return;
+        };
+        let name = anlg_listener_core::actors::session_supervisor_name(&note);
+        let Some(session) = ractor::registry::where_is(name) else {
+            return;
+        };
+        let (session, paused): (ActorRef<SessionMsg>, _) = (session.into(), !self.paused);
+        let answer = self.engine.runtime.spawn(async move {
+            session
+                .call(|reply| SessionMsg::SetPaused(paused, reply), None)
+                .await
+        });
+        cx.spawn(async move |recorder, cx| {
+            if let Ok(Ok(CallResult::Success(paused))) = answer.await {
+                let _ = recorder.update(cx, |recorder, cx| recorder.set_paused(paused, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Leaves the microphone out. What the computer plays is still recorded.
+    pub fn toggle_mute(&mut self, cx: &mut Context<Self>) {
+        if self.phase == Phase::Recording {
+            self.muted = !self.muted;
+            self.send_mute();
+            cx.notify();
+        }
+    }
+
+    fn send_mute(&self) {
+        let source = self
+            .note
+            .as_ref()
+            .and_then(|note| ractor::registry::where_is(SourceActor::name(note)));
+        if let Some(source) = source {
+            let source: ActorRef<SourceMsg> = source.into();
+            let _ = source.cast(SourceMsg::SetMicMute(self.muted));
+        }
+    }
+
+    fn set_paused(&mut self, paused: bool, cx: &mut Context<Self>) {
+        if self.paused == paused {
+            return;
+        }
+        self.paused = paused;
+        self.level = 0;
+        if paused {
+            self.hold_clock();
+        } else if self.phase == Phase::Recording {
+            self.since = Some(Instant::now());
+        }
+        cx.notify();
+    }
+
+    fn hold_clock(&mut self) {
+        self.before = self.elapsed();
+        self.since = None;
+        self.level = 0;
+    }
+
+    fn tick(&mut self, cx: &mut Context<Self>) {
+        self.ticks = cx.spawn(async move |recorder, cx| {
+            loop {
+                cx.background_executor().timer(TICK).await;
+                if recorder.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+        });
+    }
+
+    fn heard(&mut self, event: Event, cx: &mut Context<Self>) {
+        match event {
+            Event::Level(level) => {
+                let level = (level.min(1000) as f32 / 1000. * f32::from(LEVELS)).ceil() as u8;
+                if self.phase == Phase::Recording && !self.paused && level != self.level {
+                    self.level = level;
+                    cx.notify();
+                }
+            }
+            Event::Paused(paused) => self.set_paused(paused, cx),
+            // A source that started again doesn't know of it.
+            Event::Ready if self.muted => self.send_mute(),
+            Event::Ready => {}
+            Event::Trouble(code) => {
+                self.incomplete |= code.starts_with("audio_storage_");
+                if let Some(text) = trouble(&code) {
+                    tracing::warn!(code, "the recording has a problem");
+                    cx.emit(RecorderEvent::Trouble(text));
+                }
+            }
+            Event::Ended { note, failed } => self.ended(note, failed, cx),
+        }
+    }
+
+    fn ended(&mut self, note: String, failed: bool, cx: &mut Context<Self>) {
+        if !self.holds(&note) {
+            return;
+        }
+        if failed && self.phase != Phase::Saving {
+            cx.emit(RecorderEvent::Trouble(tr(
+                "The recording stopped by itself. What it had until then is in the note.",
+            )));
+        }
+        self.phase = Phase::Saving;
+        self.hold_clock();
+        self.ticks = Task::ready(());
+        cx.notify();
+        let store = cx.global::<Store>();
+        let files = store.files();
+        let (began, complete) = (self.began, !failed && !self.incomplete);
+        let settled = store.spawn(move |db| async move {
+            store::settle_recording(&db, &files, &note, began, complete).await
+        });
+        cx.spawn(async move |recorder, cx| {
+            let settled = settled.await;
+            let _ = recorder.update(cx, |recorder, cx| {
+                match settled {
+                    Ok(Ok(true)) => {}
+                    Ok(Ok(false)) => {
+                        cx.emit(RecorderEvent::Trouble(tr("Nothing was recorded.")));
+                    }
+                    failed => tracing::error!(?failed, "could not list a recording"),
+                }
+                recorder.rest(cx);
+            });
+        })
+        .detach();
+    }
+
+    fn rest(&mut self, cx: &mut Context<Self>) {
+        self.phase = Phase::Idle;
+        self.note = None;
+        self.ticks = Task::ready(());
+        for waiting in self.waiting.drain(..) {
+            let _ = waiting.send(());
+        }
+        cx.notify();
+    }
+}
+
+fn trouble(code: &str) -> Option<SharedString> {
+    let text = if code.starts_with("audio_saving_delayed") {
+        tr("Audio saving is delayed")
+    } else if code == "audio_disk_low" {
+        tr("Disk almost full")
+    } else if code.starts_with("audio_storage_") {
+        tr("Audio saving was interrupted")
+    } else if code.starts_with("audio_mic_unavailable") {
+        tr("The microphone can't be heard. The computer's sound is still recorded.")
+    } else if code.starts_with("audio_speaker_unavailable") {
+        tr("The computer's sound can't be heard. Your microphone is still recorded.")
+    } else if code.starts_with("audio_capture_unavailable") {
+        tr("Nothing can be heard right now. Check your microphone.")
+    } else {
+        return None;
+    };
+    Some(text)
+}

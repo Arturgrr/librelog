@@ -97,3 +97,123 @@ pub async fn catalog_note_attachment(
     }
     Ok(())
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct CatalogSessionAudioRequest {
+    pub session_id: String,
+    pub filename: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SessionAudioRequest {
+    pub session_id: String,
+}
+
+pub async fn catalog_session_audio(
+    pool: &SqlitePool,
+    request: CatalogSessionAudioRequest,
+) -> Result<(), String> {
+    let attachment_id = anlg_db_app::session_audio_attachment_id(&request.session_id);
+    let delete_job_id = uuid::Uuid::new_v4().to_string();
+    let upload_job_id = uuid::Uuid::new_v4().to_string();
+
+    let mut transaction = pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(|error| error.to_string())?;
+
+    anlg_db_app::enqueue_replaced_attachment_delete_by_id(
+        &mut transaction,
+        &delete_job_id,
+        &request.session_id,
+        &attachment_id,
+        &request.sha256,
+        request.size_bytes,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+
+    let updated = anlg_db_app::update_session_audio_attachment(
+        &mut transaction,
+        &request.filename,
+        &request.content_type,
+        request.size_bytes,
+        &request.sha256,
+        &attachment_id,
+        &request.session_id,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+
+    let inserted = anlg_db_app::insert_session_audio_attachment(
+        &mut transaction,
+        &attachment_id,
+        &request.filename,
+        &request.content_type,
+        request.size_bytes,
+        &request.sha256,
+        &request.session_id,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+
+    let local_state = anlg_db_app::upsert_attachment_local_state_by_id(
+        &mut transaction,
+        &attachment_id,
+        &request.session_id,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+    if local_state != 1 {
+        let _ = transaction.rollback().await;
+        return Err(format!(
+            "transaction statement 3 affected {local_state} rows; expected 1"
+        ));
+    }
+
+    anlg_db_app::enqueue_attachment_upload_by_id(
+        &mut transaction,
+        &upload_job_id,
+        &request.session_id,
+        &attachment_id,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+
+    transaction
+        .commit()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    if updated + inserted != 1 {
+        return Err("audio session is unavailable".to_string());
+    }
+    Ok(())
+}
+
+pub async fn tombstone_session_audio(
+    pool: &SqlitePool,
+    request: SessionAudioRequest,
+) -> Result<(), String> {
+    let attachment_id = anlg_db_app::session_audio_attachment_id(&request.session_id);
+    let mut transaction = pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(|error| error.to_string())?;
+
+    anlg_db_app::tombstone_session_audio_attachment(
+        &mut transaction,
+        &attachment_id,
+        &request.session_id,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+
+    transaction
+        .commit()
+        .await
+        .map_err(|error| error.to_string())
+}

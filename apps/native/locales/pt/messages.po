@@ -102,3 +102,21 @@ msgstr "A gravação é excluída deste computador. A transcrição fica."
 
 msgid "Playback speed"
 msgstr "Velocidade"
+
+msgid "The recording stopped by itself. What it had until then is in the note."
+msgstr "A gravação parou sozinha. O que ela tinha até ali está na nota."
+
+msgid "The microphone can't be heard. The computer's sound is still recorded."
+msgstr "Não dá para ouvir o microfone. O som do computador continua sendo gravado."
+
+msgid "The computer's sound can't be heard. Your microphone is still recorded."
+msgstr "Não dá para ouvir o som do computador. Seu microfone continua sendo gravado."
+
+msgid "Nothing can be heard right now. Check your microphone."
+msgstr "Nada está sendo ouvido agora. Confira o microfone."
+
+msgid "Saving the recording before closing."
+msgstr "Salvando a gravação antes de fechar."
+
+msgid "Nothing was recorded."
+msgstr "Nada foi gravado."

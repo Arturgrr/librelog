@@ -119,6 +119,30 @@ pub fn primary_button(
         .text_color(colors.text_contrast)
 }
 
+pub fn primary_icon_button(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    icon_name: &'static str,
+    window: &Window,
+) -> Stateful<Div> {
+    let colors = theme(window);
+    let id = id.into();
+    div()
+        .debug_selector(|| id.to_string())
+        .id(id)
+        .a11y_button(label)
+        .size_7()
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(radius::MD)
+        .bg(colors.bg_contrast)
+        .cursor_pointer()
+        .hover(|view| view.opacity(0.85))
+        .child(icon(icon_name, px(15.), colors.text_contrast))
+}
+
 /// The surface of what floats over the window: menus, lists and dialogs.
 pub fn floating(window: &Window) -> Div {
     let colors = theme(window);

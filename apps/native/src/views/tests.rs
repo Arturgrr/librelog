@@ -10,9 +10,10 @@ use super::{Shell, bind_keys};
 use crate::{
     audio::{
         Player, State,
-        testing::{silent, write_call},
+        testing::{FakeSound, silent, write_call},
     },
     lock::{Ask, Locks},
+    recorder::{Phase, install, recorder},
     store::{self, Page, Store, TemplateIcon},
     ui::theme::load_fonts,
 };
@@ -41,6 +42,7 @@ fn open(
         let yes: Ask = Rc::new(|_, reply| reply(true));
         cx.set_global(Locks::new(Some(yes)));
         cx.set_global(silent());
+        install(Arc::new(FakeSound { works: true }), cx).unwrap();
     });
     let (shell, cx) = cx.add_window_view(Shell::new);
     (folder, store, shell, cx)
@@ -628,4 +630,109 @@ fn a_meeting_is_read_and_heard_again(cx: &mut TestAppContext) {
     });
     assert!(!recording.exists());
     assert!(cx.debug_bounds("turn-0").is_some());
+}
+
+fn click(cx: &mut VisualTestContext, selector: &'static str) {
+    let at = until(cx, selector, |cx| cx.debug_bounds(selector)).center();
+    cx.simulate_click(at, Modifiers::none());
+}
+
+fn wait_for_phase(cx: &mut VisualTestContext, phase: Phase) {
+    until(cx, "the recorder", |cx| {
+        cx.update(|_, cx| (recorder(cx).read(cx).phase() == phase).then_some(()))
+    });
+}
+
+fn is_listed(store: &Store, note: &str) -> bool {
+    let note = note.to_owned();
+    store.block_on(|db| async move {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM session_attachments
+             WHERE session_id = ? AND source_type = 'session_audio' AND deleted_at IS NULL",
+        )
+        .bind(note)
+        .fetch_one(db.pool())
+        .await
+        .unwrap()
+            == 1
+    })
+}
+
+#[gpui::test]
+fn a_meeting_is_recorded_paused_and_stopped_from_another_note(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let first = write_note(cx, &store, &shell, "First", "a");
+    click(cx, "record");
+    wait_for_phase(cx, Phase::Recording);
+    until(cx, "a sound", |cx| {
+        cx.update(|_, cx| (recorder(cx).read(cx).level() > 0).then_some(()))
+    });
+
+    click(cx, "record-pause");
+    until(cx, "the pause", |cx| {
+        cx.update(|_, cx| recorder(cx).read(cx).paused().then_some(()))
+    });
+    let held = cx.update(|_, cx| recorder(cx).read(cx).elapsed());
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(cx.update(|_, cx| recorder(cx).read(cx).elapsed()), held);
+    click(cx, "record-pause");
+    until(cx, "it to go on", |cx| {
+        cx.update(|_, cx| (recorder(cx).read(cx).elapsed() > held).then_some(()))
+    });
+
+    let second = write_note(cx, &store, &shell, "Second", "b");
+    click(cx, "record");
+    assert!(cx.update(|_, cx| recorder(cx).read(cx).holds(&first)));
+    click(cx, "nav-recording");
+    until(cx, "the note", |cx| {
+        shell.read_with(cx, |shell, cx| {
+            (shell.open_view()?.read(cx).id() == first).then_some(())
+        })
+    });
+    click(cx, "record-stop");
+    wait_for_phase(cx, Phase::Idle);
+    assert!(is_listed(&store, &first));
+    let folder = store.files().resolve_session_dir(&first).unwrap();
+    let pieces = std::fs::read_dir(folder.join("audio-recovery")).unwrap();
+    assert_eq!(pieces.count(), 0);
+    assert!(!is_listed(&store, &second));
+    until(cx, "the player", |cx| cx.debug_bounds("transcript"));
+}
+
+#[gpui::test]
+fn a_microphone_that_does_not_open_leaves_no_recording_behind(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    cx.update(|_, cx| install(Arc::new(FakeSound { works: false }), cx).unwrap());
+    let note = write_note(cx, &store, &shell, "First", "a");
+    cx.update(|_, cx| recorder(cx).update(cx, |recorder, cx| recorder.start(note.clone(), cx)));
+    std::thread::sleep(Duration::from_millis(300));
+    cx.update(|_, cx| recorder(cx).update(cx, |recorder, cx| recorder.stop(cx)));
+    wait_for_phase(cx, Phase::Idle);
+    assert!(!is_listed(&store, &note));
+    assert!(store::recording(&store.files(), &note).unwrap().is_none());
+}
+
+#[gpui::test]
+fn closing_the_window_or_deleting_the_note_finishes_the_recording(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    click(cx, "nav-record");
+    wait_for_phase(cx, Phase::Recording);
+    let note = cx.update(|_, cx| recorder(cx).read(cx).note().unwrap().to_owned());
+    std::thread::sleep(Duration::from_millis(200));
+    shell.update(cx, |shell, cx| shell.trash_note(&note, "", cx));
+    until(cx, "the note to go", |_| {
+        notes(&store).is_empty().then_some(())
+    });
+    let files = store.files();
+    assert!(store::recording(&files, &note).unwrap().is_some());
+
+    click(cx, "nav-record");
+    wait_for_phase(cx, Phase::Recording);
+    let note = cx.update(|_, cx| recorder(cx).read(cx).note().unwrap().to_owned());
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!cx.simulate_close());
+    until(cx, "the window to close", |cx| {
+        cx.cx.windows().is_empty().then_some(())
+    });
+    assert!(is_listed(&store, &note));
 }

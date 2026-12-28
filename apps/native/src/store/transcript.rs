@@ -1,13 +1,11 @@
 use std::{
     collections::{BTreeMap, HashSet},
     ops::Range,
-    path::PathBuf,
 };
 
 use anlg_db_app::SessionTranscriptRow;
 use anlg_db_core::Db;
 use anlg_dictation_core::is_hesitation;
-use anlg_fs_sync_core::{FsSyncCore, audio};
 use anlg_transcript::{
     ChannelProfile, RenderTranscriptHuman, RenderTranscriptInput, RenderTranscriptRequest,
     RenderedTranscriptSegment, SegmentKey, SpeakerContext, materialize_live_transcript,
@@ -303,30 +301,6 @@ fn hue(key: &SegmentKey) -> f32 {
     // Golden-angle steps keep the voices of a meeting far apart.
     let hue = 10. + f64::from(index) * 137.508 + if opposite { 180. } else { 0. };
     (hue % 360.) as f32
-}
-
-/// The recording of a note. Reads the disk, so not while drawing.
-pub fn recording(files: &FsSyncCore, note: &str) -> anyhow::Result<Option<PathBuf>> {
-    // A note whose id is not a UUID never had a folder on disk.
-    if uuid::Uuid::try_parse(note).is_err() {
-        return Ok(None);
-    }
-    Ok(audio::path(&files.resolve_session_dir(note)?))
-}
-
-/// Deletes the recording of a note and keeps its text.
-pub async fn delete_recording(db: &Db, files: &FsSyncCore, note: &str) -> anyhow::Result<()> {
-    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
-    anlg_db_app::tombstone_session_audio_attachment(
-        &mut transaction,
-        &anlg_db_app::session_audio_attachment_id(note),
-        note,
-    )
-    .await?;
-    transaction.commit().await?;
-    audio::delete(&files.resolve_session_dir(note)?)?;
-    anlg_db_app::mark_session_audio_absent(db.pool(), note).await?;
-    Ok(())
 }
 
 #[cfg(test)]

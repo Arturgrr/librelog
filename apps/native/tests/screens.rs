@@ -8,9 +8,10 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, WindowHandle, point, px, size,
 };
 use librelog_native::{
-    audio::testing::write_call,
+    audio::testing::{FakeSound, write_call},
     i18n, launch,
     lock::Locks,
+    recorder::{self, recorder},
     store::Store,
     ui::{
         assets::Assets,
@@ -55,6 +56,7 @@ fn main() {
     cx.update(|cx| {
         launch::prepare(store, cx).unwrap();
         cx.set_global(Locks::new(Some(Rc::new(|_, _| {}))));
+        recorder::install(Arc::new(FakeSound { works: true }), cx).unwrap();
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
@@ -139,6 +141,17 @@ fn main() {
         picture(&mut cx, "template");
         click(&mut cx, window, 517., 84.);
         picture(&mut cx, "template-icon");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 80., 151.);
+        click(&mut cx, window, 340., 150.);
+        cx.update(|cx| {
+            recorder(cx).update(cx, |recorder, cx| recorder.start("s1".into(), cx));
+        });
+        std::thread::sleep(Duration::from_millis(800));
+        picture(&mut cx, "recording");
+        cx.update(|cx| recorder(cx).update(cx, |recorder, cx| recorder.stop(cx)));
+        std::thread::sleep(Duration::from_millis(800));
+        settle(&mut cx);
     }
 }
 

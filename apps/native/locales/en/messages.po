@@ -102,3 +102,21 @@ msgstr "The recording is deleted from this computer. The transcript stays."
 
 msgid "Playback speed"
 msgstr "Playback speed"
+
+msgid "The recording stopped by itself. What it had until then is in the note."
+msgstr "The recording stopped by itself. What it had until then is in the note."
+
+msgid "The microphone can't be heard. The computer's sound is still recorded."
+msgstr "The microphone can't be heard. The computer's sound is still recorded."
+
+msgid "The computer's sound can't be heard. Your microphone is still recorded."
+msgstr "The computer's sound can't be heard. Your microphone is still recorded."
+
+msgid "Nothing can be heard right now. Check your microphone."
+msgstr "Nothing can be heard right now. Check your microphone."
+
+msgid "Saving the recording before closing."
+msgstr "Saving the recording before closing."
+
+msgid "Nothing was recorded."
+msgstr "Nothing was recorded."

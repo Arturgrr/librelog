@@ -16,6 +16,7 @@ use super::{
     notes::{NotesEvent, NotesList, visible_folders},
     overlays::Overlays,
     palette::{Offer, Offers, Palette},
+    record,
     tasks::{TasksEvent, TasksPage, due_count},
     templates::TemplatesView,
     trash::TrashPage,
@@ -23,10 +24,14 @@ use super::{
 use crate::{
     i18n::tr,
     library::Library,
+    recorder::{Phase, RecorderEvent, recorder},
     store::{self, Store, folder_counts, folders},
     ui::{
         a11y::Accessible,
-        components::{NavRow, count, empty_state, icon_button, nav_row, small_label},
+        components::{
+            NavRow, button, count, empty_state, icon_button, nav_row, primary_icon_button,
+            small_label, title_or_untitled,
+        },
         theme::{Appearance, SANS, is_dark, radius, set_appearance, theme},
     },
 };
@@ -81,6 +86,8 @@ pub struct Shell {
     closed: HashSet<String>,
     rail: bool,
     creating: bool,
+    /// Waits for a recording to be complete to close the window.
+    closing: bool,
     focus: gpui::FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -120,6 +127,12 @@ impl Shell {
                 let ContactsEvent::OpenNote(id) = event;
                 this.show(Screen::Notes, cx);
                 this.open_note(id.clone(), false, window, cx);
+            }),
+            cx.observe(&recorder(cx), |_, _, cx| cx.notify()),
+            cx.subscribe(&recorder(cx), |this, _, event, cx| {
+                let RecorderEvent::Trouble(text) = event;
+                this.overlays
+                    .update(cx, |overlays, cx| overlays.say_failed(text.clone(), cx));
             }),
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
             cx.on_app_quit(|this, cx| {
@@ -165,14 +178,33 @@ impl Shell {
             closed: HashSet::new(),
             rail: false,
             creating: false,
+            closing: false,
             focus,
             _subscriptions: subscriptions,
         }
     }
 
-    /// Closing waits for the open note to be stored. When it can't be, the window
-    /// stays and says so, and closes the next time.
+    /// Closing waits for the recording and for the open note to be stored. When
+    /// the note can't be, the window stays and says so, and closes the next time.
     fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // Closed again while waiting: the next start finishes the file.
+        if recorder(cx).read(cx).phase() != Phase::Idle && !self.closing {
+            self.closing = true;
+            self.overlays.update(cx, |overlays, cx| {
+                overlays.say(tr("Saving the recording before closing."), None, cx);
+            });
+            let finished = recorder(cx).update(cx, |recorder, cx| recorder.finish(cx));
+            cx.spawn_in(window, async move |this, cx| {
+                finished.await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if this.may_close(window, cx) {
+                        window.remove_window();
+                    }
+                });
+            })
+            .detach();
+            return false;
+        }
         let Some(note) = self.note.clone().filter(|note| note.read(cx).unsaved(cx)) else {
             return true;
         };
@@ -243,7 +275,7 @@ impl Shell {
         let events = cx.subscribe_in(&page, window, |this, page, event, window, cx| match event {
             FolderPageEvent::OpenNote(id) => this.open_note(id.clone(), false, window, cx),
             FolderPageEvent::OpenFolder(path) => this.show_folder(path.clone(), cx),
-            FolderPageEvent::NewNote => this.new_note(window, cx),
+            FolderPageEvent::NewNote => this.new_note(false, window, cx),
             FolderPageEvent::Menu(position) => {
                 let path = page.read(cx).path().to_owned();
                 this.folder_menu(&path, *position, window, cx);
@@ -363,7 +395,16 @@ impl Shell {
         cx.notify();
     }
 
-    fn new_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Records a meeting in a new note.
+    fn record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if recorder(cx).read(cx).phase() == Phase::Idle {
+            self.new_note(true, window, cx);
+        } else {
+            record::say_busy(&self.overlays, cx);
+        }
+    }
+
+    fn new_note(&mut self, recording: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.creating {
             return;
         }
@@ -383,6 +424,9 @@ impl Shell {
                     Ok(Ok(id)) => {
                         if !matches!(this.screen, Screen::Notes | Screen::Folder(_)) {
                             this.show(Screen::Notes, cx);
+                        }
+                        if recording {
+                            record::start(id.clone(), &this.overlays, cx);
                         }
                         this.open_note(id, true, window, cx);
                     }
@@ -414,14 +458,29 @@ impl Shell {
             }
         };
         let none = SharedString::default;
+        let recording = if recorder(cx).read(cx).phase() == Phase::Recording {
+            offer(tr("Stop recording"), none(), "SquareIcon", |_, _, cx| {
+                recorder(cx).update(cx, |recorder, cx| recorder.stop(cx));
+            })
+        } else {
+            offer(
+                tr("Record a meeting"),
+                none(),
+                "AudioWaveformIcon",
+                Self::record,
+            )
+        };
         let (notes, folders) = (shell.clone(), shell.clone());
         let offers = Offers {
-            actions: vec![offer(
-                tr("New note"),
-                tr("create note blank"),
-                "NoteEditIcon",
-                Self::new_note,
-            )],
+            actions: vec![
+                offer(
+                    tr("New note"),
+                    tr("create note blank"),
+                    "NoteEditIcon",
+                    |shell, window, cx| shell.new_note(false, window, cx),
+                ),
+                recording,
+            ],
             screens: vec![
                 offer(tr("Tasks"), none(), "ListChecksIcon", |shell, _, cx| {
                     shell.show(Screen::Tasks, cx);
@@ -699,12 +758,8 @@ impl Shell {
                         window,
                         cx.listener(|this, _, window, cx| this.search(window, cx)),
                     ))
-                    .child(nav_row(
-                        row("nav-new-note", tr("New note"), "NoteEditIcon", false),
-                        Some(shortcut("N")),
-                        window,
-                        cx.listener(|this, _, window, cx| this.new_note(window, cx)),
-                    ))
+                    .child(self.render_new(window, cx))
+                    .children(self.render_recording(window, cx))
                     .child(nav_row(
                         row(
                             "nav-tasks",
@@ -802,6 +857,52 @@ impl Shell {
             )
     }
 
+    fn render_new(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let new_note = cx.listener(|this, _, window, cx| this.new_note(false, window, cx));
+        div()
+            .flex()
+            .gap(px(6.))
+            .when(self.rail, |view| view.flex_col().items_center())
+            .child(if self.rail {
+                icon_button("nav-new-note", tr("New note"), "NoteEditIcon", window)
+                    .on_click(new_note)
+            } else {
+                button("nav-new-note", tr("New note"), "NoteEditIcon", window)
+                    .flex_1()
+                    .on_click(new_note)
+            })
+            .child(
+                primary_icon_button(
+                    "nav-record",
+                    tr("Record a meeting"),
+                    "AudioWaveformIcon",
+                    window,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.record(window, cx))),
+            )
+    }
+
+    /// The meeting being recorded, which can be stopped from any screen.
+    fn render_recording(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let id = recorder(cx).read(cx).note()?.to_owned();
+        let contents = self.library.read(cx).contents();
+        let title = contents
+            .notes
+            .iter()
+            .find(|note| note.id == id)
+            .map(|note| note.title.as_str())
+            .unwrap_or_default();
+        let row = record::sidebar_row(title_or_untitled(title), self.rail, window, cx);
+        Some(row.on_click(cx.listener(move |this, _, window, cx| {
+            this.show(Screen::Notes, cx);
+            this.open_note(id.clone(), false, window, cx);
+        })))
+    }
+
     fn sidebar_button(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         icon_button(
             "toggle-sidebar",
@@ -871,7 +972,9 @@ impl Render for Shell {
             .text_size(px(13.))
             .text_color(colors.text_base)
             .on_action(cx.listener(|this, _: &Search, window, cx| this.search(window, cx)))
-            .on_action(cx.listener(|this, _: &NewNote, window, cx| this.new_note(window, cx)))
+            .on_action(cx.listener(|this, _: &NewNote, window, cx| {
+                this.new_note(false, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &Quit, window, cx| {
                 if this.may_close(window, cx) {

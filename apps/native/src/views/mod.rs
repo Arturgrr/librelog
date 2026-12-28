@@ -17,6 +17,7 @@ mod page;
 mod palette;
 mod picker;
 mod place_picker;
+mod record;
 mod saver;
 mod shell;
 mod task_list;

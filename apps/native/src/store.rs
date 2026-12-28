@@ -1,6 +1,7 @@
 mod contacts;
 mod files;
 pub mod folders;
+mod recordings;
 mod tasks;
 mod templates;
 mod transcript;
@@ -32,6 +33,9 @@ pub use folders::{
     add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
     remove_note_folder, set_folder_instructions,
 };
+pub use recordings::{
+    delete_recording, list_missing_recordings, microphones, recording, settle_recording,
+};
 pub use tasks::{
     Place, Task, TaskEdit, add_task, delete_task, move_task, remove_task_folder, set_task_done,
     update_task,
@@ -42,9 +46,7 @@ pub use templates::{
     load_templates, remove_template_folder, save_format, save_template, set_default_template,
     template_file_name, toggle_favorite,
 };
-pub use transcript::{
-    Speaker, Spoken, Transcript, Turn, delete_recording, load_transcript, recording,
-};
+pub use transcript::{Speaker, Spoken, Transcript, Turn, load_transcript};
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
 };
@@ -132,7 +134,7 @@ pub struct Store {
     runtime: Arc<Runtime>,
     db: Arc<Db>,
     files: Arc<FsSyncCore>,
-    cache: Arc<Path>,
+    profile: Arc<Path>,
 }
 
 impl Global for Store {}
@@ -157,8 +159,12 @@ impl Store {
             runtime: Arc::new(runtime),
             db: Arc::new(db.with_context(|| format!("open {}", database.display()))?),
             files: Arc::new(FsSyncCore::new(profile.to_owned())),
-            cache: profile.join("cache").into(),
+            profile: profile.into(),
         })
+    }
+
+    pub fn profile(&self) -> &Path {
+        &self.profile
     }
 
     pub fn files(&self) -> Arc<FsSyncCore> {
@@ -167,7 +173,9 @@ impl Store {
 
     /// Where the shape of a note's recording is kept, to draw it at once.
     pub fn waveform(&self, note: &str) -> PathBuf {
-        self.cache.join("audio-peaks").join(format!("{note}.json"))
+        self.profile
+            .join("cache/audio-peaks")
+            .join(format!("{note}.json"))
     }
 
     pub fn spawn<T, F>(&self, work: impl FnOnce(Arc<Db>) -> F) -> JoinHandle<T>
