@@ -106,9 +106,14 @@ msgstr ""
 msgid "{0, plural, one {# dictation} other {# dictations}}"
 msgstr ""
 
-#. placeholder {0}: summary.skipped
-#: src/settings/general/import-dictations.tsx
+#. placeholder {0}: found.skipped
+#: src/settings/general/import-vocabulary.tsx
 msgid "{0, plural, one {# doesn't fit within the Dictionary's limits.} other {# don't fit within the Dictionary's limits.}}"
+msgstr ""
+
+#. placeholder {0}: run.data
+#: src/settings/general/import-vocabulary.tsx
+msgid "{0, plural, one {# entry added to the Dictionary.} other {# entries added to the Dictionary.}}"
 msgstr ""
 
 #. placeholder {0}: preview.skipped
@@ -121,8 +126,8 @@ msgstr ""
 msgid "{0, plural, one {# found. It becomes a note of its own.} other {# found. Each becomes a note of its own.}}"
 msgstr ""
 
-#. placeholder {0}: find.data.alreadyHere
-#: src/settings/general/import-dictations.tsx
+#. placeholder {0}: found.alreadyHere
+#: src/settings/general/import-vocabulary.tsx
 msgid "{0, plural, one {# is already in the Dictionary and stays as it is.} other {# are already in the Dictionary and stay as they are.}}"
 msgstr ""
 
@@ -171,36 +176,14 @@ msgstr ""
 msgid "{0, plural, one {# note added.} other {# notes added.}}"
 msgstr ""
 
-#. placeholder {0}: tree.find((node) => node.path === tag)?.count ?? 0
-#: src/tags/dialogs.tsx
-msgid "{0, plural, one {# note changes to} other {# notes change to}}"
-msgstr ""
-
 #. placeholder {0}: group.sessionIds.length
 #: src/sidebar/toast/undo-delete-toast.tsx
 msgid "{0, plural, one {# note moved to Trash} other {# notes moved to Trash}}"
 msgstr ""
 
 #. placeholder {0}: counts.get(folder) ?? 0
-#. placeholder {0}: notes.length
 #: src/folders/index.tsx
-#: src/tags/page.tsx
 msgid "{0, plural, one {# note} other {# notes}}"
-msgstr ""
-
-#. placeholder {0}: tasks.length
-#: src/tags/page.tsx
-msgid "{0, plural, one {# open task} other {# open tasks}}"
-msgstr ""
-
-#. placeholder {0}: run.data
-#: src/settings/general/import-dictations.tsx
-msgid "{0, plural, one {# replacement added.} other {# replacements added.}}"
-msgstr ""
-
-#. placeholder {0}: find.data.found
-#: src/settings/general/import-dictations.tsx
-msgid "{0, plural, one {# replacement found.} other {# replacements found.}}"
 msgstr ""
 
 #. placeholder {0}: selected.length
@@ -367,8 +350,6 @@ msgid "{count, plural, one {# note you deleted here stays deleted. If it is in t
 msgstr ""
 
 #: src/sidebar/notes-list.tsx
-#: src/tags/dialogs.tsx
-#: src/tags/page.tsx
 msgid "{count, plural, one {# note} other {# notes}}"
 msgstr ""
 
@@ -416,11 +397,11 @@ msgstr ""
 msgid "{failedLabel} could not transcribe this recording. Trying {fallbackLabel} instead."
 msgstr ""
 
-#: src/store/zustand/ai-task/tasks.ts
+#: src/store/zustand/ai-task/executor.ts
 msgid "{failedLabel} could not write the summary. Trying {fallbackLabel} instead."
 msgstr ""
 
-#: src/store/zustand/ai-task/tasks.ts
+#: src/store/zustand/ai-task/executor.ts
 msgid "{failedLabel} could not write the title. Trying {fallbackLabel} instead."
 msgstr ""
 
@@ -513,6 +494,10 @@ msgstr ""
 
 #: src/coding-agent/terminals.ts
 msgid "{name} is waiting for you"
+msgstr ""
+
+#: src/folders/dialogs.tsx
+msgid "{notes, plural, one {# note leaves the folder and stays in Librelog.} other {# notes leave the folder and stay in Librelog.}}"
 msgstr ""
 
 #: src/meeting-float/labels.ts
@@ -659,6 +644,10 @@ msgstr ""
 msgid "{spelling} will now be written as {0}"
 msgstr ""
 
+#: src/folders/dialogs.tsx
+msgid "{subfolders, plural, one {The folder, its # subfolder and their materials are deleted.} other {The folder, its # subfolders and their materials are deleted.}}"
+msgstr ""
+
 #: src/session/components/note-input/audio-drop-target.tsx
 msgid "{supportedAudioFormats} audio"
 msgstr ""
@@ -706,16 +695,6 @@ msgstr ""
 
 #: src/sidebar/timeline/utils/index.ts
 msgid "{weeks} weeks ago"
-msgstr ""
-
-#. placeholder {0}: similar.from
-#. placeholder {1}: similar.to
-#: src/tags/dialogs.tsx
-msgid "#{0} and #{1} look like the same tag"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "#{from} is now #{to}"
 msgstr ""
 
 #: src/shortcuts/keys.tsx
@@ -893,11 +872,15 @@ msgid "a month ago"
 msgstr ""
 
 #: src/settings/notes.tsx
-msgid "A new note in the folder starts with them. Choose them when you edit a folder."
+msgid "A new note in one of these starts in the folders on the right too. Choose them when you edit a folder."
 msgstr ""
 
 #: src/settings/dictation-voice-filter.tsx
 msgid "A new version of the driver is ready. macOS asks for an administrator, and sound stops for a moment."
+msgstr ""
+
+#: src/settings/notes.tsx
+msgid "A note can be in several. Write # in it or use the row under its title. A slash makes a subfolder, as in project/checkout."
 msgstr ""
 
 #: src/stt/useStartListening.ts
@@ -938,10 +921,6 @@ msgstr ""
 
 #: src/settings/ai/stt/model-rows.tsx
 msgid "A smaller file (Q4) that transcribes faster on a CPU, with nearly the same accuracy."
-msgstr ""
-
-#: src/settings/notes.tsx
-msgid "A task shows its note's tags and is found by them. It can also have its own."
 msgstr ""
 
 #: src/settings/dictionary/index.tsx
@@ -992,7 +971,7 @@ msgstr ""
 msgid "Accept a suggestion"
 msgstr ""
 
-#: src/session/components/note-tags.tsx
+#: src/session/components/note-folders.tsx
 msgid "Accept all"
 msgstr ""
 
@@ -1060,7 +1039,7 @@ msgstr ""
 #: src/settings/mcp-servers.tsx
 #: src/settings/note-types/index.tsx
 #: src/sidebar/toast/registry.tsx
-#: src/tasks/index.tsx
+#: src/tasks/add-form.tsx
 msgid "Add"
 msgstr ""
 
@@ -1089,10 +1068,6 @@ msgstr ""
 msgid "Add {term}"
 msgstr ""
 
-#: src/session/components/note-tags.tsx
-msgid "Add #{tag}"
-msgstr ""
-
 #: src/session/components/note-input/transcript/highlights.tsx
 msgid "Add a comment (optional)"
 msgstr ""
@@ -1117,11 +1092,7 @@ msgstr ""
 msgid "Add a subtype"
 msgstr ""
 
-#: src/settings/servers/agent-scope.tsx
-msgid "Add a tag…"
-msgstr ""
-
-#: src/tasks/index.tsx
+#: src/tasks/add-form.tsx
 msgid "Add a task for today..."
 msgstr ""
 
@@ -1195,6 +1166,10 @@ msgstr ""
 
 #: src/folders/index.tsx
 msgid "Add file"
+msgstr ""
+
+#: src/folders/picker.tsx
+msgid "Add folder"
 msgstr ""
 
 #: src/i18n/component-labels.tsx
@@ -1289,17 +1264,8 @@ msgstr ""
 msgid "Add subtype"
 msgstr ""
 
-#: src/settings/notes.tsx
-#: src/settings/search-index.ts
-msgid "Add suggested tags by itself"
-msgstr ""
-
 #: src/edit/tab-content.tsx
 msgid "Add summary"
-msgstr ""
-
-#: src/tags/tag-picker.tsx
-msgid "Add tag"
 msgstr ""
 
 #: src/settings/dictation-paste-last.tsx
@@ -1360,16 +1326,16 @@ msgstr "Zilankhulo zina zoyankhulidwa"
 msgid "Adds a line at the end of each dictation, such as \"— sent by voice\". Edits of selected text don't get it."
 msgstr ""
 
-#: src/settings/general/import-dictations.tsx
+#: src/settings/general/import-vocabulary.tsx
 msgid "Adds the ones in System Settings → Keyboard to the replacements of your Dictionary. When you dictate the shortcut, its phrase is written."
 msgstr ""
 
 #: src/settings/general/import-dictations.tsx
-msgid "Adds the text of your dictations to the dictation history, without their audio. Select your history in VoiceInk, export it, and choose the CSV file here."
+msgid "Adds the text of your dictations to the dictation history, without their audio. Librelog only reads the files these apps keep on this computer. VoiceInk can also export its history as a CSV file."
 msgstr ""
 
-#: src/settings/general/import-dictations.tsx
-msgid "Adds the text of your dictations to the dictation history, without their audio. Wispr Flow and Superwhisper are read from this computer. For VoiceInk, select your history there, export it, and choose the CSV file here."
+#: src/settings/general/import-vocabulary.tsx
+msgid "Adds the words you taught another dictation app, its replacements and its snippets to your Dictionary. What is already there stays as it is."
 msgstr ""
 
 #: src/settings/general/sample-meetings.tsx
@@ -1453,11 +1419,7 @@ msgid "After the meeting summary is ready"
 msgstr ""
 
 #: src/settings/notes.tsx
-msgid "After the summary of a meeting in no folder, ask your Intelligence model which of your folders fits it, and offer to move it there."
-msgstr ""
-
-#: src/settings/notes.tsx
-msgid "After the summary, your Intelligence model picks tags that fit. You accept or dismiss each one."
+msgid "After the summary, your Intelligence model picks folders that fit. You accept or dismiss each one."
 msgstr ""
 
 #: src/settings/ai/stt/compare.tsx
@@ -1513,11 +1475,11 @@ msgstr ""
 msgid "AI and machine learning"
 msgstr ""
 
-#: src/store/zustand/ai-task/tasks.ts
+#: src/store/zustand/ai-task/executor.ts
 msgid "AI generation did not return any text."
 msgstr ""
 
-#: src/store/zustand/ai-task/tasks.ts
+#: src/store/zustand/ai-task/executor.ts
 msgid "AI generation exceeded the safe output limit."
 msgstr ""
 
@@ -1554,6 +1516,7 @@ msgstr ""
 #: src/settings/ai/stt/index.tsx
 #: src/settings/servers/agent-scope.tsx
 #: src/shortcuts/page.tsx
+#: src/sidebar/note-filter-menu.tsx
 msgid "All"
 msgstr ""
 
@@ -1686,8 +1649,8 @@ msgstr ""
 msgid "Also gives the model the title and visible text of the window you type in, for suggestions closer to the subject. Not read in web browsers."
 msgstr ""
 
-#: src/session/components/folder-picker.tsx
-msgid "Also keep in {path}"
+#: src/folders/edit-dialog.tsx
+msgid "Also in"
 msgstr ""
 
 #: src/settings/dictionary/meeting-suggestions.tsx
@@ -1703,7 +1666,7 @@ msgid "Also remove"
 msgstr ""
 
 #: src/settings/servers/agent-scope.tsx
-msgid "Also rename them, move them between folders and propose items in a live meeting. Only in the folders and tags above. Every change is in the history, and changes to notes can be undone."
+msgid "Also rename them, move them between folders and propose items in a live meeting. Only in the folders above. Every change is in the history, and changes to notes can be undone."
 msgstr ""
 
 #: src/dictation/history/settings.tsx
@@ -1758,10 +1721,6 @@ msgstr ""
 
 #: src/dictation/changes.ts
 msgid "and {more} more"
-msgstr ""
-
-#: src/tags/page.tsx
-msgid "And also"
 msgstr ""
 
 #: src/capture/backdrop/panel.tsx
@@ -1853,10 +1812,6 @@ msgstr ""
 
 #: src/settings/ai/llm/antigravity.tsx
 msgid "Antigravity is installed but not signed in. Run <0>agy login</0> in a terminal and sign in with the Google account that has your plan."
-msgstr ""
-
-#: src/sidebar/note-filter-menu.tsx
-msgid "Any"
 msgstr ""
 
 #: src/settings/dictation-modes.tsx
@@ -2054,8 +2009,8 @@ msgstr ""
 msgid "Ask \"Hey {assistantName}\" a question from any app, such as \"Hey {assistantName}, what does this error mean?\", and your AI model answers in a floating panel instead of typing. The selected text, and the clipboard when you let cleanup read it, are sent with the question."
 msgstr ""
 
-#: src/tags/page.tsx
-msgid "Ask about the tag"
+#: src/folders/index.tsx
+msgid "Ask about the folder"
 msgstr ""
 
 #: src/chat/components/input/index.tsx
@@ -2730,7 +2685,7 @@ msgstr ""
 #: src/settings/dictionary/index.tsx
 #: src/settings/dictionary/replacements.tsx
 #: src/settings/general/import-apps-dialog.tsx
-#: src/settings/general/import-dictations.tsx
+#: src/settings/general/import-dialog.tsx
 #: src/settings/general/known-voices.tsx
 #: src/settings/general/portable-copy.tsx
 #: src/settings/general/roll-back.tsx
@@ -2745,7 +2700,6 @@ msgstr ""
 #: src/shortcuts/row.tsx
 #: src/sidebar/folder-name-dialog.tsx
 #: src/stt/forgot-to-record.ts
-#: src/tags/dialogs.tsx
 #: src/tasks/task-row.tsx
 #: src/templates/auto-format-examples-dialog.tsx
 msgid "Cancel"
@@ -2871,7 +2825,7 @@ msgstr ""
 msgid "Captures"
 msgstr ""
 
-#: src/tags/page.tsx
+#: src/folders/index.tsx
 msgid "Captures and dictations"
 msgstr ""
 
@@ -3175,6 +3129,10 @@ msgstr ""
 msgid "Choose a folder for captures"
 msgstr ""
 
+#: src/tasks/place-picker.tsx
+msgid "Choose a folder or a note"
+msgstr ""
+
 #: src/settings/ai/llm/in-use.tsx
 msgid "Choose a language model for summaries and chat."
 msgstr ""
@@ -3221,11 +3179,6 @@ msgstr ""
 
 #: src/settings/automations/index.tsx
 msgid "Choose a starter from the sidebar, or create a workflow and add steps like Zapier."
-msgstr ""
-
-#: src/settings/automations/workflow-builder.tsx
-#: src/tags/dialogs.tsx
-msgid "Choose a tag"
 msgstr ""
 
 #: src/settings/automations/workflow-builder.tsx
@@ -3534,10 +3487,6 @@ msgstr ""
 msgid "Clear dictation history?"
 msgstr ""
 
-#: src/sidebar/notes-list.tsx
-msgid "Clear filter"
-msgstr ""
-
 #: src/settings/ai/shared/settings-shell.tsx
 msgid "Clear filters"
 msgstr ""
@@ -3754,10 +3703,6 @@ msgstr ""
 
 #: src/main/folder-tree.tsx
 msgid "Collapse {name}"
-msgstr ""
-
-#: src/tags/tag-tree.tsx
-msgid "Collapse {path}"
 msgstr ""
 
 #: src/settings/automations/markdown-export-options.tsx
@@ -4210,13 +4155,12 @@ msgstr ""
 msgid "Could not capture the screen: {rest}"
 msgstr ""
 
-#: src/i18n/external-messages.ts
-msgid "Could not change the macOS screenshot shortcuts: {reason}"
+#: src/session/components/note-folders.tsx
+msgid "Could not change the folder."
 msgstr ""
 
-#: src/session/components/note-tags.tsx
-#: src/tags/dialogs.tsx
-msgid "Could not change the tag."
+#: src/i18n/external-messages.ts
+msgid "Could not change the macOS screenshot shortcuts: {reason}"
 msgstr ""
 
 #: src/session/components/outer-header/overflow/sensitive-note.tsx
@@ -4284,6 +4228,10 @@ msgstr ""
 msgid "Could not create \"{nextName}\"."
 msgstr ""
 
+#: src/folders/picker.tsx
+msgid "Could not create the folder."
+msgstr ""
+
 #: src/dictation/history/detail.tsx
 msgid "Could not create the note."
 msgstr ""
@@ -4306,6 +4254,10 @@ msgstr ""
 
 #: src/sidebar/dictations.tsx
 msgid "Could not delete the dictation. Please try again."
+msgstr ""
+
+#: src/folders/dialogs.tsx
+msgid "Could not delete the folder."
 msgstr ""
 
 #: src/settings/search-by-meaning.tsx
@@ -4354,6 +4306,10 @@ msgstr ""
 msgid "Could not insert text. Copy your last dictation from Settings > Dictation."
 msgstr ""
 
+#: src/folders/dialogs.tsx
+msgid "Could not join the folders."
+msgstr ""
+
 #: src/i18n/external-messages.ts
 msgid "Could not keep the macOS shortcut settings: {rest}"
 msgstr ""
@@ -4380,8 +4336,16 @@ msgstr ""
 msgid "Could not make the GIF, so the recording was kept as a movie at {path}: {reason}"
 msgstr ""
 
+#: src/folders/dialog-state.ts
+msgid "Could not move the folder."
+msgstr ""
+
 #: src/main/folder-tree.tsx
 msgid "Could not move the note."
+msgstr ""
+
+#: src/tasks/task-row.tsx
+msgid "Could not move the task."
 msgstr ""
 
 #: src/capture/screen.tsx
@@ -4407,6 +4371,10 @@ msgstr ""
 
 #: src/i18n/external-messages.ts
 msgid "Could not preserve the clipboard. Copy your last dictation from Settings > Dictation."
+msgstr ""
+
+#: src/editor-bridge/hashtag-config.ts
+msgid "Could not put the note in the folder."
 msgstr ""
 
 #: src/i18n/external-messages.ts
@@ -4515,7 +4483,7 @@ msgstr ""
 msgid "Could not save the spreadsheet."
 msgstr ""
 
-#: src/tasks/index.tsx
+#: src/tasks/add-form.tsx
 #: src/tasks/task-row.tsx
 msgid "Could not save the task."
 msgstr ""
@@ -4689,20 +4657,16 @@ msgstr ""
 msgid "CPU"
 msgstr ""
 
-#: src/main/folder-tree.tsx
+#: src/folders/dialogs.tsx
 msgid "Create"
-msgstr ""
-
-#: src/session/components/folder-picker.tsx
-msgid "Create \"{folderName}\""
 msgstr ""
 
 #: src/note-types/picker.tsx
 msgid "Create \"{name}\""
 msgstr ""
 
-#: src/tags/tag-picker.tsx
-msgid "Create #{tag}"
+#: src/folders/picker.tsx
+msgid "Create “{typed}”"
 msgstr ""
 
 #: src/session/components/note-input/create-brief-suggestion.tsx
@@ -4782,6 +4746,10 @@ msgstr ""
 
 #: src/settings/search-index.ts
 msgid "csv excel sheets export meetings tasks dictations"
+msgstr ""
+
+#: src/settings/general/import-dictations.tsx
+msgid "CSV file from VoiceInk…"
 msgstr ""
 
 #: src/settings/dictation-send.tsx
@@ -4952,6 +4920,11 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
+#. placeholder {0}: folderDisplayName(path)
+#: src/folders/dialogs.tsx
+msgid "Delete “{0}”?"
+msgstr ""
+
 #: src/session/trash-screen.tsx
 msgid "Delete \"{title}\" forever?"
 msgstr ""
@@ -4977,10 +4950,6 @@ msgstr ""
 
 #: src/settings/ai/llm/builtin.tsx
 msgid "Delete {name}?"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "Delete {path}"
 msgstr ""
 
 #: src/settings/assistant.tsx
@@ -5011,7 +4980,7 @@ msgstr ""
 msgid "Delete everything"
 msgstr ""
 
-#: src/folders/delete-dialog.tsx
+#: src/folders/dialogs.tsx
 #: src/folders/index.tsx
 msgid "Delete folder"
 msgstr ""
@@ -5059,15 +5028,6 @@ msgstr ""
 msgid "Delete subtype \"{0}\"?"
 msgstr ""
 
-#: src/tags/dialogs.tsx
-#: src/tags/page.tsx
-msgid "Delete tag"
-msgstr ""
-
-#: src/tags/tag-tree.tsx
-msgid "Delete tag…"
-msgstr ""
-
 #: src/tasks/task-row.tsx
 msgid "Delete task"
 msgstr ""
@@ -5078,10 +5038,6 @@ msgstr ""
 
 #: src/settings/search-by-meaning.tsx
 msgid "Delete the search by meaning model and index"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "Delete the tag #{tag}?"
 msgstr ""
 
 #: src/capture/screen.tsx
@@ -5105,6 +5061,7 @@ msgstr ""
 msgid "Delete zoom"
 msgstr ""
 
+#: src/main/folder-tree.tsx
 #: src/settings/general/storage/disk-usage.tsx
 msgid "Delete…"
 msgstr ""
@@ -5244,6 +5201,7 @@ msgstr ""
 msgid "Dictating in {name}."
 msgstr ""
 
+#: src/folders/filed-items.tsx
 #: src/onboarding/index.tsx
 #: src/settings/ai/stt/index.tsx
 #: src/settings/dictation.tsx
@@ -5253,7 +5211,6 @@ msgstr ""
 #: src/setup/card.tsx
 #: src/shortcuts/registry.ts
 #: src/sidebar/settings-nav-groups.ts
-#: src/tags/page.tsx
 msgid "Dictation"
 msgstr ""
 
@@ -5521,21 +5478,16 @@ msgstr ""
 #: src/settings/recovery.tsx
 #: src/setup/card.tsx
 #: src/shared/ui/page.tsx
-#: src/tags/dialogs.tsx
 msgid "Dismiss"
+msgstr ""
+
+#: src/session/components/note-folders.tsx
+msgid "Dismiss {path}"
 msgstr ""
 
 #: src/settings/dictionary/meeting-suggestions.tsx
 #: src/settings/dictionary/replacements.tsx
 msgid "Dismiss {term}"
-msgstr ""
-
-#: src/session/components/note-tags.tsx
-msgid "Dismiss #{tag}"
-msgstr ""
-
-#: src/session/components/folder-suggestion.tsx
-msgid "Dismiss the suggested folder"
 msgstr ""
 
 #: src/i18n/component-labels.tsx
@@ -5777,10 +5729,6 @@ msgstr ""
 msgid "Drafting event…"
 msgstr ""
 
-#: src/tags/dialogs.tsx
-msgid "Drag a tag onto another to make it a subtag."
-msgstr ""
-
 #: src/folders/index.tsx
 msgid "Drag notes to it in the sidebar, or create one here."
 msgstr ""
@@ -5821,6 +5769,10 @@ msgstr ""
 
 #: src/stt/window-recording-drop.tsx
 msgid "Drop audio or video outside a note to transcribe it as a new note"
+msgstr ""
+
+#: src/main/folder-tree.tsx
+msgid "Drop here for the top level"
 msgstr ""
 
 #: src/session/components/note-input/audio-drop-target.tsx
@@ -6184,7 +6136,6 @@ msgid "Enter a valid date and time"
 msgstr ""
 
 #: src/folders/edit-dialog.tsx
-#: src/session/components/folder-picker.tsx
 #: src/sidebar/folder-name-dialog.tsx
 msgid "Enter a valid folder name."
 msgstr ""
@@ -6286,7 +6237,7 @@ msgid "Every line of this note's transcript is removed. The recording stays, so 
 msgstr ""
 
 #: src/folders/edit-dialog.tsx
-msgid "Every new note in the folder starts with them."
+msgid "Every new note in the folder starts in these too."
 msgstr ""
 
 #: src/session/trash-screen.tsx
@@ -6361,10 +6312,6 @@ msgstr ""
 msgid "Expand {name}"
 msgstr ""
 
-#: src/tags/tag-tree.tsx
-msgid "Expand {path}"
-msgstr ""
-
 #: src/settings/automations/index.tsx
 msgid "Expected output"
 msgstr ""
@@ -6386,6 +6333,10 @@ msgstr ""
 msgid "Experimental. Every 10 seconds, takes a picture of the window in front and reads its text, so you can find it later. Both stay on this computer and are never synced. Locked screens, password managers and private windows are left out."
 msgstr ""
 
+#: src/settings/dictation.tsx
+msgid "Experimental. In Google Docs, Word on the web, Zoho Writer and ONLYOFFICE, types the preview's words as you speak and corrects them until the finished text replaces them. If you type or click meanwhile, it stops and adds only what is missing."
+msgstr ""
+
 #: src/settings/annotate.tsx
 msgid "Experimental. Record your screen while you draw on it, click, point and talk, then paste the result into a coding agent such as Claude Code: numbered key frames with your marks and clicks, and what you said at each one."
 msgstr ""
@@ -6396,10 +6347,6 @@ msgstr ""
 
 #: src/settings/ai/stt/run-options.tsx
 msgid "Experimental. Times the downloaded models on your latest dictation and suggests the one that keeps up on this computer."
-msgstr ""
-
-#: src/settings/dictation.tsx
-msgid "Experimental. Types the preview's words as you speak and corrects them until the finished text replaces them. If you type or click meanwhile, it stops and adds only what is missing."
 msgstr ""
 
 #: src/capture/video/export-panel.tsx
@@ -6614,6 +6561,14 @@ msgstr ""
 msgid "Finalizing transcript..."
 msgstr ""
 
+#: src/folders/picker.tsx
+msgid "Find a folder..."
+msgstr ""
+
+#: src/tasks/place-picker.tsx
+msgid "Find a note..."
+msgstr ""
+
 #: src/screen-history/screen.tsx
 msgid "Find anything you saw on screen"
 msgstr ""
@@ -6626,8 +6581,8 @@ msgstr ""
 msgid "Find meetings by what they were about, even without the exact words, in the search bar, the chat, the CLI and MCP. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
 msgstr ""
 
-#: src/tags/tag-picker.tsx
-msgid "Find or create a tag..."
+#: src/folders/picker.tsx
+msgid "Find or create a folder..."
 msgstr ""
 
 #: src/screen-history/screen.tsx
@@ -6772,10 +6727,11 @@ msgstr ""
 msgid "focus switch app paste"
 msgstr ""
 
-#: src/settings/appearance/sidebar-item-fields.tsx
+#: src/folders/picker.tsx
 #: src/settings/capture.tsx
 #: src/sidebar/note-filter-menu.tsx
 #: src/tasks/index.tsx
+#: src/tasks/place-picker.tsx
 msgid "Folder"
 msgstr ""
 
@@ -6791,10 +6747,6 @@ msgstr ""
 msgid "Folder context"
 msgstr ""
 
-#: src/settings/search-index.ts
-msgid "folder file organize summary AI move"
-msgstr ""
-
 #: src/settings/automations/workflow-builder.tsx
 msgid "Folder for the digest"
 msgstr ""
@@ -6804,16 +6756,28 @@ msgstr ""
 msgid "Folder name"
 msgstr ""
 
+#: src/tasks/place-picker.tsx
+msgid "Folder or note"
+msgstr ""
+
 #: src/sidebar/notes-list.tsx
 msgid "Folder overview"
 msgstr ""
 
-#: src/folders/edit-dialog.tsx
-msgid "Folder tags"
+#: src/settings/search-index.ts
+msgid "folder tag automatic accept"
 msgstr ""
 
-#: src/session/components/folder-picker.tsx
-msgid "Folder: {currentPath}"
+#: src/settings/search-index.ts
+msgid "folder tag create"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "folder tag label organize move ai"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "folder tag screenshot dictation"
 msgstr ""
 
 #: src/settings/general/import-apps.tsx
@@ -6821,23 +6785,44 @@ msgid "Folder…"
 msgstr ""
 
 #: src/chat/scope/scope-bar.tsx
+#: src/folders/picker.tsx
 #: src/main/folder-tree.tsx
+#: src/session/components/note-folders.tsx
+#: src/settings/appearance/sidebar-item-fields.tsx
 #: src/settings/general/storage/backup-counts.tsx
 #: src/settings/notes.tsx
+#: src/settings/servers/agent-scope.tsx
 #: src/shared/open-note-dialog.tsx
+#: src/tasks/index.tsx
 msgid "Folders"
 msgstr ""
 
 #: src/settings/notes.tsx
-#: src/settings/servers/agent-scope.tsx
-msgid "Folders and tags"
+msgid "Folders of each note"
+msgstr ""
+
+#: src/capture/screen.tsx
+msgid "Folders of the capture"
+msgstr ""
+
+#: src/dictation/history/detail.tsx
+msgid "Folders of the dictation"
+msgstr ""
+
+#: src/settings/notes.tsx
+#: src/settings/search-index.ts
+msgid "Folders on captures and dictations"
+msgstr ""
+
+#: src/templates/template-form.tsx
+msgid "Folders that use this template"
 msgstr ""
 
 #: src/settings/servers/agent-scope.tsx
 msgid "Folders, with their subfolders"
 msgstr ""
 
-#. placeholder {0}: access.folders.join(", ")
+#. placeholder {0}: folders.join(", ")
 #: src/settings/servers/agent-scope.tsx
 msgid "Folders: {0}"
 msgstr ""
@@ -7020,7 +7005,7 @@ msgid "From the providers you set up in Intelligence. On a local server, choose 
 msgstr ""
 
 #: src/settings/notes.tsx
-msgid "From the recording to the summary, tags and tasks."
+msgid "From the recording to the summary, folders and tasks."
 msgstr ""
 
 #: src/settings/capture.tsx
@@ -7635,7 +7620,7 @@ msgstr ""
 msgid "Import {0}"
 msgstr ""
 
-#: src/settings/general/import-dictations.tsx
+#: src/settings/general/import-dialog.tsx
 msgid "Import {count}"
 msgstr ""
 
@@ -7656,6 +7641,11 @@ msgstr ""
 msgid "Import finished"
 msgstr ""
 
+#. placeholder {0}: found?.source ?? ""
+#: src/settings/general/import-vocabulary.tsx
+msgid "Import from {0}"
+msgstr ""
+
 #: src/settings/general/import-recordings.tsx
 msgid "Import from a link"
 msgstr ""
@@ -7667,6 +7657,10 @@ msgstr ""
 #: src/settings/general/import-apps.tsx
 #: src/settings/search-index.ts
 msgid "Import from other apps"
+msgstr ""
+
+#: src/settings/general/import-dialog.tsx
+msgid "Import from…"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -7702,17 +7696,17 @@ msgstr ""
 msgid "Import template…"
 msgstr ""
 
-#: src/settings/general/import-dictations.tsx
-msgid "Import text replacements"
+#: src/settings/search-index.ts
+msgid "import vocabulary dictionary snippets wispr flow superwhisper voiceink handy openwhispr migrate"
 msgstr ""
 
 #: src/settings/search-index.ts
-msgid "import wispr flow superwhisper voiceink history csv migrate"
+msgid "import wispr flow superwhisper voiceink handy openwhispr history csv migrate"
 msgstr ""
 
 #: src/settings/dictionary/files.tsx
 #: src/settings/general/import-apps.tsx
-#: src/settings/general/import-dictations.tsx
+#: src/settings/general/import-vocabulary.tsx
 msgid "Import…"
 msgstr ""
 
@@ -7782,6 +7776,14 @@ msgstr ""
 #: src/settings/dictation-insertion.tsx
 #: src/settings/dictation-send.tsx
 msgid "In every app"
+msgstr ""
+
+#: src/sidebar/note-filter-menu.tsx
+msgid "In folders"
+msgstr ""
+
+#: src/settings/labs/experiments.ts
+msgid "In Google Docs, Word on the web, Zoho Writer and ONLYOFFICE, types the words while you speak and corrects them at the end. Turns on the live preview too."
 msgstr ""
 
 #: src/settings/annotate.tsx
@@ -7940,10 +7942,6 @@ msgstr ""
 msgid "Inserted"
 msgstr ""
 
-#: src/tags/dialogs.tsx
-msgid "Inside"
-msgstr ""
-
 #: src/main/nav.ts
 msgid "Insights"
 msgstr ""
@@ -8035,10 +8033,6 @@ msgstr ""
 msgid "Invited, but didn't speak and wasn't mentioned"
 msgstr ""
 
-#: src/tags/dialogs.tsx
-msgid "It becomes"
-msgstr ""
-
 #: src/onboarding/dictation.tsx
 msgid "It can be different from the one for notes."
 msgstr ""
@@ -8095,8 +8089,12 @@ msgstr ""
 msgid "Its full text is on the clipboard. Paste it over the shortened body."
 msgstr ""
 
+#: src/folders/dialogs.tsx
+msgid "Its subfolders and everything in them go along."
+msgstr ""
+
 #: src/settings/automations/workflow-builder.tsx
-msgid "Its subtags count too. Runs once per note, when the note gets the tag."
+msgid "Its subfolders count too. Runs once per note, when the note goes in."
 msgstr ""
 
 #: src/settings/note-types/index.tsx
@@ -8120,25 +8118,17 @@ msgstr ""
 msgid "Job Title"
 msgstr ""
 
-#: src/tags/dialogs.tsx
-msgctxt "tags"
+#: src/folders/dialogs.tsx
+msgctxt "folders"
 msgid "Join"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "Join #{tag} with another tag"
 msgstr ""
 
 #: src/onboarding/final.tsx
 msgid "Join our community and stay updated:"
 msgstr ""
 
-#: src/tags/page.tsx
-msgid "Join with another"
-msgstr ""
-
-#: src/tags/tag-tree.tsx
-msgid "Join with another…"
+#: src/folders/dialogs.tsx
+msgid "Join the two? Notes, tasks, materials and subfolders of “{from}” go to it."
 msgstr ""
 
 #: src/sidebar/timeline/date-rail.tsx
@@ -8964,10 +8954,6 @@ msgstr ""
 msgid "Linux doesn't let apps leave their windows out of screen sharing, so Librelog's windows stay visible to others there."
 msgstr ""
 
-#: src/sidebar/notes-list.tsx
-msgid "List"
-msgstr ""
-
 #: src/chat/components/body/empty.tsx
 msgid "List action items so far."
 msgstr ""
@@ -9114,11 +9100,11 @@ msgid "Live transcription won't include {omittedLanguageNames}. Audio is still b
 msgstr ""
 
 #: src/settings/search-index.ts
-msgid "live typing type as you speak canvas browser google mac"
+msgid "live typing type as you speak canvas browser google docs word zoho onlyoffice mac"
 msgstr ""
 
 #: src/settings/search-index.ts
-msgid "live typing type as you speak wayland linux gtk"
+msgid "live typing type as you speak wayland x11 linux gtk google docs word"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -9897,6 +9883,11 @@ msgstr ""
 msgid "Mouse {button}"
 msgstr ""
 
+#. placeholder {0}: folderDisplayName(path)
+#: src/folders/dialogs.tsx
+msgid "Move “{0}” to"
+msgstr ""
+
 #: src/settings/general/microphone-priority.tsx
 msgid "Move {device} down"
 msgstr ""
@@ -9917,6 +9908,10 @@ msgstr ""
 msgid "Move down"
 msgstr ""
 
+#: src/folders/index.tsx
+msgid "Move folder"
+msgstr ""
+
 #: src/settings/capture.tsx
 msgid "Move it, resize it or type its size, then press Return. When this is off, letting go of the mouse takes the screenshot."
 msgstr ""
@@ -9925,12 +9920,12 @@ msgstr ""
 msgid "Move the note to a folder"
 msgstr ""
 
-#: src/session/components/folder-suggestion.tsx
-msgid "Move to {name}"
-msgstr ""
-
 #: src/sidebar/timeline/index.tsx
 msgid "Move to Trash"
+msgstr ""
+
+#: src/main/folder-tree.tsx
+msgid "Move to…"
 msgstr ""
 
 #: src/templates/sections-editor.tsx
@@ -10018,7 +10013,6 @@ msgstr ""
 #: src/settings/dictation-scripts.tsx
 #: src/settings/mcp-servers.tsx
 #: src/shared/note-details-form.tsx
-#: src/tags/dialogs.tsx
 msgid "Name"
 msgstr ""
 
@@ -10115,12 +10109,13 @@ msgstr ""
 msgid "New dictations are not saved. Dictations already saved stay until you delete them."
 msgstr ""
 
+#: src/folders/dialogs.tsx
 #: src/main/folder-tree.tsx
 msgid "New folder"
 msgstr ""
 
-#. placeholder {0}: folderDisplayName(creating.parent)
-#: src/main/folder-tree.tsx
+#. placeholder {0}: folderDisplayName(parent)
+#: src/folders/dialogs.tsx
 msgid "New folder in {0}"
 msgstr ""
 
@@ -10157,12 +10152,20 @@ msgstr ""
 msgid "New recording"
 msgstr ""
 
+#: src/settings/general/import-vocabulary.tsx
+msgid "New replacements"
+msgstr ""
+
 #: src/settings/dictionary/files.tsx
 msgid "New replacements: {added}. Changed replacements: {updated}."
 msgstr ""
 
 #: src/shortcuts/row.tsx
 msgid "New shortcut for {title}"
+msgstr ""
+
+#: src/folders/index.tsx
+msgid "New subfolder"
 msgstr ""
 
 #: src/main/folder-tree.tsx
@@ -10177,7 +10180,7 @@ msgstr ""
 msgid "New tab"
 msgstr ""
 
-#: src/tasks/index.tsx
+#: src/tasks/add-form.tsx
 msgid "New task"
 msgstr ""
 
@@ -10205,6 +10208,10 @@ msgstr ""
 
 #: src/settings/note-types/index.tsx
 msgid "New type name"
+msgstr ""
+
+#: src/settings/general/import-vocabulary.tsx
+msgid "New words"
 msgstr ""
 
 #: src/contacts/related-notes.tsx
@@ -10301,8 +10308,8 @@ msgstr ""
 msgid "No automations yet"
 msgstr ""
 
-#: src/tags/page.tsx
-msgid "No capture or dictation with this tag"
+#: src/folders/filed-items.tsx
+msgid "No capture or dictation in this folder"
 msgstr ""
 
 #: src/sidebar/captures.tsx
@@ -10365,15 +10372,19 @@ msgstr ""
 msgid "No folder"
 msgstr ""
 
+#: src/tasks/place-picker.tsx
+msgid "No folder or note"
+msgstr ""
+
 #: src/settings/automations/starter-config.tsx
 msgid "No folder selected yet."
 msgstr ""
 
-#: src/session/components/folder-picker.tsx
-msgid "No folders found."
+#: src/folders/picker.tsx
+msgid "No folder with this name."
 msgstr ""
 
-#: src/session/components/folder-picker.tsx
+#: src/folders/picker.tsx
 msgid "No folders yet."
 msgstr ""
 
@@ -10486,12 +10497,16 @@ msgstr ""
 msgid "No note"
 msgstr ""
 
+#: src/folders/dialogs.tsx
+msgid "No note is deleted."
+msgstr ""
+
 #: src/settings/note-types/index.tsx
 msgid "No note types yet"
 msgstr ""
 
-#: src/tags/page.tsx
-msgid "No note with this tag"
+#: src/tasks/place-picker.tsx
+msgid "No note with this name."
 msgstr ""
 
 #: src/sidebar/notes-list.tsx
@@ -10502,12 +10517,12 @@ msgstr ""
 msgid "No notes yet."
 msgstr ""
 
-#: src/folders/index.tsx
-msgid "No open task in this folder."
+#: src/tasks/index.tsx
+msgid "No open task in these folders"
 msgstr ""
 
-#: src/tags/page.tsx
-msgid "No open task with this tag"
+#: src/folders/index.tsx
+msgid "No open task in this folder."
 msgstr ""
 
 #: src/tasks/index.tsx
@@ -10615,16 +10630,6 @@ msgstr ""
 msgid "No supported browser was found. Open one once, then turn this off and on again."
 msgstr ""
 
-#: src/sidebar/timeline/utils/index.ts
-#: src/tasks/index.tsx
-msgid "No tag"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-#: src/tags/tag-tree.tsx
-msgid "No tag with this name."
-msgstr ""
-
 #: src/templates/template-sidebar.tsx
 msgid "No templates found"
 msgstr ""
@@ -10703,10 +10708,6 @@ msgstr ""
 #: src/settings/dictation-cleanup-prompts.tsx
 msgctxt "cleanup prompt"
 msgid "None"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "None, it stays at the top"
 msgstr ""
 
 #: src/settings/dictionary/strength.tsx
@@ -10860,6 +10861,7 @@ msgstr ""
 #: src/session/components/live-agent-items.tsx
 #: src/settings/general/import-apps-dialog.tsx
 #: src/tasks/index.tsx
+#: src/tasks/place-picker.tsx
 msgid "Note"
 msgstr ""
 
@@ -10869,10 +10871,6 @@ msgstr ""
 
 #: src/main/folder-tree.tsx
 msgid "Note moved to {path}"
-msgstr ""
-
-#: src/session/components/note-tags.tsx
-msgid "Note tags"
 msgstr ""
 
 #: src/folders/edit-dialog.tsx
@@ -10906,7 +10904,6 @@ msgstr ""
 #: src/settings/general/index.tsx
 #: src/settings/general/storage/backup-counts.tsx
 #: src/sidebar/notes-list.tsx
-#: src/tags/page.tsx
 msgid "Notes"
 msgstr ""
 
@@ -10936,13 +10933,12 @@ msgstr ""
 msgid "Notes of this type, whatever their subtype."
 msgstr ""
 
-#. js-lingui-explicit-id
-#: src/folders/delete-dialog.tsx
-msgid "Notes stay in All notes. Materials in this folder will be deleted."
-msgstr ""
-
 #: src/session/components/backlinks.tsx
 msgid "Notes that link here"
+msgstr ""
+
+#: src/settings/notes.tsx
+msgid "Notes that start in other folders"
 msgstr ""
 
 #: src/settings/note-types/index.tsx
@@ -11333,7 +11329,6 @@ msgstr ""
 #: src/main/folder-tree.tsx
 #: src/session/components/note-input/meeting-captures.tsx
 #: src/stt/detect-events.ts
-#: src/tags/tag-tree.tsx
 msgid "Open"
 msgstr ""
 
@@ -11355,6 +11350,10 @@ msgstr ""
 
 #: src/dictation/voice-commands.ts
 msgid "Open {app}?"
+msgstr ""
+
+#: src/folders/pill.tsx
+msgid "Open {path}"
 msgstr ""
 
 #: src/chat/components/body/empty.tsx
@@ -11602,12 +11601,6 @@ msgstr ""
 
 #: src/contacts/organization-details.tsx
 msgid "Organization name"
-msgstr ""
-
-#: src/settings/notes.tsx
-#: src/sidebar/note-filter-menu.tsx
-#: src/tags/dialogs.tsx
-msgid "Organize tags"
 msgstr ""
 
 #: src/capture/backdrop/panel.tsx
@@ -12425,8 +12418,16 @@ msgstr ""
 msgid "Purple"
 msgstr ""
 
+#: src/session/components/note-folders.tsx
+msgid "Put in {path}"
+msgstr ""
+
 #: src/settings/general/import-apps-dialog.tsx
 msgid "Put them in"
+msgstr ""
+
+#: src/settings/notes.tsx
+msgid "Put them in folders too, so a folder gathers everything about a subject."
 msgstr ""
 
 #: src/settings/dictation-writing.tsx
@@ -12435,6 +12436,10 @@ msgstr ""
 
 #: src/settings/dictation-insertion.tsx
 msgid "Puts the dictation on the clipboard and presses these keys in every app, then puts back what was on the clipboard."
+msgstr ""
+
+#: src/editor-bridge/hashtag-config.ts
+msgid "Puts the note in the folder. Use / for a subfolder, like project/checkout."
 msgstr ""
 
 #: src/chat/components/message/tool/search-meetings.tsx
@@ -13074,10 +13079,6 @@ msgstr ""
 msgid "Remove {term}"
 msgstr ""
 
-#: src/tags/tag.tsx
-msgid "Remove #{tag}"
-msgstr ""
-
 #: src/templates/template-form.tsx
 msgid "Remove as default"
 msgstr ""
@@ -13103,7 +13104,7 @@ msgstr ""
 msgid "Remove example {0}"
 msgstr ""
 
-#: src/session/components/folder-picker.tsx
+#: src/folders/pill.tsx
 msgid "Remove from {path}"
 msgstr ""
 
@@ -13170,33 +13171,29 @@ msgstr ""
 msgid "Removes hesitations and fixes punctuation."
 msgstr ""
 
+#: src/folders/dialogs.tsx
+msgid "Rename"
+msgstr ""
+
 #. placeholder {0}: noteType.name
 #: src/settings/note-types/index.tsx
 msgid "Rename {0}"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "Rename {path}"
 msgstr ""
 
 #: src/sidebar/timeline/item.tsx
 msgid "Rename and Set Type…"
 msgstr ""
 
-#: src/tags/page.tsx
-msgid "Rename or move"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "Rename or move the tag"
-msgstr ""
-
-#: src/tags/tag-tree.tsx
-msgid "Rename or move…"
+#: src/folders/dialogs.tsx
+msgid "Rename folder"
 msgstr ""
 
 #: src/automations/starters.tsx
 msgid "Rename the file when the title changes, and remove it when the meeting is deleted or marked sensitive."
+msgstr ""
+
+#: src/main/folder-tree.tsx
+msgid "Rename…"
 msgstr ""
 
 #: src/settings/servers/agent-activity.ts
@@ -13703,7 +13700,6 @@ msgstr ""
 #: src/settings/note-types/index.tsx
 #: src/settings/servers/agent-scope.tsx
 #: src/shared/edit-note-dialog.tsx
-#: src/tags/dialogs.tsx
 #: src/tasks/task-row.tsx
 #: src/templates/auto-form.tsx
 msgid "Save"
@@ -14169,15 +14165,11 @@ msgid "Search notes and pages..."
 msgstr ""
 
 #: src/sidebar/notes-list.tsx
-msgid "Search notes or #tag..."
+msgid "Search notes or folders..."
 msgstr ""
 
 #: src/contacts/details.tsx
 msgid "Search or add company"
-msgstr ""
-
-#: src/session/components/folder-picker.tsx
-msgid "Search or create folder"
 msgstr ""
 
 #: src/note-types/picker.tsx
@@ -14202,11 +14194,6 @@ msgstr ""
 
 #: src/note-types/picker.tsx
 msgid "Search subtypes"
-msgstr ""
-
-#: src/sidebar/notes-list.tsx
-#: src/tags/dialogs.tsx
-msgid "Search tags..."
 msgstr ""
 
 #: src/session/components/note-input/template-picker.tsx
@@ -14266,7 +14253,6 @@ msgstr ""
 msgid "See all"
 msgstr ""
 
-#: src/session/components/folder-picker.tsx
 #: src/settings/notes.tsx
 msgid "See all folders"
 msgstr ""
@@ -14282,10 +14268,6 @@ msgstr ""
 #: src/session/components/note-input/template-picker.tsx
 #: src/settings/notes.tsx
 msgid "See all templates"
-msgstr ""
-
-#: src/tags/tag.tsx
-msgid "See everything with #{tag}"
 msgstr ""
 
 #: src/settings/assistant.tsx
@@ -14319,10 +14301,6 @@ msgstr ""
 
 #: src/settings/general/week-start.tsx
 msgid "Select day"
-msgstr ""
-
-#: src/session/components/folder-picker.tsx
-msgid "Select folder"
 msgstr ""
 
 #: src/settings/general/main-language.tsx
@@ -14833,10 +14811,6 @@ msgstr ""
 msgid "Show Sidebar"
 msgstr ""
 
-#: src/settings/appearance/sidebar-item-fields.tsx
-msgid "Show tags under the date and time."
-msgstr ""
-
 #: src/capture/video/tracks-panel.tsx
 #: src/settings/capture.tsx
 msgid "Show the camera"
@@ -14847,7 +14821,7 @@ msgid "Show the edited text in a floating panel first. Dictate or type more chan
 msgstr ""
 
 #: src/settings/appearance/sidebar-item-fields.tsx
-msgid "Show the folder above the title."
+msgid "Show the folders above the title."
 msgstr ""
 
 #: src/settings/dictation-indicator.tsx
@@ -14859,7 +14833,7 @@ msgid "Show the pointer"
 msgstr ""
 
 #: src/settings/dictation.tsx
-msgid "Show the preview's words underlined in the field as you speak, then replace them with the finished text. On Wayland it needs a compositor such as Hyprland or Sway, or IBus, as GNOME has. Elsewhere it works in GTK apps, and other apps get the text when you finish."
+msgid "Show the preview's words underlined in the field as you speak, then replace them with the finished text. On Wayland it needs a compositor such as Hyprland or Sway, or IBus, as GNOME has. Elsewhere it works in GTK apps and, on X11, in Google Docs, Word on the web, Zoho Writer and ONLYOFFICE. Other apps get the text when you finish."
 msgstr ""
 
 #: src/settings/general/timezone.tsx
@@ -15016,7 +14990,7 @@ msgid "Skipped for the limits: {skipped}."
 msgstr ""
 
 #: src/settings/notes.tsx
-msgid "Skips asking you. You can still remove them."
+msgid "Skips asking you. You can still take the note out of them."
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -15572,6 +15546,10 @@ msgstr ""
 msgid "Stop dictation"
 msgstr ""
 
+#: src/folders/filter.tsx
+msgid "Stop filtering by {path}"
+msgstr ""
+
 #: src/meeting-float/labels.ts
 #: src/meeting-float/overlay/bar.tsx
 #: src/session/components/outer-header/index.tsx
@@ -15698,16 +15676,11 @@ msgid "Success"
 msgstr ""
 
 #: src/onboarding/meetings.tsx
-msgid "Such as #client/aurora. You accept or dismiss each one."
+msgid "Such as Client / Aurora. You accept or dismiss each one."
 msgstr ""
 
 #: src/main/windows-title-bar.tsx
 msgid "Suggest a Feature"
-msgstr ""
-
-#: src/settings/notes.tsx
-#: src/settings/search-index.ts
-msgid "Suggest a folder"
 msgstr ""
 
 #: src/settings/dictation-language.tsx
@@ -15723,9 +15696,15 @@ msgstr ""
 msgid "Suggest Feature"
 msgstr ""
 
+#: src/onboarding/meetings.tsx
 #: src/settings/notes.tsx
 #: src/settings/search-index.ts
-msgid "Suggest new tags too"
+msgid "Suggest folders for each note"
+msgstr ""
+
+#: src/settings/notes.tsx
+#: src/settings/search-index.ts
+msgid "Suggest new folders too"
 msgstr ""
 
 #: src/settings/general/contact-suggestions.tsx
@@ -15733,22 +15712,16 @@ msgstr ""
 msgid "Suggest participants from Contacts"
 msgstr ""
 
-#: src/onboarding/meetings.tsx
-#: src/settings/notes.tsx
-#: src/settings/search-index.ts
-msgid "Suggest tags for each note"
-msgstr ""
-
 #: src/chat/components/body/empty.tsx
 msgid "Suggest what to ask next."
 msgstr ""
 
-#: src/session/components/note-tags.tsx
+#: src/session/components/note-folders.tsx
 msgid "Suggested"
 msgstr ""
 
-#: src/session/components/folder-suggestion.tsx
-msgid "Suggested folder: {folder}"
+#: src/session/components/note-folders.tsx
+msgid "Suggested folders"
 msgstr ""
 
 #: src/settings/dictionary/replacements.tsx
@@ -15757,10 +15730,6 @@ msgstr ""
 
 #: src/settings/dictionary/meeting-suggestions.tsx
 msgid "Suggested from your meetings"
-msgstr ""
-
-#: src/session/components/note-tags.tsx
-msgid "Suggested tags"
 msgstr ""
 
 #: src/session/components/note-input/raw.tsx
@@ -16001,87 +15970,6 @@ msgstr ""
 msgid "Table of Contents"
 msgstr ""
 
-#: src/sidebar/note-filter-menu.tsx
-#: src/tags/tag-picker.tsx
-#: src/tasks/index.tsx
-msgid "Tag"
-msgstr ""
-
-#: src/tags/page.tsx
-msgid "Tag actions"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "tag automatic accept"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "tag create"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "Tag deleted"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "tag inherit task"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "tag screenshot dictation"
-msgstr ""
-
-#: src/sidebar/notes-list.tsx
-msgid "Tag settings"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "tag tags label organize ai"
-msgstr ""
-
-#: src/settings/notes.tsx
-msgid "Tag them too, so a tag's page gathers everything about a subject."
-msgstr ""
-
-#: src/chat/scope/scope-bar.tsx
-#: src/settings/appearance/sidebar-item-fields.tsx
-#: src/settings/general/storage/backup-counts.tsx
-#: src/settings/notes.tsx
-#: src/settings/servers/agent-scope.tsx
-#: src/shared/open-note-dialog.tsx
-#: src/sidebar/notes-list.tsx
-#: src/tags/page.tsx
-#: src/tags/tag-picker.tsx
-#: src/tags/tag-tree.tsx
-msgid "Tags"
-msgstr ""
-
-#: src/settings/notes.tsx
-msgid "Tags of each folder"
-msgstr ""
-
-#: src/capture/screen.tsx
-msgid "Tags of the capture"
-msgstr ""
-
-#: src/dictation/history/detail.tsx
-msgid "Tags of the dictation"
-msgstr ""
-
-#: src/settings/notes.tsx
-#: src/settings/search-index.ts
-msgid "Tags on captures and dictations"
-msgstr ""
-
-#: src/templates/template-form.tsx
-msgid "Tags that use this template"
-msgstr ""
-
-#. placeholder {0}: access.tags.join(", ")
-#: src/settings/servers/agent-scope.tsx
-msgid "Tags: {0}"
-msgstr ""
-
 #: src/settings/capture.tsx
 msgid "Take screenshots, record the screen as a movie or a GIF, and mark them up, with shortcuts that work in any app."
 msgstr ""
@@ -16131,16 +16019,11 @@ msgstr ""
 msgid "Task List"
 msgstr ""
 
-#: src/tasks/task-row.tsx
-msgid "Task tags"
-msgstr ""
-
 #: src/folders/index.tsx
 #: src/main/nav.ts
 #: src/settings/general/index.tsx
 #: src/settings/general/storage/backup-counts.tsx
 #: src/settings/general/storage/spreadsheet-export-row.tsx
-#: src/tags/page.tsx
 #: src/tasks/index.tsx
 msgid "Tasks"
 msgstr ""
@@ -16149,13 +16032,8 @@ msgstr ""
 msgid "Tasks from your meetings appear here on their own. You can also write one above."
 msgstr ""
 
-#: src/tags/page.tsx
-msgid "Tasks take the tags of the note they come from."
-msgstr ""
-
-#: src/settings/notes.tsx
-#: src/settings/search-index.ts
-msgid "Tasks take the tags of their note"
+#: src/folders/dialogs.tsx
+msgid "Tasks stay too."
 msgstr ""
 
 #: src/settings/developers/skills.tsx
@@ -16271,7 +16149,7 @@ msgstr ""
 msgid "Text"
 msgstr ""
 
-#: src/settings/general/import-dictations.tsx
+#: src/settings/general/import-vocabulary.tsx
 #: src/settings/search-index.ts
 msgid "Text replacements from macOS"
 msgstr ""
@@ -16348,7 +16226,7 @@ msgstr ""
 msgid "The AI model is overloaded right now. Wait a moment, then retry."
 msgstr ""
 
-#: src/store/zustand/ai-task/tasks.ts
+#: src/store/zustand/ai-task/executor.ts
 msgid "The AI model stopped responding before it finished."
 msgstr ""
 
@@ -16455,10 +16333,6 @@ msgstr ""
 msgid "The card shows only totals: no titles, names, apps or text. It stays on this computer unless you copy or save it."
 msgstr ""
 
-#: src/tags/dialogs.tsx
-msgid "The change reaches every note, task, capture and dictation with the tag."
-msgstr ""
-
 #: src/session/summary-edits/notice.tsx
 msgid "The chat changed this summary."
 msgstr ""
@@ -16529,6 +16403,10 @@ msgstr ""
 
 #: src/i18n/external-messages.ts
 msgid "The focused text field changed. Copy your last dictation from Settings > Dictation."
+msgstr ""
+
+#: src/folders/dialogs.tsx
+msgid "The folder and its materials are deleted."
 msgstr ""
 
 #: src/i18n/external-messages.ts
@@ -16713,14 +16591,6 @@ msgstr ""
 
 #: src/settings/general/storage/disk-usage.tsx
 msgid "The notes and their transcripts stay; you can no longer play, re-transcribe or export those recordings."
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "The notes stay where they are and only lose the tag."
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "The notes stay where they are and only lose the tag. Its subtags go too."
 msgstr ""
 
 #: src/stt/transcription-api/job.ts
@@ -16967,10 +16837,6 @@ msgstr ""
 msgid "The Trash is empty."
 msgstr ""
 
-#: src/tags/dialogs.tsx
-msgid "The two become one. The subtags go along."
-msgstr ""
-
 #: src/dictation/history/diff-text.tsx
 msgid "The two texts are the same."
 msgstr ""
@@ -16996,7 +16862,7 @@ msgid "Their own folders only"
 msgstr ""
 
 #: src/templates/template-form.tsx
-msgid "Their subtags count too."
+msgid "Their subfolders count too."
 msgstr ""
 
 #: src/settings/appearance/theme.tsx
@@ -17020,8 +16886,8 @@ msgstr ""
 msgid "There are no new meetings to read."
 msgstr ""
 
-#: src/folders/edit-dialog.tsx
-msgid "There is already a folder with this name."
+#: src/folders/dialogs.tsx
+msgid "There is already a folder “{to}”"
 msgstr ""
 
 #: src/settings/dictionary/replacements.tsx
@@ -17038,6 +16904,10 @@ msgstr ""
 
 #: src/i18n/external-messages.ts
 msgid "There is not enough free space: {needed} needed, {free} free."
+msgstr ""
+
+#: src/settings/general/import-vocabulary.tsx
+msgid "There is nothing new to add."
 msgstr ""
 
 #: src/i18n/external-messages.ts
@@ -17242,6 +17112,10 @@ msgstr ""
 msgid "This folder is empty"
 msgstr ""
 
+#: src/editor-bridge/hashtag-config.ts
+msgid "This folder no longer exists."
+msgstr ""
+
 #: src/settings/automations/workflow-builder.tsx
 msgid "This folder no longer exists. Choose another one."
 msgstr ""
@@ -17390,10 +17264,6 @@ msgstr ""
 #: src/settings/ai/llm/subscriptions/connect.tsx
 #: src/settings/ai/llm/subscriptions/oauth.ts
 msgid "This sign-in expired. Try connecting again."
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "This tag exists, so the two become one"
 msgstr ""
 
 #: src/settings/automations/workflow-builder.tsx
@@ -17568,6 +17438,10 @@ msgstr ""
 
 #: src/settings/dictation-indicator.tsx
 msgid "Top"
+msgstr ""
+
+#: src/folders/dialogs.tsx
+msgid "Top level"
 msgstr ""
 
 #: src/settings/ai/llm/model-parameters.tsx
@@ -17842,7 +17716,7 @@ msgstr ""
 msgid "Try the GPU again"
 msgstr ""
 
-#: src/store/zustand/ai-task/tasks.ts
+#: src/store/zustand/ai-task/executor.ts
 #: src/stt/useRunBatch.ts
 msgid "Trying your fallback model"
 msgstr ""
@@ -17934,12 +17808,6 @@ msgstr ""
 msgid "Type into terminals"
 msgstr ""
 
-#: src/settings/dictation.tsx
-#: src/settings/labs/experiments.ts
-#: src/settings/search-index.ts
-msgid "Type live into Google Docs, Sheets and Slides"
-msgstr ""
-
 #: src/settings/labs/experiments.ts
 #: src/settings/search-index.ts
 msgid "Type live into the field"
@@ -17947,6 +17815,12 @@ msgstr ""
 
 #: src/settings/dictation.tsx
 msgid "Type live into the field (experimental)"
+msgstr ""
+
+#: src/settings/dictation.tsx
+#: src/settings/labs/experiments.ts
+#: src/settings/search-index.ts
+msgid "Type live into web documents"
 msgstr ""
 
 #: src/scratchpad/screen.tsx
@@ -17987,10 +17861,6 @@ msgstr ""
 
 #: src/settings/dictation-insertion.tsx
 msgid "Types the text without using the clipboard. Slower for long dictations."
-msgstr ""
-
-#: src/settings/labs/experiments.ts
-msgid "Types the words while you speak and corrects them at the end. Turns on the live preview too."
 msgstr ""
 
 #: src/settings/dictation-scripts.tsx
@@ -18229,6 +18099,7 @@ msgstr ""
 #: src/sidebar/toast/undo-delete-toast.tsx
 #: src/store/zustand/live-title.ts
 #: src/tasks/index.tsx
+#: src/tasks/place-picker.tsx
 #: src/tasks/task-row.tsx
 #: src/templates/sections-editor.tsx
 #: src/templates/template-sidebar.tsx
@@ -18489,9 +18360,8 @@ msgstr ""
 msgid "Use {term}"
 msgstr ""
 
-#: src/editor-bridge/hashtag-config.ts
-#: src/tags/tag-picker.tsx
-msgid "Use / to make a subtag, like project/checkout."
+#: src/folders/picker.tsx
+msgid "Use / to make a subfolder, like project/checkout."
 msgstr ""
 
 #: src/settings/developers/transcription-api.tsx
@@ -18578,7 +18448,7 @@ msgid "Use Downloads"
 msgstr ""
 
 #: src/templates/template-form.tsx
-msgid "Use for notes with these tags"
+msgid "Use for notes in these folders"
 msgstr ""
 
 #: src/settings/ai/stt/foundry-local.tsx
@@ -18595,10 +18465,6 @@ msgstr ""
 
 #: src/settings/ai/stt/speed-test-section.tsx
 msgid "Use it"
-msgstr ""
-
-#: src/tags/dialogs.tsx
-msgid "Use letters, numbers, - or _, starting with a letter."
 msgstr ""
 
 #: src/settings/general/index.tsx
@@ -18620,6 +18486,11 @@ msgstr ""
 
 #: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
 msgid "Use playback position"
+msgstr ""
+
+#: src/settings/notes.tsx
+#: src/settings/search-index.ts
+msgid "Use suggested folders by itself"
 msgstr ""
 
 #: src/onboarding/permissions.tsx
@@ -19102,16 +18973,6 @@ msgstr ""
 msgid "What cleanup changed"
 msgstr ""
 
-#. placeholder {0}: similar.from
-#. placeholder {1}: similar.to
-#: src/tags/dialogs.tsx
-msgid "What has #{0} would get #{1}."
-msgstr ""
-
-#: src/tags/page.tsx
-msgid "What has the tag"
-msgstr ""
-
 #: src/folders/index.tsx
 msgid "What is in the folder"
 msgstr ""
@@ -19210,7 +19071,7 @@ msgid "When a meeting stops recording"
 msgstr ""
 
 #: src/settings/automations/workflow-builder.tsx
-msgid "When a note gets a tag"
+msgid "When a note is put in a folder"
 msgstr ""
 
 #: src/settings/general/browser-extension.tsx
@@ -19248,7 +19109,7 @@ msgid "When it transcribes"
 msgstr ""
 
 #: src/settings/notes.tsx
-msgid "When off, only tags you already have are suggested."
+msgid "When off, only folders you already have are suggested."
 msgstr ""
 
 #: src/settings/general/index.tsx
@@ -19306,6 +19167,10 @@ msgstr ""
 
 #: src/settings/dictation-indicator.tsx
 msgid "Where the indicator shows while you dictate."
+msgstr ""
+
+#: src/tasks/place-picker.tsx
+msgid "Where the task is"
 msgstr ""
 
 #: src/shortcuts/row.tsx
@@ -19447,10 +19312,6 @@ msgstr ""
 msgid "With the meeting"
 msgstr ""
 
-#: src/sidebar/note-filter-menu.tsx
-msgid "With the tag"
-msgstr ""
-
 #: src/shortcuts/page.tsx
 msgid "Without a shortcut"
 msgstr ""
@@ -19475,6 +19336,11 @@ msgstr ""
 #: src/settings/stats/dictation-section.tsx
 #: src/settings/stats/share-card-dialog.tsx
 msgid "Words"
+msgstr ""
+
+#: src/settings/general/import-vocabulary.tsx
+#: src/settings/search-index.ts
+msgid "Words and replacements from other apps"
 msgstr ""
 
 #: src/settings/stats/dictation-section.tsx
@@ -19506,15 +19372,6 @@ msgstr ""
 #: src/settings/dictionary/replacements.tsx
 #: src/settings/dictionary/try-fixes.tsx
 msgid "Write"
-msgstr ""
-
-#: src/settings/notes.tsx
-msgid "Write # in a note or use the row under its title. A slash makes a subtag, as in project/checkout."
-msgstr ""
-
-#: src/tags/dialogs.tsx
-#: src/tags/tag-tree.tsx
-msgid "Write # in a note to make the first tag."
 msgstr ""
 
 #: src/settings/dictation-cleanup-prompts.tsx
