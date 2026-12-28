@@ -19,8 +19,8 @@ use x11rb::protocol::xproto::{ConnectionExt as _, ModMask};
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
-use super::accessible;
 use super::system::{self, XK_BACKSPACE, XK_SHIFT_L, keycode, keysym, modifiers_up, xtest_press};
+use super::{accessible, input_method};
 use crate::insertion::other_insertions;
 use crate::modes::FocusSource as _;
 
@@ -71,15 +71,23 @@ impl Editor {
         } else {
             None
         };
-        tokio::task::spawn_blocking(move || Self::connect(browser, url.as_deref()))
-            .await
-            .ok()?
-            .inspect_err(|error| tracing::info!(%error, "live typing can't use the keyboard"))
-            .ok()
-            .flatten()
+        let known = field.is_known();
+        let editor =
+            tokio::task::spawn_blocking(move || Self::connect(browser, known, url.as_deref()))
+                .await
+                .ok()?
+                .inspect_err(|error| tracing::info!(%error, "live typing can't use the keyboard"))
+                .ok()
+                .flatten()?;
+        if input_method::composes().await {
+            tracing::info!("an input method takes the keys, so live typing can't");
+            return None;
+        }
+        Some(editor)
     }
 
-    fn connect(browser: bool, url: Option<&str>) -> Result<Option<Self>, String> {
+    /// `known` is whether the focused element is, and `url` the address of the page it is in.
+    fn connect(browser: bool, known: bool, url: Option<&str>) -> Result<Option<Self>, String> {
         let error = |error: &dyn std::fmt::Display| error.to_string();
         let (connection, screen) = RustConnection::connect(None).map_err(|e| error(&e))?;
         let root = connection.setup().roots[screen].root;
@@ -88,6 +96,8 @@ impl Editor {
         };
         let (title, classes) = system::window_names(&connection, window.0);
         let browser = browser || classes.iter().any(|class| is_browser(class));
+        // The title is the page's even while the address bar has focus.
+        let title = title.filter(|_| !known);
         if !browser || !is_canvas_editor(url, title.as_deref()) {
             return Ok(None);
         }
@@ -114,7 +124,9 @@ impl Editor {
                 &[xinput::EventMask {
                     deviceid: ALL_MASTER_DEVICES,
                     mask: vec![
-                        xinput::XIEventMask::RAW_KEY_PRESS | xinput::XIEventMask::RAW_BUTTON_PRESS,
+                        xinput::XIEventMask::RAW_KEY_PRESS
+                            | xinput::XIEventMask::RAW_BUTTON_PRESS
+                            | xinput::XIEventMask::RAW_TOUCH_BEGIN,
                     ],
                 }],
             )
@@ -151,20 +163,10 @@ impl Editor {
             .poll_for_event()
             .map_err(|e| e.to_string())?
         {
-            match event {
-                Event::XinputRawKeyPress(key)
-                    if !self
-                        .modifiers
-                        .iter()
-                        .any(|&code| u32::from(code) == key.detail) =>
-                {
-                    self.heard += 1;
-                }
-                // The wheel and the side buttons don't move the caret.
-                Event::XinputRawButtonPress(button) if (1..=3).contains(&button.detail) => {
-                    self.clicked = true;
-                }
-                _ => {}
+            match touch(&event, &self.modifiers) {
+                Some(Touch::Press) => self.heard += 1,
+                Some(Touch::Click) => self.clicked = true,
+                None => {}
             }
         }
         Ok(())
@@ -204,6 +206,31 @@ impl Editor {
             }
         }
         self.connection.sync().map_err(|e| e.to_string())
+    }
+}
+
+/// What an event says the person did to the document.
+#[derive(Debug, PartialEq)]
+enum Touch {
+    /// A key, or a button that may be a dictation shortcut: Librelog's own are counted.
+    Press,
+    Click,
+}
+
+fn touch(event: &Event, modifiers: &[u8]) -> Option<Touch> {
+    match event {
+        Event::XinputRawKeyPress(key) => {
+            (!modifiers.iter().any(|&code| u32::from(code) == key.detail)).then_some(Touch::Press)
+        }
+        Event::XinputRawButtonPress(button) => match button.detail {
+            1 | 3 => Some(Touch::Click),
+            // The wheel doesn't move the caret.
+            4..=7 => None,
+            // The middle one pastes and the side ones, from 8 on, leave the page.
+            _ => Some(Touch::Press),
+        },
+        Event::XinputRawTouchBegin(_) => Some(Touch::Click),
+        _ => None,
     }
 }
 
@@ -356,6 +383,34 @@ impl Keymap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tap_and_the_side_buttons_count_as_touching_the_document_and_the_wheel_does_not() {
+        let button = |detail| {
+            Event::XinputRawButtonPress(xinput::RawButtonPressEvent {
+                detail,
+                ..Default::default()
+            })
+        };
+        let key = |detail| {
+            Event::XinputRawKeyPress(xinput::RawKeyPressEvent {
+                detail,
+                ..Default::default()
+            })
+        };
+        let of = |event: &Event| touch(event, &[50, 0]);
+        assert_eq!(of(&button(1)), Some(Touch::Click));
+        assert_eq!(
+            of(&Event::XinputRawTouchBegin(Default::default())),
+            Some(Touch::Click)
+        );
+        for pressed in [button(2), button(8), button(9), key(38)] {
+            assert_eq!(of(&pressed), Some(Touch::Press));
+        }
+        for nothing in [button(4), button(7), key(50)] {
+            assert_eq!(of(&nothing), None);
+        }
+    }
 
     #[test]
     fn a_key_is_looked_for_on_the_active_layout() {

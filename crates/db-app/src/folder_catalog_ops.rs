@@ -245,6 +245,34 @@ pub async fn known_folder_paths(
     Ok(paths)
 }
 
+/// `path` as the folders that exist write it. Most disks hold two folders
+/// whose names only differ in case in one directory, so there is only one.
+pub async fn folder_as_written(
+    conn: &mut SqliteConnection,
+    path: &str,
+) -> Result<String, sqlx::Error> {
+    let known = known_folder_paths(conn).await?;
+    let mut written = String::new();
+    for part in path.split('/') {
+        let next = if written.is_empty() {
+            part.to_owned()
+        } else {
+            format!("{written}/{part}")
+        };
+        written = if known.contains(&next) {
+            next
+        } else {
+            let lower = next.to_lowercase();
+            known
+                .iter()
+                .find(|folder| folder.to_lowercase() == lower)
+                .cloned()
+                .unwrap_or(next)
+        };
+    }
+    Ok(written)
+}
+
 /// The catalog rows of `old_path` and its subfolders, moved to `new_path`. One
 /// that is already there keeps its own settings and gets what it lacks.
 async fn move_folder_rows(
@@ -319,23 +347,13 @@ pub async fn move_folder(
         Some(moved_path(path, old_path, new_path))
     })
     .await?;
-    change_folder_lists(
-        conn,
-        "agent_connections",
-        "scope_json",
-        Some("folders"),
-        |path| Some(moved_path(path, old_path, new_path)),
-    )
-    .await?;
-    let (old_key, new_key) = (crate::folder_key(old_path), crate::folder_key(new_path));
-    change_folder_lists(
-        conn,
-        "agent_connections",
-        "scope_json",
-        Some("tags"),
-        |tag| Some(moved_path(tag, &old_key, &new_key)),
-    )
-    .await?;
+    // Not its tags: they name what the notes were tagged, for older builds too.
+    for key in ["folders", "whole_folders"] {
+        change_folder_lists(conn, "agent_connections", "scope_json", Some(key), |path| {
+            Some(moved_path(path, old_path, new_path))
+        })
+        .await?;
+    }
     crate::move_tag_folders(conn, old_path, new_path).await
 }
 

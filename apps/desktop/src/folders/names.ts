@@ -52,6 +52,20 @@ export function movedFolders(
   ];
 }
 
+/**
+ * `path` as the folders there are write it: a name that only differs in case
+ * is the same folder on most disks.
+ */
+export function folderAsWritten(
+  folders: readonly string[],
+  path: string,
+): string {
+  return path.split("/").reduce((above, name) => {
+    const next = above ? `${above}/${name}` : name;
+    return folderInTheWay(folders, "", next) ?? next;
+  }, "");
+}
+
 /** The folder a `#tag` names, however its case and spaces are written. */
 export function findFolder(
   folders: readonly string[],

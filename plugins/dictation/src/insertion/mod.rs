@@ -60,6 +60,14 @@ fn other_insertions() -> u64 {
     OTHER_INSERTIONS.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// Whether live typing's `held` token is of a page that was reloaded since: a token names its page,
+/// then the dictation. Nothing will finish that dictation any more.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn page_is_gone(held: &str, token: &str) -> bool {
+    let page = |token: &str| token.split_once('/').map(|(page, _)| page.to_owned());
+    matches!((page(held), page(token)), (Some(held), Some(now)) if held != now)
+}
+
 /// How a dictation's live typing ended.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

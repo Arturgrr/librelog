@@ -59,6 +59,7 @@ import {
   setSettingValues,
   syncLocalSttServer,
   updateSettingValue,
+  updateSettingValues,
 } from "./queries";
 import { SETTING_DEFINITIONS, type SettingKey } from "./schema";
 
@@ -629,6 +630,32 @@ Start with decisions.`);
     expect(statement.params.slice(0, 2)).toEqual([
       "personalization_dictionary_terms",
       JSON.stringify(next),
+    ]);
+  });
+
+  it("writes several settings from what SQLite holds at their turn", async () => {
+    mocks.execute.mockResolvedValue([
+      {
+        id: "personalization_dictionary_terms",
+        value_json: JSON.stringify(JSON.stringify(["Anarlog"])),
+      },
+    ]);
+
+    await updateSettingValues(({ values }) => ({
+      personalization_dictionary_terms: JSON.stringify([
+        ...JSON.parse(values.personalization_dictionary_terms ?? "[]"),
+        "Erebor",
+      ]),
+      personalization_dictionary_replacements: "[]",
+    }));
+
+    expect(
+      mocks.executeTransaction.mock.calls[0][0].map(
+        (statement) => statement.params[1],
+      ),
+    ).toEqual([
+      JSON.stringify(JSON.stringify(["Anarlog", "Erebor"])),
+      JSON.stringify("[]"),
     ]);
   });
 });

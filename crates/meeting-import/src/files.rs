@@ -390,7 +390,7 @@ fn extension(name: &str) -> String {
 
 /// Names a file by what it says, so a copy with another name or date is the
 /// same meeting.
-fn digest(meeting: &ImportedMeeting) -> String {
+pub(crate) fn digest(meeting: &ImportedMeeting) -> String {
     let mut hash = Sha256::new();
     hash.update(meeting.note.as_bytes());
     for turn in &meeting.turns {

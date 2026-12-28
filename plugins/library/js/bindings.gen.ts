@@ -208,6 +208,10 @@ export type ImportedDictation = {
  */
 id: string; 
 /**
+ * The id an earlier version of Librelog may have added it with.
+ */
+formerId: string | null; 
+/**
  * Unix milliseconds.
  */
 createdAt: number; rawText: string; finalText: string; appName: string | null; language: string | null }

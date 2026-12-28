@@ -24,7 +24,8 @@ pub trait Canvas {
     fn can_type(&mut self, _text: &str) -> bool {
         true
     }
-    /// Presses Backspace `erase` times, then types `text`.
+    /// Presses Backspace `erase` times, then types `text`. Never waits for a modifier key: someone
+    /// may type meanwhile, and Backspace would take out their words.
     fn retype(&mut self, erase: usize, text: &str) -> Pressed;
 }
 
@@ -73,7 +74,7 @@ impl LiveCanvas {
         {
             return true;
         }
-        match canvas.retype(erase, insert) {
+        match press(canvas, false, erase, insert) {
             Pressed::Done => self.typed = words.to_owned(),
             Pressed::Held => {}
             Pressed::Refused => self.stopped = true,
@@ -93,7 +94,9 @@ impl LiveCanvas {
             let whole =
                 wanted.contains(['\n', '\r']) || !canvas.can_type(edit(&self.typed, wanted).1);
             let (erase, insert) = edit(&self.typed, if whole { "" } else { wanted });
-            if (erase == 0 && insert.is_empty()) || canvas.retype(erase, insert) == Pressed::Done {
+            if (erase == 0 && insert.is_empty())
+                || press(canvas, true, erase, insert) == Pressed::Done
+            {
                 return if whole || text.is_none() {
                     Ended::Rest(wanted.to_owned())
                 } else {
@@ -103,6 +106,28 @@ impl LiveCanvas {
         }
         Ended::Rest(rest(&self.typed, wanted).to_owned())
     }
+}
+
+/// How many times the keys are tried while a modifier key comes down again.
+const TRIES: usize = 3;
+
+/// Presses the keys of an edit right after [`Canvas::untouched`] said yes, and asks again after
+/// each wait for a modifier key.
+fn press(canvas: &mut impl Canvas, wait: bool, erase: usize, insert: &str) -> Pressed {
+    for _ in 1..TRIES {
+        match canvas.retype(erase, insert) {
+            Pressed::Held => {}
+            pressed => return pressed,
+        }
+        let released = canvas.released(wait);
+        if !canvas.untouched() {
+            return Pressed::Refused;
+        }
+        if !released {
+            return Pressed::Held;
+        }
+    }
+    canvas.retype(erase, insert)
 }
 
 /// The edit from `typed` to `wanted`: how many characters to erase from the end, and the text to
@@ -363,6 +388,10 @@ mod tests {
         /// Someone types while the modifiers are waited for.
         touched_meanwhile: bool,
         no_key_for: Option<char>,
+        /// How many more times a modifier key is down again as the keys are pressed.
+        held_again: usize,
+        /// Someone types while that one is waited for.
+        touched_when_held: bool,
         erased: usize,
     }
 
@@ -382,6 +411,11 @@ mod tests {
         }
 
         fn retype(&mut self, erase: usize, text: &str) -> Pressed {
+            if self.held_again > 0 {
+                self.held_again -= 1;
+                self.touched |= self.touched_when_held;
+                return Pressed::Held;
+            }
             for _ in 0..erase {
                 self.text.pop();
             }
@@ -462,6 +496,29 @@ mod tests {
             Ended::Rest(" is green.".into())
         );
         assert_eq!(document.erased, 0);
+    }
+
+    #[test]
+    fn a_modifier_down_again_is_waited_for_but_not_over_what_someone_types_meanwhile() {
+        let mut document = document();
+        let mut live = LiveCanvas::default();
+        assert!(live.show(&mut document, "the bild"));
+        document.held_again = 2;
+        assert!(live.show(&mut document, "the build"));
+        assert_eq!(document.text, "Dear team, the build");
+        // Still held: the words wait for the next ones.
+        document.held_again = 3;
+        assert!(live.show(&mut document, "the build is"));
+        assert_eq!(document.text, "Dear team, the build");
+
+        let erased = document.erased;
+        document.held_again = 1;
+        document.touched_when_held = true;
+        assert_eq!(
+            live.finish(&mut document, Some("The build is green.")),
+            Ended::Rest(" is green.".into())
+        );
+        assert_eq!(document.erased, erased);
     }
 
     #[test]

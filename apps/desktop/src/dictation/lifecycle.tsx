@@ -390,13 +390,17 @@ function TranscriptRetention({ children }: { children: React.ReactNode }) {
   return children;
 }
 
+// Names this load of the page, so that after a reload the next dictation takes
+// live typing over from the one nothing will finish.
+const PAGE = crypto.randomUUID();
+
 // Live typing (Labs, Linux; on macOS, editors that hide their text): the live
 // preview's words in the focused field as they come, one edit at a time and in
 // order. The newest words wait for the edit before them, and replace any that
 // wait already. Once a type fails it stops; the finished dictation then goes in
 // as usual. `onTyping` hears, after each edit, whether it still types live.
 function liveTyper(onTyping?: (typing: boolean) => void) {
-  const token = crypto.randomUUID();
+  const token = `${PAGE}/${crypto.randomUUID()}`;
   let queue = Promise.resolve(true);
   let finished: Promise<LiveTypingEnd> | null = null;
   let waiting: { text: string; tentative: string } | null = null;

@@ -26,6 +26,7 @@ import {
   type TaskType,
 } from "./task-configs";
 import {
+  AITaskInterruptedError,
   extractUnderlyingError,
   getTaskState,
   isLocalModelProviderId,
@@ -45,6 +46,7 @@ import type { SettingValues } from "~/settings/schema";
 type Tasks = Record<string, TaskState>;
 
 type Run = {
+  number: number;
   task: string;
   config: TaskRunConfig;
   model: LanguageModel;
@@ -54,9 +56,13 @@ type Run = {
   text: string;
   error: Error | undefined;
   abort: AbortController;
+  /** Whether the core that holds the tasks now has its start. */
+  accepted: boolean;
   settle: () => void;
 };
 
+/** How often in a row to take the tasks back before giving up. */
+const MAX_REATTACHES = 3;
 const STREAM_TIMEOUT = Symbol("stream-timeout");
 
 /**
@@ -98,6 +104,7 @@ export class AITaskExecutor {
     });
     return new Promise((settle) => {
       this.runs.set(run, {
+        number: run,
         task,
         config: config as unknown as TaskRunConfig,
         model: config.model,
@@ -107,6 +114,7 @@ export class AITaskExecutor {
         text: "",
         error: undefined,
         abort: new AbortController(),
+        accepted: false,
         settle,
       });
       this.send({
@@ -144,6 +152,7 @@ export class AITaskExecutor {
   }
 
   private async sendAll() {
+    let refusals = 0;
     try {
       while (this.events.length > 0) {
         if (this.executor === null) {
@@ -151,18 +160,42 @@ export class AITaskExecutor {
           if (attached.status === "error") throw new Error(attached.error);
           this.executor = attached.data;
         }
+        const events = this.events.splice(0);
         const result = await localApiCommands.dispatchAiTasks(
           this.executor,
-          this.events.splice(0),
+          events,
         );
         if (result.status === "error") throw new Error(result.error);
         if (result.data === null) {
-          throw new Error("Another window took over the AI tasks");
+          // Another executor attached, and the core forgot the runs under way.
+          // It ignores what is left of them when all is sent again.
+          const interrupted = new AITaskInterruptedError(
+            t`AI generation was interrupted. Try again.`,
+          );
+          if (++refusals > MAX_REATTACHES) throw interrupted;
+          this.executor = null;
+          this.events.unshift(...events);
+          this.interrupt(
+            [...this.runs.values()].filter((run) => run.accepted),
+            interrupted,
+          );
+          continue;
+        }
+        refusals = 0;
+        for (const event of events) {
+          if (event.type !== "start") continue;
+          const run = this.runs.get(event.run);
+          if (run) run.accepted = true;
         }
         const effects = result.data;
-        effects.forEach((effect, index) =>
-          this.carryOut(effect, effects.slice(index + 1)),
-        );
+        effects.forEach((effect, index) => {
+          const later = effects.slice(index + 1);
+          try {
+            this.carryOut(effect, later);
+          } catch (error) {
+            this.abandon(effect, later, error);
+          }
+        });
       }
     } catch (error) {
       this.lose(error);
@@ -174,12 +207,36 @@ export class AITaskExecutor {
     console.error("[ai-task] core unreachable", error);
     this.executor = null;
     this.events = [];
-    const runs = [...this.runs.values()];
-    this.runs.clear();
+    this.interrupt([...this.runs.values()], error);
+  }
+
+  /** Ends the one run whose effect failed, here and in the core. */
+  private abandon(effect: AiTaskEffect, later: AiTaskEffect[], error: unknown) {
+    console.error(`[ai-task] could not carry out "${effect.type}"`, error);
+    const run = "run" in effect ? this.runs.get(effect.run) : undefined;
+    // The core has ended it already, and how it ended comes next.
+    if (
+      !run ||
+      later.some((next) => next.type === "end" && next.run === run.number)
+    )
+      return;
+    this.interrupt([run], error);
+    this.send({ type: "cancel", task: run.task });
+  }
+
+  private interrupt(runs: Run[], cause: unknown) {
+    const error =
+      cause instanceof AITaskInterruptedError
+        ? cause
+        : new AITaskInterruptedError(extractUnderlyingError(cause).message);
     for (const run of runs) {
-      if (!run.abort.signal.aborted) {
-        run.abort.abort();
-        this.show(run.task, "error", true, extractUnderlyingError(error));
+      this.runs.delete(run.number);
+      const wasStopped = run.abort.signal.aborted;
+      run.abort.abort();
+      try {
+        if (!wasStopped) this.show(run.task, "error", true, error);
+      } catch (error) {
+        console.error("[ai-task] could not show the failure", error);
       }
       run.settle();
     }
@@ -188,6 +245,8 @@ export class AITaskExecutor {
   private carryOut(effect: AiTaskEffect, later: AiTaskEffect[]) {
     switch (effect.type) {
       case "show":
+        // Ended here first, which already shows.
+        if (!this.runs.has(effect.run)) return;
         if (this.isOutdated(effect.task, later)) return;
         return this.show(
           effect.task,

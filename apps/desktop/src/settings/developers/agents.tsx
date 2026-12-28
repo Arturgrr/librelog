@@ -36,6 +36,7 @@ function accessOf(scope: AgentScope | null): AgentAccess | null {
   return {
     allMeetings: scope.all_meetings ?? false,
     folders: scope.folders ?? [],
+    wholeFolders: scope.whole_folders ?? [],
     tags: scope.tags ?? [],
     annotations: scope.annotations ?? false,
     writeNotes: scope.write_notes ?? false,
@@ -48,6 +49,7 @@ function scopeOf(access: AgentAccess): AgentScope {
   return {
     all_meetings: access.allMeetings,
     folders: access.folders,
+    whole_folders: access.wholeFolders,
     tags: access.tags,
     annotations: access.annotations,
     write_notes: access.writeNotes,

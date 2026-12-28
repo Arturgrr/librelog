@@ -6,7 +6,7 @@
 use anlg_agent_access::ImportedTurn;
 use serde::Deserialize;
 
-use crate::{ImportedMeeting, speaker_index};
+use crate::{ImportedMeeting, files::digest, speaker_index};
 
 #[derive(Deserialize)]
 struct Transcript {
@@ -31,6 +31,7 @@ pub(crate) fn read(bytes: &[u8], meeting: &mut ImportedMeeting) -> bool {
     let seconds = in_seconds(&transcript.segments);
     let ms = |time: f64| (if seconds { time * 1000.0 } else { time }).round() as i64;
     let mut labels = Vec::new();
+    let mut starts = Vec::new();
     for segment in transcript.segments {
         let text = segment.text.trim();
         if text.is_empty() {
@@ -49,6 +50,7 @@ pub(crate) fn read(bytes: &[u8], meeting: &mut ImportedMeeting) -> bool {
                 false,
             ))
         });
+        starts.push(segment.start as i64);
         meeting.turns.push(ImportedTurn {
             speaker,
             start_ms: ms(segment.start),
@@ -56,7 +58,14 @@ pub(crate) fn read(bytes: &[u8], meeting: &mut ImportedMeeting) -> bool {
             text: text.to_owned(),
         });
     }
-    if !seconds {
+    if seconds {
+        // Before 0.26 these were read as MacWhisper's, the seconds as milliseconds.
+        let mut before = meeting.clone();
+        for (turn, start) in before.turns.iter_mut().zip(starts) {
+            turn.start_ms = start;
+        }
+        meeting.former_key = Some(format!("macwhisper:{}", digest(&before)));
+    } else {
         meeting.source = "macwhisper".into();
     }
     true
@@ -119,5 +128,22 @@ mod tests {
             assert_eq!(meeting.turns[0].end_ms, Some(64_000));
             assert!(meeting.source.is_empty());
         }
+    }
+
+    /// The key 0.25 gave the file, which this must keep telling.
+    #[test]
+    fn whispers_seconds_are_known_by_the_key_they_were_first_imported_with() {
+        let mut meeting = ImportedMeeting::default();
+        assert!(read(
+            br#"{"text":"","segments":[
+                {"start":0.0,"end":61.9996,"text":" Hello everyone."},
+                {"start":61.9996,"end":64,"text":"Hi.","speaker":"Ana"}]}"#,
+            &mut meeting
+        ));
+        assert_eq!(meeting.turns[1].start_ms, 62_000);
+        assert_eq!(
+            meeting.former_key.as_deref(),
+            Some("macwhisper:76d439ad50c440d97b92ebf1a015d263f5688dc90e112776506cab7fca257ccc")
+        );
     }
 }

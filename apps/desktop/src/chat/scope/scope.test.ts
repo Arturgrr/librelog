@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("~/db", () => ({ liveQueryClient: { execute: vi.fn() } }));
 
-import { restrictToolsToScope } from "./scope";
+import { followFolderInScope, restrictToolsToScope } from "./scope";
 
 const run = (tools: ToolSet, name: string, input: unknown) =>
   (
@@ -11,6 +11,21 @@ const run = (tools: ToolSet, name: string, input: unknown) =>
       execute: (input: unknown, options: unknown) => Promise<unknown>;
     }
   ).execute(input, {});
+
+it("stays closed when its only folder is deleted", () => {
+  const range = { from: "2026-12-01", to: "2026-12-08" };
+  const scope = { meetings: [], folders: ["Work/Plans"], range };
+  expect(followFolderInScope(scope, "Work", null).folders).toEqual([
+    "Work/Plans",
+  ]);
+  expect(followFolderInScope(scope, "Work", "Job").folders).toEqual([
+    "Job/Plans",
+  ]);
+  expect(
+    followFolderInScope({ ...scope, folders: ["Work", "Home"] }, "Work", null)
+      .folders,
+  ).toEqual(["Home"]);
+});
 
 describe("restrictToolsToScope", () => {
   const allowed = new Set(["in-1", "in-2"]);

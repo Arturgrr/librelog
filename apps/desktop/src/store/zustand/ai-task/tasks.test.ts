@@ -4,12 +4,14 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { commands as localApiCommands } from "@anlg/plugin-local-api";
+import { toast } from "@anlg/ui/components/ui/toast";
 
 import { createAITaskStore } from ".";
 import { coreModel } from "./executor";
 import { getAIErrorSource } from "./shared/error-source";
 import { TASK_CONFIGS } from "./task-configs";
 import {
+  AITaskInterruptedError,
   extractUnderlyingError,
   isRetryableAIError,
   MAX_AI_TASK_STREAM_CHARACTERS,
@@ -162,9 +164,104 @@ describe("createTasksSlice", () => {
       status: "error",
       error: expect.objectContaining({ message: "gone" }),
     });
+    expect(store.getState().tasks[taskId]?.error).toBeInstanceOf(
+      AITaskInterruptedError,
+    );
 
     await generate();
     expect(store.getState().tasks[taskId]?.status).toBe("success");
+  });
+
+  it("takes the core back from another window and loses only what was under way", async () => {
+    const store = createAITaskStore();
+    let finish = () => {};
+    TASK_CONFIGS.enhance.transforms = [];
+    TASK_CONFIGS.enhance.transformArgs = vi.fn(async (args) => args as any);
+    TASK_CONFIGS.enhance.executeWorkflow = vi.fn(async function* ({ args }) {
+      if ((args as any).enhancedNoteId === "under-way") {
+        await new Promise<void>((resolve) => (finish = resolve));
+      }
+      yield { type: "text-delta", text: "Summary" } as any;
+    });
+    TASK_CONFIGS.enhance.onSuccess = undefined;
+    const generate = (noteId: string) =>
+      store.getState().generate(`${noteId}-enhance`, {
+        model: {} as any,
+        taskType: "enhance",
+        args: { sessionId: "session-1", enhancedNoteId: noteId },
+      });
+    const status = (noteId: string) =>
+      store.getState().tasks[`${noteId}-enhance`]?.status;
+
+    await generate("before");
+    const underWay = generate("under-way");
+    await vi.waitFor(() =>
+      expect(TASK_CONFIGS.enhance.executeWorkflow).toHaveBeenCalledTimes(2),
+    );
+    await localApiCommands.attachAiTasks();
+    await Promise.all([generate("after"), underWay]);
+
+    expect(status("before")).toBe("success");
+    expect(status("after")).toBe("success");
+    expect(store.getState().tasks["under-way-enhance"]).toMatchObject({
+      status: "error",
+      error: expect.any(AITaskInterruptedError),
+    });
+    finish();
+  });
+
+  it("ends only the task whose effect could not be carried out", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(toast, "warning").mockImplementationOnce(() => {
+      throw new Error("no toaster");
+    });
+    const store = createAITaskStore();
+    const broken = { provider: "openai.chat", modelId: "broken" } as any;
+    let finish = () => {};
+    TASK_CONFIGS.enhance.transforms = [];
+    TASK_CONFIGS.enhance.transformArgs = vi.fn(async (args) => args as any);
+    TASK_CONFIGS.enhance.executeWorkflow = vi.fn(async function* ({ model }) {
+      if (model === broken) throw new Error("model gone");
+      await new Promise<void>((resolve) => (finish = resolve));
+      yield { type: "text-delta", text: "Summary" } as any;
+    });
+    TASK_CONFIGS.enhance.onSuccess = undefined;
+    const generate = (noteId: string, model: any) =>
+      store.getState().generate(`${noteId}-enhance`, {
+        model,
+        fallback: {
+          model: { provider: "ollama.chat", modelId: "backup" } as any,
+          llm: { provider: "ollama", model: "backup" },
+        },
+        taskType: "enhance",
+        args: { sessionId: "session-1", enhancedNoteId: noteId },
+      });
+    const task = (noteId: string) =>
+      store.getState().tasks[`${noteId}-enhance`];
+
+    const other = generate("other", {});
+    await vi.waitFor(() =>
+      expect(TASK_CONFIGS.enhance.executeWorkflow).toHaveBeenCalledOnce(),
+    );
+    await generate("failing", broken);
+    expect(task("failing")).toMatchObject({
+      status: "error",
+      error: expect.objectContaining({ message: "no toaster" }),
+    });
+    finish();
+    await other;
+    expect(task("other")?.status).toBe("success");
+    expect(task("failing")?.status).toBe("error");
+
+    // The core let go of it too, so it can be asked for again.
+    const again = generate("failing", {});
+    await vi.waitFor(() =>
+      expect(TASK_CONFIGS.enhance.executeWorkflow).toHaveBeenCalledTimes(3),
+    );
+    finish();
+    await again;
+    expect(task("failing")?.status).toBe("success");
   });
 
   it("writes with the fallback model after a failure, never after a cancel", async () => {

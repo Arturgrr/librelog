@@ -288,6 +288,14 @@ impl FocusedField {
     pub fn is_password(&self) -> bool {
         matches!(self.focus, Focus::Password)
     }
+
+    /// Whether the focused element is known, so it is not in a page when it tells no address.
+    pub fn is_known(&self) -> bool {
+        !matches!(
+            self.focus,
+            Focus::Unknown { .. } | Focus::Other { object: None, .. }
+        )
+    }
 }
 
 pub async fn focused_field() -> FocusedField {
@@ -781,6 +789,34 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+
+    /// An address bar has focus but no page, and its window still has the page's title.
+    #[test]
+    fn a_focused_element_is_known_even_outside_a_page() {
+        let app = App {
+            name: "Firefox".into(),
+            executable: None,
+            pid: None,
+            toolkit: None,
+            class: None,
+        };
+        let object: ObjectRef =
+            serde_json::from_value(serde_json::json!([":1.5", "/bar"])).unwrap();
+        let known = |focus| FocusedField { focus }.is_known();
+        assert!(known(Focus::Editable {
+            object: object.clone(),
+            app: app.clone(),
+        }));
+        assert!(known(Focus::Other {
+            app: app.clone(),
+            object: Some(object),
+        }));
+        assert!(!known(Focus::Other {
+            app: app.clone(),
+            object: None,
+        }));
+        assert!(!known(Focus::Unknown { app: Some(app) }));
+    }
 
     /// A GTK entry as its AT-SPI bridge serves it: methods named as the
     /// spec names them, `InsertText`'s length in bytes, and no

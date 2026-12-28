@@ -59,6 +59,8 @@ impl LocalApp {
 pub struct ImportedDictation {
     /// The same each time it is read, so importing again adds nothing.
     pub id: String,
+    /// The id an earlier version of Librelog may have added it with.
+    pub former_id: Option<String>,
     /// Unix milliseconds.
     pub created_at: i64,
     pub raw_text: String,
@@ -157,6 +159,7 @@ fn superwhisper(folders: &[PathBuf], stop: &Stop) -> Result<Vec<ImportedDictatio
             };
             dictations.push(ImportedDictation {
                 id: format!("superwhisper-{}", entry.file_name().to_string_lossy()),
+                former_id: None,
                 created_at,
                 raw_text: raw.unwrap_or(written).to_owned(),
                 final_text: written.to_owned(),
@@ -198,6 +201,7 @@ async fn wispr_flow(database: &Path) -> Result<Vec<ImportedDictation>> {
                 .or_else(|| raw.clone())?;
             Some(ImportedDictation {
                 id: format!("wispr-flow-{}", field("transcriptEntityId")?),
+                former_id: None,
                 created_at: timestamp(&field("timestamp")?)?,
                 raw_text: raw.unwrap_or_else(|| written.clone()),
                 final_text: written,
@@ -229,13 +233,16 @@ async fn voice_ink(database: &Path) -> Result<Vec<ImportedDictation>> {
         })
         .filter_map(|row| {
             let text = field(row, "ZTEXT");
-            let written = field(row, "ZENHANCEDTEXT").or_else(|| text.clone())?;
+            let written = field(row, "ZENHANCEDTEXT")
+                .filter(|text| !enhancement_failed(text))
+                .or_else(|| text.clone())?;
             let heard = text.unwrap_or_else(|| written.clone());
             let seconds: f64 = field(row, "ZTIMESTAMP")?.parse().ok()?;
             // Whole seconds, all that VoiceInk's own CSV file keeps.
             let created_at = (seconds.floor() as i64 + APPLE_EPOCH) * 1000;
             Some(ImportedDictation {
                 id: csv_id(created_at, &heard),
+                former_id: misread(&heard).map(|text| csv_id(created_at, &text)),
                 created_at,
                 raw_text: field(row, "ZRAWTEXT").unwrap_or(heard),
                 final_text: written,
@@ -244,6 +251,24 @@ async fn voice_ink(database: &Path) -> Result<Vec<ImportedDictation>> {
             })
         })
         .collect())
+}
+
+/// How a completed dictation's enhanced text begins when it is only why the enhancement failed, in
+/// each language VoiceInk has: its `Transcription+History.swift` and `Localizable.xcstrings`.
+/// `import-dictations-csv.ts` has the same list.
+const ENHANCEMENT_FAILED: [&str; 5] = [
+    "enhancement failed:",
+    "verbesserung fehlgeschlagen:",
+    "échec de l'amélioration\u{a0}:",
+    "ai補正に失敗しました：",
+    "润色失败：",
+];
+
+fn enhancement_failed(text: &str) -> bool {
+    let text = text.to_lowercase();
+    ENHANCEMENT_FAILED
+        .iter()
+        .any(|start| text.starts_with(start))
 }
 
 /// Seconds from 1970 to 2001, where Apple's dates start.
@@ -258,6 +283,19 @@ fn csv_id(created_at: i64, heard: &str) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect();
     format!("csv-{digest}")
+}
+
+/// The text `import-dictations-csv.ts` read before 0.26 where VoiceInk's CSV file doubles the quotes
+/// of a field without putting it in quotes; `None` where it read the text itself.
+fn misread(heard: &str) -> Option<String> {
+    if !heard.contains('"') || heard.contains([',', '\n']) {
+        return None;
+    }
+    let doubled = heard.replace('"', "\"\"");
+    let rest = doubled.trim_start_matches('"');
+    // Quotes at the start passed for those around the field.
+    let quotes = ((doubled.len() - rest.len()) / 2).saturating_sub(1);
+    Some(format!("{}{rest}", "\"".repeat(quotes)).trim().to_owned())
 }
 
 /// https://github.com/cjpais/Handy/blob/main/src-tauri/src/managers/history.rs
@@ -282,6 +320,7 @@ async fn handy(database: &Path) -> Result<Vec<ImportedDictation>> {
             let time = field(row, "timestamp")?;
             Some(ImportedDictation {
                 id: format!("handy-{time}-{}", field(row, "id")?),
+                former_id: None,
                 created_at: timestamp(&time)?,
                 raw_text: raw.unwrap_or_else(|| written.clone()),
                 final_text: written,
@@ -315,6 +354,7 @@ async fn open_whispr(database: &Path) -> Result<Vec<ImportedDictation>> {
             let time = field(row, "timestamp")?;
             Some(ImportedDictation {
                 id: format!("openwhispr-{time}-{}", field(row, "id")?),
+                former_id: None,
                 // SQLite's CURRENT_TIMESTAMP is in UTC and doesn't say so.
                 created_at: timestamp(&format!("{time} +00:00")).or_else(|| timestamp(&time))?,
                 raw_text: field(row, "raw_text").unwrap_or_else(|| written.clone()),
@@ -640,6 +680,7 @@ pub(crate) mod tests {
             [
                 ImportedDictation {
                     id: "wispr-flow-a".into(),
+                    former_id: None,
                     created_at: 1_777_629_600_000,
                     raw_text: "hello there".into(),
                     final_text: "Hello there.".into(),
@@ -648,6 +689,7 @@ pub(crate) mod tests {
                 },
                 ImportedDictation {
                     id: "wispr-flow-b".into(),
+                    former_id: None,
                     created_at: 1_777_629_600_000,
                     raw_text: "only heard".into(),
                     final_text: "only heard".into(),
@@ -671,19 +713,43 @@ pub(crate) mod tests {
                 "INSERT INTO ZTRANSCRIPTION VALUES
                  (1, 799322400.75, 'hi, ana', 'Hi, Ana.', 'completed'),
                  (2, 799322401, 'older one', NULL, NULL),
-                 (3, 799322402, 'The transcription was canceled.', NULL, 'canceled')",
+                 (3, 799322402, 'The transcription was canceled.', NULL, 'canceled'),
+                 (4, 799322403, 'as heard', 'Enhancement failed: No API key.', 'completed'),
+                 (5, 799322404, 'so gehört', 'VERBESSERUNG fehlgeschlagen: Zeit', 'completed'),
+                 (6, 799322400, '\"hi\" she said \"ok\"', NULL, 'completed')",
             ],
         )
         .await;
         let found = voice_ink(&path).await.unwrap();
-        assert_eq!(found.len(), 2);
+        assert_eq!(found.len(), 5);
         assert_eq!(found[0].created_at, 1_777_629_600_000);
         assert_eq!(
             (found[0].raw_text.as_str(), found[0].final_text.as_str()),
             ("hi, ana", "Hi, Ana.")
         );
+        assert_eq!(found[2].final_text, "as heard");
+        assert_eq!(found[3].final_text, "so gehört");
         // The same row through import-dictations-csv.ts, in its test.
         assert_eq!(found[0].id, "csv-d5ca22a6b7f037d30486bbb5dc3a7f0c");
+        assert_eq!(found[0].former_id, None);
+        assert_eq!(found[4].id, "csv-f206a2da1aef858e8aa8fa64ead097b6");
+        assert_eq!(
+            found[4].former_id.as_deref(),
+            Some("csv-746660423d9dfd760e8b4cf765744c12")
+        );
+    }
+
+    #[test]
+    fn quotes_are_misread_as_the_csv_file_was_read_before() {
+        assert_eq!(misread("no quotes"), None);
+        assert_eq!(misread(r#""a", b"#), None);
+        for (heard, read) in [
+            (r#"say "hi" now"#, r#"say ""hi"" now"#),
+            (r#""hi" she"#, r#"hi"" she"#),
+            (r#"" hi"#, "hi"),
+        ] {
+            assert_eq!(misread(heard).as_deref(), Some(read));
+        }
     }
 
     #[tokio::test]

@@ -168,8 +168,9 @@ function TaskEditForm({
     onSuccess: onDone,
     onError: () => toast.error(t`Could not save the task.`),
   });
+  const place = item.movable ? placeOf(item) : null;
   const move = useMutation({
-    mutationFn: (place: TaskPlace) => moveActionItem(item.id, place),
+    mutationFn: (next: TaskPlace) => moveActionItem(item.id, place, next),
     onError: () => toast.error(t`Could not move the task.`),
   });
   const form = useForm({
@@ -254,18 +255,19 @@ function TaskEditForm({
         </form.Field>
         {item.movable ? (
           <TaskPlacePicker
-            place={placeOf(item)}
-            onChange={(place) => move.mutate(place)}
+            place={place}
+            onChange={(next) => move.mutate(next)}
           />
-        ) : (
-          item.folders.map((path) => (
+        ) : null}
+        {item.folders
+          .filter((path) => place?.type !== "folder" || path !== place.path)
+          .map((path) => (
             <FolderPill
               key={path}
               path={path}
               onRemove={() => void removeItemFolder("task", item.id, path)}
             />
-          ))
-        )}
+          ))}
       </div>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>

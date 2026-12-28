@@ -15,9 +15,14 @@ import {
   dictionaryItemsSettings,
   mergeDictionaryItems,
 } from "~/settings/dictionary/packs";
-import { setSettingValues } from "~/settings/queries";
+import { updateSettingValues } from "~/settings/queries";
 import { SettingRow } from "~/settings/setting-row";
-import { useConfigValue, useDictionaryEntries } from "~/shared/config";
+import {
+  resolveConfigValue,
+  resolveDictionaryEntries,
+  useConfigValue,
+  useDictionaryEntries,
+} from "~/shared/config";
 import { unwrap } from "~/shared/unwrap";
 
 /** Brings the words another dictation app was taught into the Dictionary. */
@@ -119,21 +124,40 @@ function useVocabularyImport() {
   });
   const run = useMutation({
     mutationFn: async (
-      merged: Pick<
+      shown: Pick<
         ReturnType<typeof mergeOutsideVocabulary>,
-        "entries" | "replacements" | "newTerms" | "newReplacements"
+        "newTerms" | "newReplacements"
       >,
     ) => {
-      await setSettingValues({
-        ...(merged.newTerms.length > 0 &&
-          dictionaryItemsSettings(merged.entries)),
-        ...(merged.newReplacements.length > 0 && {
-          personalization_dictionary_replacements: JSON.stringify(
-            merged.replacements,
+      let added = 0;
+      // The Dictionary may have changed since the dialog opened.
+      await updateSettingValues((stored) => {
+        const merged = mergeOutsideVocabulary(
+          mergeDictionaryItems(
+            resolveDictionaryEntries(stored),
+            resolveConfigValue("personalization_dictionary_disabled", stored),
           ),
-        }),
+          resolveConfigValue("personalization_dictionary_replacements", stored),
+          {
+            terms: shown.newTerms,
+            replacements: shown.newReplacements.map(({ from, to }) => ({
+              shortcut: from,
+              phrase: to,
+            })),
+          },
+        );
+        added = merged.newTerms.length + merged.newReplacements.length;
+        return {
+          ...(merged.newTerms.length > 0 &&
+            dictionaryItemsSettings(merged.entries)),
+          ...(merged.newReplacements.length > 0 && {
+            personalization_dictionary_replacements: JSON.stringify(
+              merged.replacements,
+            ),
+          }),
+        };
       });
-      return merged.newTerms.length + merged.newReplacements.length;
+      return added;
     },
     onSuccess: () => find.reset(),
   });

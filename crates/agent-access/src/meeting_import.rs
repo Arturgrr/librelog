@@ -150,7 +150,7 @@ pub async fn import_meeting(pool: &SqlitePool, meeting: &ImportedMeeting) -> Res
         .take(MAX_TITLE_CHARS)
         .collect();
     let mut seen = HashSet::new();
-    let folders: Vec<String> = meeting
+    let wanted: Vec<String> = meeting
         .folders
         .iter()
         .filter_map(|path| normalize_folder_path(path))
@@ -188,8 +188,15 @@ pub async fn import_meeting(pool: &SqlitePool, meeting: &ImportedMeeting) -> Res
         };
         let id = uuid::Uuid::new_v4().to_string();
         let failed = database("add the note");
-        for path in &folders {
-            ensure_folders(conn, path).await?;
+        let mut folders = Vec::new();
+        for path in &wanted {
+            let path = anlg_db_app::folder_as_written(conn, path)
+                .await
+                .map_err(&failed)?;
+            ensure_folders(conn, &path).await?;
+            if !folders.contains(&path) {
+                folders.push(path);
+            }
         }
         let folder = folders.first().map_or("", String::as_str);
         anlg_db_app::insert_session(conn, &id, &title, "", "", folder, &created_at)

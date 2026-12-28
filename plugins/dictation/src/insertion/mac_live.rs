@@ -13,7 +13,7 @@ use anlg_dictation_ui_macos as native;
 use anlg_shortcut_macos::{EventTap, TapEvent, own_presses};
 use tokio::sync::Mutex;
 
-use super::{LANE, LiveTypingEnd, other_insertions};
+use super::{LANE, LiveTypingEnd, other_insertions, page_is_gone};
 use crate::return_to_app::{ReturnTarget, front_now};
 
 /// How long a finished dictation waits for the shortcut's modifiers to come up, and how long the
@@ -61,11 +61,14 @@ impl Editor {
                 TapEvent::Key(key) if key.key.is_some() && !key.repeat => {
                     keys.fetch_add(1, Ordering::SeqCst);
                 }
-                // The other buttons don't move the caret, and may be a dictation shortcut.
                 TapEvent::Mouse {
                     button: 1 | 2,
                     down: true,
                 } => clicked.store(true, Ordering::SeqCst),
+                // The other buttons may be a dictation shortcut, counted as Librelog's own then.
+                TapEvent::Mouse { down: true, .. } => {
+                    keys.fetch_add(1, Ordering::SeqCst);
+                }
                 _ => {}
             }
         })
@@ -104,7 +107,8 @@ impl Canvas for Editor {
     }
 
     fn retype(&mut self, erase: usize, text: &str) -> Pressed {
-        match native::retype(erase, text, BRIEF_WAIT) {
+        // No time to wait: what `untouched` said only holds right now.
+        match native::retype(erase, text, Duration::ZERO) {
             native::Retyped::Done => Pressed::Done,
             native::Retyped::ModifierHeld => Pressed::Held,
             native::Retyped::Refused => Pressed::Refused,
@@ -132,8 +136,11 @@ async fn blocking<T: Send + 'static, R: Send + 'static>(
 /// insertions before anything is typed. `false` once it can't type live.
 pub async fn update(token: &str, text: &str, tentative: &str) -> bool {
     let mut session = SESSION.lock().await;
-    if session.as_ref().is_some_and(|open| open.token != token) {
-        return false;
+    if let Some(open) = session.as_ref().filter(|open| open.token != token) {
+        if !page_is_gone(&open.token, token) {
+            return false;
+        }
+        *session = None;
     }
     // An earlier dictation going in right now ends first.
     let _lane = LANE.lock().await;

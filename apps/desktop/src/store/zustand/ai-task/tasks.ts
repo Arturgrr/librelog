@@ -82,6 +82,11 @@ const initialState: TasksState = {
   tasks: {},
 };
 
+/** The run was cut short here, whatever its model would have answered. */
+export class AITaskInterruptedError extends Error {
+  name = "AITaskInterruptedError";
+}
+
 const LOCAL_MODEL_PROVIDERS = new Set([
   "apple_foundation",
   "builtin",

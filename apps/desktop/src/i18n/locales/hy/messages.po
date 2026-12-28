@@ -832,7 +832,7 @@ msgid "A fast model just for cleaning up dictation, from the providers you set u
 msgstr ""
 
 #: src/settings/notes.tsx
-msgid "A folder or a tag can ask for another one, and you can change it in each note."
+msgid "A folder can ask for another one, and you can change it in each note."
 msgstr ""
 
 #: src/sidebar/folder-name-dialog.tsx
@@ -1481,6 +1481,10 @@ msgstr ""
 
 #: src/store/zustand/ai-task/executor.ts
 msgid "AI generation exceeded the safe output limit."
+msgstr ""
+
+#: src/store/zustand/ai-task/executor.ts
+msgid "AI generation was interrupted. Try again."
 msgstr ""
 
 #: src/setup/card.tsx
@@ -3356,6 +3360,10 @@ msgstr ""
 #: src/settings/capture.tsx
 #: src/settings/dictation-sounds.tsx
 msgid "Choose…"
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Chosen before tags became folders. The agent still reads only what it could then, so some notes in them stay out."
 msgstr ""
 
 #: src/onboarding/model-setup.tsx
@@ -7825,6 +7833,10 @@ msgstr ""
 
 #: src/settings/general/storage/backup-row.tsx
 msgid "Include audio"
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Include every note in these folders"
 msgstr ""
 
 #: src/settings/automations/markdown-export-options.tsx

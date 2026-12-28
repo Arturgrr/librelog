@@ -309,6 +309,16 @@ where
         .map_err(|error| error.to_string())
 }
 
+/// The name of the engine that types now, wherever IBus runs; `None` when it doesn't tell.
+pub async fn active_engine() -> Option<String> {
+    for address in addresses() {
+        if let Ok(bus) = connect(&address).await {
+            return global_engine(&bus).await.ok();
+        }
+    }
+    None
+}
+
 /// The name of the engine that types now.
 async fn global_engine(bus: &Connection) -> Result<String, String> {
     let reply = bus

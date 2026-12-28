@@ -209,7 +209,11 @@ impl Display {
                 },
                 _ => continue,
             };
-            chords.event(key, down, Instant::now(), &mut *sink);
+            let step = chords.event(key, down, Instant::now(), &mut *sink);
+            // Dictation hears the button too, and must not take it for the person clicking.
+            if step.consume && down {
+                anlg_desktop_portal::note_shortcut_press();
+            }
         }
         Ok(())
     }

@@ -20,13 +20,19 @@ use crate::{Error, GetMeetingInput, MeetingListItem, Result, normalize_folder_pa
 pub struct MeetingScope {
     #[serde(default)]
     pub all_meetings: bool,
-    /// Folder paths; a folder includes its subfolders.
+    /// Folder paths; a folder includes its subfolders. Only the notes whose
+    /// main folder it is, unless it is in `whole_folders` too.
     #[serde(default)]
     pub folders: Vec<String>,
-    /// Folders by the name they had as tags, compared without case and with
-    /// spaces as `-`. Their subfolders are not included.
+    /// Tags chosen before they became folders, compared without case: the
+    /// notes that had the tag, while they stay in its folder.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Those of `folders` that include every note filed in them. Access given
+    /// before tags became folders lacks this, as does what an older build
+    /// writes, so neither grows without the person agreeing.
+    #[serde(default)]
+    pub whole_folders: Vec<String>,
     /// The id of the one meeting it reads. It wins over everything above, so a
     /// scope that names a meeting never reaches another one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,6 +78,34 @@ impl MeetingScope {
             .collect()
     }
 
+    /// Whether every note filed in `path` is in scope, and not only those
+    /// whose main folder it is.
+    fn covers_whole_folder(&self, path: &str) -> bool {
+        Self {
+            folders: self
+                .folders
+                .iter()
+                .filter(|f| self.whole_folders.contains(f))
+                .cloned()
+                .collect(),
+            ..Self::default()
+        }
+        .covers_folder(path)
+    }
+
+    /// Leaves out the folders an agent isn't told of. It may know the tags it
+    /// was given.
+    pub fn retain_folders(&self, folders: &mut Vec<String>) {
+        folders.retain(|folder| {
+            self.covers_folder(folder)
+                || (self.only_meeting.is_none()
+                    && self
+                        .tags
+                        .iter()
+                        .any(|tag| anlg_db_app::folder_key(tag) == anlg_db_app::folder_key(folder)))
+        });
+    }
+
     /// Whether `path` is one of the scope's folders or inside one.
     pub fn covers_folder(&self, path: &str) -> bool {
         if self.reads_all() {
@@ -102,27 +136,20 @@ impl MeetingScope {
         }
         let mut ids = HashSet::new();
         if !self.folders.is_empty() {
-            for (id, folder) in meeting_folders(pool).await? {
-                if self.covers_folder(&folder) {
+            for (id, folder, main) in meeting_folders(pool).await? {
+                if self.covers_whole_folder(&folder) || (main && self.covers_folder(&folder)) {
                     ids.insert(id);
                 }
             }
         }
         if !self.tags.is_empty() {
-            let wanted: HashSet<String> = self
-                .tags
-                .iter()
-                .map(|t| anlg_db_app::folder_key(t))
-                .collect();
-            let named = if tags_are_folders(pool).await? {
-                meeting_folders(pool).await?
-            } else {
-                meeting_tags(pool).await?
-            };
+            let wanted: HashSet<String> =
+                self.tags.iter().map(|t| t.trim().to_lowercase()).collect();
             ids.extend(
-                named
+                meeting_tags(pool)
+                    .await?
                     .into_iter()
-                    .filter(|(_, name)| wanted.contains(&anlg_db_app::folder_key(name)))
+                    .filter(|(_, name)| wanted.contains(&name.trim().to_lowercase()))
                     .map(|(id, _)| id),
             );
         }
@@ -183,31 +210,48 @@ async fn tags_are_folders(pool: &SqlitePool) -> Result<bool> {
         .map_err(database("look up the folders"))
 }
 
-/// Each meeting with each folder it is in.
-async fn meeting_folders(pool: &SqlitePool) -> Result<Vec<(String, String)>> {
+/// Each meeting with each folder it is in, and whether it is its main one.
+async fn meeting_folders(pool: &SqlitePool) -> Result<Vec<(String, String, bool)>> {
     let extra = if anlg_db_app::has_session_extra_folders(pool)
         .await
         .map_err(database("look up the folders"))?
     {
-        " UNION SELECT session_id, folder_path FROM session_extra_folders"
+        " UNION ALL SELECT session_id, folder_path, 0 FROM session_extra_folders"
     } else {
         ""
     };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT id, folder_path FROM sessions WHERE deleted_at IS NULL AND folder_path <> ''{extra}"
+        "SELECT id, folder_path, 1 FROM sessions WHERE deleted_at IS NULL AND folder_path <> ''{extra}"
     )))
     .fetch_all(pool)
     .await
     .map_err(database("read the scope"))
 }
 
-/// Each meeting with each of its tags, in a database from before tags became
-/// folders.
+/// Each meeting with each tag it was given. Once the tag is a folder, taking
+/// the meeting out of it takes the tag off too.
 async fn meeting_tags(pool: &SqlitePool) -> Result<Vec<(String, String)>> {
-    sqlx::query_as(
+    let still_filed = if tags_are_folders(pool).await? {
+        " AND (
+            st.filed_at IS NULL OR st.updated_at > st.filed_at
+            OR (t.folder_path IS NULL AND t.folder_deleted_at IS NULL)
+            OR EXISTS (
+              SELECT 1 FROM (
+                SELECT folder_path AS path FROM sessions WHERE id = st.session_id
+                UNION ALL
+                SELECT folder_path FROM session_extra_folders WHERE session_id = st.session_id
+              ) AS own
+              WHERE own.path = t.folder_path
+                OR substr(own.path, 1, length(t.folder_path) + 1) = t.folder_path || '/'
+            )
+          )"
+    } else {
+        ""
+    };
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT st.session_id, t.name FROM session_tags st JOIN tags t ON t.id = st.tag_id
-         WHERE st.deleted_at IS NULL AND t.deleted_at IS NULL",
-    )
+         WHERE st.deleted_at IS NULL AND t.deleted_at IS NULL{still_filed}"
+    )))
     .fetch_all(pool)
     .await
     .map_err(database("read the scope"))
@@ -243,7 +287,8 @@ pub struct NextStep {
     pub due_at: Option<String>,
     pub completed_at: Option<String>,
     pub meeting_date: String,
-    /// The folders of the meeting, its main one first, and the next step's own.
+    /// The folders of the meeting, its main one first, and the next step's
+    /// own, as far as the connection covers them.
     #[serde(default)]
     pub folders: Vec<String>,
 }
@@ -278,8 +323,12 @@ fn next_step(row: &sqlx::sqlite::SqliteRow) -> NextStep {
     }
 }
 
-/// Fills in the folders of each next step.
-async fn add_folders(pool: &SqlitePool, steps: &mut [NextStep]) -> Result<()> {
+/// Fills in the folders of each next step that the scope covers.
+async fn add_folders(
+    pool: &SqlitePool,
+    scope: &MeetingScope,
+    steps: &mut [NextStep],
+) -> Result<()> {
     if !tags_are_folders(pool).await? {
         return Ok(());
     }
@@ -302,6 +351,7 @@ async fn add_folders(pool: &SqlitePool, steps: &mut [NextStep]) -> Result<()> {
                 step.folders.push(folder);
             }
         }
+        scope.retain_folders(&mut step.folders);
     }
     Ok(())
 }
@@ -339,7 +389,7 @@ pub async fn list_next_steps(
     let mut steps: Vec<NextStep> = rows.iter().map(next_step).collect();
     scope.retain(pool, &mut steps, |s| &s.meeting_id).await?;
     steps.truncate(limit);
-    add_folders(pool, &mut steps).await?;
+    add_folders(pool, scope, &mut steps).await?;
     Ok(NextStepList { next_steps: steps })
 }
 
@@ -353,7 +403,7 @@ pub async fn get_next_step(pool: &SqlitePool, scope: &MeetingScope, id: &str) ->
     .map_err(database("read the next step"))?
     .ok_or_else(|| Error::NotFound(format!("next step '{id}'")))?;
     let mut step = next_step(&row);
-    add_folders(pool, std::slice::from_mut(&mut step)).await?;
+    add_folders(pool, scope, std::slice::from_mut(&mut step)).await?;
     scope
         .require_meeting(pool, &step.meeting_id)
         .await
@@ -418,7 +468,9 @@ pub struct GetContextInput {
     pub person: Option<String>,
     #[schemars(description = "A project's folder path: meetings in it and its subfolders")]
     pub folder_path: Option<String>,
-    #[schemars(description = "A tag name: meetings with that tag")]
+    #[schemars(
+        description = "The name of a tag, which is a folder now: meetings in it and its subfolders"
+    )]
     pub tag: Option<String>,
     #[schemars(
         description = "Meetings to include, newest first; defaults to 10 and is capped at 30"
@@ -497,9 +549,9 @@ pub async fn get_context(
         subject.push(format!("folder: {folder}"));
         let only = MeetingScope {
             all_meetings: false,
+            whole_folders: vec![folder.clone()],
             folders: vec![folder],
-            tags: vec![],
-            only_meeting: None,
+            ..Default::default()
         };
         narrow(&mut ids, only.meeting_ids(pool).await?.unwrap_or_default());
     }
@@ -509,17 +561,18 @@ pub async fn get_context(
         let folders = anlg_db_app::list_folder_paths(pool)
             .await
             .map_err(database("look up the folders"))?;
+        let folders: Vec<String> = folders
+            .into_iter()
+            .filter(|folder| {
+                let folder = anlg_db_app::folder_key(folder);
+                folder == key || folder.starts_with(&format!("{key}/"))
+            })
+            .collect();
         let only = MeetingScope {
-            all_meetings: false,
-            folders: folders
-                .into_iter()
-                .filter(|folder| {
-                    let folder = anlg_db_app::folder_key(folder);
-                    folder == key || folder.starts_with(&format!("{key}/"))
-                })
-                .collect(),
+            whole_folders: folders.clone(),
+            folders,
             tags: vec![tag.to_string()],
-            only_meeting: None,
+            ..Default::default()
         };
         narrow(&mut ids, only.meeting_ids(pool).await?.unwrap_or_default());
     }
@@ -639,10 +692,8 @@ mod tests {
     #[test]
     fn folders_cover_their_subfolders_only() {
         let scope = MeetingScope {
-            all_meetings: false,
             folders: vec!["Clients/Acme".into()],
-            tags: vec![],
-            only_meeting: None,
+            ..Default::default()
         };
         assert!(scope.covers_folder("Clients/Acme"));
         assert!(scope.covers_folder("Clients/Acme/Calls"));
@@ -660,6 +711,121 @@ mod tests {
             MeetingScope::everything()
                 .require_writable_folder(None)
                 .is_ok()
+        );
+    }
+
+    async fn reads(db: &anlg_db_core::Db, scope: serde_json::Value) -> Vec<String> {
+        let scope: MeetingScope = serde_json::from_value(scope).unwrap();
+        let mut ids: Vec<String> = scope
+            .meeting_ids(db.pool())
+            .await
+            .unwrap()
+            .unwrap()
+            .into_iter()
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    #[tokio::test]
+    async fn access_from_before_tags_were_folders_stays_as_it_was_until_widened() {
+        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO sessions (id, folder_path) VALUES
+               ('filed', 'project'), ('tagged', ''), ('both', 'Elsewhere'), ('added', '');
+             INSERT INTO tags (id, name) VALUES ('t1', 'project'), ('t2', 'project/x');
+             INSERT INTO session_tags (id, session_id, tag_id) VALUES
+               ('1', 'tagged', 't1'), ('2', 'both', 't1'), ('3', 'both', 't2');
+             INSERT INTO agent_connections (id, name, enabled, scope_json, created_at, updated_at)
+             VALUES ('old', 'Old', 1,
+               '{\"folders\":[\"project\"],\"tags\":[\"project\"],\"whole_folders\":[]}', '', '');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        anlg_db_app::file_tags_into_folders(db.pool())
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO session_extra_folders (session_id, folder_path)
+             VALUES ('added', 'project')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let by_folder = serde_json::json!({ "folders": ["project"] });
+        let by_tag = serde_json::json!({ "tags": ["Project"] });
+        assert_eq!(reads(&db, by_folder).await, ["filed"]);
+        assert_eq!(reads(&db, by_tag.clone()).await, ["both", "tagged"]);
+        assert_eq!(
+            reads(
+                &db,
+                serde_json::json!({ "folders": ["project"], "whole_folders": ["project"] })
+            )
+            .await,
+            ["added", "both", "filed", "tagged"]
+        );
+        assert!(
+            reads(&db, serde_json::json!({ "whole_folders": ["project"] }))
+                .await
+                .is_empty()
+        );
+
+        // An older build reads the tag by its name, which a rename keeps.
+        let mut conn = db.pool().acquire().await.unwrap();
+        anlg_db_app::move_folder(&mut conn, "project", "Client")
+            .await
+            .unwrap();
+        drop(conn);
+        let scope = crate::get_connection(db.pool(), "old")
+            .await
+            .unwrap()
+            .meetings();
+        assert_eq!(scope.folders, ["Client"]);
+        assert_eq!(scope.tags, ["project"]);
+        assert_eq!(reads(&db, by_tag.clone()).await, ["both", "tagged"]);
+
+        sqlx::raw_sql("DELETE FROM session_extra_folders WHERE session_id = 'tagged'")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(reads(&db, by_tag.clone()).await, ["both"]);
+        let mut conn = db.pool().acquire().await.unwrap();
+        anlg_db_app::delete_folder(&mut conn, "Client")
+            .await
+            .unwrap();
+        drop(conn);
+        assert!(reads(&db, by_tag).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn next_steps_name_only_the_folders_the_agent_was_given() {
+        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO sessions (id, folder_path) VALUES ('m', 'Clients/Acme');
+             INSERT INTO session_extra_folders (session_id, folder_path) VALUES ('m', 'Layoffs');
+             INSERT INTO action_items (id, session_id, text) VALUES ('a', 'm', 'Call');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let folders = async |scope: MeetingScope| {
+            get_next_step(db.pool(), &scope, "a").await.unwrap().folders
+        };
+        assert_eq!(
+            folders(MeetingScope {
+                folders: vec!["Clients".into()],
+                ..Default::default()
+            })
+            .await,
+            ["Clients/Acme"]
+        );
+        assert_eq!(
+            folders(MeetingScope::everything()).await,
+            ["Clients/Acme", "Layoffs"]
         );
     }
 

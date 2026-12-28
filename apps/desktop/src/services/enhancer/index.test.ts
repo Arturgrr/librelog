@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EnhancerService } from ".";
 
+import { AITaskInterruptedError } from "~/store/zustand/ai-task/tasks";
+
 const mocks = vi.hoisted(() => ({
   loadSessionContentSnapshot: vi.fn(),
   loadPendingAutoEnhanceJobs: vi.fn(),
@@ -602,6 +604,25 @@ describe("EnhancerService", () => {
         pendingJob,
       );
     });
+    service.dispose();
+  });
+
+  it("keeps a durable job whose generation was interrupted and tries it again", async () => {
+    vi.useFakeTimers();
+    snapshot = createSnapshot({ notes: [createNote()], wordCount: 40 });
+    mocks.loadPendingAutoEnhanceJobs.mockResolvedValue([createPendingJob()]);
+    const ai = createMockAITaskStore(() => ({
+      status: "error",
+      error: new AITaskInterruptedError("gone"),
+    }));
+    const service = new EnhancerService(createDeps({ aiTaskStore: ai.store }));
+
+    service.start();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+    expect(ai.generate.mock.calls.length).toBeGreaterThan(8);
+    expect(mocks.discardPendingAutoEnhanceJob).not.toHaveBeenCalled();
+    vi.useRealTimers();
     service.dispose();
   });
 

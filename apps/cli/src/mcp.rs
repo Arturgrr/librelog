@@ -774,9 +774,10 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::GetMeetingInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let meeting = access::get_meeting(self.db.pool(), input)
+        let mut meeting = access::get_meeting(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        self.scope().retain_folders(&mut meeting.tags);
         let meeting = access::local_meeting(self.db.pool(), meeting)
             .await
             .map_err(command_error)?;
@@ -903,9 +904,10 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::GetMeetingInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let export = access::get_meeting_export(self.db.pool(), input.meeting_id)
+        let mut export = access::get_meeting_export(self.db.pool(), input.meeting_id)
             .await
             .map_err(command_error)?;
+        self.scope().retain_folders(&mut export.meeting.tags);
         structured(&export)
     }
 
@@ -2211,10 +2213,11 @@ impl ServerHandler for LibrelogMcpServer {
         }
         let mut contents = match request {
             ResourceRequest::Meeting { meeting_id } => {
-                let meeting =
+                let mut meeting =
                     access::get_meeting(self.db.pool(), access::GetMeetingInput { meeting_id })
                         .await
                         .map_err(command_error)?;
+                self.scope().retain_folders(&mut meeting.tags);
                 ResourceContents::text(meeting.to_markdown(), params.uri)
                     .with_mime_type("text/markdown")
             }

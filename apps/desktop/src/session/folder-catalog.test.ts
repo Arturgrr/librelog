@@ -69,6 +69,12 @@ describe("folder catalog", () => {
     await expect(createNamedFolder("CS 101")).resolves.toBe("CS 101");
   });
 
+  it("uses the folder whose name only differs in case", async () => {
+    mocks.execute.mockResolvedValue([{ folder_path: "Work" }]);
+    await expect(createNamedFolder("work/Plans")).resolves.toBe("Work/Plans");
+    expect(mocks.createFolder).toHaveBeenCalledWith("Work/Plans");
+  });
+
   it("rejects the unfiled folder", async () => {
     await expect(ensureFolderCatalog("")).rejects.toThrow(
       "invalid folder path",

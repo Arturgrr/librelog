@@ -289,8 +289,15 @@ function insertFolder(id: string, path: string) {
   };
 }
 
-/** Puts a task someone wrote in a note, in one folder, or in neither. */
-export async function moveActionItem(id: string, place: TaskPlace) {
+/**
+ * Takes a task someone wrote from the note or the folder it shows as its place
+ * to another, or to neither. Its other folders stay.
+ */
+export async function moveActionItem(
+  id: string,
+  from: TaskPlace,
+  place: TaskPlace,
+) {
   if (place?.type === "folder") await ensureFolderCatalog(place.path);
   await enqueueDatabaseWrite("tasks", () =>
     executeTransaction([
@@ -304,10 +311,15 @@ export async function moveActionItem(id: string, place: TaskPlace) {
           USER_ACTION_ITEM_SOURCE,
         ],
       },
-      {
-        sql: `DELETE FROM item_folders WHERE item_type = 'task' AND item_id = ?`,
-        params: [id],
-      },
+      ...(from?.type === "folder"
+        ? [
+            {
+              sql: `DELETE FROM item_folders
+                WHERE item_type = 'task' AND item_id = ? AND folder_path = ?`,
+              params: [id, from.path],
+            },
+          ]
+        : []),
       ...(place?.type === "folder" ? [insertFolder(id, place.path)] : []),
     ]),
   );

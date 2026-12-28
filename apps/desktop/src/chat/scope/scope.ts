@@ -2,7 +2,7 @@ import type { ToolSet } from "ai";
 import { create } from "zustand";
 
 import { liveQueryClient } from "~/db";
-import { findFolder } from "~/folders/names";
+import { findFolder, movedFolders } from "~/folders/names";
 import { loadFolderPaths } from "~/session/queries/folders";
 
 /**
@@ -27,6 +27,21 @@ export const EMPTY_SCOPE: QuestionScope = {
 
 function scopeFolders(scope: QuestionScope): string[] {
   return [...scope.folders, ...(scope.tags ?? [])];
+}
+
+/**
+ * The scope after a folder moved, or was deleted. The last thing that narrows
+ * it stays even without its folder, or the question would reach every meeting.
+ */
+export function followFolderInScope(
+  scope: QuestionScope,
+  from: string,
+  to: string | null,
+): QuestionScope {
+  const folders = movedFolders(scope.folders, from, to);
+  return folders.length === 0 && scope.meetings.length === 0
+    ? scope
+    : { ...scope, folders };
 }
 
 export function isScopeEmpty(scope: QuestionScope | undefined | null) {
@@ -82,10 +97,13 @@ const SCOPE_MEETINGS_SQL = `
 export async function loadScopeMeetingIds(
   scope: QuestionScope,
 ): Promise<Set<string>> {
-  const chosen = scopeFolders(scope);
-  const known = chosen.length ? await loadFolderPaths() : [];
+  const tags = scope.tags ?? [];
+  const known = tags.length ? await loadFolderPaths() : [];
   // One that names no folder stays, so the scope never opens up.
-  const folders = chosen.map((path) => findFolder(known, path) ?? path);
+  const folders = [
+    ...scope.folders,
+    ...tags.map((tag) => findFolder(known, tag) ?? tag),
+  ];
   const from = scope.range?.from ?? null;
   const to = scope.range?.to ?? null;
   const rows = await liveQueryClient.execute<{ id: string }>(

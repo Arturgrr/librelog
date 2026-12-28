@@ -380,6 +380,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_template_keeps_the_parent_tag_beside_the_subtag() {
+        let db = test_db(
+            "INSERT INTO tags (id, name) VALUES ('p', 'project'), ('x', 'project/x');
+             INSERT INTO item_tags (item_type, item_id, tag_id) VALUES
+               ('template', 't', 'p'), ('template', 't', 'x'),
+               ('capture', 'c', 'p'), ('capture', 'c', 'x');",
+        )
+        .await;
+        assert_eq!(
+            list(&db, ITEMS).await,
+            [
+                "capture c:project/x",
+                "template t:project",
+                "template t:project/x"
+            ]
+        );
+    }
+
+    #[tokio::test]
     async fn running_again_adds_only_what_an_older_build_tagged_since() {
         let db = test_db(
             "INSERT INTO sessions (id) VALUES ('a'), ('b'), ('c');

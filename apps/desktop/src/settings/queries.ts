@@ -229,6 +229,17 @@ export function setSettingValues(values: SettingValues): Promise<void> {
   );
 }
 
+/** Writes what `update` makes of the settings as they are when its turn to write comes. */
+export function updateSettingValues(
+  update: (stored: StoredSettingValues) => SettingValues,
+): Promise<void> {
+  return enqueueDatabaseWrite("app-settings", async () => {
+    const values = update(await getStoredSettingValues());
+    cancelPendingSttSelection(values);
+    await persistSettingValues(values);
+  });
+}
+
 /**
  * Live queries only notice this app's own writes: rewriting settings another
  * process (the CLI) changed, as they now are, makes them read the change.

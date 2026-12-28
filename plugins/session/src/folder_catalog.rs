@@ -122,14 +122,26 @@ pub async fn delete_folder_catalog(
         .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(|error| error.to_string())?;
+    anlg_db_app::delete_folder(&mut transaction, &request.path)
+        .await
+        .map_err(|error| error.to_string())?;
+    let left = anlg_db_app::known_folder_paths(&mut transaction)
+        .await
+        .map_err(|error| error.to_string())?;
+    // A folder whose name only differs in case can have the same directory.
+    if left
+        .iter()
+        .any(|other| files.is_inside(other, &request.path))
+    {
+        return transaction
+            .commit()
+            .await
+            .map_err(|error| error.to_string());
+    }
     let moved = files
         .empty_folder(&request.path)
         .map_err(|error| error.to_string())?;
-    let written = async {
-        anlg_db_app::delete_folder(&mut transaction, &request.path).await?;
-        transaction.commit().await
-    }
-    .await;
+    let written: Result<(), sqlx::Error> = transaction.commit().await;
     if let Err(error) = written {
         moved.undo();
         return Err(error.to_string());

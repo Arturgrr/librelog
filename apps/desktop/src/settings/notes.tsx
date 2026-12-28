@@ -179,8 +179,8 @@ function DefaultTemplateSetting() {
         title={<Trans>Default template</Trans>}
         description={
           <Trans>
-            A folder or a tag can ask for another one, and you can change it in
-            each note.
+            A folder can ask for another one, and you can change it in each
+            note.
           </Trans>
         }
       >

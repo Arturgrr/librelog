@@ -2,9 +2,11 @@ import { commands as fsSyncCommands } from "@anlg/plugin-fs-sync";
 import { commands } from "@anlg/plugin-session";
 
 import { ancestorFolderPaths, normalizeFolderPath } from "./folders";
+import { loadFolderPaths } from "./queries/folders";
 
 import { liveQueryClient, useLiveQuery } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
+import { folderAsWritten } from "~/folders/names";
 import { normalizeFolderIcon } from "~/session/folder-icon";
 import { type TemplateIcon } from "~/templates/template-icon";
 
@@ -22,7 +24,12 @@ export async function ensureFolderCatalog(folderPath: string): Promise<string> {
 }
 
 export async function createNamedFolder(folderPath: string): Promise<string> {
-  const path = await ensureFolderCatalog(folderPath);
+  const path = await ensureFolderCatalog(
+    folderAsWritten(
+      await loadFolderPaths(),
+      requireNamedFolderPath(folderPath),
+    ),
+  );
   const result = await fsSyncCommands.createFolder(path);
   if (result.status === "error") {
     throw new Error(result.error);

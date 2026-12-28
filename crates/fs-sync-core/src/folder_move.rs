@@ -100,6 +100,18 @@ impl FsSyncCore {
         }
     }
 
+    /// Whether `folder` is kept in the directory of `other` or inside it, as
+    /// happens on most disks when their names only differ in case.
+    pub fn is_inside(&self, folder: &str, other: &str) -> bool {
+        let depth = other.split('/').count();
+        let top: Vec<&str> = folder.split('/').take(depth).collect();
+        top.len() == depth
+            && same_dir(
+                &self.sessions_dir.join(top.join("/")),
+                &self.sessions_dir.join(other),
+            )
+    }
+
     /// Deletes the folder with its materials. Refuses while a note is in it.
     pub fn delete_folder(&self, folder_path: &str) -> Result<()> {
         let folder = self.sessions_dir.join(named(folder_path)?);
@@ -112,6 +124,20 @@ impl FsSyncCore {
         std::fs::remove_dir_all(&folder)?;
         Ok(())
     }
+}
+
+#[cfg(unix)]
+fn same_dir(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (a.metadata(), b.metadata()) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn same_dir(a: &Path, b: &Path) -> bool {
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 fn named(path: &str) -> Result<String> {

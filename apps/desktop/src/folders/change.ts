@@ -1,11 +1,13 @@
 import { useCollapsedFolders } from "./collapsed";
-import { folderKey, isUnderFolder, movedFolder, movedFolders } from "./names";
+import { findFolder, isUnderFolder, movedFolder, movedFolders } from "./names";
 import { useFolderSelection } from "./selection";
 
 import { renameWorkflowFolders } from "~/automations/workflows";
-import { updateQuestionScope } from "~/chat/scope/scope";
+import { followFolderInScope, updateQuestionScope } from "~/chat/scope/scope";
 import { openDestination } from "~/main/nav";
 import { deleteNamedFolder, renameNamedFolder } from "~/session/folder-catalog";
+import { loadFolderPaths } from "~/session/queries/folders";
+import { getStoredSettingValues, setSettingValue } from "~/settings/queries";
 import { useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
 import { useTasksView } from "~/tasks/view";
@@ -16,18 +18,27 @@ export async function moveFolder(
   to: string,
   { merge = false } = {},
 ): Promise<void> {
+  const folders = await loadFolderPaths();
   await renameNamedFolder(from, to, { merge });
-  await followFolder(from, to);
+  await followFolder(folders, from, to);
 }
 
 /** Deletes a folder and its subfolders; what is in them only leaves them. */
 export async function deleteFolder(path: string): Promise<void> {
+  const folders = await loadFolderPaths();
   await deleteNamedFolder(path);
-  await followFolder(path, null);
+  await followFolder(folders, path, null);
 }
 
-/** What the screens and the automations say of a folder that changed. */
-async function followFolder(from: string, to: string | null) {
+/**
+ * What the screens, the settings and the automations say of a folder that
+ * changed. `folders` are the ones there were before.
+ */
+async function followFolder(
+  folders: string[],
+  from: string,
+  to: string | null,
+) {
   const { folderFilter } = useSidebarNotes.getState();
   const inFolder = folderFilter !== null && isUnderFolder(folderFilter, from);
   useFolderSelection.getState().followFolder(from, to);
@@ -40,10 +51,7 @@ async function followFolder(from: string, to: string | null) {
   useTasksView.setState((state) => ({
     folders: movedFolders(state.folders, from, to),
   }));
-  updateQuestionScope((scope) => ({
-    ...scope,
-    folders: movedFolders(scope.folders, from, to),
-  }));
+  updateQuestionScope((scope) => followFolderInScope(scope, from, to));
   if (
     to === null &&
     inFolder &&
@@ -51,10 +59,18 @@ async function followFolder(from: string, to: string | null) {
   ) {
     openDestination({ type: "notes" });
   }
-  // An automation from before kept the folder's name as a tag.
-  await renameWorkflowFolders((path) =>
-    isUnderFolder(folderKey(path), folderKey(from))
-      ? to && `${to}${path.slice(from.length)}`
-      : path,
-  );
+  const { watched_folder_destination: destination } = (
+    await getStoredSettingValues()
+  ).values;
+  if (destination && isUnderFolder(destination, from)) {
+    await setSettingValue(
+      "watched_folder_destination",
+      movedFolder(destination, from, to) ?? "",
+    );
+  }
+  await renameWorkflowFolders((path) => {
+    // An automation from before kept the folder's name as a tag.
+    const folder = findFolder(folders, path) ?? path;
+    return isUnderFolder(folder, from) ? movedFolder(folder, from, to) : path;
+  });
 }

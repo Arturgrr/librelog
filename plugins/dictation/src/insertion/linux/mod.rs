@@ -13,6 +13,7 @@
 
 mod accessible;
 mod canvas;
+mod input_method;
 mod live;
 mod paste;
 mod remote;

@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   setFolderDefaults: vi.fn(),
   upload: vi.fn(),
   removeMaterial: vi.fn(),
+  renameWorkflowFolders: vi.fn(),
+  setSettingValue: vi.fn(),
 }));
 
 vi.mock("~/session/queries", () => ({
@@ -71,7 +73,13 @@ vi.mock("./note-counts", () => ({
 }));
 vi.mock("~/chat/scope/ask", () => ({ useAskAboutFolder: () => vi.fn() }));
 vi.mock("~/automations/workflows", () => ({
-  renameWorkflowFolders: vi.fn(),
+  renameWorkflowFolders: mocks.renameWorkflowFolders,
+}));
+vi.mock("~/settings/queries", () => ({
+  getStoredSettingValues: async () => ({
+    values: { watched_folder_destination: "Work/Design" },
+  }),
+  setSettingValue: mocks.setSettingValue,
 }));
 vi.mock("~/session/queries/folders", () => ({
   loadFolderPaths: async () => mocks.folders,
@@ -246,6 +254,20 @@ it("asks before deleting a folder, then leaves it", async () => {
   await waitFor(() =>
     expect(useTabs.getState().currentTab?.type).toBe("notes"),
   );
+  // What pointed at it follows, and not what points at one alike.
+  await waitFor(() =>
+    expect(mocks.setSettingValue).toHaveBeenCalledWith(
+      "watched_folder_destination",
+      "",
+    ),
+  );
+  const change = mocks.renameWorkflowFolders.mock.calls[0]![0];
+  expect(["Work", "#work", "Personal", "personal"].map(change)).toEqual([
+    null,
+    null,
+    "Personal",
+    "personal",
+  ]);
 });
 
 it("moves a folder, and asks before joining it with one of the same name", async () => {

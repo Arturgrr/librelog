@@ -7,7 +7,8 @@ use sqlx::SqliteConnection;
 use crate::folder_catalog_ops::{is_under, moved_path, under_path_sql};
 
 /// Files an item in `folder_path`, unless it is already there or in a
-/// subfolder of it.
+/// subfolder of it. A template always gets the folder, since there it stands
+/// for everything under it.
 pub async fn file_item_in_folder(
     conn: &mut SqliteConnection,
     item_type: &str,
@@ -21,15 +22,17 @@ pub async fn file_item_in_folder(
     .bind(item_id)
     .fetch_all(&mut *conn)
     .await?;
-    if current.iter().any(|path| is_under(path, folder_path)) {
+    if item_type != "template" && current.iter().any(|path| is_under(path, folder_path)) {
         return Ok(());
     }
-    sqlx::query("INSERT INTO item_folders (item_type, item_id, folder_path) VALUES (?, ?, ?)")
-        .bind(item_type)
-        .bind(item_id)
-        .bind(folder_path)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "INSERT OR IGNORE INTO item_folders (item_type, item_id, folder_path) VALUES (?, ?, ?)",
+    )
+    .bind(item_type)
+    .bind(item_id)
+    .bind(folder_path)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 

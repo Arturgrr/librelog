@@ -230,18 +230,25 @@ enum KeyboardInput {
   /// Waits for the keys of the dictation shortcut to come up, so a held Option or Shift can't turn
   /// Command-V into another shortcut. Blocks the calling thread; never call it on the main thread.
   static func waitForModifierRelease(timeout: TimeInterval = 2) -> Bool {
-    var release = ModifierRelease()
     let deadline = Date().addingTimeInterval(timeout)
     while true {
       let flags = CGEventSource.flagsState(.hidSystemState)
       let keyDown = modifierKeyCodes.contains {
         CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0))
       }
-      if release.isReleased(flags: flags, keyDown: keyDown, at: Date()) { return true }
+      let released = releaseLock.withLock {
+        release.isReleased(flags: flags, keyDown: keyDown, at: Date())
+      }
+      if released { return true }
       if Date() >= deadline { return false }
       Thread.sleep(forTimeInterval: 0.01)
     }
   }
+
+  /// Kept between waits: live typing waits, checks that nobody typed, and then asks once more with
+  /// no time left, when flags that no key holds must already be known as such.
+  private static var release = ModifierRelease()
+  private static let releaseLock = NSLock()
 
   private static let modifierKeyCodes = [
     kVK_Command, kVK_RightCommand, kVK_Option, kVK_RightOption, kVK_Control, kVK_RightControl,
@@ -261,12 +268,21 @@ struct ModifierRelease {
     .maskCommand, .maskAlternate, .maskControl, .maskShift, .maskSecondaryFn,
   ]
 
+  /// How long after it was last asked it still counts what it saw then.
+  private static let memory: TimeInterval = 1
+
   private var disagreeingSince: Date?
+  private var lastAsked = Date.distantPast
 
   /// Fn has no key state to compare with, and nothing here posts it, so its flag is believed.
   mutating func isReleased(flags: CGEventFlags, keyDown: Bool, at now: Date) -> Bool {
+    if now.timeIntervalSince(lastAsked) > Self.memory { disagreeingSince = nil }
+    lastAsked = now
     let held = flags.intersection(Self.held)
-    if held.isEmpty { return true }
+    guard !held.isEmpty else {
+      disagreeingSince = nil
+      return true
+    }
     guard !keyDown, !held.contains(.maskSecondaryFn) else {
       disagreeingSince = nil
       return false

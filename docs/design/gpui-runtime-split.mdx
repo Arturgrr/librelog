@@ -23,7 +23,8 @@ Each was replaced outright: there is no setting that brings the old path back, b
 
 - The core is a pure `reduce(state, event) -> (state, effects)`. A `Runtime` around it knows which window carries the effects out, the **executor**.
 - The executor calls `attach` when it mounts and gets a number. Attaching replaces the executor before it, whose calls are then refused, and hands back what a reloaded window left behind: for dictation, recordings that were never finished; for automations, runs that still wait. AI tasks hand nothing back, since the summaries still owed are in the database, and attach with the first task rather than on mount.
-- The executor sends events with `dispatch`, and **their effects are the reply** of that call. Effects are never sent as Tauri events, so none is lost, doubled or reordered. An answer that can't be delivered makes the window attach again.
+- The executor sends events with `dispatch`, and **their effects are the reply** of that call. Effects are never sent as Tauri events, so none is lost, doubled or reordered. An answer that can't be delivered makes the window attach again. For AI tasks, a refused window also attaches again and sends the refused events once more, so a task that had not started yet still is written; the ones under way end as interrupted, which keeps a pending automatic summary to try later.
+- Only the main window runs AI tasks. Another window asks it through `ai/task-window-sync.tsx`, since attaching there would end the main window's tasks.
 - What other windows or a Rust timer cause waits in an outbox until the executor's next `dispatch`; an event only tells it that something waits.
 - Snapshots for other windows are events with a `revision`, so a late one is dropped, and a command returns the current one to a window that has just opened.
 - Closures, errors, translated text and secrets never cross: the executor keeps them under the id of their recording or run.

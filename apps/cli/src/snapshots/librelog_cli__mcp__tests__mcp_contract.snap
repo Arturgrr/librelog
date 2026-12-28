@@ -1249,7 +1249,7 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
             ]
           },
           "tag": {
-            "description": "A tag name: meetings with that tag",
+            "description": "The name of a tag, which is a folder now: meetings in it and its subfolders",
             "type": [
               "string",
               "null"
@@ -1348,7 +1348,7 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               },
               "folders": {
                 "default": [],
-                "description": "The folders of the meeting, its main one first, and the next step's own.",
+                "description": "The folders of the meeting, its main one first, and the next step's\nown, as far as the connection covers them.",
                 "items": {
                   "type": "string"
                 },
@@ -3750,7 +3750,7 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               },
               "folders": {
                 "default": [],
-                "description": "The folders of the meeting, its main one first, and the next step's own.",
+                "description": "The folders of the meeting, its main one first, and the next step's\nown, as far as the connection covers them.",
                 "items": {
                   "type": "string"
                 },

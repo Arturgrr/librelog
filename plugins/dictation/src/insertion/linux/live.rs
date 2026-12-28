@@ -28,7 +28,7 @@ use anlg_dictation_core::live_canvas::LiveCanvas;
 
 use super::accessible::{self, Focus};
 use super::canvas::Editor;
-use crate::insertion::{LANE, LiveTypingEnd};
+use crate::insertion::{LANE, LiveTypingEnd, page_is_gone};
 
 /// The dictation typing live now, and where.
 enum State {
@@ -62,6 +62,23 @@ impl State {
             | Self::Typing { token, .. }
             | Self::Canvas { token, .. }
             | Self::Off { token } => token,
+        }
+    }
+}
+
+impl State {
+    /// Lets go of the field or the keyboard without another word. What was typed stays; what is
+    /// only shown goes.
+    async fn give_up(self) {
+        match self {
+            Self::Shown { preedit, .. } => {
+                preedit.finish(None).await;
+            }
+            // Its keyboard waits for the browser before it takes back the keys it lent.
+            Self::Canvas { typing, .. } => {
+                let _ = blocking(move || drop(typing)).await;
+            }
+            Self::Typing { .. } | Self::Off { .. } => {}
         }
     }
 }
@@ -154,8 +171,13 @@ pub async fn update(token: &str, text: &str, tentative: &str) -> bool {
     let mut state = STATE.lock().await;
     // Another dictation's text stays as it typed it: only its own finish
     // could tell what to put there.
-    if state.as_ref().is_some_and(|state| state.token() != token) {
-        return false;
+    if let Some(held) = state.as_ref().filter(|state| state.token() != token) {
+        if !page_is_gone(held.token(), token) {
+            return false;
+        }
+        if let Some(stale) = state.take() {
+            stale.give_up().await;
+        }
     }
     if state.is_none() {
         *state = Some(match Preedit::begin().await {
@@ -450,6 +472,20 @@ mod tests {
     use std::sync::{Arc, Mutex as StdMutex};
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_reloaded_page_takes_over_from_the_dictation_it_forgot() {
+        STATE.lock().await.replace(State::Off {
+            token: "page-1/a".into(),
+        });
+        // One that still finishes keeps its place.
+        assert!(!update("page-1/b", "hello", "").await);
+        assert_eq!(STATE.lock().await.as_ref().unwrap().token(), "page-1/a");
+        update("page-2/c", "hello", "").await;
+        assert_eq!(STATE.lock().await.as_ref().unwrap().token(), "page-2/c");
+        finish("page-2/c", None).await;
+        assert!(STATE.lock().await.is_none());
+    }
 
     #[test]
     fn an_edit_keeps_what_was_typed_right() {

@@ -320,7 +320,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn files_the_note_by_its_summary_tags_and_removes_matching_pending_setting_without_guard() {
+    async fn files_the_note_by_its_summary_tags_and_removes_matching_pending_setting_without_guard()
+    {
         let db = test_db().await;
         insert_pending_setting(
             &db,
@@ -356,11 +357,12 @@ mod tests {
         assert_eq!(&updated_at[19..20], ".");
         assert!(updated_at.ends_with('Z'));
 
-        let folders: Vec<String> =
-            sqlx::query_scalar("SELECT folder_path FROM session_extra_folders ORDER BY folder_path")
-                .fetch_all(db.pool())
-                .await
-                .unwrap();
+        let folders: Vec<String> = sqlx::query_scalar(
+            "SELECT folder_path FROM session_extra_folders ORDER BY folder_path",
+        )
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
         assert_eq!(folders, ["launch", "prep"]);
         let pending_count: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM app_settings

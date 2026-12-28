@@ -642,6 +642,45 @@ async fn delete_folder_catalog_tombstones_nested_and_clears_sessions() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn deleting_a_folder_keeps_the_directory_another_one_shares() {
+    let db = test_db().await;
+    sqlx::query("INSERT INTO folders (id, path) VALUES ('f-1', 'Work'), ('f-2', 'work')")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let vault = tempfile::tempdir().unwrap();
+    let sessions = vault.path().join("sessions");
+    let plan = sessions.join("Work/materials/plan.pdf");
+    std::fs::create_dir_all(plan.parent().unwrap()).unwrap();
+    std::fs::write(&plan, "plan").unwrap();
+    // As a disk that ignores case has it.
+    if !sessions.join("work").exists() {
+        std::os::unix::fs::symlink(sessions.join("Work"), sessions.join("work")).unwrap();
+    }
+    let files = FsSyncCore::new(vault.path().to_path_buf());
+    let delete = async |path: &str| {
+        delete_folder_catalog(
+            db.pool(),
+            &files,
+            DeleteFolderCatalogRequest {
+                path: path.to_string(),
+            },
+        )
+        .await
+        .unwrap()
+    };
+
+    delete("Work").await;
+    assert!(plan.exists());
+    let live: Vec<String> = sqlx::query_scalar("SELECT path FROM folders WHERE deleted_at IS NULL")
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(live, ["work"]);
+}
+
 #[tokio::test]
 async fn update_folder_icon_creates_folder_row() {
     let db = test_db().await;

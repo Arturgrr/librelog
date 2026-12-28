@@ -848,8 +848,8 @@ msgid "A fast model just for cleaning up dictation, from the providers you set u
 msgstr "Um modelo rápido só para limpar o ditado, dos provedores que você configurou em Inteligência. As edições por voz continuam usando o modelo de IA selecionado."
 
 #: src/settings/notes.tsx
-msgid "A folder or a tag can ask for another one, and you can change it in each note."
-msgstr "Uma pasta ou uma tag pode pedir outro, e você pode trocar em cada nota."
+msgid "A folder can ask for another one, and you can change it in each note."
+msgstr "Uma pasta pode pedir outro, e você pode trocar em cada nota."
 
 #: src/sidebar/folder-name-dialog.tsx
 msgid "A folder with this name already exists."
@@ -1498,6 +1498,10 @@ msgstr "A geração por IA não retornou nenhum texto."
 #: src/store/zustand/ai-task/executor.ts
 msgid "AI generation exceeded the safe output limit."
 msgstr "A geração por IA excedeu o limite seguro de saída."
+
+#: src/store/zustand/ai-task/executor.ts
+msgid "AI generation was interrupted. Try again."
+msgstr "A geração com IA foi interrompida. Tente de novo."
 
 #: src/setup/card.tsx
 msgid "AI model"
@@ -3373,6 +3377,10 @@ msgstr "Escolha o dia em que começa a semana do seu calendário."
 #: src/settings/dictation-sounds.tsx
 msgid "Choose…"
 msgstr "Escolher…"
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Chosen before tags became folders. The agent still reads only what it could then, so some notes in them stay out."
+msgstr "Escolhidas antes de as tags virarem pastas. O agente continua lendo só o que já podia, então algumas notas delas ficam de fora."
 
 #: src/onboarding/model-setup.tsx
 msgid "Chosen:"
@@ -7842,6 +7850,10 @@ msgstr "Incluir"
 #: src/settings/general/storage/backup-row.tsx
 msgid "Include audio"
 msgstr "Incluir áudio"
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Include every note in these folders"
+msgstr "Incluir todas as notas destas pastas"
 
 #: src/settings/automations/markdown-export-options.tsx
 msgid "Include meeting ID"

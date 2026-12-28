@@ -290,6 +290,12 @@ describe("dictation history store", () => {
       { id: "first", raw_text: "um first", final_text: "first." },
     ]);
 
+    const renamed = { ...outside("anew", 1, null), formerId: "first" };
+    mocks.settings = {};
+    await expect(previewDictationImport([renamed], now)).resolves.toMatchObject(
+      { alreadyHere: 1, fresh: [] },
+    );
+
     mocks.settings = { privacy_mode: true };
     await expect(
       importDictations([outside("private", 0, null)], "Wispr Flow", now),

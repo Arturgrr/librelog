@@ -9,7 +9,12 @@ use sqlx::{SqliteConnection, SqlitePool};
 use crate::{Error, MeetingListItem, Result, normalize_folder_path};
 
 /// The tables a note write changes; the running app refreshes them.
-pub const NOTE_TABLES: [&str; 3] = ["sessions", "session_documents", "folders"];
+pub const NOTE_TABLES: [&str; 4] = [
+    "sessions",
+    "session_documents",
+    "folders",
+    "session_extra_folders",
+];
 
 pub(crate) const MAX_TITLE_CHARS: usize = 500;
 
@@ -76,6 +81,17 @@ pub(crate) async fn ensure_folders(conn: &mut SqliteConnection, path: &str) -> R
     .fetch_one(&mut *conn)
     .await
     .map_err(database("look up the folder"))?;
+    if !existed {
+        let written = anlg_db_app::folder_as_written(conn, path)
+            .await
+            .map_err(database("look up the folder"))?;
+        // Not used instead: it may be outside what the agent was given.
+        if written != path {
+            return Err(Error::Conflict(format!(
+                "a folder like '{path}' exists with other capitals; use it as it is written"
+            )));
+        }
+    }
     anlg_db_app::ensure_folder(conn, path)
         .await
         .map_err(database("create the folder"))?;
@@ -298,6 +314,12 @@ pub async fn move_note(pool: &SqlitePool, id: &str, folder_path: &str) -> Result
             .execute(&mut *conn)
             .await
             .map_err(database("move the note"))?;
+        sqlx::query("DELETE FROM session_extra_folders WHERE session_id = ? AND folder_path = ?")
+            .bind(id)
+            .bind(&folder_path)
+            .execute(&mut *conn)
+            .await
+            .map_err(database("move the note"))?;
         meeting_item(conn, id).await
     })
     .await
@@ -389,6 +411,21 @@ mod tests {
             .await
             .unwrap();
         rename_note(pool, &note.id, "Launch plan").await.unwrap();
+        assert!(create_folder(pool, "projects/Other").await.is_err());
+        create_folder(pool, "Work").await.unwrap();
+        sqlx::query("INSERT INTO session_extra_folders (session_id, folder_path) VALUES (?, 'Work'), (?, 'Projects')")
+            .bind(&note.id)
+            .bind(&note.id)
+            .execute(pool)
+            .await
+            .unwrap();
+        move_note(pool, &note.id, "Work").await.unwrap();
+        let extra: Vec<String> =
+            sqlx::query_scalar("SELECT folder_path FROM session_extra_folders")
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        assert_eq!(extra, ["Projects"]);
         let moved = move_note(pool, &note.id, "").await.unwrap();
         assert_eq!(moved.folder_path, None);
 
