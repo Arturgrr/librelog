@@ -189,6 +189,9 @@ fn a_dictation_is_heard_and_transcribed_again(cx: &mut TestAppContext) {
         let page = shell.dictations().read(cx).open_page().unwrap();
         page.read(cx).audio().unwrap().read(cx).player().clone()
     });
+    click(cx, "rate");
+    cx.simulate_keystrokes("up enter");
+    assert_eq!(player.read_with(cx, |player, _| player.rate()), 3.);
     click(cx, "dictation-play");
     until(cx, "the end of it", |cx| {
         player.read_with(cx, |player, _| {

@@ -128,6 +128,13 @@ pub fn read(path: &Path, largest: u32) -> anyhow::Result<Arc<RenderImage>> {
     Ok(Arc::new(RenderImage::new(vec![Frame::new(bgra(picture))])))
 }
 
+/// The first picture of a file that is in memory. Takes a while too.
+pub fn read_bytes(bytes: &[u8], largest: u32) -> anyhow::Result<Arc<RenderImage>> {
+    let reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
+    let picture = fit(reader.decode()?, largest);
+    Ok(Arc::new(RenderImage::new(vec![Frame::new(bgra(picture))])))
+}
+
 /// None when it is too long, or doesn't move.
 fn moving(path: &Path, largest: u32) -> anyhow::Result<Option<Arc<RenderImage>>> {
     let gif = GifDecoder::new(BufReader::new(File::open(path)?))?;

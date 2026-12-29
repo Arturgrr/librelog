@@ -49,3 +49,4 @@ pub mod video;
 pub mod view_state;
 pub mod views;
 pub mod voiceprints;
+pub mod web_pictures;

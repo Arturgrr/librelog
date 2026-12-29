@@ -6,8 +6,8 @@ use gpui::{
 };
 
 use super::{
-    meeting::{JUMP, WAVE, clock, wave},
-    overlays::Overlays,
+    meeting::{JUMP, WAVE, clock, open_rates, rate_button, wave},
+    overlays::{Anchor, Overlays},
 };
 use crate::{
     audio::{Player, PlayerEvent, State},
@@ -26,6 +26,8 @@ pub struct DictationAudio {
     /// The part of the recording the pointer holds, before it is let go.
     held: Option<f32>,
     focus: FocusHandle,
+    rates: Anchor,
+    overlays: Entity<Overlays>,
     _player: [Subscription; 2],
 }
 
@@ -35,8 +37,8 @@ impl DictationAudio {
         let player = cx.new(|cx| Player::new(path, None, cx));
         let subscriptions = [
             cx.observe(&player, |_, _, cx| cx.notify()),
-            cx.subscribe(&player, move |_, _, event, cx| match event {
-                PlayerEvent::Failed => overlays.update(cx, |overlays, cx| {
+            cx.subscribe(&player, |this, _, event, cx| match event {
+                PlayerEvent::Failed => this.overlays.update(cx, |overlays, cx| {
                     overlays.say_failed(tr("Could not play the recording."), cx);
                 }),
             }),
@@ -46,6 +48,8 @@ impl DictationAudio {
             wave: Rc::default(),
             held: None,
             focus: cx.focus_handle(),
+            rates: Anchor::default(),
+            overlays,
             _player: subscriptions,
         }
     }
@@ -136,6 +140,13 @@ impl Render for DictationAudio {
                 mono(format!("{}/{}", clock(position), clock(total)))
                     .flex_shrink_0()
                     .text_color(colors.text_muted),
+            )
+            .child(
+                rate_button(player.rate(), &self.rates, window).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        open_rates(&this.player, &this.rates, &this.overlays, window, cx);
+                    },
+                )),
             )
             .child(
                 div()
