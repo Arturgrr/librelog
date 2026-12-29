@@ -38,7 +38,7 @@ fn app_of(entry: &ImportedDictation) -> Option<TargetApp> {
                 .chars()
                 .all(|it| it.is_ascii_alphanumeric() || it == '_' || it == '-')
     };
-    let is_id = parts.len() > 2 && parts.iter().all(|part| named(&part));
+    let is_id = parts.len() > 2 && parts.iter().all(named);
     Some(TargetApp {
         id: is_id.then(|| name.clone()),
         name,
