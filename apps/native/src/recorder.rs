@@ -1,7 +1,10 @@
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -29,6 +32,7 @@ use crate::{
     i18n::{fill, tr},
     models::{self, For, Here},
     store::{self, Capture, Keys, LiveSpeech, Store},
+    voiceprints,
 };
 
 const TICK: Duration = Duration::from_millis(500);
@@ -65,6 +69,7 @@ enum Event {
         note: String,
         failed: bool,
         live: Option<Live>,
+        isolated: bool,
     },
     Heard(Vec<FinalizedWord>, Vec<PartialWord>),
     /// The live transcription goes on, or what holds it back.
@@ -127,6 +132,8 @@ struct Link {
     profile: PathBuf,
     events: mpsc::UnboundedSender<Event>,
     live: Mutex<Option<Live>>,
+    /// The microphone hears nobody but the person.
+    isolated: AtomicBool,
 }
 
 impl Link {
@@ -200,6 +207,7 @@ impl ListenerRuntime for Link {
                 note: session_id,
                 failed: error.is_some(),
                 live: self.with_live(Option::take),
+                isolated: self.isolated.swap(false, Ordering::Relaxed),
             }),
         }
     }
@@ -221,6 +229,9 @@ impl ListenerRuntime for Link {
             SessionDataEvent::AudioAmplitude { mic, speaker, .. } => {
                 self.observe(TranscriptionHealthEvent::Level { mic, speaker });
                 self.send(Event::Level(mic.max(speaker)));
+            }
+            SessionDataEvent::MicIsolated { value, .. } => {
+                self.isolated.store(value, Ordering::Relaxed);
             }
             SessionDataEvent::CapturePaused { value, .. } => {
                 self.observe(TranscriptionHealthEvent::Paused(value));
@@ -343,6 +354,7 @@ impl Engine {
         note: String,
         microphone: Option<String>,
         live: Option<&LiveSpeech>,
+        own_voice_only: bool,
     ) -> anyhow::Result<()> {
         let mut params = SessionParams {
             session_id: note,
@@ -361,7 +373,7 @@ impl Engine {
             speaker_assignments: Vec::new(),
             live_diarization: false,
             noise_cleanup: false,
-            own_voice_only: false,
+            own_voice_only,
             channel_languages: None,
         };
         if let Some(live) = live {
@@ -452,6 +464,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
             profile: store.profile().to_owned(),
             events: sender,
             live: Mutex::default(),
+            isolated: AtomicBool::default(),
         }),
         audio,
         db: store.db(),
@@ -596,6 +609,7 @@ impl Recorder {
             .global::<Store>()
             .spawn(|db| async move { store::microphones(&db).await });
         let files = cx.global::<Store>().files();
+        let voices = voiceprints::voices(cx);
         let started = self.engine.runtime.spawn(async move {
             let id = note.clone();
             let before = tokio::task::spawn_blocking(move || store::recorded_before(&files, &id));
@@ -613,7 +627,15 @@ impl Recorder {
                     .or(chosen)
             };
             let live = engine.listen(&note, began).await;
-            engine.start(note, microphone, live.as_ref()).await?;
+            let only_mine = match &voices {
+                Some(voices) => {
+                    voiceprints::only_mine(voices, &engine.db, "meeting_own_voice_only").await
+                }
+                None => false,
+            };
+            engine
+                .start(note, microphone, live.as_ref(), only_mine)
+                .await?;
             anyhow::Ok((offset, live))
         });
         cx.spawn(async move |recorder, cx| {
@@ -797,11 +819,23 @@ impl Recorder {
                 self.live = Some(state.err().map(|hindrance| hindrance.text()));
                 cx.notify();
             }
-            Event::Ended { note, failed, live } => self.ended(note, failed, live, cx),
+            Event::Ended {
+                note,
+                failed,
+                live,
+                isolated,
+            } => self.ended(note, failed, live, isolated, cx),
         }
     }
 
-    fn ended(&mut self, note: String, failed: bool, live: Option<Live>, cx: &mut Context<Self>) {
+    fn ended(
+        &mut self,
+        note: String,
+        failed: bool,
+        live: Option<Live>,
+        isolated: bool,
+        cx: &mut Context<Self>,
+    ) {
         if !self.holds(&note) {
             return;
         }
@@ -823,6 +857,7 @@ impl Recorder {
             offset: self.offset,
             live: None,
             had_transcript: false,
+            isolated,
         };
         let id = note.clone();
         let settled = store.spawn(move |db| async move {

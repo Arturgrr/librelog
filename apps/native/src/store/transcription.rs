@@ -24,6 +24,8 @@ pub struct Capture {
     pub live: Option<String>,
     /// The note had a transcript of an earlier recording.
     pub had_transcript: bool,
+    /// The microphone only heard the person, who had headphones on.
+    pub isolated: bool,
 }
 
 impl Capture {
@@ -64,7 +66,8 @@ pub async fn has_transcript(db: &Db, note: &str, besides: Option<&str>) -> anyho
 
 #[derive(Debug, PartialEq)]
 pub enum Saved {
-    Yes,
+    /// With the transcript that it became.
+    Yes(Option<String>),
     /// All that was heard was already there before this recording.
     NothingNew,
     /// So much less than what the note has that it was left as it is.
@@ -175,11 +178,13 @@ pub async fn save_transcription(
     };
     let saved = save_batch_transcript(db.pool(), request).await;
     match saved.map_err(anyhow::Error::msg)? {
-        SaveBatchTranscriptOutcome::Saved { transcript_id } => {
-            if let (Some(transcript), Some(capture)) = (transcript_id, capture) {
-                end_meeting(db, note, &transcript, capture.ended).await?;
+        SaveBatchTranscriptOutcome::Saved {
+            transcript_id: saved,
+        } => {
+            if let (Some(transcript), Some(capture)) = (&saved, capture) {
+                end_meeting(db, note, transcript, capture.ended).await?;
             }
-            Ok(Saved::Yes)
+            Ok(Saved::Yes(saved))
         }
         SaveBatchTranscriptOutcome::EmptyCurrentCapture => Ok(Saved::NothingNew),
         SaveBatchTranscriptOutcome::Truncated => Ok(Saved::MuchLess),

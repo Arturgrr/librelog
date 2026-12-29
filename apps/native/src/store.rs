@@ -405,7 +405,7 @@ pub async fn load(db: &Db) -> anyhow::Result<Contents> {
     })
 }
 
-async fn owner(db: &Db) -> anyhow::Result<String> {
+pub async fn owner(db: &Db) -> anyhow::Result<String> {
     let id: Option<String> = sqlx::query_scalar(
         "SELECT user_id FROM (
            SELECT owner_user_id AS user_id, updated_at, 0 AS priority FROM sessions

@@ -10,8 +10,11 @@ use std::{
 
 use anlg_db_core::Db;
 use anlg_fs_sync_core::{FsSyncCore, audio};
+use anlg_known_voices::{Voices, known_speakers_for_session};
 use anlg_meeting_runtime::SummaryMode;
-use anlg_transcription_core::listener2::{BatchEvent, BatchParams, BatchRuntime, run_batch};
+use anlg_transcription_core::listener2::{
+    BatchEvent, BatchParams, BatchRuntime, KnownSpeaker, run_batch,
+};
 use anyhow::Context as _;
 use futures::{StreamExt as _, channel::mpsc};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
@@ -23,6 +26,7 @@ use crate::{
     models::{self, For, Here},
     recorder::{RecorderEvent, recorder},
     store::{self, Capture, Keys, Saved, Speech, SpeechError, SpeechModel, Store},
+    voiceprints,
 };
 
 pub use dictations::{Again, hear_dictation, hear_narration};
@@ -223,12 +227,21 @@ impl Transcriber {
         });
         let store = cx.global::<Store>();
         let (db, files, keys) = (store.db(), store.files(), self.keys.clone());
-        let here = models::here(cx);
+        let (here, voices) = (models::here(cx), voiceprints::voices(cx));
         let work = {
             let note = note.clone();
             let capture = capture.clone();
             self.runtime.spawn(async move {
-                transcribe(&db, files, keys, &here, &link, &note, capture).await
+                let transcript = transcribe(
+                    &db,
+                    files,
+                    keys,
+                    (&here, voices.as_ref()),
+                    &link,
+                    &note,
+                    capture,
+                );
+                transcript.await
             })
         };
         let of = note.clone();
@@ -310,7 +323,7 @@ async fn transcribe(
     db: &Db,
     files: Arc<FsSyncCore>,
     keys: Keys,
-    here: &Here,
+    (here, voices): (&Here, Option<&Voices>),
     link: &Arc<Link>,
     note: &str,
     capture: Option<Capture>,
@@ -340,13 +353,48 @@ async fn transcribe(
     let speech = store::load_speech(db, &keys, note)
         .await
         .map_err(Failure::Setup)?;
-    let path = path.to_string_lossy().into_owned();
-    let (used, heard) = hear_with_any((here, For::Notes), link, note, &path, &speech).await?;
+    let whose = match voices {
+        Some(voices) => Whose {
+            known: known_speakers_for_session(voices, note)
+                .await
+                .into_iter()
+                .map(|speaker| KnownSpeaker {
+                    id: speaker.id,
+                    embedding: speaker.embedding,
+                })
+                .collect(),
+            only_mine: voiceprints::only_mine(voices, db, "meeting_own_voice_only").await,
+        },
+        None => Whose::default(),
+    };
+    let isolated = capture.as_ref().is_some_and(|capture| capture.isolated);
+    let recording = path.to_string_lossy().into_owned();
+    let (used, heard) = hear_with_any(
+        (here, For::Notes),
+        link,
+        note,
+        (&recording, &whose),
+        &speech,
+    )
+    .await?;
     match store::save_transcription(db, note, used, &speech, &heard, capture).await? {
-        Saved::Yes => Ok(()),
+        Saved::Yes(transcript) => {
+            if let (Some(voices), Some(transcript)) = (voices, transcript) {
+                voiceprints::learn(voices, db, note, transcript, &path, isolated).await;
+            }
+            Ok(())
+        }
         Saved::NothingNew => Err(Failure::NoSpeech),
         Saved::MuchLess => Err(Failure::MuchLess),
     }
+}
+
+/// Whose voices are expected in a recording.
+#[derive(Default)]
+struct Whose {
+    known: Vec<KnownSpeaker>,
+    /// Leaves out who else the microphone hears.
+    only_mine: bool,
 }
 
 /// Hears a recording with the model of the settings, or with the other one when
@@ -355,7 +403,7 @@ async fn hear_with_any<'a>(
     here: (&Here, For),
     link: &Arc<Link>,
     id: &str,
-    path: &str,
+    path: (&str, &Whose),
     speech: &'a Speech,
 ) -> Result<(&'a SpeechModel, Vec<anlg_transcript::BatchTranscriptWord>), Failure> {
     let mut used = &speech.model;
@@ -381,7 +429,7 @@ async fn hear(
     (here, whose): (&Here, For),
     link: &Arc<Link>,
     note: &str,
-    path: &str,
+    (path, voices): (&str, &Whose),
     speech: &Speech,
     model: &SpeechModel,
 ) -> Result<Vec<anlg_transcript::BatchTranscriptWord>, Failure> {
@@ -406,10 +454,10 @@ async fn hear(
         num_speakers: speech.speakers,
         min_speakers: None,
         max_speakers: None,
-        known_speakers: Vec::new(),
+        known_speakers: voices.known.clone(),
         diarize_words: Vec::new(),
         noise_cleanup: speech.noise_cleanup,
-        own_voice_only: false,
+        own_voice_only: voices.only_mine,
     };
     let answer = run_batch(link.clone(), params).await;
     drop(served);

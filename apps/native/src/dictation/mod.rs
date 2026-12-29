@@ -52,7 +52,9 @@ use crate::{
         self, DictationChoices, DictationKeys, Keys, MicrophoneRules, SETTINGS_TABLES, SoundRules,
         Store,
     },
+    voiceprints,
 };
+use anlg_known_voices::Voices;
 use job::{Desk, Job, Request};
 
 /// The settings and the keys are looked at again this long after a change.
@@ -298,7 +300,7 @@ impl Dictation {
         }
         insertion::set_options(choices.insertion.clone());
         set_vad_tuning(choices.detector.0, choices.detector.1);
-        self.set_microphone(&choices);
+        self.set_microphone(&choices, voiceprints::voices(cx));
         if self.sounds.as_ref() != Some(&choices.sounds) {
             self.sounds = Some(choices.sounds.clone());
             let sounds = choices.sounds.clone();
@@ -307,7 +309,7 @@ impl Dictation {
         self.choices = Some(choices);
     }
 
-    fn set_microphone(&mut self, choices: &Arc<DictationChoices>) {
+    fn set_microphone(&mut self, choices: &Arc<DictationChoices>, voices: Option<Voices>) {
         let rules = if choices.on {
             choices.microphone.clone()
         } else {
@@ -326,12 +328,16 @@ impl Dictation {
             } else {
                 None
             };
+            let only_mine = match voices.filter(|_| rules.only_mine) {
+                Some(voices) => voiceprints::know_mine(&voices, &desk.db).await,
+                None => false,
+            };
             let done = tokio::task::spawn_blocking(move || {
                 desk.recorder.set_microphone_options(
                     Some(rules.open_after),
                     rules.voice_isolation,
                     rules.noise_reduction,
-                    false,
+                    only_mine,
                 )?;
                 desk.recorder.set_warm_microphone(
                     desk.audio.clone(),

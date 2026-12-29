@@ -16,6 +16,7 @@ use crate::{
         theme::{MEDIUM, theme},
     },
     views::speaker_picker::SpeakerPicker,
+    voiceprints,
 };
 
 const SAMPLE: Duration = Duration::from_secs(6);
@@ -145,12 +146,18 @@ impl Voices {
             })
             .collect();
         steps.sort_by_key(|(index, ..)| *index);
-        let note = self.note.clone();
+        let (note, known) = (self.note.clone(), voiceprints::voices(cx));
         let work = cx.global::<Store>().spawn(move |db| async move {
             for (_, voice, who, reach) in steps {
                 let named = async {
                     let human = store::speaker_contact(&db, &note, who).await?;
-                    store::name_voice(&db, &note, &[voice.part], &human, reach, false).await
+                    let parts = [voice.part];
+                    store::name_voice(&db, &note, &parts, &human, reach, false).await?;
+                    if let (Some(known), Reach::Voice) = (&known, reach) {
+                        let [part] = &parts;
+                        voiceprints::remember(known, &part.transcript, &part.key, &human).await;
+                    }
+                    anyhow::Ok(())
                 };
                 if let Err(error) = named.await {
                     tracing::error!(%error, "could not name a voice");

@@ -1,7 +1,10 @@
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
-use super::{center, click, open, right_click, until, write_note};
-use crate::store::{self, Store, Transcript};
+use super::{Vault, center, click, open, right_click, until, write_note};
+use crate::{
+    store::{self, Store, Transcript},
+    views::settings::{Page, open_settings},
+};
 
 const FIND: &str = if cfg!(target_os = "macos") {
     "cmd-f"
@@ -220,4 +223,78 @@ fn a_part_is_marked_found_and_the_transcript_comes_back_after_it_is_cleared(
     cx.simulate_keystrokes("up enter");
     click(cx, "version-restore-0");
     until(cx, "the transcript", |cx| cx.debug_bounds("said-1"));
+}
+
+#[gpui::test]
+fn a_named_voice_is_known_until_it_is_forgotten(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let note = write_note(cx, &store, &shell, "Weekly", "notes");
+    add_transcript(&store, &note);
+    cx.update(|_, cx| {
+        let vault = &cx.global::<Vault>().0;
+        let sample = "AACAPwAAAAA=";
+        vault
+            .keys()
+            .insert("voiceprint_candidates/c1".into(), sample.into());
+    });
+    let of = note.clone();
+    store.block_on(|db| async move {
+        let workspace: String =
+            sqlx::query_scalar("UPDATE transcripts SET workspace_id = (SELECT workspace_id FROM sessions WHERE id = session_id) WHERE id = 't1' RETURNING workspace_id")
+                .fetch_one(db.pool())
+                .await
+                .unwrap();
+        sqlx::query(
+            "INSERT INTO session_attachments (id, workspace_id, session_id, source_type)
+             VALUES ('a1', ?, ?, 'session_audio')",
+        )
+        .bind(&workspace)
+        .bind(&of)
+        .execute(db.pool())
+        .await
+        .unwrap();
+        anlg_db_app::insert_voiceprint_candidate(
+            db.pool(),
+            anlg_db_app::NewVoiceprintCandidate {
+                id: "c1",
+                workspace_id: &workspace,
+                keyring_key: "c1",
+                model_provider: "pyannote",
+                model_version: "wespeaker-embedding-onnx-1",
+                capture_domain: "system_audio",
+                source_session_id: &of,
+                source_transcript_id: "t1",
+                source_attachment_id: "a1",
+                source_speaker_label: "ch1:s0",
+                speaker_channel: 1,
+                speaker_index: Some(0),
+                source_start_ms: 0,
+                source_end_ms: 900,
+                quality_score: 0.9,
+                expires_at: "2999-01-01T00:00:00.000Z",
+            },
+        )
+        .await
+        .unwrap();
+    });
+    open_transcript(cx);
+    click(cx, "speaker-0");
+    until(cx, "the people", |cx| cx.debug_bounds("speaker-picker"));
+    cx.simulate_input("Ana");
+    cx.simulate_keystrokes("enter enter");
+    let samples = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let keys = cx.global::<Vault>().0.keys();
+            let of = |scope: &str| keys.keys().filter(|key| key.starts_with(scope)).count();
+            (of("voiceprint_candidates/"), of("voiceprint_exemplars/"))
+        })
+    };
+    until(cx, "the voice", |cx| (samples(cx) == (0, 1)).then_some(()));
+
+    cx.update(|_, cx| open_settings(Page::Notes, Some("remember-speakers"), cx));
+    click(cx, "forget-voice-0");
+    until(cx, "nothing", |cx| (samples(cx) == (0, 0)).then_some(()));
+    until(cx, "an empty list", |cx| {
+        cx.debug_bounds("ask-forget-voices").is_none().then_some(())
+    });
 }

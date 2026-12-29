@@ -592,6 +592,27 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("noise reduction denoise fan hum background transcription"),
     },
     Entry {
+        id: "meeting-own-voice-only",
+        page: Page::Notes,
+        part: Some("recording"),
+        title: || tr("Keep only my voice on the microphone (experimental)"),
+        keywords: || tr("own voice other people background speakers voiceprint isolate"),
+    },
+    Entry {
+        id: "own-voice-only",
+        page: Page::Dictation,
+        part: Some("sound"),
+        title: || tr("Keep only my voice (experimental)"),
+        keywords: || tr("own voice other people background speakers voiceprint isolate"),
+    },
+    Entry {
+        id: "remember-speakers",
+        page: Page::Notes,
+        part: Some("voices"),
+        title: || tr("Remember speakers"),
+        keywords: || tr("voice print speakers names"),
+    },
+    Entry {
         id: "meeting-live-diarization",
         page: Page::Notes,
         part: Some("voices"),

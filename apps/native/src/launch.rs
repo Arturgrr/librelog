@@ -24,6 +24,7 @@ use crate::{
     summarizer, transcriber,
     ui::{assets::Assets, theme::load_fonts},
     views::{OpenSettings, Quit, Shell, bind_keys, settings},
+    voiceprints,
 };
 
 /// Its own folder: until this app has everything the current one has, they must
@@ -88,6 +89,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     recorder::install(Arc::new(ActualAudio), keys.clone(), cx)?;
     transcriber::install(keys.clone(), cx)?;
     summarizer::install(keys.clone(), cx)?;
+    voiceprints::install(Arc::new(voiceprints::Keychain), cx);
     models::follow_meetings(keys, cx);
     providers::install(Arc::new(providers::Keychain), cx);
     Ok(())

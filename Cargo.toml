@@ -152,6 +152,7 @@ anlg-global-shortcuts = { path = "crates/global-shortcuts", package = "global-sh
 anlg-hooks = { path = "crates/hooks", package = "hooks" }
 anlg-host = { path = "crates/host", package = "host" }
 anlg-intercept = { path = "crates/intercept", package = "intercept" }
+anlg-known-voices = { path = "crates/known-voices", package = "known-voices" }
 anlg-language = { path = "crates/language", package = "language" }
 anlg-listener-core = { path = "crates/listener-core", package = "listener-core" }
 anlg-listener2-core = { path = "crates/listener2-core", package = "listener2-core" }

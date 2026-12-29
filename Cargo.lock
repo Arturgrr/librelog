@@ -7063,6 +7063,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "known-voices"
+version = "0.1.0"
+dependencies = [
+ "audio-utils",
+ "base64 0.22.1",
+ "chrono",
+ "db-app",
+ "db-core",
+ "embedding",
+ "rodio",
+ "serde",
+ "serde_json",
+ "specta",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+ "voiceprint",
+]
+
+[[package]]
 name = "kqueue"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14860,13 +14881,13 @@ version = "0.1.0"
 dependencies = [
  "audio",
  "audio-utils",
- "base64 0.22.1",
  "chrono",
  "db-app",
  "db-core",
  "dictation-core",
  "embedding",
  "futures-util",
+ "known-voices",
  "language",
  "managed-policy",
  "meeting-runtime",
@@ -14875,7 +14896,6 @@ dependencies = [
  "owhisper-interface",
  "ractor",
  "recording-environment",
- "rodio",
  "serde",
  "serde_json",
  "specta",

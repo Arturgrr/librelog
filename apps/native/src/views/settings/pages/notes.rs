@@ -7,6 +7,7 @@ use super::super::{
     form::{Form, chosen, set},
     index,
 };
+use super::known_voices;
 use crate::{
     i18n::{fill, tr},
     library::Live,
@@ -137,7 +138,15 @@ fn folders(form: &mut Form) -> Vec<AnyElement> {
 }
 
 fn recording(form: &mut Form) -> Vec<AnyElement> {
-    let audio = vec![
+    let own_voice = known_voices::own_voice(
+        form,
+        "meeting-own-voice-only",
+        "meeting_own_voice_only",
+        tr(
+            "Leaves people talking near you out of the transcript. The recording keeps them. Leave it off when several people share your microphone.",
+        ),
+    );
+    let mut audio = vec![
         microphone(form, "microphone"),
         priority(form),
         form.toggle(
@@ -151,16 +160,26 @@ fn recording(form: &mut Form) -> Vec<AnyElement> {
             Some(tr("Cuts steady noise, such as a fan or an air conditioner, from what the transcription hears. The recording keeps the original sound. Leave it off in a quiet room, where it can take away quiet words.")),
         ),
     ];
+    audio.extend(own_voice);
     vec![form.section(tr("Audio"), None, audio)]
 }
 
 fn voices(form: &mut Form) -> Vec<AnyElement> {
-    let rows = vec![form.toggle(
+    let rows = vec![
+        form.toggle(
         "meeting-live-diarization",
         "meeting_live_diarization",
         Some(tr("While a meeting records with an on-device model, tell apart the people in the call, or around your microphone when there is no call, as they speak. Uses more of your computer, and stops on its own if it can't keep up.")),
-    )];
-    vec![form.section(tr("Who said what"), None, rows)]
+        ),
+        form.toggle(
+            "remember-speakers",
+            "remember_speakers",
+            Some(tr("Build voiceprints from meeting audio so speakers you name in a transcript are recognized in later meetings. Voiceprints never leave this device, and unnamed ones are deleted after 45 days.")),
+        ),
+    ];
+    let mut sections = vec![form.section(tr("Who said what"), None, rows)];
+    sections.extend(known_voices::list(form));
+    sections
 }
 
 /// The microphones that are connected, and the chosen one even when it isn't.

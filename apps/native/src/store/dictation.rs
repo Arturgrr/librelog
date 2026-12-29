@@ -58,6 +58,8 @@ pub struct MicrophoneRules {
     pub open_after: Duration,
     pub voice_isolation: bool,
     pub noise_reduction: bool,
+    /// Leaves out what other people say near the microphone.
+    pub only_mine: bool,
     pub with_lid_closed: Option<String>,
     pub channels: HashMap<String, u16>,
 }
@@ -274,6 +276,7 @@ impl DictationChoices {
                 ),
                 voice_isolation: cfg!(target_os = "macos") && on("dictation_voice_isolation"),
                 noise_reduction: !cfg!(target_os = "macos") && on("dictation_noise_reduction"),
+                only_mine: on("dictation_own_voice_only"),
                 with_lid_closed: some(settings.text("dictation_clamshell_microphone")),
                 channels: object(&settings, "microphone_input_channels")
                     .into_iter()

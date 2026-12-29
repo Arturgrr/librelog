@@ -18,3 +18,4 @@ pub mod summarizer;
 pub mod transcriber;
 pub mod ui;
 pub mod views;
+pub mod voiceprints;

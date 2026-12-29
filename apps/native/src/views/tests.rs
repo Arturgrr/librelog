@@ -44,6 +44,11 @@ struct Screen(crate::capture::testing::FakeOutside);
 
 impl gpui::Global for Screen {}
 
+/// The made up keychain of a test.
+struct Vault(providers::testing::FakeVault);
+
+impl gpui::Global for Vault {}
+
 pub(super) fn open(
     cx: &mut TestAppContext,
 ) -> (
@@ -86,7 +91,10 @@ pub(super) fn open(
         cx.set_global(Screen(screen));
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
-        providers::install(Arc::new(providers::testing::FakeVault::default()), cx);
+        let vault = providers::testing::FakeVault::default();
+        cx.set_global(Vault(vault.clone()));
+        crate::voiceprints::install(Arc::new(vault.clone()), cx);
+        providers::install(Arc::new(vault), cx);
         models::follow_meetings(keys, cx);
     });
     let (shell, cx) = cx.add_window_view(Shell::new);

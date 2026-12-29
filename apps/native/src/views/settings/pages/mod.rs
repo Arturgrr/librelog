@@ -4,6 +4,7 @@ pub mod captures;
 pub mod dictation;
 pub mod dictionary;
 pub mod general;
+pub mod known_voices;
 pub mod notes;
 pub mod privacy;
 pub mod shortcuts;
@@ -26,6 +27,7 @@ pub struct Kept {
     pub draft: Option<Draft>,
     /// The page of the models, which is one of its own.
     pub models: Option<AnyView>,
+    pub voices: known_voices::Listed,
     pub choices: HashMap<&'static str, Entity<ModelChoice>>,
 }
 

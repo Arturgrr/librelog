@@ -15,7 +15,10 @@ use crate::{
         computer::ThisComputer,
         form::{FieldLook, Form, chosen, set},
         index,
-        pages::notes::{microphone, microphones},
+        pages::{
+            known_voices,
+            notes::{microphone, microphones},
+        },
     },
 };
 
@@ -47,6 +50,12 @@ pub fn sound(form: &mut Form) -> Rows {
             Some(tr("Cut steady background noise, such as fans, hum and traffic, from your voice before dictation is transcribed. Meetings record as usual.")),
         )
     });
+    mic.extend(known_voices::own_voice(
+        form,
+        "own-voice-only",
+        "dictation_own_voice_only",
+        tr("Compares what the microphone hears with your voiceprint and silences stretches where someone else talks. People talking over you stay, and so does anything it isn't sure about. Runs on this device."),
+    ));
     mic.push(form.toggle(
         "keep-microphone-ready",
         "dictation_warm_microphone",

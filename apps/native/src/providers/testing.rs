@@ -35,6 +35,22 @@ impl Vault for FakeVault {
     }
 }
 
+impl anlg_known_voices::Vault for FakeVault {
+    fn read(&self, scope: &str, key: &str) -> Result<Option<String>, String> {
+        Ok(self.keys().get(&format!("{scope}/{key}")).cloned())
+    }
+
+    fn write(&self, scope: &str, key: &str, value: &str) -> Result<(), String> {
+        self.keys().insert(format!("{scope}/{key}"), value.into());
+        Ok(())
+    }
+
+    fn delete(&self, scope: &str, key: &str) -> Result<(), String> {
+        self.keys().remove(&format!("{scope}/{key}"));
+        Ok(())
+    }
+}
+
 /// A provider that takes one key.
 pub struct FakeProvider {
     pub address: String,

@@ -5709,6 +5709,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "known-voices"
+version = "0.1.0"
+dependencies = [
+ "audio-utils",
+ "base64 0.22.1",
+ "chrono",
+ "db-app",
+ "embedding",
+ "serde",
+ "serde_json",
+ "specta",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+ "voiceprint",
+]
+
+[[package]]
 name = "krilla"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5933,6 +5952,7 @@ dependencies = [
  "html5ever",
  "image",
  "intl_pluralrules",
+ "known-voices",
  "language",
  "listener-core",
  "llm-client",

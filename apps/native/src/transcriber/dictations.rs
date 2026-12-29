@@ -160,7 +160,7 @@ async fn hear_and_say<'a>(
     });
     // Whoever stops waiting for it also stops the model.
     let _stop = StopOnDrop(link.stopped.clone());
-    let heard = async { hear_with_any(here, &link, id, path, speech).await };
+    let heard = async { hear_with_any(here, &link, id, (path, &Whose::default()), speech).await };
     let mut heard = std::pin::pin!(heard);
     loop {
         tokio::select! {
@@ -205,8 +205,14 @@ async fn transcribe(
         .await
         .map_err(Failure::Setup)?;
     let recording = path.to_string_lossy();
-    let (used, words) =
-        hear_with_any((here, For::Dictation), link, id, &recording, &speech).await?;
+    let (used, words) = hear_with_any(
+        (here, For::Dictation),
+        link,
+        id,
+        (&recording, &Whose::default()),
+        &speech,
+    )
+    .await?;
     let text = text_of(words);
     let spoken = tokio::task::spawn_blocking(move || audio::has_speech(&path).unwrap_or(false));
     let text = drop_ghost_text(&text, spoken.await.unwrap_or(false));

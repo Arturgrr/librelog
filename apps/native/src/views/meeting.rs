@@ -41,6 +41,7 @@ use crate::{
         components::{TEXT, TEXT_XS, button, empty_state, icon, icon_button, mono},
         theme::{MONO, Theme, is_dark, radius, theme},
     },
+    voiceprints,
 };
 
 const RATES: [f32; 9] = [0.5, 0.75, 1., 1.25, 1.5, 1.75, 2., 2.5, 3.];
@@ -279,9 +280,16 @@ impl MeetingView {
     /// Says who spoke, which makes a contact of a new name.
     fn name(&self, parts: Vec<Part>, who: Spoke, reach: Reach, cx: &mut Context<Self>) {
         let note = self.note.clone();
+        let voices = voiceprints::voices(cx).filter(|_| reach == Reach::Voice);
         let work = cx.global::<Store>().spawn(move |db| async move {
             let human = store::speaker_contact(&db, &note, who).await?;
-            store::name_voice(&db, &note, &parts, &human, reach, true).await
+            store::name_voice(&db, &note, &parts, &human, reach, true).await?;
+            if let Some(voices) = voices {
+                for part in &parts {
+                    voiceprints::remember(&voices, &part.transcript, &part.key, &human).await;
+                }
+            }
+            anyhow::Ok(())
         });
         self.watch(work, cx);
     }
