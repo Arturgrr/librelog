@@ -1,6 +1,7 @@
 use gpui::{Context, Entity, Render, Subscription, Window, div, prelude::*, px};
 
 use super::{
+    examples::{ExamplesDialog, Learned},
     menu::MenuItem,
     overlays::{Anchor, Overlays},
     template_page::{default_button, page_header, set_default},
@@ -11,7 +12,7 @@ use crate::{
     store::{self, Store, Templates, default_format},
     ui::{
         a11y::Accessible,
-        components::{TEXT, icon, icon_button, primary_button},
+        components::{TEXT, button, icon, icon_button, primary_button},
         input::TextInput,
         theme::{radius, theme},
     },
@@ -137,6 +138,21 @@ impl FormatPage {
         .detach();
     }
 
+    fn ask_examples(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dialog = cx.new(ExamplesDialog::new);
+        // It is only written in the page, to read before it is saved.
+        cx.subscribe(&dialog, |this, _, Learned(format), cx| {
+            let format = format.clone();
+            this.input
+                .update(cx, |input, cx| input.set_text(format, cx));
+            cx.notify();
+        })
+        .detach();
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_dialog(dialog, window, cx);
+        });
+    }
+
     fn open_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let page = cx.weak_entity();
         let reset = MenuItem::new(
@@ -230,6 +246,18 @@ impl Render for FormatPage {
                             .child(div().text_color(colors.text_muted).child(tr(
                                 "Choose how Auto structures and styles your summaries.",
                             ))),
+                    )
+                    .child(
+                        button(
+                            "format-examples",
+                            tr("Improve with examples"),
+                            "SparkleIcon",
+                            window,
+                        )
+                        .debug_selector(|| "format-examples".into())
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.ask_examples(window, cx);
+                        })),
                     )
                     .child(save),
             )

@@ -25,7 +25,6 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 
 - Callouts, toggles and equations show as text and can't be edited. They are kept as they are when the note is saved.
 - An audio file dragged into a note is kept as a file, and not transcribed. A picture that is only a link on the web shows as a card.
-- Renaming a note doesn't change the title a summary starts with, as the current app does.
 - On Linux, where the current app can't ask for the password either, locked notes are listed and can't be opened.
 - A screen reader reads the interface but not the text of a note.
 - A transcript can be read, copied and heard. Naming its voices, correcting its words, marking parts, searching in it and going back to an earlier version are not there yet. Transcribing again keeps what was there as a version.
@@ -36,12 +35,12 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 - Closing the window while recording finishes the file first. A recording that a crash cut keeps what was written, and is listed on the next start.
 - Moving or renaming a folder doesn't update the automations that use it, nor the folder where watched recordings go.
 - A folder's page has its notes, tasks and context, and not its materials, captures or dictations. Folder icons don't show.
-- Summaries are written without the pictures of the note, and don't suggest folders. The model and the language can't be changed for one summary. Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and Apple Intelligence can't write them yet. The built-in models need `llama-server`, which is not packed with the app yet.
+- The model and the language can't be changed for one summary. Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and Apple Intelligence can't write them yet. The built-in models need `llama-server`, which is not packed with the app yet.
 - The chat has no voice: dictating a question, talking with it and hearing its answers. It takes no files, its answers can't be selected in part, and there is no window of its own for a quick question. A changed summary says so above it, with a way back, and doesn't mark what changed. A change to a note is reviewed in the chat, not in a tab. The width of the panel isn't remembered. It never reads, lists or changes a locked note, open or not.
-- A contact shows the summary the AI wrote, and doesn't write one. The Mac's own contacts aren't searched.
-- The automatic summary format can't be improved from examples, which needs AI. Note types aren't listed, and the emojis picked last aren't remembered.
+- The Mac's own contacts aren't searched. The summary the AI writes of a contact leaves locked notes out.
+- The emojis picked last aren't remembered. A note has its type beside its folders, and not in a panel with its date and who was there.
 - The search doesn't find settings (they have a search of their own), and forgets the last opened notes when the app closes. The palette of commands isn't there.
-- The settings only have what the native app does. A page or a row of the current app that is missing is of something that isn't there yet: screen memory and the replay, notifications, updates, the tray and the Dock, the time zone, the size of the interface, backup and storage, how long recordings and transcripts are kept, folder suggestions, locking the app, permissions, and everything of dictation listed above. The Dictionary has no import, export, packs or suggestions, and a dictation can't be tried with a level of the microphone.
+- The settings only have what the native app does. A page or a row of the current app that is missing is of something that isn't there yet: screen memory and the replay, notifications, updates, the tray and the Dock, the time zone, the size of the interface, backup and storage, how long recordings and transcripts are kept, locking the app, permissions, and everything of dictation listed above. The Dictionary has no import, export, packs or suggestions, and a dictation can't be tried with a level of the microphone.
 - Mostrar doesn't take requests from coding agents. On native Wayland, the ink and the capsule don't show.
 - A captured video opens in the system's player: there is no video editor nor a player inside the app. An animated GIF plays. The recent captures of the tray and taking over the screenshot shortcuts of macOS are not there yet.
 - The model pages can't pull a model for Ollama, test the speed of one, or compare them in a table.

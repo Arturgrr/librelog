@@ -4,6 +4,7 @@ pub mod audio;
 pub mod capture;
 pub mod dictation;
 pub mod editor;
+pub mod helper;
 pub mod hotkeys;
 pub mod i18n;
 pub mod launch;

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use anlg_db_core::Db;
 use anlg_fs_sync_core::{FsSyncCore, path::normalize_folder_path};
 use anlg_note_library::folder_catalog::{
@@ -151,6 +153,30 @@ pub async fn move_note(db: &Db, note_id: &str, path: &str) -> anyhow::Result<()>
     transaction.commit().await?;
     tell(db);
     Ok(())
+}
+
+/// The title of a note, the folders it is in and every folder there is.
+pub async fn filed(
+    db: &Db,
+    note_id: &str,
+) -> anyhow::Result<(String, Vec<String>, BTreeSet<String>)> {
+    let (title, main): (String, String) = sqlx::query_as(
+        "SELECT title, folder_path FROM sessions WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(note_id)
+    .fetch_optional(db.pool())
+    .await?
+    .context("the note is gone")?;
+    let more: Vec<String> = sqlx::query_scalar(
+        "SELECT folder_path FROM session_extra_folders WHERE session_id = ? ORDER BY 1",
+    )
+    .bind(note_id)
+    .fetch_all(db.pool())
+    .await?;
+    let current = std::iter::once(main).chain(more);
+    let current = current.filter(|path| !path.is_empty()).collect();
+    let every = anlg_db_app::list_folder_paths(db.pool()).await?;
+    Ok((title, current, every.into_iter().collect()))
 }
 
 /// Puts the note in one more folder. A note in none gets it as its main one.

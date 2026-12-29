@@ -6,6 +6,8 @@ mod message;
 mod scope;
 mod tools;
 
+pub(super) use message::spinner;
+
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},

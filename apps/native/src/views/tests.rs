@@ -1,6 +1,7 @@
 mod captures;
 mod chat;
 mod dictations;
+mod filing;
 
 use std::{
     rc::Rc,

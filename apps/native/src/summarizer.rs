@@ -1,11 +1,13 @@
 use std::{
     collections::HashMap,
     pin::pin,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use anlg_db_core::Db;
-use anlg_llm_client::{Error, Event, Request};
+use anlg_fs_sync_core::FsSyncCore;
+use anlg_llm_client::{Error, Event, Image, Request};
 use anlg_local_llm::{LlmError, LlmErrorKind};
 use anlg_meeting_runtime::SummaryMode;
 use anlg_note_summaries::{PendingSummary, forget_pending_summary};
@@ -18,6 +20,7 @@ use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedSt
 use tokio::runtime::Runtime;
 
 use crate::{
+    helper,
     i18n::{fill, tr},
     models::{self, Here, text_trouble},
     recorder::{RecorderEvent, recorder},
@@ -105,6 +108,8 @@ pub struct Summarizer {
     failures: HashMap<String, Failed>,
     /// How often each promised summary failed and when it is tried again.
     waits: HashMap<PendingSummary, (u32, Instant)>,
+    /// The folders suggested for each note, until they are taken or dismissed.
+    folders: HashMap<String, Vec<String>>,
     resume: Task<()>,
 }
 
@@ -146,6 +151,7 @@ pub fn install(keys: Keys, cx: &mut App) -> anyhow::Result<()> {
             jobs: HashMap::new(),
             failures: HashMap::new(),
             waits: HashMap::new(),
+            folders: HashMap::new(),
             resume: Task::ready(()),
         }
     });
@@ -157,7 +163,7 @@ pub fn install(keys: Keys, cx: &mut App) -> anyhow::Result<()> {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum Failure {
+pub enum Failure {
     #[error(transparent)]
     Setup(ModelError),
     #[error(transparent)]
@@ -182,7 +188,7 @@ type Unwritten = (Option<PendingSummary>, Failure);
 
 impl Failure {
     /// Whether it can work later without the person changing anything.
-    fn may_pass(&self) -> bool {
+    pub fn may_pass(&self) -> bool {
         match self {
             Self::Provider(error) => error.is_retryable(),
             Self::Here(error) => matches!(
@@ -194,7 +200,7 @@ impl Failure {
         }
     }
 
-    fn text(&self) -> SharedString {
+    pub fn text(&self) -> SharedString {
         let reason = |reason: &str| {
             let reason: String = reason.trim().chars().take(LONGEST_REASON).collect();
             SharedString::from(reason)
@@ -263,6 +269,8 @@ enum News {
     Saved {
         page: String,
     },
+    /// Where the note would fit.
+    Folders(Vec<String>),
 }
 
 type Sender = mpsc::UnboundedSender<News>;
@@ -272,6 +280,20 @@ fn say(news: &Sender, what: News) {
 }
 
 impl Summarizer {
+    /// Where the keys of the providers are.
+    pub fn keys(&self) -> Keys {
+        self.keys.clone()
+    }
+
+    pub fn suggested_folders(&self, note: &str) -> &[String] {
+        self.folders.get(note).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn suggest_folders(&mut self, note: &str, folders: Vec<String>, cx: &mut Context<Self>) {
+        self.folders.insert(note.to_owned(), folders);
+        cx.notify();
+    }
+
     /// The summary that a note is getting.
     pub fn writing(&self, note: &str) -> Option<&Writing> {
         self.jobs.get(note).filter(|job| !job.saved)
@@ -290,10 +312,12 @@ impl Summarizer {
         let (news, mut heard) = mpsc::unbounded();
         let (db, keys) = (cx.global::<Store>().db(), self.keys.clone());
         let here = models::here(cx);
+        let files = cx.global::<Store>().files();
         let work = {
             let (note, ask) = (note.clone(), ask.clone());
-            self.runtime
-                .spawn(async move { summarize(&db, &keys, &here, &note, &ask, &news).await })
+            self.runtime.spawn(async move {
+                summarize(&db, &files, &keys, &here, &note, &ask, &news).await
+            })
         };
         let (of, page) = (note.clone(), ask.page.clone());
         let stop = work.abort_handle();
@@ -438,6 +462,9 @@ impl Summarizer {
                     &next,
                 )));
             }
+            News::Folders(folders) => {
+                self.folders.insert(note.to_owned(), folders);
+            }
             News::Saved { page } => {
                 job.saved = true;
                 let note = note.to_owned();
@@ -576,6 +603,7 @@ async fn forget(db: &Db, promise: &PendingSummary) {
 
 async fn summarize(
     db: &Db,
+    files: &Arc<FsSyncCore>,
     keys: &Keys,
     here: &Here,
     note: &str,
@@ -585,7 +613,7 @@ async fn summarize(
     let draft = store::prepare_summary(db, note, ask)
         .await
         .map_err(|refusal| Box::new((None, Failure::Refused(refusal))))?;
-    match write(db, keys, here, &draft, news).await {
+    match write(db, files, keys, here, &draft, news).await {
         Ok(()) => Ok(()),
         Err(failure) => Err(Box::new((draft.promise, failure))),
     }
@@ -593,6 +621,7 @@ async fn summarize(
 
 async fn write(
     db: &Db,
+    files: &Arc<FsSyncCore>,
     keys: &Keys,
     here: &Here,
     draft: &Draft,
@@ -612,6 +641,8 @@ async fn write(
         model: writers.model.clone(),
         draft,
         news,
+        files,
+        pictures: Vec::new(),
     };
     let mut fell_back = false;
     let mut written = writer.write_with(here, &writers.model).await;
@@ -651,6 +682,12 @@ async fn write(
     if let Err(failure) = writer.list_tasks(db, &text).await {
         tracing::warn!(%failure, "the tasks of a summary were not listed");
     }
+    let (http, model) = (&writers.http, &writer.model);
+    match helper::folders::suggest(db, http, model, &draft.note, &text).await {
+        Ok(folders) if !folders.is_empty() => say(news, News::Folders(folders)),
+        Ok(_) => {}
+        Err(failure) => tracing::warn!(%failure, "no folders were suggested"),
+    }
     Ok(())
 }
 
@@ -660,22 +697,38 @@ struct Writer<'a> {
     model: TextModel,
     draft: &'a Draft,
     news: &'a Sender,
+    files: &'a Arc<FsSyncCore>,
+    /// What the note shows, when the model sees.
+    pictures: Vec<Image>,
 }
 
 impl Writer<'_> {
     async fn write_with(&mut self, here: &Here, model: &TextModel) -> Result<String, Failure> {
         self.model = here.reach(model).await?;
+        self.pictures = self.look().await;
         self.write().await
     }
 
+    async fn look(&self) -> Vec<Image> {
+        let (files, draft) = (self.files.clone(), self.draft);
+        if !self.model.sees() || draft.pictures.is_empty() {
+            return Vec::new();
+        }
+        let (note, pictures) = (draft.note.clone(), draft.pictures.clone());
+        tokio::task::spawn_blocking(move || store::read_pictures(&files, &note, &pictures))
+            .await
+            .unwrap_or_default()
+    }
+
     async fn write(&self) -> Result<String, Failure> {
+        let sees = !self.pictures.is_empty();
         let (draft, model) = (self.draft, &self.model);
         let most = model.max_tokens.map(|tokens| tokens as usize);
         let reserve = output_reserve_tokens(model.context, most);
         let room = model
             .context
             .saturating_sub(reserve + estimate_tokens(&draft.system));
-        let whole = draft.whole()?;
+        let whole = draft.whole(sees)?;
         if estimate_tokens(&whole) <= room {
             say(self.news, News::Step(Step::Reading));
             return self.show(whole).await;
@@ -694,7 +747,7 @@ impl Writer<'_> {
             let question = draft.part(transcripts, part, total)?;
             texts.push(self.collect(&draft.system, question, part_limit).await?);
         }
-        let overhead = estimate_tokens(&draft.combine(Vec::new())?);
+        let overhead = estimate_tokens(&draft.combine(Vec::new(), sees)?);
         let budget = room.saturating_sub(overhead).max(MIN_PART_TOKENS);
         while texts.len() > 1 && estimate_tokens(&texts.join("\n\n")) > budget {
             let before = texts.len();
@@ -716,7 +769,7 @@ impl Writer<'_> {
             texts = fewer;
         }
         say(self.news, News::Step(Step::Combining(total)));
-        self.show(draft.combine(texts)?).await
+        self.show(draft.combine(texts, sees)?).await
     }
 
     /// Asks for the summary and shows it as it comes. Asks again once when it
@@ -737,6 +790,7 @@ impl Writer<'_> {
                 .stream(
                     &self.draft.system,
                     question,
+                    &self.pictures,
                     self.model.answer_limit(),
                     |text, more| {
                         if shown {
@@ -769,7 +823,9 @@ impl Writer<'_> {
         question: String,
         limit: Option<u32>,
     ) -> Result<String, Failure> {
-        let text = self.stream(system, question, limit, |_, _| true).await?;
+        let text = self
+            .stream(system, question, &[], limit, |_, _| true)
+            .await?;
         Ok(text.trim().to_owned())
     }
 
@@ -789,13 +845,14 @@ impl Writer<'_> {
         &self,
         system: &str,
         question: String,
+        images: &[Image],
         limit: Option<u32>,
         mut go_on: impl FnMut(&str, &str) -> bool,
     ) -> Result<String, Failure> {
         let request = Request {
             system: system.to_owned(),
             prompt: question,
-            images: Vec::new(),
+            images: images.to_vec(),
             max_tokens: limit,
             temperature: self.model.temperature,
             top_p: self.model.top_p,
@@ -948,6 +1005,7 @@ mod tests {
         })
         .unwrap();
         let (news, heard) = mpsc::unbounded();
+        let files = store.files();
         let text = store.block_on(|db| async move {
             let draft = store::prepare_summary(&db, NOTE, &Ask::default())
                 .await
@@ -962,6 +1020,8 @@ mod tests {
                 model: writers.model.clone(),
                 draft: &draft,
                 news: &news,
+                files: &files,
+                pictures: Vec::new(),
             };
             writer.write().await
         });
@@ -1038,6 +1098,7 @@ mod tests {
         let working = serve_model(|_| Answer::Write(SUMMARY.into())).unwrap();
         let broken = serve_model(|_| Answer::Refuse(401)).unwrap();
         let (news, heard) = mpsc::unbounded();
+        let files = store.files();
         let fallback = store.block_on(|db| async move {
             for (key, value) in [
                 ("current_llm_provider", json!("custom")),
@@ -1053,8 +1114,16 @@ mod tests {
                 store::set_setting(&db, key, value).await.unwrap();
             }
             let keys: Keys = Arc::new(|_| Ok(None));
-            let written =
-                summarize(&db, &keys, &Here::nothing(), NOTE, &Ask::default(), &news).await;
+            let written = summarize(
+                &db,
+                &files,
+                &keys,
+                &Here::nothing(),
+                NOTE,
+                &Ask::default(),
+                &news,
+            )
+            .await;
             assert!(written.is_ok());
             let state = store::load_summary_states(&db, NOTE).await.unwrap();
             let page = state.pages.into_values().next().unwrap();

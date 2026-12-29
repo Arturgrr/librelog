@@ -1,9 +1,10 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use anlg_db_core::Db;
 use anlg_llm_client::{Effort, Model, Protocol};
 use anlg_local_llm::LlmModel;
 use anyhow::Context as _;
+use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -104,6 +105,18 @@ impl TextModel {
     pub fn runs_here(&self) -> bool {
         self.local.is_some()
             || runs_here(&self.model.provider, &self.model.model, &self.model.address)
+    }
+
+    /// It takes pictures, as far as its name tells.
+    pub fn sees(&self) -> bool {
+        static BLIND: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)(?:^|[/:\-.])(?:gpt-3\.5|claude-2|claude-instant|davinci|babbage|curie|ada|dall-e|sora|gpt-image|image-generation|embed|embedding|whisper|tts|transcribe|moderation|realtime|computer)(?:$|[/:\-.])").unwrap()
+        });
+        static SEES: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)(?:gpt-4o|gpt-4\.1|gpt-5|chat-latest|claude-3|claude-sonnet|claude-opus|claude-haiku|claude-fable|claude-mythos|gemini|grok-4|kimi-k3|glm-5\.3-flash|pixtral|vision|vl|llava|moondream|minicpm-v|internvl|gemma-3|gemma3)").unwrap()
+        });
+        let name = &self.model.model;
+        !BLIND.is_match(name) && SEES.is_match(name)
     }
 
     /// It only cleans up dictations.

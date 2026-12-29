@@ -222,3 +222,6 @@ msgstr "No texto"
 
 msgid "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
 msgstr "Encontre reuniões pelo assunto, mesmo sem as palavras exatas, na busca e no chat. Um modelo roda no seu computador para indexar suas notas, resumos e transcrições; nada é enviado para lugar nenhum. Reuniões sensíveis nunca são indexadas."
+
+msgid "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."
+msgstr "Agrupe as notas por tipo e subtipo, como uma aula e sua matéria ou um cliente e uma reunião recorrente. Escolha ao lado das pastas de uma nota."

@@ -222,3 +222,6 @@ msgstr "In the text"
 
 msgid "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
 msgstr "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
+
+msgid "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."
+msgstr "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."

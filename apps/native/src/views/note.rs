@@ -12,6 +12,7 @@ use super::{
     chat::undo_edit,
     meeting::{MeetingEvent, MeetingView},
     meeting_captures::MeetingCaptures,
+    note_filing::{NoteTypeView, SuggestedFolders},
     overlays::{Anchor, Overlays},
     record,
     summary::{SummaryEvent, SummaryView},
@@ -103,6 +104,8 @@ pub struct NoteView {
     failed: bool,
     summarizing: bool,
     folders_anchor: Anchor,
+    note_type: Entity<NoteTypeView>,
+    suggested: Entity<SuggestedFolders>,
     /// A time of the meeting to show once it is loaded.
     moment: Option<i64>,
     /// One write or reload of this note at a time.
@@ -169,9 +172,14 @@ impl NoteView {
         ];
         let recording = recorder(cx).read(cx).holds(&id);
         let heard = recorder(cx).read(cx).hears(&id);
+        let note_type = cx.new(|cx| NoteTypeView::new(id.clone(), overlays.clone(), cx));
+        let suggested =
+            cx.new(|cx| SuggestedFolders::new(id.clone(), library.clone(), overlays.clone(), cx));
         let mut view = Self {
             id,
             library,
+            note_type,
+            suggested,
             state: State::Loading,
             title,
             stored_title: String::new(),
@@ -737,12 +745,12 @@ impl NoteView {
                 .join(", ")
                 .into()
         };
-        div().flex().child(
+        div().min_w_0().flex().child(
             div()
                 .id("note-folders")
                 .a11y_button(label.clone())
                 .relative()
-                .max_w_full()
+                .min_w_0()
                 .h_6()
                 .px(px(6.))
                 .ml(px(-6.))
@@ -1015,7 +1023,15 @@ impl Render for NoteView {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(self.render_folders(&folders, window, cx))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(self.render_folders(&folders, window, cx))
+                            .child(self.note_type.clone()),
+                    )
+                    .child(self.suggested.clone())
                     .child(
                         div()
                             .font_weight(gpui::FontWeight::SEMIBOLD)

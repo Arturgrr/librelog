@@ -122,13 +122,32 @@ fn template(form: &mut Form) -> AnyElement {
 }
 
 fn folders(form: &mut Form) -> Vec<AnyElement> {
-    let rows = vec![form.toggle(
+    let mut rows = vec![form.toggle(
+        "suggest-folders",
+        "summary_suggest_tags",
+        Some(tr("After the summary, your Intelligence model picks folders that fit. You accept or dismiss each one.")),
+    )];
+    if form.settings.is_on("summary_suggest_tags") {
+        rows.push(form.toggle(
+            "suggest-new-folders",
+            "summary_suggest_new_tags",
+            Some(tr("When off, only folders you already have are suggested.")),
+        ));
+        rows.push(form.toggle(
+            "accept-suggested-folders",
+            "summary_accept_tags",
+            Some(tr(
+                "Skips asking you. You can still take the note out of them.",
+            )),
+        ));
+    }
+    rows.push(form.toggle(
         "folders-of-captures-and-dictations",
         "tag_captures_and_dictations",
         Some(tr(
             "Put them in folders too, so a folder gathers everything about a subject.",
         )),
-    )];
+    ));
     vec![form.section(
         tr("Folders of each note"),
         Some(tr("A note can be in several. Write # in it or use the row under its title. A slash makes a subfolder, as in project/checkout.")),

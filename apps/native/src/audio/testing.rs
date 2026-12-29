@@ -147,7 +147,12 @@ pub fn serve_model(answer: impl Fn(&str) -> Answer + Send + Sync + 'static) -> i
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .filter_map(|message| message["content"].as_str())
+                    .filter_map(|message| match &message["content"] {
+                        Value::String(text) => Some(text.clone()),
+                        // With pictures it comes in parts.
+                        parts @ Value::Array(_) => Some(parts.to_string()),
+                        _ => None,
+                    })
                     .collect();
                 let mut call = None;
                 let (text, ends) = match answer(&asked.join("\n\n")) {

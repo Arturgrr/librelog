@@ -362,6 +362,7 @@ fn prompt_form(form: &mut Form, list: &[SavedPrompt], prompt: &SavedPrompt) -> A
                 .on_click(form.cx.listener(|view, _, _, cx| save_prompt(view, cx))),
         );
     raise(div(), form.window)
+        .bg(colors.card)
         .p_3()
         .rounded(radius::MD)
         .flex()

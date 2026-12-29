@@ -8,6 +8,9 @@ mod edits;
 mod files;
 pub mod folders;
 mod intelligence;
+mod met;
+mod note_types;
+mod pictures;
 mod reading;
 mod recordings;
 mod settings;
@@ -70,14 +73,20 @@ pub use edits::{
 };
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
-    add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
-    remove_note_folder, set_folder_instructions,
+    add_note_folder, create_folder, delete_folder, filed, folder_instructions, move_folder,
+    move_note, remove_note_folder, set_folder_instructions,
 };
 pub use intelligence::{
     AssistantModel, DictationWriters, ModelError, TextModel, Writers, greeting,
     has_assistant_model, has_text_model, http_client, is_cleanup_only, is_local_server,
     load_assistant, load_writers, text_address, text_takes_no_key,
 };
+pub use met::{MeetingText, Met, load_met, meeting_text, save_contact_summary};
+pub use note_types::{
+    NoteType, NoteTypes, create_note_type, delete_note_type, load_note_types, rename_note_type,
+    same_name, set_note_type,
+};
+pub use pictures::{Picture, pictures_in, pictures_in_text, read_pictures};
 pub use reading::{
     Material, NoteReading, SummaryText, folder_materials, locked_notes, memo_page, notes_in_folder,
     read_lines, read_note, read_transcript, sensitive_notes,
@@ -300,7 +309,7 @@ impl Store {
     }
 }
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
@@ -469,7 +478,13 @@ async fn write_note(db: &Db, folder: &str, title: &str, body: &str) -> anyhow::R
     Ok(id)
 }
 
+/// Changes the title, also where the summaries start with it.
 pub async fn rename_note(db: &Db, id: &str, title: &str) -> anyhow::Result<()> {
+    match summary::rename_with_headings(db, id, title).await {
+        Ok(true) => return Ok(()),
+        Ok(false) => {}
+        Err(error) => tracing::warn!(%error, "the summaries keep the old title"),
+    }
     let renamed = sqlx::query(
         "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
     )

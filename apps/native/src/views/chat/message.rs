@@ -36,7 +36,11 @@ pub(super) struct Read {
     sources: Rc<Vec<Citation>>,
 }
 
-pub(super) fn spinner(id: impl Into<gpui::ElementId>, size: Pixels, window: &Window) -> AnyElement {
+pub(in crate::views) fn spinner(
+    id: impl Into<gpui::ElementId>,
+    size: Pixels,
+    window: &Window,
+) -> AnyElement {
     svg()
         .path("icons/LoaderCircleIcon.svg")
         .size(size)

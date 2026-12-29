@@ -25,6 +25,27 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("start first tasks notes last screen open launch"),
     },
     Entry {
+        id: "suggest-folders",
+        page: Page::Notes,
+        part: Some("folders"),
+        title: || tr("Suggest folders for each note"),
+        keywords: || tr("folder tag label organize move ai"),
+    },
+    Entry {
+        id: "suggest-new-folders",
+        page: Page::Notes,
+        part: Some("folders"),
+        title: || tr("Suggest new folders too"),
+        keywords: || tr("folder tag create"),
+    },
+    Entry {
+        id: "accept-suggested-folders",
+        page: Page::Notes,
+        part: Some("folders"),
+        title: || tr("Use suggested folders by itself"),
+        keywords: || tr("folder tag automatic accept"),
+    },
+    Entry {
         id: "folders-of-captures-and-dictations",
         page: Page::Notes,
         part: Some("folders"),

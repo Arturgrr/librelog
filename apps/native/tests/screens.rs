@@ -49,6 +49,8 @@ use librelog_native::{
 mod ai;
 #[path = "screens/chat.rs"]
 mod chat;
+#[path = "screens/filing.rs"]
+mod filing;
 
 /// How far down the list the locked note is.
 const LOCKED: f32 = 440.;
@@ -177,8 +179,13 @@ fn main() {
                 &out.join(format!("{name}-{}.png", appearance.name())),
             );
         };
-        if std::env::var("LIBRELOG_SCREENS_ONLY").is_ok_and(|only| only == "chat") {
-            chat::pages(&mut cx, window, appearance, out);
+        let part = match std::env::var("LIBRELOG_SCREENS_ONLY").as_deref() {
+            Ok("chat") => Some(chat::pages as Part),
+            Ok("filing") => Some(filing::pages as Part),
+            _ => None,
+        };
+        if let Some(part) = part {
+            part(&mut cx, window, appearance, out);
             continue;
         }
         click(&mut cx, window, 80., 121.);
@@ -338,8 +345,11 @@ fn main() {
         annotation(&mut cx, appearance, out);
         ai::pages(&mut cx, appearance, out);
         chat::pages(&mut cx, window, appearance, out);
+        filing::pages(&mut cx, window, appearance, out);
     }
 }
+
+type Part = fn(&mut HeadlessAppContext, WindowHandle<Shell>, Appearance, &Path);
 
 /// The computer that the settings look at.
 struct Desk;
