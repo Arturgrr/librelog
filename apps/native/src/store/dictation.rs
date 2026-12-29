@@ -732,7 +732,7 @@ fn strings_in_place(settings: &Settings, key: &str) -> Vec<String> {
 /// The keys of one shortcut: the first is in its setting and the others are
 /// beside it. A shortcut that is only held while dictating has its usual key
 /// when it has none.
-pub(super) fn shortcuts_of(settings: &Settings, key: &str, held: bool) -> Vec<String> {
+pub(crate) fn shortcuts_of(settings: &Settings, key: &str, held: bool) -> Vec<String> {
     let beside = object(settings, "shortcut_bindings").remove(key);
     let main = settings.text(key);
     if main.is_empty() && beside.as_ref().is_some_and(|it| it["off"].is_array()) {

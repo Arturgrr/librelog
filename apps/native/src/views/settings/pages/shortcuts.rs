@@ -68,6 +68,8 @@ pub fn page(form: &mut Form) -> Content {
         );
     }
     for (group, name) in [
+        (Group::General, tr("General")),
+        (Group::Meetings, tr("Notes and meetings")),
         (Group::Dictation, tr("Dictation")),
         (Group::Captures, tr("Captures")),
         (Group::Annotate, tr("Show")),
@@ -79,7 +81,12 @@ pub fn page(form: &mut Form) -> Content {
             .collect();
         if !of_group.is_empty() {
             let rows = form.shortcuts(of_group);
-            body.push(form.section(name, Some(tr("Work in any app.")), vec![rows]));
+            let reach = if group == Group::General {
+                tr("Work while Librelog is in front.")
+            } else {
+                tr("Work in any app.")
+            };
+            body.push(form.section(name, Some(reach), vec![rows]));
         }
     }
     Content::new(tr("Shortcuts"), body).lead(tr("Every shortcut in Librelog. Click one to change it, use + to add alternatives (up to 6) and the switch to turn it off without losing its keys."))

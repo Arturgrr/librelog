@@ -129,6 +129,8 @@ pub enum Kind {
     /// Held only while a dictation records, so it may be a key alone.
     Cancel,
     Mute,
+    /// Works only inside the app, so the computer isn't asked for it.
+    App,
 }
 
 /// What the recorder of shortcuts asks of the keys of the computer. Says what is
@@ -174,6 +176,7 @@ impl Recordable for Hotkeys {
             Kind::Action => self.shortcuts.validate_key(&shortcut, &[]),
             Kind::Cancel => validate_cancel(shortcut, Vec::new(), Vec::new()),
             Kind::Mute => validate_mute(shortcut, Vec::new()),
+            Kind::App => Ok(()),
         }
     }
 }

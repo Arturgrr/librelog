@@ -26,6 +26,9 @@ pub fn draw(
     permissions(cx, &picture);
     restore(cx, window, &picture);
     locked(cx, &picture);
+    palette(cx, window, &picture);
+    insights(cx, window, &picture);
+    news(cx, window, &picture);
     setup(cx, window, picture);
 }
 
@@ -89,6 +92,85 @@ fn restore(
     }
     picture(cx, "restore");
     super::press(cx, window, "escape");
+}
+
+fn palette(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<Shell>,
+    picture: impl Fn(&mut HeadlessAppContext, &str),
+) {
+    super::press(cx, window, "ctrl-shift-k");
+    picture(cx, "palette");
+    super::press(cx, window, "s h o r t c u t space m");
+    picture(cx, "palette-search");
+    super::press(cx, window, "escape");
+}
+
+/// Half a year of meetings and dictations.
+fn insights(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<Shell>,
+    picture: impl Fn(&mut HeadlessAppContext, &str),
+) {
+    let store = cx.update(|cx| cx.global::<Store>().clone());
+    store.block_on(|db| async move {
+        let now = chrono::Utc::now();
+        for at in 0..60i64 {
+            let day = now - chrono::Duration::hours(at * at / 3 * 5 + 2);
+            let note = librelog_native::store::create_note(&db, "").await.unwrap();
+            let words = format!(r#"[{{"text":"hi","end_ms":{}}}]"#, 60_000 * (12 + at));
+            sqlx::query("INSERT OR REPLACE INTO transcripts (id, session_id, words_json, started_at_ms) VALUES ('insights-' || ?, ?, ?, ?)")
+                .bind(at)
+                .bind(note)
+                .bind(words)
+                .bind(day.timestamp_millis())
+                .execute(db.pool())
+                .await
+                .unwrap();
+            sqlx::query("INSERT OR REPLACE INTO dictation_history (id, created_at, duration_ms, raw_text, final_text, inserted, target_app_name) VALUES ('insights-' || ?, ?, 9000, 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen', '', 1, ?)")
+                .bind(at)
+                .bind((now - chrono::Duration::minutes(at * 97)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+                .bind(["Slack", "Zed", "Mail", "Zed"][at as usize % 4])
+                .execute(db.pool())
+                .await
+                .unwrap();
+        }
+    });
+    super::press(cx, window, "ctrl-shift-k");
+    super::press(cx, window, "i n s i g h t s enter");
+    for _ in 0..5 {
+        settle(cx);
+    }
+    picture(cx, "insights");
+    super::hover(cx, window, 700., 400.);
+    for at in 2..5 {
+        super::wheel(cx, window, -600.);
+        picture(cx, &format!("insights-{at}"));
+    }
+    super::wheel(cx, window, 6000.);
+    super::click(cx, window, 1006., 54.);
+    picture(cx, "share-card");
+    super::press(cx, window, "escape");
+    super::press(cx, window, "ctrl-shift-k");
+    super::press(cx, window, "d i c t a t i o n s enter");
+    settle(cx);
+    picture(cx, "dictation-figures");
+}
+
+fn news(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<Shell>,
+    picture: impl Fn(&mut HeadlessAppContext, &str),
+) {
+    cx.update(|cx| open_settings(Page::General, Some("whats-new"), cx));
+    cx.advance_clock(Duration::from_secs(3));
+    picture(cx, "settings-whats-new");
+    window
+        .update(cx, |shell, _, cx| {
+            shell.show_changelog("0.17.0-beta.1".into(), cx);
+        })
+        .unwrap();
+    picture(cx, "changelog");
 }
 
 fn locked(cx: &mut HeadlessAppContext, picture: impl Fn(&mut HeadlessAppContext, &str)) {

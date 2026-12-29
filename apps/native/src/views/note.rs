@@ -356,8 +356,9 @@ impl NoteView {
             self.reload_summary(cx);
         }
         if std::mem::take(&mut self.fresh) {
-            self.title
-                .update(cx, |title, cx| title.focus_at_end(window, cx));
+            let title = self.title.focus_handle(cx);
+            self.overlays
+                .update(cx, |overlays, cx| overlays.focus_below(title, window, cx));
         }
         cx.notify();
     }

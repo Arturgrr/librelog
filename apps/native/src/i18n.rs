@@ -247,6 +247,46 @@ pub fn size_text(bytes: u64) -> String {
     format!("{number} {}", ["byte", "kB", "MB", "GB", "TB"][unit])
 }
 
+/// A number with the marks of the language and at most `places` decimals.
+pub fn number(value: f64, places: usize) -> String {
+    let text = format!("{value:.places$}");
+    let (whole, rest) = text.split_once('.').unwrap_or((&text, ""));
+    let (group, point) = match language() {
+        SOURCE | "ja" | "ko" | "zh" => (',', '.'),
+        "fr" | "ru" | "uk" | "pl" | "cs" | "sv" => ('\u{a0}', ','),
+        _ => ('.', ','),
+    };
+    let digits = whole.trim_start_matches('-');
+    let mut number = String::from(if digits.len() < whole.len() { "-" } else { "" });
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            number.push(group);
+        }
+        number.push(digit);
+    }
+    let rest = rest.trim_end_matches('0');
+    if !rest.is_empty() {
+        number.push(point);
+        number.push_str(rest);
+    }
+    number
+}
+
+/// `January 5, 2026`.
+pub fn long_date(date: chrono::NaiveDate) -> String {
+    let format = match language() {
+        SOURCE => "%B %-d, %Y",
+        "pt" | "es" => "%-d de %B de %Y",
+        _ => "%-d %B %Y",
+    };
+    date.format_localized(format, dates()).to_string()
+}
+
+/// `Jan`.
+pub fn short_month_name(date: chrono::NaiveDate) -> String {
+    date.format_localized("%b", dates()).to_string()
+}
+
 /// A day in the order the language writes it, without the year when `short`.
 pub fn day(date: chrono::NaiveDate, short: bool) -> String {
     let format = match (language(), short) {
@@ -307,6 +347,15 @@ mod tests {
         assert_eq!(size_text(1_499), "1 kB");
         assert_eq!(size_text(12_000_000), "12 MB");
         assert_eq!(size_text(1_260_000_000), "1.3 GB");
+    }
+
+    #[test]
+    fn numbers_have_the_marks_of_the_language() {
+        assert_eq!(number(1_234_567., 0), "1,234,567");
+        assert_eq!(number(-1_234.56, 1), "-1,234.6");
+        assert_eq!(number(12., 1), "12");
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+        assert_eq!(long_date(day), "January 5, 2026");
     }
 
     #[test]

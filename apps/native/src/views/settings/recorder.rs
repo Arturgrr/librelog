@@ -9,7 +9,9 @@ use gpui::{
 use super::{
     SettingsView,
     form::{chosen, set_all},
-    keys::{Binding, DICTATION, Shortcut, held, identity, labels, pressed, read, write},
+    keys::{
+        Binding, DICTATION, Shortcut, held, identity, labels, pressed, read, refused_inside, write,
+    },
 };
 use crate::{
     dictation::words::in_language,
@@ -201,6 +203,8 @@ impl SettingsView {
             .any(|(at, other)| at != index && identity(&other.shortcut) == identity(&shortcut));
         let refused = if has_it {
             Some(tr("This shortcut is already in your list."))
+        } else if wanted.kind == Kind::App {
+            refused_inside(&shortcut)
         } else {
             cx.try_global::<RecordableKeys>()
                 .and_then(|keys| keys.0.check(wanted.kind, &shortcut).err())

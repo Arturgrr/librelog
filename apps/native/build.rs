@@ -10,6 +10,8 @@ const TOKENS: &str = "../../packages/design-system/src/tokens.css";
 const LOCALES: &str = "../desktop/src/i18n/locales";
 /// Messages only this app has.
 const OWN_LOCALES: &str = "locales";
+/// What changed in each version, by language.
+const CHANGELOGS: &str = "../../packages/changelog/content/desktop";
 const SOURCES: &str = "src";
 
 fn main() {
@@ -17,10 +19,60 @@ fn main() {
     println!("cargo:rerun-if-changed={TOKENS}");
     println!("cargo:rerun-if-changed={LOCALES}");
     println!("cargo:rerun-if-changed={OWN_LOCALES}");
+    println!("cargo:rerun-if-changed={CHANGELOGS}");
     println!("cargo:rerun-if-changed={SOURCES}");
     let css = fs::read_to_string(TOKENS).expect("design system tokens");
     fs::write(out.join("tokens.rs"), palette(&css)).expect("generated palette");
     fs::write(out.join("catalogs.rs"), catalogs()).expect("generated catalogs");
+    fs::write(out.join("changelogs.rs"), changelogs()).expect("generated changelogs");
+}
+
+/// The English notes are in the folder, and each translation in one of its own.
+fn changelogs() -> String {
+    let files = |folder: &Path| -> Vec<PathBuf> {
+        let mut files: Vec<_> = fs::read_dir(folder)
+            .expect("changelogs")
+            .map(|entry| entry.expect("changelog").path())
+            .collect();
+        files.sort();
+        files
+    };
+    let mut versions: BTreeMap<String, Vec<(String, PathBuf)>> = BTreeMap::new();
+    let mut add = |locale: &str, file: PathBuf| {
+        let version = file
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .expect("version")
+            .to_owned();
+        if file.extension().is_some_and(|end| end == "md") && version != "AGENTS" {
+            let file = file.canonicalize().expect("changelog");
+            versions
+                .entry(version)
+                .or_default()
+                .push((locale.to_owned(), file));
+        }
+    };
+    for path in files(Path::new(CHANGELOGS)) {
+        if path.is_dir() {
+            let locale = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .expect("locale");
+            files(&path).into_iter().for_each(|file| add(locale, file));
+        } else {
+            add("en", path);
+        }
+    }
+    let mut output = String::from("static CHANGELOGS: &[(&str, &[(&str, &str)])] = &[\n");
+    for (version, texts) in versions {
+        writeln!(output, "({version:?}, &[").expect("string");
+        for (locale, file) in texts {
+            writeln!(output, "({locale:?}, include_str!({file:?})),").expect("string");
+        }
+        output.push_str("]),\n");
+    }
+    output.push_str("];\n");
+    output
 }
 
 /// The colors of the design system, in light and dark. Shadows and sizes are not

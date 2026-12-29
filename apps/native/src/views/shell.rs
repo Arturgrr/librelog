@@ -1,3 +1,5 @@
+mod commands;
+
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
@@ -5,23 +7,24 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Context, Entity, KeyBinding, MouseButton, MouseDownEvent, Render,
-    SharedString, Subscription, Window, actions, div, prelude::*, px, svg,
+    AnyElement, App, Context, DismissEvent, Entity, KeyBinding, MouseButton, MouseDownEvent,
+    Render, SharedString, Subscription, Task, Window, actions, div, prelude::*, px, svg,
 };
 
 use super::{
     captures::CapturesView,
+    changelog::{self, Changelog},
     contacts::{ContactsEvent, ContactsView},
     dialog::Dialog,
     dictations::{DictationsEvent, DictationsView},
     folder_page::{FolderPage, FolderPageEvent},
     folders::{Dragged, FolderDrag, NoteDrag},
+    insights::InsightsPage,
     lock_screen::lock_screen,
     note::{NoteView, NoteViewEvent},
     notes::{NotesEvent, NotesList, visible_folders},
     onboarding::{Onboarding, SetupEvent},
     overlays::{Action, Overlays},
-    palette::{Offer, Offers, Palette},
     record,
     settings::{AskedPlace, Place, SettingsEvent, SettingsView},
     summary,
@@ -56,6 +59,8 @@ use crate::{
 
 /// How many opened notes the search shows first.
 const MAX_RECENT: usize = 5;
+/// And how many are remembered.
+const KEPT_RECENT: usize = 10;
 
 actions!(
     librelog,
@@ -86,17 +91,19 @@ enum Screen {
     Folder(String),
     Contacts,
     Templates,
+    Insights,
     Trash,
     Settings,
 }
 
 /// The screens that the app can open at, by the name that is kept.
-const OPENING: [(&str, Screen); 6] = [
+const OPENING: [(&str, Screen); 7] = [
     ("tasks", Screen::Tasks),
     ("notes", Screen::Notes),
     ("dictations", Screen::Dictations),
     ("contacts", Screen::Contacts),
     ("templates", Screen::Templates),
+    ("insights", Screen::Insights),
     ("trash", Screen::Trash),
 ];
 
@@ -134,6 +141,7 @@ pub struct Shell {
     captures: Entity<CapturesView>,
     contacts: Entity<ContactsView>,
     templates: Entity<TemplatesView>,
+    insights: Entity<InsightsPage>,
     settings: Entity<SettingsView>,
     /// The first setup, over everything else.
     setup: Option<(Entity<Onboarding>, Subscription)>,
@@ -141,6 +149,9 @@ pub struct Shell {
     screen: Screen,
     /// The notes opened last, for the search.
     recent: Vec<String>,
+    keeping_recent: Task<()>,
+    /// What a version brought, over the page that is open.
+    changelog: Option<(Entity<Changelog>, Subscription)>,
     pub(super) note: Option<Entity<NoteView>>,
     note_events: Option<Subscription>,
     /// Shows the note over the page of the folder it was opened from.
@@ -171,6 +182,7 @@ impl Shell {
             cx.new(|cx| CapturesView::new(library.clone(), overlays.clone(), window, cx));
         let contacts = cx.new(|cx| ContactsView::new(library.clone(), overlays.clone(), cx));
         let templates = cx.new(|cx| TemplatesView::new(library.clone(), overlays.clone(), cx));
+        let insights = cx.new(|_| InsightsPage::new(overlays.clone()));
         let settings = cx.new(|cx| SettingsView::new(overlays.clone(), cx));
         let store = cx.global::<Store>();
         let files = store.files();
@@ -300,6 +312,8 @@ impl Shell {
                     SummarizerEvent::Written { .. } => {}
                 });
             }),
+            // Without a focus, no shortcut of the window would be heard.
+            cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)),
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
             cx.on_app_quit(|this, cx| this.last_writes(cx)),
         ];
@@ -334,11 +348,14 @@ impl Shell {
             captures: screenshots,
             contacts,
             templates,
+            insights,
             settings,
             setup: None,
             folder: None,
             screen: first_screen(cx),
-            recent: Vec::new(),
+            recent: commands::recent(cx),
+            keeping_recent: Task::ready(()),
+            changelog: None,
             note: None,
             note_events: None,
             reading: false,
@@ -496,6 +513,24 @@ impl Shell {
         }
     }
 
+    /// Shows what a version brought until it is closed.
+    pub fn show_changelog(&mut self, version: SharedString, cx: &mut Context<Self>) {
+        let page = cx.new(|_| Changelog::new(version));
+        let closed = cx.subscribe(&page, |this, _, _: &DismissEvent, cx| {
+            this.changelog = None;
+            cx.notify();
+        });
+        self.changelog = Some((page, closed));
+        cx.notify();
+    }
+
+    /// After an update, once.
+    pub fn tell_what_is_new(&mut self, cx: &mut Context<Self>) {
+        if let Some(version) = changelog::new_version(cx) {
+            self.show_changelog(version, cx);
+        }
+    }
+
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.may_close(window, cx) {
             window.remove_window();
@@ -583,6 +618,10 @@ impl Shell {
         if let Some(save) = save {
             save.detach();
         }
+        if screen != Screen::Insights {
+            self.insights.update(cx, |insights, _| insights.leave());
+        }
+        self.changelog = None;
         if screen == Screen::Captures {
             self.captures.update(cx, |captures, cx| captures.load(cx));
         }
@@ -708,6 +747,7 @@ impl Shell {
     }
 
     fn open_note(&mut self, id: String, fresh: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.changelog = None;
         if self
             .note
             .as_ref()
@@ -717,9 +757,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        self.recent.retain(|other| *other != id);
-        self.recent.insert(0, id.clone());
-        self.recent.truncate(MAX_RECENT);
+        self.remember_recent(id.clone(), cx);
         let library = self.library.clone();
         let overlays = self.overlays.clone();
         let note = cx.new(|cx| NoteView::new(id.clone(), fresh, library, overlays, window, cx));
@@ -826,97 +864,6 @@ impl Shell {
             });
         })
         .detach();
-    }
-
-    /// Finds a note, a folder or a screen from anywhere.
-    fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let shell = cx.weak_entity();
-        let offer = |label, words, icon, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
-            let shell = shell.clone();
-            Offer {
-                label,
-                words,
-                icon,
-                run: Rc::new(move |window, cx| {
-                    let _ = shell.update(cx, |shell, cx| run(shell, window, cx));
-                }),
-            }
-        };
-        let none = SharedString::default;
-        let recording = if recorder(cx).read(cx).phase() == Phase::Recording {
-            offer(tr("Stop recording"), none(), "SquareIcon", |_, _, cx| {
-                recorder(cx).update(cx, |recorder, cx| recorder.stop(cx));
-            })
-        } else {
-            offer(
-                tr("Record a meeting"),
-                none(),
-                "AudioWaveformIcon",
-                Self::record,
-            )
-        };
-        let (notes, folders) = (shell.clone(), shell.clone());
-        let offers = Offers {
-            actions: vec![
-                offer(
-                    tr("New note"),
-                    tr("create note blank"),
-                    "NoteEditIcon",
-                    |shell, window, cx| shell.new_note(false, window, cx),
-                ),
-                recording,
-            ],
-            screens: [
-                offer(tr("Tasks"), none(), "ListChecksIcon", |shell, _, cx| {
-                    shell.show(Screen::Tasks, cx);
-                }),
-                offer(tr("Notes"), none(), "NoteIcon", |shell, _, cx| {
-                    shell.show(Screen::Notes, cx);
-                }),
-                offer(tr("Dictations"), none(), "Mic01Icon", |shell, _, cx| {
-                    shell.show(Screen::Dictations, cx);
-                }),
-            ]
-            .into_iter()
-            .chain(shows_captures().then(|| {
-                offer(tr("Captures"), none(), "Camera01Icon", |shell, _, cx| {
-                    shell.show(Screen::Captures, cx);
-                })
-            }))
-            .chain([
-                offer(tr("Contacts"), none(), "UsersIcon", |shell, _, cx| {
-                    shell.show(Screen::Contacts, cx);
-                }),
-                offer(
-                    tr("Note templates"),
-                    none(),
-                    "FileTextIcon",
-                    |shell, _, cx| shell.show(Screen::Templates, cx),
-                ),
-                offer(tr("Trash"), none(), "TrashIcon", |shell, _, cx| {
-                    shell.show(Screen::Trash, cx);
-                }),
-                offer(tr("Settings"), none(), "Settings02Icon", |shell, _, cx| {
-                    shell.show(Screen::Settings, cx);
-                }),
-            ])
-            .collect(),
-            recent: self.recent.clone(),
-            open_note: Rc::new(move |id, window, cx| {
-                let _ = notes.update(cx, |shell, cx| {
-                    shell.show(Screen::Notes, cx);
-                    shell.open_note(id, false, window, cx);
-                });
-            }),
-            open_folder: Rc::new(move |path, _, cx| {
-                let _ = folders.update(cx, |shell, cx| shell.show_folder(path, cx));
-            }),
-        };
-        let library = self.library.clone();
-        let palette = cx.new(|cx| Palette::new(library, offers, cx));
-        self.overlays.update(cx, |overlays, cx| {
-            overlays.open_at_top(palette, window, cx);
-        });
     }
 
     fn render_folders(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -1138,7 +1085,7 @@ impl Shell {
                         row("nav-search", tr("Search"), "Search01Icon", false),
                         Some(shortcut("K")),
                         window,
-                        cx.listener(|this, _, window, cx| this.search(window, cx)),
+                        cx.listener(|this, _, window, cx| this.search(false, window, cx)),
                     ))
                     .child(self.render_new(window, cx))
                     .children(self.render_recording(window, cx))
@@ -1229,6 +1176,17 @@ impl Shell {
                         None,
                         window,
                         cx.listener(|this, _, _, cx| this.show(Screen::Templates, cx)),
+                    ))
+                    .child(nav_row(
+                        row(
+                            "nav-insights",
+                            tr("Insights"),
+                            "ChartLineData01Icon",
+                            self.screen == Screen::Insights,
+                        ),
+                        None,
+                        window,
+                        cx.listener(|this, _, _, cx| this.show(Screen::Insights, cx)),
                     )),
             )
             .child(nav_row(
@@ -1385,6 +1343,10 @@ impl Shell {
         &self.captures
     }
 
+    pub(super) fn recent_notes(&self) -> Vec<String> {
+        self.recent.clone()
+    }
+
     pub(super) fn library(&self) -> &Entity<Library> {
         &self.library
     }
@@ -1420,6 +1382,11 @@ impl Render for Shell {
                 .child(self.overlays.clone());
         }
         let content = match (self.screen.clone(), &self.note) {
+            _ if self.changelog.is_some() => {
+                let page = self.changelog.as_ref().map(|(page, _)| page.clone());
+                div().size_full().children(page).into_any_element()
+            }
+            (Screen::Insights, _) => self.insights.clone().into_any_element(),
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
             (Screen::Trash, _) => self.trash.clone().into_any_element(),
             (Screen::Dictations, _) => self.dictations.clone().into_any_element(),
@@ -1452,7 +1419,8 @@ impl Render for Shell {
             .font_family(SANS)
             .text_size(px(13.))
             .text_color(colors.text_base)
-            .on_action(cx.listener(|this, _: &Search, window, cx| this.search(window, cx)))
+            .capture_key_down(cx.listener(Self::palette_key))
+            .on_action(cx.listener(|this, _: &Search, window, cx| this.search(false, window, cx)))
             .on_action(cx.listener(|this, _: &NewNote, window, cx| {
                 this.new_note(false, window, cx);
             }))
@@ -1471,14 +1439,15 @@ impl Render for Shell {
                     .h_full()
                     // The other screens with a list draw this around their page.
                     .when(
-                        !matches!(
-                            self.screen,
-                            Screen::Captures
-                                | Screen::Contacts
-                                | Screen::Dictations
-                                | Screen::Templates
-                                | Screen::Settings
-                        ),
+                        self.changelog.is_some()
+                            || !matches!(
+                                self.screen,
+                                Screen::Captures
+                                    | Screen::Contacts
+                                    | Screen::Dictations
+                                    | Screen::Templates
+                                    | Screen::Settings
+                            ),
                         |view| {
                             view.bg(colors.bg_base)
                                 .border_l_1()

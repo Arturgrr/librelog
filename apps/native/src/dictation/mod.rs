@@ -432,7 +432,7 @@ impl Dictation {
                 let kind = held.and_then(|held| held.kinds.get(at).copied());
                 let mode = held.and_then(|held| Some(held.shortcuts.get(at)?.mode));
                 self.down = Some(Instant::now());
-                self.press(kind.unwrap_or_default(), mode.unwrap_or_default(), cx);
+                self.press(kind.unwrap_or_default(), mode.unwrap_or_default(), true, cx);
             }
             ShortcutEvent::Released => {
                 let held = self.down.map(|at| at.elapsed());
@@ -456,7 +456,18 @@ impl Dictation {
         self.desk.desktop.cancel_send();
     }
 
-    fn press(&mut self, kind: DictationKind, mode: ShortcutMode, cx: &mut Context<Self>) {
+    /// Starts a dictation without a shortcut, or ends the one that records.
+    pub fn toggle(&mut self, cx: &mut Context<Self>) {
+        self.press(DictationKind::default(), ShortcutMode::Tap, false, cx);
+    }
+
+    fn press(
+        &mut self,
+        kind: DictationKind,
+        mode: ShortcutMode,
+        by_shortcut: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(choices) = self.choices.clone().filter(|choices| choices.on) else {
             return;
         };
@@ -465,7 +476,7 @@ impl Dictation {
             created_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             kind,
             hands_free: matches!(mode, ShortcutMode::Tap | ShortcutMode::DoubleTap),
-            by_shortcut: true,
+            by_shortcut,
         };
         let request = Request {
             mode,

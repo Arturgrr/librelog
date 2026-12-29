@@ -12,6 +12,7 @@ use crate::{
 
 pub const MAX_SHORTCUTS: usize = 6;
 pub const DICTATION: &str = "dictation_shortcuts";
+pub const PALETTE: &str = "command_palette_shortcut";
 const BESIDE: &str = "shortcut_bindings";
 const DOUBLE_TAP: &str = "DoubleTap+";
 
@@ -25,6 +26,8 @@ const SIDES: [[&str; 3]; 4] = [
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Group {
+    General,
+    Meetings,
     Dictation,
     Captures,
     Annotate,
@@ -43,6 +46,30 @@ pub struct Shortcut {
 }
 
 pub const SHORTCUTS: &[Shortcut] = &[
+    Shortcut {
+        key: PALETTE,
+        id: "command-palette-shortcut",
+        group: Group::General,
+        kind: Kind::App,
+        switch: None,
+        description: || {
+            tr(
+                "Lists everything Librelog can do, such as starting a meeting or opening a settings page. Works while Librelog is in front.",
+            )
+        },
+    },
+    Shortcut {
+        key: "meeting_shortcut",
+        id: "meeting-shortcut",
+        group: Group::Meetings,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            tr(
+                "Starts recording a meeting in a new note from any app, and stops the meeting being recorded.",
+            )
+        },
+    },
     Shortcut {
         key: DICTATION,
         id: "dictation-shortcuts",
@@ -244,11 +271,13 @@ impl Shortcut {
         matches!(self.kind, Kind::Cancel | Kind::Mute)
     }
 
-    fn feature(&self) -> &'static str {
+    /// The switch of its feature: while that is off, its keys are free.
+    fn feature(&self) -> Option<&'static str> {
         match self.group {
-            Group::Dictation => "dictation_enabled",
-            Group::Captures => "capture_enabled",
-            Group::Annotate => "annotate_enabled",
+            Group::General | Group::Meetings => None,
+            Group::Dictation => Some("dictation_enabled"),
+            Group::Captures => Some("capture_enabled"),
+            Group::Annotate => Some("annotate_enabled"),
         }
     }
 }
@@ -504,8 +533,12 @@ pub fn write(shortcut: &Shortcut, next: &Bindings, settings: &Settings) -> Vec<(
 
 /// The key that another shortcut has too, and whose it is.
 pub fn conflict(shortcut: &Shortcut, settings: &Settings) -> Option<(String, &'static Shortcut)> {
-    let works =
-        |shortcut: &Shortcut| !shortcut.is_held_in_context() && settings.is_on(shortcut.feature());
+    let works = |shortcut: &Shortcut| {
+        !shortcut.is_held_in_context()
+            && shortcut
+                .feature()
+                .is_none_or(|feature| settings.is_on(feature))
+    };
     if !works(shortcut) {
         return None;
     }
@@ -655,6 +688,38 @@ pub fn pressed(keystroke: &Keystroke, down: Modifiers) -> Option<String> {
     let mut parts: Vec<String> = held(all).into_iter().map(str::to_owned).collect();
     parts.push(code);
     Some(parts.join("+"))
+}
+
+/// Whether these keys open the palette. Those without Ctrl or ⌘ still type into
+/// a text while `writes`.
+pub fn opens_palette(
+    settings: &Settings,
+    keystroke: &Keystroke,
+    down: Modifiers,
+    writes: bool,
+) -> bool {
+    let all = keystroke.modifiers | down;
+    if !all.modified() || (writes && !all.control && !all.platform) {
+        return false;
+    }
+    let state = read(Shortcut::of(PALETTE), settings);
+    state.on && pressed(keystroke, down).is_some_and(|keys| state.has(&keys))
+}
+
+/// Why a shortcut can't be one of those that only work inside the app.
+pub fn refused_inside(shortcut: &str) -> Option<SharedString> {
+    let whole = identity(shortcut);
+    let Some((modifiers, key)) = whole.rsplit_once('+') else {
+        return Some(tr("Use a key with a modifier, such as ⌘ or Ctrl."));
+    };
+    let main = if cfg!(target_os = "macos") {
+        "super"
+    } else {
+        "control"
+    };
+    let own = ["keyk", "keyn", "keyq", "backslash", "comma"];
+    (modifiers == main && own.contains(&key))
+        .then(|| tr("Librelog already uses this shortcut. Choose another one."))
 }
 
 /// The code of a key, and whether its symbol takes Shift.

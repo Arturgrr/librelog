@@ -187,6 +187,16 @@ impl Rules {
     }
 }
 
+/// For how long the history keeps dictations, and the oldest it has.
+pub(super) async fn kept_since(
+    db: &Db,
+    now: DateTime<Utc>,
+) -> anyhow::Result<(String, Option<String>)> {
+    let rules = Rules::load(db).await?;
+    let since = cutoff(&rules.retention, now);
+    Ok((rules.retention, since))
+}
+
 /// What is older than this goes. Nothing for what stays.
 fn cutoff(retention: &str, now: DateTime<Utc>) -> Option<String> {
     let days = match retention {

@@ -929,6 +929,27 @@ pub static ENTRIES: &[Entry] = &[
         title: || tr("Record GIF"),
         keywords: || tr("gif animation recording shortcut"),
     },
+    Entry {
+        id: "whats-new",
+        page: Page::General,
+        part: None,
+        title: || tr("What's new"),
+        keywords: || tr("release notes changelog version"),
+    },
+    Entry {
+        id: "command-palette-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Command palette shortcut"),
+        keywords: || tr("command palette actions keyboard shortcut hotkey"),
+    },
+    Entry {
+        id: "meeting-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Meeting shortcut"),
+        keywords: || tr("shortcut hotkey start stop recording keyboard"),
+    },
 ];
 
 /// Settings that had another name when tags were not folders yet.

@@ -11,6 +11,7 @@ use gpui::{
 use super::{
     dialog::Dialog,
     dictation_page::{DictationPage, DictationPageEvent, app_name, date_of},
+    insights,
     list_column::{list_column, list_header},
     overlays::{Overlays, succeeded},
     page::Page,
@@ -18,7 +19,7 @@ use super::{
 use crate::{
     i18n::{day, plural, time_text, tr},
     library::{Library, Live},
-    store::{self, Dictation, DictationQuery, Dictations, Store},
+    store::{self, Dictation, DictationQuery, Dictations, SpokenHistory, Store},
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, empty_state, field, icon, icon_button, mono, small_label},
@@ -96,6 +97,8 @@ pub struct DictationsView {
     page: Option<(Entity<DictationPage>, Subscription)>,
     lines: Rc<Vec<Line>>,
     list: gpui::ListState,
+    /// The figures of the whole history, read once they are seen.
+    figures: Option<(Entity<Live<SpokenHistory>>, Subscription)>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -142,6 +145,7 @@ impl DictationsView {
             page: None,
             lines: Rc::default(),
             list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.)),
+            figures: None,
             _subscriptions: subscriptions,
         }
     }
@@ -627,6 +631,19 @@ fn lines(history: &Dictations, now: DateTime<Local>) -> Vec<Line> {
     lines
 }
 
+impl DictationsView {
+    fn figures(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let (history, _) = self.figures.get_or_insert_with(|| {
+            let history = insights::spoken_history(cx);
+            let changed = cx.observe(&history, |_, _, cx| cx.notify());
+            (history, changed)
+        });
+        let history = history.read(cx).value();
+        (!history.rows.is_empty())
+            .then(|| insights::strip(&insights::summary_of(&history, cx), window))
+    }
+}
+
 impl Render for DictationsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
@@ -642,6 +659,7 @@ impl Render for DictationsView {
                     )),
                     window,
                 ))
+                .children(self.figures(window, cx))
                 .into_any_element(),
         };
         div()

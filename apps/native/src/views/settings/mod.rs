@@ -20,7 +20,6 @@ use gpui::{
     SharedString, Subscription, Task, Window, div, point, prelude::*, px,
 };
 
-pub(super) use self::pages::setup;
 pub use self::{
     computer::{Computer, Desktop, Found, ThisComputer},
     index::settings_link,
@@ -30,6 +29,7 @@ use self::{
     form::{Field, Form},
     recorder::{Recording, Slot, take_the_keys_back},
 };
+pub(super) use self::{keys::opens_palette, pages::setup};
 use super::{
     list_column::{list_column, list_header},
     overlays::{Anchor, Overlays},
@@ -134,6 +134,48 @@ fn content(page: Page, form: &mut Form) -> Content {
         Page::Dictionary => pages::dictionary::page(form),
         Page::Privacy => pages::privacy::page(form),
     }
+}
+
+/// A row of the settings, for the search from anywhere.
+pub(super) struct Listed {
+    pub id: &'static str,
+    pub title: SharedString,
+    pub words: SharedString,
+    pub page: SharedString,
+}
+
+fn listed(entry: &'static index::Entry) -> Listed {
+    Listed {
+        id: entry.id,
+        title: (entry.title)(),
+        words: (entry.keywords)(),
+        page: entry.page.name(),
+    }
+}
+
+pub(super) fn listed_rows() -> impl Iterator<Item = Listed> {
+    index::ENTRIES.iter().map(listed)
+}
+
+pub(super) fn listed_row(id: &str) -> Option<Listed> {
+    index::find(id).map(listed)
+}
+
+/// The rows of the shortcuts that can be changed.
+pub(super) fn listed_shortcuts() -> impl Iterator<Item = Listed> {
+    keys::SHORTCUTS
+        .iter()
+        .filter_map(|shortcut| listed_row(shortcut.id))
+}
+
+/// Every page with the name of its group, its own and its icon.
+pub(super) fn listed_pages()
+-> impl Iterator<Item = (Page, SharedString, SharedString, &'static str)> {
+    NAV.iter().flat_map(|(group, pages)| {
+        pages
+            .iter()
+            .map(move |(page, name, icon)| (*page, group(), name(), *icon))
+    })
 }
 
 impl Page {

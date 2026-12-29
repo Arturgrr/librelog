@@ -21,7 +21,7 @@ use crate::{
     hotkeys::{Hotkeys, RecordableKeys},
     i18n::tr,
     lock::Locks,
-    main_window, models, notices,
+    main_window, meeting_shortcut, models, notices,
     permissions::{self, ThisSystem},
     preferences, providers, recorder, retention, sharing, startup,
     store::Store,
@@ -128,6 +128,7 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         Arc::new(ActualAudio),
     ))));
     cx.set_global(Speaker::of_the_computer());
+    meeting_shortcut::install(&hotkeys, cx);
     notices::install(Box::new(notices::Corner::default()), cx);
     calls::install(Arc::new(calls::ThisComputer::default()), cx)?;
     finished::install(cx);
@@ -193,6 +194,7 @@ fn open_window(cx: &mut App) -> anyhow::Result<WindowHandle<Shell>> {
             } else if let Some(left) = left {
                 shell.come_back(left, window, cx);
             }
+            shell.tell_what_is_new(cx);
             shell
         })
     })

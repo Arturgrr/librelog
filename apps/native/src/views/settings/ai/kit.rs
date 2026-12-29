@@ -3,7 +3,7 @@
 use std::{ops::Range, rc::Rc};
 
 use gpui::{
-    AnyElement, App, Div, ElementId, Entity, FontStyle, FontWeight, HighlightStyle,
+    AnyElement, App, Div, ElementId, Entity, FontStyle, FontWeight, HighlightStyle, Hsla,
     InteractiveText, Pixels, SharedString, Stateful, StyledText, TextStyle, UnderlineStyle, Window,
     div, img, prelude::*, px, svg,
 };
@@ -1128,7 +1128,7 @@ impl Rich {
         rich
     }
 
-    fn draw(self, id: ElementId, window: &Window) -> InteractiveText {
+    fn draw(self, id: ElementId, color: Hsla, window: &Window) -> InteractiveText {
         let colors = theme(window);
         let strong = HighlightStyle {
             color: Some(colors.text_base),
@@ -1151,7 +1151,7 @@ impl Rich {
             ..Default::default()
         };
         let base = TextStyle {
-            color: colors.text_muted,
+            color,
             font_family: SANS.into(),
             font_size: px(14.).into(),
             line_height: px(20.).into(),
@@ -1171,6 +1171,12 @@ impl Rich {
     }
 }
 
+/// One paragraph of a text of the current app.
+pub fn rich_line(id: &str, source: &str, color: Hsla, window: &Window) -> InteractiveText {
+    let id = ElementId::from(SharedString::from(id.to_owned()));
+    Rich::read(source).draw(id, color, window)
+}
+
 /// A short text of the current app, that can be a list.
 pub fn rich(id: &str, source: &str, window: &Window) -> Div {
     let colors = theme(window);
@@ -1186,12 +1192,13 @@ pub fn rich(id: &str, source: &str, window: &Window) -> Div {
             let id = ElementId::from(SharedString::from(format!("{id}-{at}")));
             match line.strip_prefix("- ") {
                 Some(item) => div().flex().gap_2().pl_2().child("•").child(
-                    div()
-                        .min_w_0()
-                        .flex_1()
-                        .child(Rich::read(item).draw(id, window)),
+                    div().min_w_0().flex_1().child(Rich::read(item).draw(
+                        id,
+                        colors.text_muted,
+                        window,
+                    )),
                 ),
-                None => div().child(Rich::read(line).draw(id, window)),
+                None => div().child(Rich::read(line).draw(id, colors.text_muted, window)),
             }
         }))
 }

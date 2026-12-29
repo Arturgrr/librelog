@@ -20,6 +20,11 @@ use crate::{
 };
 
 const MAX_FOLDERS: usize = 5;
+/// Actions shown beside the notes before anything is typed.
+const SUGGESTED_ACTIONS: usize = 5;
+const MAX_ACTIONS: usize = 8;
+const MAX_SETTINGS: usize = 8;
+
 const ROW: gpui::Pixels = px(28.);
 
 type OpenNamed = Rc<dyn Fn(String, &mut Window, &mut App)>;
@@ -30,14 +35,22 @@ pub struct Offer {
     pub label: SharedString,
     /// Other words it is found by.
     pub words: SharedString,
+    /// Where it is, at the end of its row.
+    pub hint: Option<SharedString>,
     pub icon: &'static str,
     pub run: Action,
 }
 
 /// What the search has besides what is in the library.
 pub struct Offers {
+    /// Everything the app can do comes first, and of the notes only the recent
+    /// ones.
+    pub commands: bool,
     pub actions: Vec<Offer>,
+    /// The screens, and then the pages of the settings.
     pub screens: Vec<Offer>,
+    pub pages: usize,
+    pub settings: Vec<Offer>,
     /// The notes opened last, the last one first.
     pub recent: Vec<String>,
     pub open_note: OpenNamed,
@@ -48,6 +61,7 @@ pub struct Offers {
 enum Heading {
     Actions,
     Screens,
+    Settings,
     Recent,
     Folders,
     Notes,
@@ -58,6 +72,7 @@ impl Heading {
         match self {
             Self::Actions => tr("Actions"),
             Self::Screens => tr("Go to"),
+            Self::Settings => tr("Settings"),
             Self::Recent => tr("Recent"),
             Self::Folders => tr("Folders"),
             Self::Notes => tr("All Notes"),
@@ -70,6 +85,7 @@ enum Row {
     Heading(Heading),
     Action(usize),
     Screen(usize),
+    Setting(usize),
     Folder(String),
     Note(usize),
 }
@@ -98,7 +114,11 @@ impl Focusable for Palette {
 
 impl Palette {
     pub fn new(library: Entity<Library>, offers: Offers, cx: &mut Context<Self>) -> Self {
-        let title = tr("Search notes and pages...");
+        let title = if offers.commands {
+            tr("Search actions, notes and pages...")
+        } else {
+            tr("Search notes and pages...")
+        };
         let query = cx.new(|cx| {
             TextInput::new(title.clone(), cx)
                 .inline()
@@ -192,6 +212,7 @@ impl Palette {
         let run: Action = match self.rows.get(index).cloned() {
             Some(Row::Action(index)) => self.offers.actions[index].run.clone(),
             Some(Row::Screen(index)) => self.offers.screens[index].run.clone(),
+            Some(Row::Setting(index)) => self.offers.settings[index].run.clone(),
             Some(Row::Folder(path)) => {
                 let open = self.offers.open_folder.clone();
                 Rc::new(move |window, cx| open(path.clone(), window, cx))
@@ -213,7 +234,7 @@ impl Palette {
 
     fn render_row(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme(window);
-        let (label, icon_name) = match &self.rows[index] {
+        let (label, icon_name, hint) = match &self.rows[index] {
             Row::Heading(heading) => {
                 return div()
                     .h(ROW)
@@ -232,17 +253,22 @@ impl Palette {
             }
             Row::Action(index) => {
                 let offer = &self.offers.actions[*index];
-                (offer.label.clone(), offer.icon)
+                (offer.label.clone(), offer.icon, offer.hint.clone())
             }
             Row::Screen(index) => {
                 let offer = &self.offers.screens[*index];
-                (offer.label.clone(), offer.icon)
+                (offer.label.clone(), offer.icon, offer.hint.clone())
             }
-            Row::Folder(path) => (path.replace('/', " / ").into(), "Folder01Icon"),
+            Row::Setting(index) => {
+                let offer = &self.offers.settings[*index];
+                (offer.label.clone(), offer.icon, offer.hint.clone())
+            }
+            Row::Folder(path) => (path.replace('/', " / ").into(), "Folder01Icon", None),
             Row::Note(index) => {
                 let contents = self.library.read(cx).contents();
                 let title = contents.notes.get(*index).map(|note| note.title.as_str());
-                (title_or_untitled(title.unwrap_or_default()), "FileTextIcon")
+                let title = title_or_untitled(title.unwrap_or_default());
+                (title, "FileTextIcon", None)
             }
         };
         let active = self.chosen() == Some(index);
@@ -266,7 +292,15 @@ impl Palette {
             }))
             .on_click(cx.listener(move |this, _, window, cx| this.open(index, window, cx)))
             .child(icon(icon_name, px(14.), colors.icon_muted))
-            .child(div().min_w_0().truncate().child(label))
+            .child(div().min_w_0().flex_1().truncate().child(label))
+            .children(hint.map(|hint| {
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(12.))
+                    .font_weight(MEDIUM)
+                    .text_color(colors.text_faint)
+                    .child(hint)
+            }))
             .into_any_element()
     }
 }
@@ -373,7 +407,12 @@ fn rows(
         .iter()
         .filter_map(|id| contents.notes.iter().position(|note| &note.id == id))
         .collect();
-    let notes = (0..contents.notes.len())
+    let of_all = if offers.commands {
+        0..0
+    } else {
+        0..contents.notes.len()
+    };
+    let notes = of_all
         .filter(|index| !recent.contains(index))
         .filter(&matches)
         .map(Row::Note)
@@ -384,36 +423,53 @@ fn rows(
         .filter(&matches)
         .map(Row::Note)
         .collect();
+    let most = match (offers.commands, query.is_empty()) {
+        (true, _) => usize::MAX,
+        (false, true) => SUGGESTED_ACTIONS,
+        (false, false) => MAX_ACTIONS,
+    };
     let actions = found_offers(&offers.actions, &query);
-    let actions = actions.into_iter().map(Row::Action).collect();
-    let screens = found_offers(&offers.screens, &query);
+    let actions = actions.into_iter().take(most).map(Row::Action).collect();
+    // The pages of the settings come only when they are looked for.
+    let shown = if query.is_empty() && !offers.commands {
+        offers.screens.len() - offers.pages
+    } else {
+        offers.screens.len()
+    };
+    let screens = found_offers(&offers.screens[..shown], &query);
     let screens = screens.into_iter().map(Row::Screen).collect();
+    let settings = if query.is_empty() {
+        Vec::new()
+    } else {
+        found_offers(&offers.settings, &query)
+    };
+    let settings = settings
+        .into_iter()
+        .take(MAX_SETTINGS)
+        .map(Row::Setting)
+        .collect();
     let folder = query.trim_start_matches('#');
     let folders = contents
         .folders
         .iter()
-        .filter(|path| !folder.is_empty() && plain(path).contains(folder))
+        .filter(|path| !offers.commands && !folder.is_empty() && plain(path).contains(folder))
         .take(MAX_FOLDERS)
         .cloned()
         .map(Row::Folder)
         .collect();
-    let sections: [(Heading, Vec<Row>); 5] = if query.is_empty() {
-        [
-            (Heading::Recent, recent),
-            (Heading::Actions, actions),
-            (Heading::Screens, screens),
-            (Heading::Folders, folders),
-            (Heading::Notes, notes),
-        ]
-    } else {
-        [
-            (Heading::Actions, actions),
-            (Heading::Screens, screens),
-            (Heading::Recent, recent),
-            (Heading::Folders, folders),
-            (Heading::Notes, notes),
-        ]
-    };
+    let mut sections: Vec<(Heading, Vec<Row>)> = vec![
+        (Heading::Actions, actions),
+        (Heading::Screens, screens),
+        (Heading::Settings, settings),
+        (Heading::Recent, recent),
+        (Heading::Folders, folders),
+        (Heading::Notes, notes),
+    ];
+    if offers.commands {
+        sections[1..4].rotate_right(1);
+    } else if query.is_empty() {
+        sections[..4].rotate_right(1);
+    }
     sections
         .into_iter()
         .filter(|(_, rows)| !rows.is_empty())
@@ -447,18 +503,27 @@ mod tests {
         let offer = |label: &'static str, words: &'static str| Offer {
             label: label.into(),
             words: words.into(),
+            hint: None,
             icon: "NoteIcon",
             run: Rc::new(|_, _| {}),
         };
-        let offers = Offers {
+        let mut offers = Offers {
+            commands: false,
             actions: vec![offer("Nova nota", "criar")],
-            screens: vec![offer("Tarefas", ""), offer("Notas", "")],
+            screens: vec![
+                offer("Tarefas", ""),
+                offer("Notas", ""),
+                offer("Privacidade", "Configurações"),
+            ],
+            pages: 1,
+            settings: vec![offer("Notas de reunião", "microfone")],
             recent: vec!["c".into(), "gone".into()],
             open_note: Rc::new(|_, _, _| {}),
             open_folder: Rc::new(|_, _, _| {}),
         };
         let people = HashMap::from([("b".to_owned(), "rafa lima rafa@aurora.com".to_owned())]);
-        let rows = |typed| rows(&contents, &offers, &people, typed);
+        let found = |offers: &Offers, typed| rows(&contents, offers, &people, typed);
+        let rows = |typed| found(&offers, typed);
         assert_eq!(
             rows(""),
             [
@@ -486,5 +551,26 @@ mod tests {
         assert_eq!(rows("Rafa"), [Row::Heading(Heading::Notes), Row::Note(1)]);
         assert_eq!(rows("nota criar")[1], Row::Action(0));
         assert!(rows("nada").is_empty());
+        assert_eq!(
+            rows("microfone"),
+            [Row::Heading(Heading::Settings), Row::Setting(0)]
+        );
+        assert_eq!(rows("privacidade")[1], Row::Screen(2));
+
+        offers.commands = true;
+        assert_eq!(
+            found(&offers, ""),
+            [
+                Row::Heading(Heading::Actions),
+                Row::Action(0),
+                Row::Heading(Heading::Recent),
+                Row::Note(2),
+                Row::Heading(Heading::Screens),
+                Row::Screen(0),
+                Row::Screen(1),
+                Row::Screen(2),
+            ]
+        );
+        assert!(found(&offers, "lanca").is_empty());
     }
 }

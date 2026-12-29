@@ -5,6 +5,7 @@ mod dictation;
 mod dictations;
 mod files;
 pub mod folders;
+mod insights;
 mod intelligence;
 mod recordings;
 mod settings;
@@ -49,6 +50,7 @@ pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
     delete_contact, edit_contact, load_contacts, merge_people, order_pins, set_photo, toggle_pin,
 };
+pub(crate) use dictation::shortcuts_of;
 pub use dictation::{
     Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext, Refining,
     SoundRules,
@@ -65,6 +67,7 @@ pub use folders::{
     add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
     remove_note_folder, set_folder_instructions,
 };
+pub use insights::{SpokenHistory, load_conversations, load_spoken};
 pub use intelligence::{
     DictationWriters, ModelError, TextModel, Writers, greeting, has_text_model, http_client,
     is_cleanup_only, is_local_server, load_writers, text_address, text_takes_no_key,

@@ -41,10 +41,12 @@ impl RenderOnce for Page {
             .size_full()
             .overflow_y_scroll()
             .flex()
+            .items_start()
             .justify_center()
             .child(
                 div()
                     .w_full()
+                    .min_h_full()
                     .max_w(px(if self.wide { 1024. } else { 768. }))
                     .h_auto()
                     .px_8()

@@ -496,13 +496,13 @@ fn a_template_is_written_section_by_section(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_search_opens_a_note_or_a_folder_from_any_screen(cx: &mut TestAppContext) {
     let (_folder, store, shell, cx) = open(cx);
-    let first = write_note(cx, &store, &shell, "Launch", "text");
+    let first = write_note(cx, &store, &shell, "Rocket", "text");
     let second = write_note(cx, &store, &shell, "Weekly", "text");
     let filed = first.clone();
     store
-        .block_on(|db| async move { store::add_note_folder(&db, &filed, "launches").await })
+        .block_on(|db| async move { store::add_note_folder(&db, &filed, "rockets").await })
         .unwrap();
-    until(cx, "the folder", |cx| cx.debug_bounds("folder-launches"));
+    until(cx, "the folder", |cx| cx.debug_bounds("folder-rockets"));
     let trash = center(cx, "nav-trash");
     cx.simulate_click(trash, Modifiers::default());
     let search = |cx: &mut VisualTestContext, text: &str, keys: &str| {
@@ -524,10 +524,10 @@ fn the_search_opens_a_note_or_a_folder_from_any_screen(cx: &mut TestAppContext) 
     search(cx, "weekly", "enter");
     assert_eq!(shown(cx), Some(second));
     search(cx, "nothing like this", "enter escape");
-    search(cx, "launch", "enter");
+    search(cx, "rocket", "enter");
     assert_eq!(shown(cx), Some(first));
     assert!(cx.debug_bounds("folder-actions").is_none());
-    search(cx, "launch", "down enter");
+    search(cx, "rocket", "down enter");
     until(cx, "its folder", |cx| cx.debug_bounds("folder-actions"));
 }
 
@@ -709,6 +709,12 @@ fn wait_for_phase(cx: &mut VisualTestContext, phase: Phase) {
     until(cx, "the recorder", |cx| {
         cx.update(|_, cx| (recorder(cx).read(cx).phase() == phase).then_some(()))
     });
+}
+
+/// Few recordings can be written at once, by all the tests.
+pub(super) fn stop_recording(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| recorder(cx).update(cx, |recorder, cx| recorder.stop(cx)));
+    wait_for_phase(cx, Phase::Idle);
 }
 
 fn is_listed(store: &Store, note: &str) -> bool {

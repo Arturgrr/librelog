@@ -1,16 +1,20 @@
-use gpui::{AnyElement, App, SharedString, div, prelude::*};
+use gpui::{AnyElement, App, SharedString, div, prelude::*, px};
 
 use super::super::{
     Content,
     form::{FieldLook, Form, chosen, set, set_all},
 };
 use crate::{
-    i18n::{self, language_code, language_name, tr},
+    i18n::{self, fill, language_code, language_name, tr},
     recorder::{Phase, recorder},
     startup,
     tray::is_out_of_sight,
-    ui::{components::text_button, tooltip::tooltip},
-    views,
+    ui::{
+        components::text_button,
+        theme::{MEDIUM, radius, theme},
+        tooltip::tooltip,
+    },
+    views::{self, changelog},
 };
 
 const PROXIES: [&str; 4] = ["http", "https", "socks5", "socks5h"];
@@ -56,8 +60,82 @@ pub fn page(form: &mut Form) -> Content {
         form.section(tr("Opening"), None, opening),
         form.section(tr("Language & Region"), None, region),
         form.section(tr("Data and network"), None, network),
+        whats_new(form),
     ];
     Content::new(tr("General"), body)
+}
+
+/// What changed in the installed version, or in another one.
+fn whats_new(form: &mut Form) -> AnyElement {
+    let installed = changelog::installed();
+    let versions = changelog::versions();
+    let usual = if versions.contains(&installed) {
+        installed
+    } else {
+        versions.first().copied().unwrap_or(installed)
+    };
+    let shown = form
+        .view
+        .kept
+        .release
+        .as_deref()
+        .unwrap_or(usual)
+        .to_owned();
+    let options = versions
+        .iter()
+        .map(|version| {
+            let name = if *version == installed {
+                fill(tr("{option} (installed)"), "option", version)
+            } else {
+                (*version).into()
+            };
+            ((*version).to_owned(), name)
+        })
+        .collect();
+    let view = form.cx.weak_entity();
+    let pick = form.select(
+        "release-notes-version",
+        tr("Release notes version"),
+        &shown,
+        options,
+        move |version, cx| {
+            let version = version.to_owned();
+            let _ = view.update(cx, |view, cx| {
+                view.kept.release = Some(version);
+                cx.notify();
+            });
+        },
+    );
+    let colors = theme(form.window);
+    let notes = div()
+        .id(SharedString::from(format!("release-{shown}")))
+        .max_h(px(384.))
+        .overflow_y_scroll()
+        .p_4()
+        .rounded(radius::LG)
+        .border_1()
+        .border_color(colors.border_base)
+        .child(changelog::body(&shown, form.window));
+    let view = div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(
+            div()
+                .flex()
+                .items_end()
+                .justify_between()
+                .gap_3()
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .font_weight(MEDIUM)
+                        .child(tr("What's new")),
+                )
+                .child(div().w(px(192.)).child(pick)),
+        )
+        .child(notes);
+    form.found("whats-new", view)
 }
 
 fn tray(form: &mut Form) -> Vec<AnyElement> {

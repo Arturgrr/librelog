@@ -6,6 +6,7 @@ use super::super::{
     ai::Picks,
     form::{Form, chosen, set, set_all},
     index,
+    keys::{Group, SHORTCUTS},
 };
 use crate::{
     calls::RECORDED,
@@ -156,7 +157,17 @@ fn recording(form: &mut Form) -> Vec<AnyElement> {
             Some(tr("Cuts steady noise, such as a fan or an air conditioner, from what the transcription hears. The recording keeps the original sound. Leave it off in a quiet room, where it can take away quiet words.")),
         ),
     ];
-    vec![form.section(tr("Audio"), None, audio)]
+    vec![
+        form.section(tr("Audio"), None, audio),
+        super::shortcuts::group(
+            form,
+            tr("Shortcuts"),
+            SHORTCUTS
+                .iter()
+                .filter(|shortcut| shortcut.group == Group::Meetings)
+                .collect(),
+        ),
+    ]
 }
 
 fn start_and_stop(form: &mut Form) -> Vec<AnyElement> {

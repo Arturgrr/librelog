@@ -120,6 +120,7 @@ fn a_chosen_app_is_recorded_without_asking(cx: &mut TestAppContext) {
     computer.joins(app("slack", "Slack"));
     wait_for(cx, Phase::Recording);
     wait_for_card(cx, "Recording your Slack call");
+    stop_recording(cx);
 }
 
 #[gpui::test]
@@ -169,6 +170,7 @@ fn an_open_note_that_was_not_recorded_starts_by_itself(cx: &mut TestAppContext) 
     until(cx, "the offer again", |cx| banner(cx));
     wait_for(cx, Phase::Recording);
     assert_eq!(banner(cx), None);
+    stop_recording(cx);
 }
 
 #[gpui::test]

@@ -24,6 +24,8 @@ use crate::{library::Live, store::Templates};
 pub struct Kept {
     pub shortcuts: shortcuts::Filter,
     pub computer: Looking,
+    /// The version whose notes are open.
+    pub release: Option<String>,
     pub templates: Option<Entity<Live<Templates>>>,
     /// The word of the Dictionary, or the replacement, that is being changed.
     pub word: Option<String>,

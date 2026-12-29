@@ -90,6 +90,12 @@ fn the_app_goes_on_in_the_tray_when_the_window_closes(cx: &mut TestAppContext) {
     assert!(shows.starts_with("Recording"), "{shows}");
     panel.pick("open", cx);
     assert!(cx.cx.read(|cx| main_window::window(cx).is_some()));
+    let recorder = cx.cx.read(recorder);
+    recorder.update(&mut cx.cx, |recorder, cx| recorder.stop(cx));
+    until(cx, "the end", |cx| {
+        let phase = cx.cx.read(|cx| recorder.read(cx).phase());
+        (phase == Phase::Idle).then_some(())
+    });
 }
 
 #[gpui::test]

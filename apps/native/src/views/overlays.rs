@@ -141,6 +141,15 @@ impl Overlays {
         cx.notify();
     }
 
+    /// Focuses something of the window, once nothing is over it.
+    pub fn focus_below(&mut self, focus: FocusHandle, window: &mut Window, cx: &mut Context<Self>) {
+        if self.layer.is_some() {
+            self.focus = Some(focus);
+        } else {
+            focus.focus(window, cx);
+        }
+    }
+
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.layer.take().is_some() {
             if let Some(focus) = self.focus.take() {

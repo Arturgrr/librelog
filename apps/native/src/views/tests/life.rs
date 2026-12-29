@@ -129,6 +129,7 @@ fn old_recordings_are_deleted_only_when_asked_and_not_in_use(cx: &mut TestAppCon
     wait(cx);
     assert!(held());
     assert_eq!(notes(&store).len(), 2);
+    stop_recording(cx);
 }
 
 #[gpui::test]
@@ -202,4 +203,140 @@ fn finish<T: 'static>(cx: &mut VisualTestContext, task: gpui::Task<T>) -> T {
         .detach();
     });
     until(cx, "the work", |_| done.borrow_mut().take())
+}
+
+const PALETTE: &str = if cfg!(target_os = "macos") {
+    "cmd-shift-k"
+} else {
+    "ctrl-shift-k"
+};
+
+fn choose(cx: &mut VisualTestContext, keys: &str, text: &str) {
+    cx.simulate_keystrokes(keys);
+    cx.run_until_parked();
+    cx.simulate_input(text);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_palette_does_what_the_app_can_do(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    write_note(cx, &store, &shell, "Weekly", "text");
+    let is_on = |cx: &mut VisualTestContext, key: &str| {
+        cx.read(|cx| preferences(cx).read(cx).settings().is_on(key))
+    };
+    assert!(!is_on(cx, "privacy_mode"));
+    choose(cx, PALETTE, "privacy mode");
+    assert!(is_on(cx, "privacy_mode"));
+    choose(cx, PALETTE, "turn off privacy mode");
+    assert!(!is_on(cx, "privacy_mode"));
+
+    // Other keys, which are read in a text as well.
+    set("command_palette_shortcut", "Control+Alt+KeyP".into(), cx);
+    choose(cx, PALETTE, "privacy mode");
+    assert!(!is_on(cx, "privacy_mode"));
+    cx.simulate_keystrokes("escape");
+    choose(cx, "ctrl-alt-p", "privacy mode");
+    assert!(is_on(cx, "privacy_mode"));
+
+    choose(cx, "ctrl-alt-p", "start meeting");
+    let recorder = cx.read(recorder);
+    until(cx, "the recording", |cx| {
+        recorder.read_with(cx, |it, _| (it.phase() == Phase::Recording).then_some(()))
+    });
+    choose(cx, "ctrl-alt-p", "stop meeting");
+    until(cx, "the end", |cx| {
+        recorder.read_with(cx, |it, _| (it.phase() == Phase::Idle).then_some(()))
+    });
+}
+
+#[gpui::test]
+fn the_shortcut_of_meetings_starts_and_ends_one(cx: &mut TestAppContext) {
+    let (_folder, store, _shell, cx) = open(cx);
+    let recorder = cx.read(recorder);
+    let phase = |cx: &mut VisualTestContext, wanted: Phase| {
+        until(cx, "the recorder", |cx| {
+            recorder.read_with(cx, |it, _| (it.phase() == wanted).then_some(()))
+        });
+    };
+    cx.update(|_, cx| crate::meeting_shortcut::toggle(cx));
+    phase(cx, Phase::Recording);
+    cx.update(|_, cx| crate::meeting_shortcut::toggle(cx));
+    phase(cx, Phase::Idle);
+    assert_eq!(notes(&store).len(), 1);
+}
+
+#[gpui::test]
+fn the_last_notes_are_remembered(cx: &mut TestAppContext) {
+    let (folder, store, shell, cx) = open(cx);
+    let first = write_note(cx, &store, &shell, "First", "text");
+    let second = write_note(cx, &store, &shell, "Second", "text");
+    let recent = until(cx, "the last notes", |_| {
+        let text: String = crate::flags::get(folder.path(), crate::flags::RECENT)?;
+        let recent: Vec<String> = serde_json::from_str(&text).unwrap();
+        (recent.len() == 2).then_some(recent)
+    });
+    assert_eq!(recent, [second, first]);
+    let (again, cx) = cx.add_window_view(Shell::new);
+    assert_eq!(again.read_with(cx, |shell, _| shell.recent_notes()), recent);
+}
+
+#[gpui::test]
+fn the_page_of_a_version_goes_when_something_opens(cx: &mut TestAppContext) {
+    let (_folder, _store, shell, cx) = open(cx);
+    let version = crate::views::changelog::versions()[0];
+    let show = |cx: &mut VisualTestContext| {
+        shell.update(cx, |shell, cx| shell.show_changelog(version.into(), cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("close-changelog").is_some());
+    };
+    show(cx);
+    let close = center(cx, "close-changelog");
+    cx.simulate_click(close, Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("close-changelog").is_none());
+    show(cx);
+    let trash = center(cx, "nav-trash");
+    cx.simulate_click(trash, Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("close-changelog").is_none());
+}
+
+#[gpui::test]
+fn insights_show_a_card_to_share(cx: &mut TestAppContext) {
+    let (_folder, store, _shell, cx) = open(cx);
+    meeting(&store);
+    let insights = center(cx, "nav-insights");
+    cx.simulate_click(insights, Modifiers::default());
+    until(cx, "the figures", |cx| cx.debug_bounds("share-insights"));
+    let week = center(cx, "range-Week");
+    cx.simulate_click(week, Modifiers::default());
+    cx.run_until_parked();
+    let share = center(cx, "share-insights");
+    cx.simulate_click(share, Modifiers::default());
+    until(cx, "the card", |cx| cx.debug_bounds("share-preview"));
+}
+
+#[gpui::test]
+fn a_new_note_leaves_the_focus_to_what_is_over_it(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    shell.update_in(cx, |shell, window, cx| shell.new_note(false, window, cx));
+    cx.simulate_keystrokes(PALETTE);
+    until(cx, "the note", |cx| {
+        cx.read(|cx| shell.read(cx).note_in_sight(cx))
+    });
+    for _ in 0..20 {
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    cx.simulate_input("privacy mode");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(cx.read(|cx| preferences(cx).read(cx).settings().is_on("privacy_mode")));
+    cx.simulate_input("Plan");
+    until(cx, "the title", |_| {
+        (notes(&store)[0].title == "Plan").then_some(())
+    });
 }

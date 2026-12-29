@@ -982,6 +982,20 @@ fn press(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, keys: 
     }
 }
 
+/// Turns the wheel over the page.
+fn wheel(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, by: f32) {
+    let turned = PlatformInput::Scroll(gpui::ScrollEvent {
+        position: point(px(700.), px(400.)),
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(by))),
+        ..Default::default()
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        window.draw(cx).clear(cx);
+        window.dispatch_event(turned, cx);
+    })
+    .unwrap();
+}
+
 /// What shows over the screen while an annotation is recorded.
 #[cfg(target_os = "linux")]
 fn annotation(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
