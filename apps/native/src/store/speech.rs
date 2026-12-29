@@ -864,6 +864,12 @@ pub(super) async fn people(db: &Db, note: &str) -> anyhow::Result<(Vec<String>, 
     Ok((names, count))
 }
 
+pub async fn dictionary_terms(db: &Db) -> anyhow::Result<Vec<String>> {
+    let settings = Settings::load(db).await?;
+    let entries = dictionary(&settings).into_iter();
+    Ok(entries.map(|entry| entry.term).collect())
+}
+
 /// The terms with how they are misheard.
 pub(super) fn dictionary(settings: &Settings) -> Vec<VocabularyEntry> {
     let read = |value: Value| match value {

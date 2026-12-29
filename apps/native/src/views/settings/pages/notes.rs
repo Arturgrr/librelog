@@ -12,6 +12,7 @@ use super::super::{
 use super::{imports, known_voices, outside};
 use crate::{
     calls::RECORDED,
+    chapters, float,
     i18n::{fill, tr},
     library::Live,
     models::For,
@@ -57,6 +58,11 @@ fn summary(form: &mut Form) -> Vec<AnyElement> {
             Some(tr("Write the summary as soon as a meeting ends or a recording is transcribed. When off, choose Generate summary in the note's Summary tab.")),
         ),
         template(form),
+        form.toggle(
+            "live-chapters",
+            chapters::SETTING,
+            Some(tr("Split the transcript into topics while you record, using your Intelligence model. Sends new transcript to it about every three minutes.")),
+        ),
     ];
     let text = vec![form.toggle(
         "note-full-width",
@@ -192,8 +198,14 @@ fn recording(form: &mut Form) -> Vec<AnyElement> {
         ),
     ]);
     audio.extend(own_voice);
+    let bar = form.toggle(
+        "floating-bar",
+        float::SHOWN,
+        Some(tr("Control listening without reopening Librelog.")),
+    );
     vec![
         form.section(tr("Audio"), None, audio),
+        form.section(tr("While recording"), None, vec![bar]),
         super::shortcuts::group(
             form,
             tr("Shortcuts"),

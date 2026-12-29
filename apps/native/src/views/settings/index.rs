@@ -886,6 +886,20 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("password manager privacy exclude apps history"),
     },
     Entry {
+        id: "live-chapters",
+        page: Page::Notes,
+        part: Some("models"),
+        title: || tr("Live chapters"),
+        keywords: || tr("chapters topics sections"),
+    },
+    Entry {
+        id: "floating-bar",
+        page: Page::Notes,
+        part: Some("recording"),
+        title: || tr("Show floating bar"),
+        keywords: || tr("floating bar widget controls"),
+    },
+    Entry {
         id: "auto-summary",
         page: Page::Notes,
         part: Some("models"),

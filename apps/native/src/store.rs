@@ -125,15 +125,15 @@ pub use reading::{
     read_lines, read_note, read_transcript, sensitive_notes,
 };
 pub use recordings::{
-    Change, change_recording, delete_recording, export_clip, import_recording, is_trimmed,
-    list_missing_recordings, microphones, recorded_before, recording, settle_recording,
+    Change, change_recording, delete_recording, discard_silence, export_clip, import_recording,
+    is_trimmed, list_missing_recordings, microphones, recorded_before, recording, settle_recording,
 };
 pub use separate::{Unseparated, has_two_voices, load_unseparated};
 pub use settings::{SETTINGS_TABLES, Settings, forget_provider, is_managed_row, set_settings};
 pub use source_apps::{SourceApp, add_source_apps};
 pub use speech::{
     Keys, LiveModel, LiveSpeech, Speech, SpeechChoice, SpeechError, SpeechModel, dictation_model,
-    load_annotate_speech, load_dictation_speech, load_live_speech, load_speech,
+    dictionary_terms, load_annotate_speech, load_dictation_speech, load_live_speech, load_speech,
     local_annotate_speech, local_speech, only_recordings, reaches_speech, speech_address,
     speech_takes_no_key, spoken_codes, transcribes, unknown_languages,
 };
@@ -154,9 +154,10 @@ pub use templates::{
     template_file_name, toggle_favorite,
 };
 pub use transcript::{
-    Chapter, Doubt, HIDE_HESITATIONS, Mark, SHOW_DOUBTS, Speaker, Spoken, Transcript,
-    TranscriptVersion, Turn, Voice, add_mark, clear_transcript, delete_version, just_named,
-    load_transcript, remove_mark, restore_version, speaker_label,
+    Chapter, Doubt, HIDE_HESITATIONS, Line, Mark, SHOW_DOUBTS, Said, Speaker, Spoken,
+    StoredChapters, Transcript, TranscriptVersion, Turn, Voice, add_mark, clear_transcript,
+    delete_version, just_named, load_chapters, load_said, load_transcript, remove_mark,
+    restore_version, save_chapters, speaker_label,
 };
 pub use transcript_edit::{
     Candidate, Part, Person as Spoke, Reach, join_voices, load_candidates, name_voice,

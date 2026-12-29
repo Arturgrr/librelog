@@ -64,6 +64,13 @@ mod x11 {
             Ok(monitor.free)
         }
 
+        /// The free room of the main monitor.
+        pub fn main_area(&self) -> anyhow::Result<Area> {
+            let monitors = self.monitors()?;
+            let main = monitors.iter().find(|monitor| monitor.primary);
+            Ok(main.or(monitors.first()).context("no monitor")?.free)
+        }
+
         pub fn monitors(&self) -> anyhow::Result<Vec<Monitor>> {
             let monitors = self
                 .x
@@ -226,6 +233,7 @@ mod win32 {
     const EX_NO_ACTIVATE: isize = 0x800_0000;
     /// Keep the size and the order, and don't activate.
     const ONLY_MOVE: u32 = 0x1 | 0x4 | 0x10;
+    const NO_ACTIVATE: u32 = 0x10;
     const NEAREST_MONITOR: u32 = 2;
     const EXCLUDE_FROM_CAPTURE: u32 = 0x11;
 
@@ -316,6 +324,27 @@ mod win32 {
             let moved =
                 unsafe { SetWindowPos(window, std::ptr::null_mut(), x, y, 0, 0, ONLY_MOVE) };
             ensure!(moved != 0, "the window did not move");
+            Ok(())
+        }
+
+        /// The free room of the main monitor, which has the first point.
+        pub fn main_area(&self) -> anyhow::Result<Area> {
+            self.work_area((0, 0))
+        }
+
+        /// Puts the window over the others.
+        pub fn cover(
+            &self,
+            window: RawWindowHandle,
+            (x, y): (i32, i32),
+            (width, height): (u32, u32),
+        ) -> anyhow::Result<()> {
+            let window = handle(window)?;
+            let topmost = -1_isize as *mut c_void;
+            let (width, height) = (width as i32, height as i32);
+            // SAFETY: the window is GPUI's, alive while its handle is.
+            let placed = unsafe { SetWindowPos(window, topmost, x, y, width, height, NO_ACTIVATE) };
+            ensure!(placed != 0, "the window did not move");
             Ok(())
         }
 

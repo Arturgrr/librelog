@@ -6,8 +6,9 @@ use gpui::{App, Context, KeyDownEvent, SharedString, Window, prelude::*};
 
 use super::{KEPT_RECENT, MAX_RECENT, Screen, Shell, shows_captures};
 use crate::{
+    chapters,
     dictation::dictation,
-    flags,
+    flags, float,
     i18n::{fill, tr},
     preferences::preferences,
     recorder::{Phase, recorder},
@@ -24,10 +25,12 @@ use crate::{
 };
 
 /// The switches that the palette turns, by their rows.
-const TOGGLES: [(&str, &str); 5] = [
+const TOGGLES: [(&str, &str); 7] = [
     ("dictation_enabled", "enable-dictation"),
     ("dictation_live_preview", "live-preview"),
     ("auto_summary", "auto-summary"),
+    (chapters::SETTING, "live-chapters"),
+    (float::SHOWN, "floating-bar"),
     (
         "hide_windows_from_screen_share",
         "hide-windows-from-screen-share",

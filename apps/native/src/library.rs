@@ -25,7 +25,7 @@ pub enum LibraryEvent {
     SettingsChanged,
 }
 
-const TRANSCRIPT_TABLES: &[&str] = &[
+pub const TRANSCRIPT_TABLES: &[&str] = &[
     "transcripts",
     "transcript_highlights",
     "transcript_live_deltas",

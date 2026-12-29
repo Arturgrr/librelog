@@ -11,8 +11,10 @@ use super::{
     transcribe_options::{Source, TranscribeOptions, upload_transcript},
 };
 use crate::{
+    float,
     i18n::tr,
-    recorder::recorder,
+    preferences::preferences,
+    recorder::{Phase, recorder},
     store::{self, Store},
     transcriber::transcriber,
 };
@@ -106,6 +108,18 @@ impl NoteView {
         } else {
             export.apart()
         });
+        let of = recorder(cx).read(cx);
+        if of.phase() == Phase::Recording && of.holds(self.id()) {
+            let on = preferences(cx).read(cx).settings().is_on(float::SHOWN);
+            let label = if on {
+                tr("Hide floating bar")
+            } else {
+                tr("Show floating bar")
+            };
+            items.push(MenuItem::new("PictureInPictureIcon", label, |_, cx| {
+                float::toggle(cx);
+            }));
+        }
         let position = self.more_anchor.below();
         self.overlays.update(cx, |overlays, cx| {
             overlays.open_menu(items, position, window, cx);

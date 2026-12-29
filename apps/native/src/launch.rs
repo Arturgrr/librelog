@@ -19,10 +19,10 @@ use crate::{
     audio::OutputOf,
     automations,
     bridge::{self, Current, CurrentLibrary, Guard, Problem},
-    calls, capture,
+    calls, capture, chapters,
     chime::Speaker,
     dictation::{self, GlobalKeys, ThisComputer, hud},
-    dock, finished, hooks,
+    dock, finished, float, hooks,
     hotkeys::{Hotkeys, RecordableKeys},
     identity::{self, APP_ID, NAME},
     importer,
@@ -202,6 +202,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     transcriber::install(keys.clone(), cx)?;
     summarizer::install(keys.clone(), cx)?;
     assistant::install(keys.clone(), cx)?;
+    chapters::install(cx);
     automations::install(cx);
     hooks::install(cx);
     voiceprints::install(Arc::new(voiceprints::Keychain), cx);
@@ -246,6 +247,7 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(Speaker::of_the_computer());
     meeting_shortcut::install(&hotkeys, cx);
     notices::install(Box::new(notices::Corner::default()), cx);
+    float::install(Some(Box::new(float::OnTop::default())), cx);
     calls::install(Arc::new(calls::ThisComputer::default()), cx)?;
     finished::install(cx);
     retention::install(cx);

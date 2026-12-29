@@ -133,7 +133,8 @@ anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "loc
 anlg-permissions = { path = "../../crates/permissions", package = "permissions", features = ["private-tcc"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["runtime_shaders"] }
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder", "NSRunningApplication", "NSView", "NSWindow"] }
+objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow"] }
+objc2-foundation = "0.3"
 
 [features]
 default = ["gguf"]

@@ -31,6 +31,7 @@ use librelog_native::{
     },
     capture::{self, testing::FakeOutside as FakeScreen},
     dictation::{self, hud::indicator::Indicator, testing::FakeDesktop},
+    float::{self, bar::Bar},
     i18n, importer, launch,
     lock::Locks,
     meaning,
@@ -400,6 +401,7 @@ fn main() {
         }
         std::thread::sleep(Duration::from_millis(800));
         picture(&mut cx, "live-transcript");
+        floating_bar(&mut cx, appearance, out);
         cx.update(|cx| recorder(cx).update(cx, |recorder, cx| recorder.stop(cx)));
         std::thread::sleep(Duration::from_millis(800));
         settle(&mut cx);
@@ -1037,6 +1039,42 @@ fn drag(
         .unwrap();
     }
     settle(cx);
+}
+
+/// The bar of what is being recorded, small and with the transcript.
+fn floating_bar(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
+    cx.update(|cx| float::install(None, cx));
+    settle(cx);
+    for name in ["bar", "transcript"] {
+        cx.update(|cx| {
+            let of = float::floating(cx).unwrap();
+            of.update(cx, |it, cx| it.pin(name == "transcript", cx));
+        });
+        settle(cx);
+        let (width, height) = cx.update(|cx| {
+            let of = float::floating(cx).unwrap();
+            of.read(cx).shape(cx).size()
+        });
+        let window = cx
+            .open_window(size(px(width), px(height)), |_, cx| {
+                let of = float::floating(cx).unwrap();
+                cx.new(|cx| Bar::new(of, cx))
+            })
+            .unwrap();
+        settle(cx);
+        if name == "bar" {
+            hover(cx, window, 80., 50.);
+            settle(cx);
+        }
+        capture(
+            cx,
+            window,
+            &out.join(format!("float-{name}-{}.png", appearance.name())),
+        );
+        window
+            .update(cx, |_, window, _| window.remove_window())
+            .unwrap();
+    }
 }
 
 fn settle(cx: &mut HeadlessAppContext) {

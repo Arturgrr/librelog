@@ -26,7 +26,8 @@ Only one copy of it opens a folder. Opening it again brings the window of the on
 ### What is left out so far
 
 - The first setup is there, with a still picture behind it instead of the video. It doesn't say how to sign in with a subscription.
-- Meetings start and end by themselves as in the current app, and what it tells about shows in the app's own cards on every system. The floating bar of a meeting, the browser extension of Google Meet, and throwing away recordings that started by themselves and have nothing in them are not there yet.
+- Meetings start and end by themselves as in the current app, and what it tells about shows in the app's own cards on every system. The browser extension of Google Meet stays with the current app: a browser knows one host by that name, and it connects to the app that announced itself last, so the preview would take its calls. It can come when this app takes the current one's place, with `plugins/local-api/src/browser_meeting` moved to a crate.
+- The floating bar of a meeting has no tooltips. On Wayland it stays at the bottom of the screen and can't be dragged, and without layer shell the desktop chooses where it goes. Its place on macOS and Windows was only compiled or read, not seen.
 - The app keeps running in the menu bar or the tray after its window is closed, as the settings say. On Linux the title of what records is in the tooltip, not beside the icon.
 - A search in a note doesn't find what is inside a closed toggle, and a note dragged from the list doesn't become a mention of it. Mentions show no icon or picture, and are found by title or name.
 - An audio or video file dropped where a note already has a recording becomes a new note, instead of taking the place of the recording. A picture that is only a link on the web shows as a card.
@@ -45,7 +46,7 @@ Only one copy of it opens a folder. Opening it again brings the window of the on
 - The Mac's own contacts aren't searched. The summary the AI writes of a contact leaves locked notes out.
 - A note has its type beside its folders, and not in a panel with its date and who was there.
 - Coding agents read and change the notes through the app's own local API and MCP server, on ports 47820 and 47821 unless the settings say otherwise, but the screen that runs an agent in a terminal isn't there, nor what opens it: its section in the settings, **Open in Coding Agent** in the menu of a note, and the shortcut that speaks a task. The terminal itself is still in `plugins/agent/src/terminal.rs`, which doesn't need Tauri.
-- The palette of commands has no chat, help, diagnostics, floating bar or live chapters, and its shortcut needs Ctrl or ⌘ while something is being written. The tabs that the current app had pinned aren't opened.
+- The palette of commands has no chat, help or diagnostics, and its shortcut needs Ctrl or ⌘ while something is being written. The tabs that the current app had pinned aren't opened.
 - The insights use the time zone of the computer.
 - Opening the app again passes on links and not files, as in the current app. On Wayland the window that comes forward may only ask for attention.
 - The list isn't closed by dragging its edge, and the menus of macOS have no zoom.

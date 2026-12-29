@@ -411,6 +411,50 @@ impl Engine {
     }
 }
 
+/// What was just said on a side of the call, the microphone's being 0.
+pub struct Said {
+    pub side: i32,
+    pub text: String,
+    pub start: i64,
+    pub end: i64,
+}
+
+/// What of the sound is heard, as far as the sources said.
+#[derive(Default)]
+struct Health {
+    nothing: bool,
+    microphone: Option<bool>,
+    computer: Option<bool>,
+}
+
+impl Health {
+    fn heard(&mut self, code: &str) {
+        match code.split(':').next().unwrap_or_default() {
+            "audio_capture_ready" => self.nothing = false,
+            "audio_capture_unavailable" => self.nothing = true,
+            "audio_mic_ready" => self.microphone = Some(true),
+            "audio_mic_unavailable" => self.microphone = Some(false),
+            "audio_speaker_ready" => self.computer = Some(true),
+            "audio_speaker_unavailable" => self.computer = Some(false),
+            _ => {}
+        }
+    }
+
+    fn warning(&self) -> Option<SharedString> {
+        match (self.microphone, self.computer) {
+            _ if self.nothing => Some(tr("No audio is being captured")),
+            (Some(false), Some(false)) => Some(tr("No audio is being captured")),
+            (Some(false), Some(true)) => Some(tr("Microphone unavailable. System audio continues")),
+            (Some(false), None) => Some(tr("Microphone unavailable")),
+            (Some(true), Some(false)) => {
+                Some(tr("System audio unavailable. Microphone capture continues"))
+            }
+            (None, Some(false)) => Some(tr("System audio unavailable")),
+            _ => None,
+        }
+    }
+}
+
 /// Records one meeting at a time into its note.
 pub struct Recorder {
     engine: Engine,
@@ -434,8 +478,11 @@ pub struct Recorder {
     began: u64,
     /// How much of the note's recording was there before, in milliseconds.
     offset: u64,
+    /// Nobody asked for it.
+    by_itself: bool,
     /// Some of the sound could not be written to the file.
     incomplete: bool,
+    health: Health,
     /// Whether what is said is written meanwhile, and what holds it back.
     live: Option<Option<SharedString>>,
     /// What was just said and is not in the transcript yet, and up to when it is.
@@ -515,7 +562,9 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
         sides: (0., 0.),
         began: 0,
         offset: 0,
+        by_itself: false,
         incomplete: false,
+        health: Health::default(),
         live: None,
         unsaved: Vec::new(),
         guessed: Vec::new(),
@@ -562,6 +611,16 @@ impl Recorder {
         self.muted
     }
 
+    /// Whether the microphone is left out, by the person or by the app of the call.
+    pub fn is_silent(&self) -> bool {
+        self.muted || self.call_muted
+    }
+
+    /// What is wrong with the sound right now.
+    pub fn warning(&self) -> Option<SharedString> {
+        self.health.warning()
+    }
+
     /// Whether what is said in the note's meeting is being written.
     pub fn hears(&self, note: &str) -> bool {
         self.live.is_some() && self.holds(note)
@@ -580,20 +639,36 @@ impl Recorder {
     /// What was said after a time and may still change, each side of the call on
     /// its own.
     pub fn just_said(&self, after: i64) -> Vec<String> {
+        let sides = self.sides_said(after).into_iter();
+        sides.map(|side| side.text).collect()
+    }
+
+    pub fn sides_said(&self, after: i64) -> Vec<Said> {
         let known = self.unsaved.iter().filter(|word| word.end_ms > after);
-        let known = known.map(|word| (word.start_ms, word.channel, &*word.text));
+        let known = known.map(|word| (word.start_ms, word.end_ms, word.channel, &*word.text));
         let guessed = self.guessed.iter();
-        let guessed = guessed.map(|word| (word.start_ms, word.channel, &*word.text));
+        let guessed = guessed.map(|word| (word.start_ms, word.end_ms, word.channel, &*word.text));
         let mut words: Vec<_> = known.chain(guessed).collect();
         words.sort_by_key(|(start, ..)| *start);
-        let mut sides = BTreeMap::<i32, Vec<&str>>::new();
-        for (_, side, word) in words {
+        let mut sides = BTreeMap::<i32, Said>::new();
+        for (start, end, side, word) in words {
             let word = word.trim();
-            if !word.is_empty() {
-                sides.entry(side).or_default().push(word);
+            if word.is_empty() {
+                continue;
             }
+            let said = sides.entry(side).or_insert(Said {
+                side,
+                text: String::new(),
+                start,
+                end,
+            });
+            if !said.text.is_empty() {
+                said.text.push(' ');
+            }
+            said.text.push_str(word);
+            said.end = said.end.max(end);
         }
-        sides.into_values().map(|words| words.join(" ")).collect()
+        sides.into_values().collect()
     }
 
     /// How loud it is, from 0 to `LEVELS`.
@@ -606,10 +681,20 @@ impl Recorder {
         self.before + self.since.map(|since| since.elapsed()).unwrap_or_default()
     }
 
+    /// Records without the person asking, so a recording with nothing in it goes
+    /// away.
+    pub fn start_by_itself(&mut self, note: String, cx: &mut Context<Self>) {
+        if self.phase == Phase::Idle {
+            self.start(note, cx);
+            self.by_itself = true;
+        }
+    }
+
     pub fn start(&mut self, note: String, cx: &mut Context<Self>) {
         if self.phase != Phase::Idle {
             return;
         }
+        self.by_itself = false;
         self.phase = Phase::Starting;
         self.note = Some(note.clone());
         self.before = Duration::ZERO;
@@ -622,6 +707,7 @@ impl Recorder {
         self.sides = (0., 0.);
         self.began = chrono::Utc::now().timestamp_millis().max(0) as u64;
         self.incomplete = false;
+        self.health = Health::default();
         self.stop_wanted = false;
         self.saved_through = 0;
         self.take_the_computer(cx);
@@ -846,8 +932,14 @@ impl Recorder {
                     self.send_mute();
                 }
             }
+            Event::Trouble(code) if code.ends_with("_ready") => {
+                self.health.heard(&code);
+                self.heard_of_the_source(&code, cx);
+                cx.notify();
+            }
             Event::Trouble(code) if self.heard_of_the_source(&code, cx) => {}
             Event::Trouble(code) => {
+                self.health.heard(&code);
                 self.incomplete |= code.starts_with("audio_storage_");
                 if let Some(text) = trouble(&code) {
                     tracing::warn!(code, "the recording has a problem");
@@ -909,6 +1001,7 @@ impl Recorder {
             had_transcript: false,
             isolated,
         };
+        let maybe_silence = self.by_itself && self.offset == 0;
         let id = note.clone();
         let settled = store.spawn(move |db| async move {
             let mut meeting = StoppedMeeting {
@@ -920,12 +1013,28 @@ impl Recorder {
                 can_run_batch: true,
                 summary_pending: false,
             };
+            let requested = live.is_some();
             if let Some(live) = live {
                 meeting.live_transcription_active = live.active;
                 meeting.needs_batch_repair = live.health.needs_repair();
                 let (transcript, whole) = settle(&db, &id, live.journal, capture.ended).await;
                 capture.live = transcript;
                 meeting.transcript_write_failed = !whole;
+            }
+            let heard_all = !requested || meeting.live_transcription_active;
+            if maybe_silence
+                && heard_all
+                && capture.live.is_none()
+                && !meeting.needs_batch_repair
+                && !meeting.transcript_write_failed
+                && store::discard_silence(&db, &files, &id)
+                    .await
+                    .unwrap_or_else(|error| {
+                        tracing::warn!(%error, "could not tell if anything was said");
+                        false
+                    })
+            {
+                return Ok(Settled::Silence);
             }
             meeting.has_audio =
                 store::settle_recording(&db, &files, &id, capture.began, complete).await?;
@@ -935,19 +1044,23 @@ impl Recorder {
             }
             capture.had_transcript =
                 store::has_transcript(&db, &id, capture.live.as_deref()).await?;
-            anyhow::Ok(meeting.has_audio.then_some((capture, again)))
+            anyhow::Ok(match meeting.has_audio {
+                true => Settled::Meeting(capture, again),
+                false => Settled::Nothing,
+            })
         });
         cx.spawn(async move |recorder, cx| {
             let settled = settled.await;
             let _ = recorder.update(cx, |recorder, cx| {
                 match settled {
-                    Ok(Ok(Some((capture, true)))) => {
+                    Ok(Ok(Settled::Meeting(capture, true))) => {
                         cx.emit(RecorderEvent::Recorded { note, capture });
                     }
-                    Ok(Ok(Some((capture, false)))) => {
+                    Ok(Ok(Settled::Meeting(capture, false))) => {
                         cx.emit(RecorderEvent::Transcribed { note, capture });
                     }
-                    Ok(Ok(None)) => {
+                    Ok(Ok(Settled::Silence)) => {}
+                    Ok(Ok(Settled::Nothing)) => {
                         cx.emit(RecorderEvent::Trouble(tr("Nothing was recorded.")));
                     }
                     failed => tracing::error!(?failed, "could not list a recording"),
@@ -971,6 +1084,16 @@ impl Recorder {
         }
         cx.notify();
     }
+}
+
+/// What a recording left.
+#[derive(Debug)]
+enum Settled {
+    /// With whether it still has to be transcribed.
+    Meeting(Capture, bool),
+    Nothing,
+    /// It started by itself and nobody spoke, so it was deleted.
+    Silence,
 }
 
 /// Saves the rest of what was said. Says the transcript that has it, when

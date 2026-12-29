@@ -13,7 +13,7 @@ use anlg_transcript::{
     parse_stored_speaker_hints, render_input_from_stored, render_transcript_segments,
 };
 use gpui::SharedString;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{setting, transcript_edit::Part};
 use crate::i18n::{fill, language, tr};
@@ -42,6 +42,30 @@ pub struct Chapter {
     pub title: String,
     pub summary: String,
     pub start: i64,
+}
+
+/// The transcript of a meeting for its chapters: what each person said, and the
+/// same cut at the ends of sentences, for a topic often changes inside a turn.
+#[derive(Clone, Debug, Default)]
+pub struct Said {
+    pub turns: Vec<Line>,
+    pub sentences: Vec<Line>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StoredChapters {
+    /// Their boundaries were set right.
+    pub refined: bool,
+    pub chapters: Vec<Chapter>,
+}
+
+/// Something said, in milliseconds since the meeting began.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub start: i64,
+    pub end: i64,
+    pub speaker: String,
+    pub text: String,
 }
 
 /// A part that the person marked, with what they said about it.
@@ -301,6 +325,77 @@ async fn chapters(db: &Db, note: &str) -> anyhow::Result<Vec<Chapter>> {
             start: chapter.start_ms as i64,
         })
         .collect())
+}
+
+/// The chapters as they are stored, with whether they were set right already.
+pub async fn load_chapters(db: &Db, note: &str) -> anyhow::Result<StoredChapters> {
+    let stored: Option<String> = sqlx::query_scalar(
+        "SELECT chapters_json FROM sessions WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(note)
+    .fetch_optional(db.pool())
+    .await?;
+    let refined = stored
+        .and_then(|json| serde_json::from_str::<Value>(&json).ok())
+        .is_some_and(|stored| stored["refined"] == true);
+    Ok(StoredChapters {
+        refined,
+        chapters: chapters(db, note).await?,
+    })
+}
+
+pub async fn save_chapters(db: &Db, note: &str, stored: &StoredChapters) -> anyhow::Result<()> {
+    let chapters: Vec<Value> = stored
+        .chapters
+        .iter()
+        .map(|it| json!({ "title": it.title, "summary": it.summary, "start_ms": it.start }))
+        .collect();
+    let body = json!({ "refined": stored.refined, "chapters": chapters });
+    sqlx::query("UPDATE sessions SET chapters_json = ? WHERE id = ? AND deleted_at IS NULL")
+        .bind(body.to_string())
+        .bind(note)
+        .execute(db.pool())
+        .await?;
+    Ok(())
+}
+
+/// What was said until now, for the model that names the chapters.
+pub async fn load_said(db: &Db, note: &str) -> anyhow::Result<Said> {
+    let metadata: Option<String> =
+        sqlx::query_scalar("SELECT metadata_json FROM sessions WHERE id = ?")
+            .bind(note)
+            .fetch_optional(db.pool())
+            .await?;
+    let rows = anlg_db_app::list_session_transcripts(db.pool(), note).await?;
+    let rendered = render(db, note, &metadata.unwrap_or_default(), &rows, language()).await?;
+    let mut said = Said::default();
+    for segment in rendered.segments {
+        if segment.words.is_empty() || segment.text.trim().is_empty() {
+            continue;
+        }
+        let line = |start, end, text: &str| Line {
+            start,
+            end,
+            speaker: segment.speaker_label.clone(),
+            text: text.trim().to_owned(),
+        };
+        said.turns
+            .push(line(segment.start_ms, segment.end_ms, &segment.text));
+        let words = segment.words.split_inclusive(|word| ends(&word.text));
+        said.sentences.extend(words.filter_map(|words| {
+            let text: String = words.iter().map(|word| &*word.text).collect();
+            let (first, last) = (words.first()?, words.last()?);
+            (!text.trim().is_empty()).then(|| line(first.start_ms, last.end_ms, &text))
+        }));
+    }
+    Ok(said)
+}
+
+/// Whether a sentence ends with this word.
+fn ends(word: &str) -> bool {
+    word.trim()
+        .trim_end_matches(['"', '\'', '”', '’', ')', ']'])
+        .ends_with(['.', '!', '?', '。', '！', '？'])
 }
 
 async fn marks(db: &Db, note: &str) -> anyhow::Result<Vec<Mark>> {
@@ -933,6 +1028,37 @@ mod tests {
                 read(&transcript),
                 [(Some("Lia"), "Oi."), (None, "Ata colada")]
             );
+        });
+    }
+
+    #[test]
+    fn what_was_said_is_cut_at_the_ends_of_sentences_for_the_chapters() {
+        with_note(async |db, note| {
+            let words = [
+                word("a", "Bom", 0, 0),
+                word("b", " dia.", 500, 0),
+                word("c", " Vamos", 1_000, 0),
+            ];
+            add(db, "t1", note, "pt", 1_000_000, &words).await;
+            let said = load_said(db, note).await.unwrap();
+            assert_eq!(said.turns.len(), 1);
+            assert_eq!((said.turns[0].start, said.turns[0].end), (0, 1_400));
+            let sentences = said.sentences.iter().map(|it| (it.start, &*it.text));
+            assert_eq!(
+                sentences.collect::<Vec<_>>(),
+                [(0, "Bom dia."), (1_000, "Vamos")]
+            );
+
+            let chapters = StoredChapters {
+                refined: true,
+                chapters: vec![Chapter {
+                    title: "Orçamento".into(),
+                    summary: "Os números.".into(),
+                    start: 3_000,
+                }],
+            };
+            save_chapters(db, note, &chapters).await.unwrap();
+            assert_eq!(load_chapters(db, note).await.unwrap(), chapters);
         });
     }
 
