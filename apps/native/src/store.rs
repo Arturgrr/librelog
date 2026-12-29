@@ -513,6 +513,13 @@ pub fn is_under(path: &str, folder: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
+pub async fn note_exists(db: &Db, id: &str) -> anyhow::Result<bool> {
+    let found = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ? AND deleted_at IS NULL)",
+    );
+    Ok(found.bind(id).fetch_one(db.pool()).await?)
+}
+
 pub async fn create_note(db: &Db, folder: &str) -> anyhow::Result<String> {
     write_note(db, folder, "", EMPTY_NOTE).await
 }

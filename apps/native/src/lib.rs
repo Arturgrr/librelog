@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod annotate;
 pub mod assistant;
 pub mod audio;
@@ -12,6 +13,7 @@ pub mod editor;
 pub mod finished;
 pub mod flags;
 pub mod helper;
+pub mod hooks;
 pub mod hotkeys;
 pub mod i18n;
 pub mod importer;

@@ -37,6 +37,7 @@ use super::{
     trash::TrashPage,
 };
 use crate::{
+    agents::agents,
     annotate::{self, Annotated, act_name, annotate},
     assistant::{Around, assistant},
     automations::{AutomationsEvent, automations},
@@ -397,6 +398,11 @@ impl Shell {
                     .update(cx, |overlays, cx| overlays.say(text.clone(), None, cx));
             }));
         }
+        if let Some(agents) = agents(cx) {
+            subscriptions.push(cx.observe(&agents, |this: &mut Self, _, cx| {
+                this.overlays.update(cx, |_, cx| cx.notify());
+            }));
+        }
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |this, cx| this.may_close(window, cx))
@@ -621,6 +627,17 @@ impl Shell {
         self.overlays.update(cx, |overlays, cx| {
             overlays.show_notice(text, failed, None, cx);
         });
+    }
+
+    /// Says it with a button that does something about it.
+    pub fn tell(
+        &mut self,
+        text: SharedString,
+        action: Option<(SharedString, Action)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.overlays
+            .update(cx, |overlays, cx| overlays.say(text, action, cx));
     }
 
     pub fn open_backup(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
@@ -1121,12 +1138,7 @@ impl Shell {
         }
     }
 
-    pub(super) fn new_note(
-        &mut self,
-        recording: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn new_note(&mut self, recording: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.creating {
             return;
         }

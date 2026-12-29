@@ -22,6 +22,7 @@ use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedSt
 
 use crate::{
     helper::Helper,
+    hooks,
     i18n::{fill, tr},
     preferences::preferences,
     recorder::{RecorderEvent, recorder},
@@ -90,7 +91,7 @@ pub fn install(cx: &mut App) {
                     this.look_for_ended(cx);
                 }
                 RecorderEvent::Transcribed { note, .. } => {
-                    this.trigger(AutomationTrigger::MeetingCompleted, note.clone(), cx);
+                    this.ended(note.clone(), cx);
                 }
                 RecorderEvent::Trouble(_) | RecorderEvent::News(_) => {}
             },
@@ -173,11 +174,17 @@ impl Automations {
             self.ending.extract_if(ended).collect()
         };
         for note in ended {
-            self.trigger(AutomationTrigger::MeetingCompleted, note, cx);
+            self.ended(note, cx);
         }
     }
 
+    fn ended(&mut self, note: String, cx: &mut Context<Self>) {
+        hooks::meeting_ended(&note, cx);
+        self.trigger(AutomationTrigger::MeetingCompleted, note, cx);
+    }
+
     fn summarized(&mut self, note: String, cx: &mut Context<Self>) {
+        hooks::summary_written(&note, cx);
         let of = note.clone();
         // The file that was written when the meeting ended has no summary.
         let written = cx.global::<Store>().spawn(|db| async move {

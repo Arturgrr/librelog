@@ -99,6 +99,15 @@ pub struct Request {
     pub send: bool,
 }
 
+/// What another program asked for with the dictation it began.
+#[derive(Clone, Debug, Default)]
+pub struct Elsewhere {
+    /// It gets the text, which then goes into no app.
+    pub prints: bool,
+    /// For this dictation only.
+    pub microphone: Option<String>,
+}
+
 /// What every dictation works with.
 pub struct Desk {
     pub recorder: Recorder,
@@ -202,6 +211,7 @@ pub struct Job {
     pub choices: Arc<DictationChoices>,
     pub abort: CancellationToken,
     request: Mutex<Request>,
+    pub elsewhere: Elsewhere,
     progress: Mutex<Progress>,
     began: SystemTime,
     /// It goes into an app, and not to a file, a note or the clipboard.
@@ -225,11 +235,13 @@ impl Job {
         desk: &Arc<Desk>,
         press: Press,
         request: Request,
+        elsewhere: Elsewhere,
         choices: Arc<DictationChoices>,
     ) -> Self {
         let desktop = &desk.desktop;
         let memo = press.kind == DictationKind::Memo;
-        let typed = !memo && choices.destination == Destination::App;
+        let prints = elsewhere.prints;
+        let typed = !memo && !prints && choices.destination == Destination::App;
 
         let app = later({
             let (desk, capture) = (desk.clone(), press.id.clone());
@@ -242,13 +254,6 @@ impl Job {
                         id: app.id,
                     }),
                 }));
-                let name = app.as_ref().map(|app| app.name.clone());
-                tokio::spawn(run_hook(
-                    desk.db.clone(),
-                    HookTrigger::BeforeDictation,
-                    name,
-                    None,
-                ));
                 app
             }
         });
@@ -272,7 +277,7 @@ impl Job {
                 let (app, mode) = (app.await, mode.await);
                 let mut refining = choices.refining_in(mode.as_ref(), app.as_ref());
                 refining.cleanup |= kind == DictationKind::Cleanup;
-                refining.voice_edit &= kind != DictationKind::Memo;
+                refining.voice_edit &= kind != DictationKind::Memo && !prints;
                 Some(refining)
             }
         });
@@ -296,7 +301,7 @@ impl Job {
         let extra = later({
             let (desk, choices) = (desk.clone(), choices.clone());
             let (refining, field) = (refining.clone(), field.clone());
-            let used = !memo && press.kind != DictationKind::Raw;
+            let used = !memo && !prints && press.kind != DictationKind::Raw;
             async move {
                 let refining = refining.await?;
                 if !used || !(refining.cleanup || refining.voice_edit) {
@@ -323,6 +328,7 @@ impl Job {
         if let Some(model) = cleanup.and_then(|model| model.local)
             && (choices.refining.cleanup || !choices.translate_to.is_empty())
             && press.kind != DictationKind::Raw
+            && !prints
         {
             desk.here.warm_text(model);
         }
@@ -330,10 +336,11 @@ impl Job {
             _warm: warm,
             abort: CancellationToken::new(),
             request: Mutex::new(request),
+            elsewhere,
             progress: Mutex::default(),
             began: SystemTime::now(),
             typed,
-            watches_copies: choices.add_copied && !memo,
+            watches_copies: choices.add_copied && !memo && !prints,
             live: (typed && choices.types_live)
                 .then(|| LiveTyper::new(press.id.clone(), desktop.clone())),
             press,
@@ -388,6 +395,13 @@ impl Job {
     /// Opens the microphone.
     pub async fn start(self: &Arc<Self>, desk: &Arc<Desk>) -> Result<(), Trouble> {
         let choices = &self.choices;
+        tokio::spawn({
+            let (job, db) = (self.clone(), desk.db.clone());
+            async move {
+                let app = job.app_name().await;
+                run_hook(db, HookTrigger::BeforeDictation, app, None).await;
+            }
+        });
         let started = {
             let (desk, choices) = (desk.clone(), choices.clone());
             tokio::spawn(async move { desk.play(&choices, DictationCue::Start).await })
@@ -415,7 +429,10 @@ impl Job {
                 left.as_millis() as u32
             }),
         });
-        let microphone = self.unless_stopped(desk.microphone(choices)).await?;
+        let microphone = match &self.elsewhere.microphone {
+            Some(name) => Some(name.clone()),
+            None => self.unless_stopped(desk.microphone(choices)).await?,
+        };
         desk.show(choices.hud.clone());
         let preview = self.preview(own_model);
         desk.recorder
@@ -750,8 +767,14 @@ impl Job {
         let text = self.as_heard(heard);
         let choices = &self.choices;
         let memo = self.press.kind == DictationKind::Memo;
-        desk.tell(Message::Said(text.clone()));
-        if !memo && let Some(label) = self.do_instead(desk, &text).await {
+        let prints = self.elsewhere.prints;
+        if !prints {
+            desk.tell(Message::Said(text.clone()));
+        }
+        if !memo
+            && !prints
+            && let Some(label) = self.do_instead(desk, &text).await
+        {
             lock(&self.progress).instead = Some(label);
             return Ok((text, false));
         }
@@ -763,7 +786,10 @@ impl Job {
             .unwrap_or_else(|| choices.refining.clone());
         let mut mode = self.mode.clone().await;
         let mut words = text;
-        if !memo && let Some((said, rest)) = choices.mode_said(&words) {
+        if !memo
+            && !prints
+            && let Some((said, rest)) = choices.mode_said(&words)
+        {
             said.change(&mut refining);
             mode = Some(said.clone());
             words = rest;
@@ -907,6 +933,10 @@ impl Job {
             store::dictation_note(&desk.db, &text).await?;
             return apart(tr("Saved as a note"));
         }
+        if self.elsewhere.prints {
+            lock(&self.progress).kept_apart = true;
+            return Ok((text, None));
+        }
         match &self.choices.destination {
             Destination::File(path) => {
                 let (path, entry) = (PathBuf::from(path), file_entry(&text));
@@ -1037,7 +1067,7 @@ impl Job {
             } else {
                 done.final_text
             },
-            inserted: done.inserted,
+            inserted: done.inserted && !self.elsewhere.prints,
             audio: audio.map(PathBuf::from),
             raw: done.raw,
             cancelled: false,
