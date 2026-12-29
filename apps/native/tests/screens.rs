@@ -289,11 +289,11 @@ fn main() {
         press(&mut cx, window, "escape");
         click(&mut cx, window, 1176., 24.);
         picture(&mut cx, "note-more");
-        press(&mut cx, window, "up enter");
+        press(&mut cx, window, "up up up up up up enter");
         picture(&mut cx, "note-export");
         press(&mut cx, window, "escape");
         click(&mut cx, window, 1176., 24.);
-        press(&mut cx, window, "up up up enter");
+        press(&mut cx, window, "up up up up up up up up enter");
         picture(&mut cx, "recording-trim");
         press(&mut cx, window, "escape");
         click(&mut cx, window, 650., 24.);
@@ -376,7 +376,7 @@ fn main() {
         click(&mut cx, window, 400., 570.);
         picture(&mut cx, "task-edit");
         press(&mut cx, window, "escape escape");
-        click(&mut cx, window, 80., 700.);
+        click(&mut cx, window, 80., 616.);
         picture(&mut cx, "trash");
         click(&mut cx, window, 80., 461.);
         click(&mut cx, window, 330., 103.);

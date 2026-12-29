@@ -317,9 +317,9 @@ fn bring(
     let library = data.path().join("librelog");
     std::fs::create_dir(&library).unwrap();
     let store = Store::open(&library).unwrap();
-    store.block_on(|db| async move {
-        librelog_native::store::create_note(&db, "").await.unwrap();
-    });
+    let note = store
+        .block_on(|db| async move { librelog_native::store::create_note(&db, "").await })
+        .unwrap();
     let found = Current::find(data.path());
     cx.update(|cx| cx.set_global(CurrentLibrary(found.clone())));
     window
@@ -339,6 +339,11 @@ fn bring(
     }
     picture(cx, "settings-library");
     cx.update(|cx| cx.set_global(CurrentLibrary(None)));
+    let store = cx.update(|cx| cx.global::<Store>().clone());
+    store.block_on(|db| async move {
+        let forget = sqlx::query("DELETE FROM sessions WHERE id = ?").bind(note);
+        forget.execute(db.pool()).await.unwrap();
+    });
 }
 
 /// What is shown when the folder of the current app can't be opened.
