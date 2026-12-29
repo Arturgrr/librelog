@@ -1,7 +1,4 @@
-use crate::{
-    GgufArtifact, GgufModel, GgufModelInfo, License, MODEL_RELEASES_REPOSITORY,
-    TimestampGranularity,
-};
+use crate::{GgufArtifact, GgufModel, GgufModelInfo, License, TimestampGranularity};
 
 const GIB: u64 = 1024 * 1024 * 1024;
 
@@ -1055,36 +1052,6 @@ static FLUID_SPEECH_PRO: GgufModelInfo = GgufModelInfo {
     recommended_memory_bytes: 8 * GIB,
 };
 
-// OpenWhispr publishes Ribbon 1 for NeMo, sherpa-onnx and Core ML only, so this
-// file is Librelog's own conversion of it, made and published by
-// `.github/workflows/ribbon-1.yaml`.
-static RIBBON_1: GgufModelInfo = GgufModelInfo {
-    display_name: "OpenWhispr Ribbon 1",
-    description: "OpenWhispr's fast model for 25 European languages, trained for dictation, technical terms and spoken code.",
-    artifact: GgufArtifact {
-        repository: MODEL_RELEASES_REPOSITORY,
-        revision: "model-ribbon-1",
-        filename: "ribbon-1-Q8_0.gguf",
-        stored_as: None,
-        bytes: 739_516_864,
-        sha256: "1190c446fdd9e476c15c605b074fe2dbc867f91661b5dec5202fea1c2647a323",
-        architecture: "parakeet",
-        variant: "tdt-0.6b-v3",
-    },
-    languages: PARAKEET_V3_LANGUAGES,
-    detects_language: true,
-    accepts_language_hint: false,
-    forced_language: None,
-    timestamps: TimestampGranularity::Word,
-    license: License {
-        spdx: Some("AGPL-3.0"),
-        name: "GNU Affero General Public License v3.0",
-        url: "https://www.gnu.org/licenses/agpl-3.0.html",
-        attribution: "Ribbon 1 by OpenWhispr, a fine-tune of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0), licensed under the GNU Affero General Public License v3.0. Converted to GGUF and quantized to Q8_0 by Librelog; the weights were not retrained.",
-    },
-    recommended_memory_bytes: 8 * GIB,
-};
-
 // Q4_K_M files of the models that read faster on a CPU that way, by
 // transcribe.cpp's published timings (its `catalog/*.json`, a Ryzen 7 PRO 4750U
 // on 35 s of speech): 18% less time for Cohere Transcribe 2, 17% for GigaAM
@@ -1242,6 +1209,5 @@ pub(crate) fn info(model: GgufModel) -> &'static GgufModelInfo {
         GgufModel::CohereTranscribe2Nano => &COHERE_TRANSCRIBE_2_NANO,
         GgufModel::GigaAmMultilingual => &GIGAAM_MULTILINGUAL,
         GgufModel::FluidSpeechPro => &FLUID_SPEECH_PRO,
-        GgufModel::Ribbon1 => &RIBBON_1,
     }
 }

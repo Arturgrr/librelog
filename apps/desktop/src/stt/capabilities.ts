@@ -610,7 +610,6 @@ const LANGUAGE_DETECTING_MODELS = new Set([
   "gguf-cohere-transcribe-2-nano",
   "gguf-gigaam-multilingual-v2",
   "gguf-fluid-speech-pro",
-  "gguf-ribbon-1",
   "soniqo-parakeet-batch",
   "soniqo-qwen3-small",
   "soniqo-qwen3-large",
