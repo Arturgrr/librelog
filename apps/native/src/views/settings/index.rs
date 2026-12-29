@@ -3,7 +3,7 @@
 
 use gpui::{App, SharedString};
 
-use super::{Page, open_settings};
+use super::{Page, open_part, open_settings};
 use crate::i18n::tr;
 pub use crate::views::palette::plain as fold;
 
@@ -72,6 +72,20 @@ pub static ENTRIES: &[Entry] = &[
             }
         },
         keywords: || tr("tray background hidden window launch quietly"),
+    },
+    Entry {
+        id: "backup",
+        page: Page::General,
+        part: None,
+        title: || tr("Backup"),
+        keywords: || tr("backup restore save everything one file move new computer"),
+    },
+    Entry {
+        id: "csv-export",
+        page: Page::General,
+        part: None,
+        title: || tr("Export as a spreadsheet"),
+        keywords: || tr("csv excel sheets export meetings tasks dictations"),
     },
     Entry {
         id: "main-language",
@@ -713,6 +727,20 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("microphone priority preferred order headset fallback"),
     },
     Entry {
+        id: "audio-retention",
+        page: Page::Notes,
+        part: Some("files"),
+        title: || tr("Audio file retention"),
+        keywords: || tr("recordings delete storage keep"),
+    },
+    Entry {
+        id: "transcript-retention",
+        page: Page::Notes,
+        part: Some("files"),
+        title: || tr("Transcript retention"),
+        keywords: || tr("transcript delete keep privacy days"),
+    },
+    Entry {
         id: "enable-annotate",
         page: Page::Annotate,
         part: None,
@@ -725,6 +753,20 @@ pub static ENTRIES: &[Entry] = &[
         part: None,
         title: || tr("Privacy Mode"),
         keywords: || tr("privacy pause history capture incognito private"),
+    },
+    Entry {
+        id: "lock-app",
+        page: Page::Privacy,
+        part: None,
+        title: || tr("Lock app"),
+        keywords: || tr("password lock touch id privacy"),
+    },
+    Entry {
+        id: "hide-windows-from-screen-share",
+        page: Page::Privacy,
+        part: None,
+        title: || tr("Hide windows from screen sharing"),
+        keywords: || tr("screen share recording zoom meet hide invisible privacy"),
     },
     Entry {
         id: "hide-private-cards",
@@ -944,7 +986,8 @@ pub fn settings_link(page: &str, setting: Option<&str>, cx: &mut App) {
         "dictation-history" => (Page::Dictation, Some("dictation-retention")),
         "annotate" => (Page::Annotate, None),
         "dictionary" => (Page::Dictionary, None),
-        "privacy" | "permissions" => (Page::Privacy, None),
+        "permissions" => return open_part(Page::Privacy, "permissions", cx),
+        "privacy" => (Page::Privacy, None),
         _ => (Page::General, None),
     };
     open_settings(page, setting.or(first_row), cx);

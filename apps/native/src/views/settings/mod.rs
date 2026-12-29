@@ -8,6 +8,7 @@ mod index;
 mod keys;
 mod pages;
 mod recorder;
+mod restore;
 mod shortcut_row;
 #[cfg(test)]
 mod tests;
@@ -178,6 +179,8 @@ impl Content {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
     pub page: Page,
+    /// Its part, when no row says it.
+    pub part: Option<&'static str>,
     pub row: Option<String>,
     /// Starts reading the keys of the shortcut that is the row.
     pub record: bool,
@@ -202,6 +205,19 @@ pub fn open_settings(page: Page, row: Option<&str>, cx: &mut App) {
     ask_for(page, row, false, cx);
 }
 
+/// Opens one of the parts of a page.
+pub fn open_part(page: Page, part: &'static str, cx: &mut App) {
+    ask(
+        Place {
+            page,
+            part: Some(part),
+            row: None,
+            record: false,
+        },
+        cx,
+    );
+}
+
 /// Opens the row of a shortcut, already reading its new keys.
 pub fn record_shortcut(row: &str, cx: &mut App) {
     ask_for(Page::Shortcuts, Some(row), true, cx);
@@ -210,9 +226,14 @@ pub fn record_shortcut(row: &str, cx: &mut App) {
 fn ask_for(page: Page, row: Option<&str>, record: bool, cx: &mut App) {
     let place = Place {
         page: row.and_then(index::find).map_or(page, |entry| entry.page),
+        part: None,
         row: row.map(str::to_owned),
         record,
     };
+    ask(place, cx);
+}
+
+fn ask(place: Place, cx: &mut App) {
     if main_window::is_closed(cx) {
         main_window::show(move |_, _, cx| cx.set_global(AskedPlace(Some(place))), cx);
     } else {
@@ -313,7 +334,8 @@ impl SettingsView {
 
     pub fn open(&mut self, place: Place, cx: &mut Context<Self>) {
         let entry = place.row.as_deref().and_then(index::find);
-        self.turn_to(place.page, entry.and_then(|entry| entry.part), cx);
+        let part = entry.map_or(place.part, |entry| entry.part);
+        self.turn_to(place.page, part, cx);
         self.reveal = place.row.map(|row| Reveal {
             row: row.into(),
             record: place.record,
@@ -487,6 +509,7 @@ impl SettingsView {
                 view.open(
                     Place {
                         page: entry.page,
+                        part: None,
                         row: Some(entry.id.to_owned()),
                         record: false,
                     },

@@ -125,7 +125,7 @@ pub async fn delete_folder(db: &Db, files: &FsSyncCore, path: &str) -> anyhow::R
 
 /// Something was put in a folder or taken out of one. SQLite says nothing of what
 /// changes in a table `WITHOUT ROWID`.
-pub(super) fn tell(db: &Db) {
+pub(crate) fn tell(db: &Db) {
     db.change_notifier()
         .notify_external_change(&["item_folders".into(), "session_extra_folders".into()]);
 }

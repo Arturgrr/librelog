@@ -924,6 +924,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "audio-retention"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "db-app",
+ "serde_json",
+ "sqlx",
+ "sysinfo 0.38.4",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "audio-sync"
 version = "0.1.0"
 dependencies = [
@@ -1139,6 +1152,25 @@ dependencies = [
  "object 0.40.0",
  "rustc-demangle",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "backup"
+version = "0.1.0"
+dependencies = [
+ "capture-core",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "specta",
+ "sqlx",
+ "sysinfo 0.38.4",
+ "tempfile",
+ "thiserror 2.0.27",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -5352,7 +5384,9 @@ dependencies = [
  "arboard",
  "audio",
  "audio-actual",
+ "audio-retention",
  "audio-utils",
+ "backup",
  "base64 0.22.1",
  "capture-editor",
  "capture-engine",

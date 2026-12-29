@@ -9,6 +9,7 @@ use crate::{
     calls::about_note,
     chime,
     i18n::{fill, tr},
+    lock::is_app_locked,
     main_window, notices,
     preferences::preferences,
     store::{self, Store},
@@ -60,7 +61,7 @@ fn summary_is_ready(note: String, cx: &mut App) {
     cx.spawn(async move |cx| {
         let title = title.await.ok().and_then(Result::ok).unwrap_or_default();
         cx.update(|cx| {
-            let text = if title.trim().is_empty() {
+            let text = if title.trim().is_empty() || is_app_locked(cx) {
                 tr("Your summary is ready.")
             } else {
                 fill(tr("\"{title}\" is ready to read."), "title", title.trim())

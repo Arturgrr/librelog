@@ -50,7 +50,8 @@ pub fn page(form: &mut Form) -> Content {
         detect(form),
         week_start(form),
     ];
-    let network = vec![proxy(form)];
+    let mut network = super::storage::rows(form);
+    network.push(proxy(form));
     let body = vec![
         form.section(tr("Opening"), None, opening),
         form.section(tr("Language & Region"), None, region),

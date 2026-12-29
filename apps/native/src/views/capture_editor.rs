@@ -35,6 +35,7 @@ use super::overlays::Overlays;
 use crate::{
     i18n::tr,
     launch::APP_ID,
+    sharing,
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, floating, text_button},
@@ -95,6 +96,7 @@ pub fn open_editor_window(
         ..Default::default()
     };
     cx.open_window(options, |window, cx| {
+        sharing::follow(window, cx);
         cx.new(|cx| EditorWindow::new(source, target, window, cx))
     })
 }

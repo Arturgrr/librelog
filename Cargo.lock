@@ -926,6 +926,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "audio-retention"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "db-app",
+ "db-core",
+ "serde_json",
+ "sqlx",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "audio-snapshot"
 version = "0.1.0"
 dependencies = [
@@ -14210,6 +14225,7 @@ dependencies = [
 name = "tauri-plugin-fs-sync"
 version = "0.1.0"
 dependencies = [
+ "audio-retention",
  "fs-sync-core",
  "rayon",
  "serde_json",
@@ -14906,6 +14922,7 @@ name = "tauri-plugin-transcription"
 version = "0.1.0"
 dependencies = [
  "audio",
+ "audio-retention",
  "audio-utils",
  "base64 0.22.1",
  "chrono",
@@ -14929,7 +14946,6 @@ dependencies = [
  "specta-typescript",
  "sqlx",
  "storage",
- "sysinfo",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-anlg-tray",

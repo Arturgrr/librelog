@@ -23,7 +23,7 @@ use crate::{
     lock::Locks,
     main_window, models, notices,
     permissions::{self, ThisSystem},
-    preferences, providers, recorder, startup,
+    preferences, providers, recorder, retention, sharing, startup,
     store::Store,
     summarizer, transcriber,
     tray::{self, Closing},
@@ -131,6 +131,8 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     notices::install(Box::new(notices::Corner::default()), cx);
     calls::install(Arc::new(calls::ThisComputer::default()), cx)?;
     finished::install(cx);
+    retention::install(cx);
+    sharing::install(cx);
     permissions::install(Arc::new(ThisSystem(Arc::new(ActualAudio))), cx);
     permissions::translate_help();
     cx.set_global(Music::on_the_computer());
@@ -183,6 +185,7 @@ fn open_window(cx: &mut App) -> anyhow::Result<WindowHandle<Shell>> {
     let left = main_window::take_place(cx);
     let set_up = onboarding::is_needed(cx);
     cx.open_window(options, |window, cx| {
+        sharing::follow(window, cx);
         cx.new(|cx| {
             let mut shell = Shell::new(window, cx);
             if set_up {

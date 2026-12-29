@@ -366,6 +366,7 @@ fn links_find_the_settings_that_moved(cx: &mut TestAppContext) {
     };
     let place = |page, row: Option<&str>| Place {
         page,
+        part: None,
         row: row.map(str::to_owned),
         record: false,
     };

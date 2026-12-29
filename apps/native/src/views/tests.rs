@@ -1,6 +1,7 @@
 mod calls;
 mod captures;
 mod dictations;
+mod life;
 mod tray;
 
 use std::{

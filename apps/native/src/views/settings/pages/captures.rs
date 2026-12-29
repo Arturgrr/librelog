@@ -137,7 +137,7 @@ fn folder(form: &mut Form) -> AnyElement {
 }
 
 /// `path` with `~` for the person's folder.
-fn shortened(path: &str, home: Option<&Path>) -> SharedString {
+pub fn shortened(path: &str, home: Option<&Path>) -> SharedString {
     match home.and_then(|home| Path::new(path).strip_prefix(home).ok()) {
         Some(rest) => Path::new("~").join(rest).display().to_string().into(),
         None => path.to_owned().into(),

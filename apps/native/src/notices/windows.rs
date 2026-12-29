@@ -3,15 +3,15 @@
 //! window wherever it puts it.
 
 use gpui::{
-    App, AppContext as _, Bounds, Entity, Pixels, Size, WindowBackgroundAppearance, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, point, px, size,
+    App, AppContext as _, Bounds, Entity, Pixels, Size, Window, WindowBackgroundAppearance,
+    WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px, size,
 };
 
 use super::{
     Cards, Notices, Place,
     card::{ROOM, WIDTH},
 };
-use crate::launch::APP_ID;
+use crate::{launch::APP_ID, sharing};
 
 const TOP: f32 = 15.;
 const RIGHT: f32 = 24.;
@@ -82,7 +82,10 @@ fn open(
         app_id: Some(APP_ID.into()),
         ..Default::default()
     };
-    let view = |cx: &mut App| cx.new(|cx| Cards::new(notices.clone(), cx));
+    let view = |window: &Window, cx: &mut App| {
+        sharing::follow(window, cx);
+        cx.new(|cx| Cards::new(notices.clone(), cx))
+    };
     #[cfg(target_os = "linux")]
     if cx.compositor_name() == "Wayland" {
         use gpui::layer_shell::{
@@ -96,12 +99,12 @@ fn open(
             keyboard_interactivity: KeyboardInteractivity::None,
             ..Default::default()
         });
-        match cx.open_window(options(layer), |_, cx| view(cx)) {
+        match cx.open_window(options(layer), |window, cx| view(window, cx)) {
             Err(error) if error.is::<LayerShellNotSupportedError>() => {}
             opened => return opened,
         }
     }
-    cx.open_window(options(WindowKind::PopUp), |_, cx| view(cx))
+    cx.open_window(options(WindowKind::PopUp), |window, cx| view(window, cx))
 }
 
 #[cfg(target_os = "linux")]

@@ -224,10 +224,12 @@ impl Transcriber {
         let store = cx.global::<Store>();
         let (db, files, keys) = (store.db(), store.files(), self.keys.clone());
         let here = models::here(cx);
+        let locks = store.recording_locks();
         let work = {
             let note = note.clone();
             let capture = capture.clone();
             self.runtime.spawn(async move {
+                drop(locks.lock(&note).await);
                 transcribe(&db, files, keys, &here, &link, &note, capture).await
             })
         };

@@ -1,5 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
+    path::PathBuf,
     rc::Rc,
 };
 
@@ -15,6 +16,7 @@ use super::{
     dictations::{DictationsEvent, DictationsView},
     folder_page::{FolderPage, FolderPageEvent},
     folders::{Dragged, FolderDrag, NoteDrag},
+    lock_screen::lock_screen,
     note::{NoteView, NoteViewEvent},
     notes::{NotesEvent, NotesList, visible_folders},
     onboarding::{Onboarding, SetupEvent},
@@ -34,7 +36,7 @@ use crate::{
     dictation::{Dictated, dictation},
     i18n::{fill, tr},
     library::Library,
-    main_window,
+    lock, main_window,
     models::{ModelsEvent, models},
     preferences::{NotStored, preferences},
     recorder::{Phase, RecorderEvent, recorder},
@@ -318,6 +320,10 @@ impl Shell {
         });
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        if lock::is_app_locked(cx) {
+            // The question comes over the window, so it opens first.
+            cx.defer(|cx| lock::open_app(cx).detach());
+        }
         Self {
             library,
             overlays,
@@ -355,6 +361,10 @@ impl Shell {
         match tray::closing(cx) {
             Closing::Ends => {}
             Closing::Minimizes => {
+                if lock::lock_app(cx) {
+                    self.overlays
+                        .update(cx, |overlays, cx| overlays.close(window, cx));
+                }
                 window.minimize_window();
                 return false;
             }
@@ -474,6 +484,7 @@ impl Shell {
             reading: self.reading,
         };
         main_window::keep_place(left, cx);
+        lock::lock_app(cx);
     }
 
     /// As it was before it was put away.
@@ -495,6 +506,12 @@ impl Shell {
         self.overlays.update(cx, |overlays, cx| {
             overlays.show_notice(text, failed, None, cx);
         });
+    }
+
+    pub fn open_backup(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(Screen::Settings, cx);
+        self.settings
+            .update(cx, |settings, cx| settings.open_backup(file, window, cx));
     }
 
     /// Without the tray, the app stops running in the background.
@@ -1380,6 +1397,17 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
+        if lock::is_app_locked(cx) {
+            // The pages aren't drawn, so nothing in them can be read or pressed.
+            return div()
+                .size_full()
+                .track_focus(&self.focus)
+                .font_family(SANS)
+                .text_color(colors.text_base)
+                .on_action(cx.listener(Self::quit))
+                .child(lock_screen(window, cx))
+                .child(self.overlays.clone());
+        }
         if let Some((setup, _)) = &self.setup {
             return div()
                 .size_full()

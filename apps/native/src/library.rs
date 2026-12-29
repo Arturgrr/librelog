@@ -30,6 +30,8 @@ const TRANSCRIPT_TABLES: &[&str] = &[
     "transcript_live_deltas",
     "session_participants",
     "humans",
+    // Where a recording says that it is gone.
+    "attachment_local_state",
 ];
 
 /// What the lists show, kept as the database is.

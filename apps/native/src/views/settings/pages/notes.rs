@@ -4,7 +4,7 @@ use serde_json::json;
 use super::super::{
     Content, SettingsEvent,
     ai::Picks,
-    form::{Form, chosen, set},
+    form::{Form, chosen, set, set_all},
     index,
 };
 use crate::{
@@ -27,12 +27,14 @@ pub fn page(form: &mut Form) -> Content {
         ("recording", tr("Recording")),
         ("start-and-stop", tr("Start and stop")),
         ("voices", tr("Voices")),
+        ("files", tr("Files")),
     ];
     let body = match form.view.part {
         Some("folders") => folders(form),
         Some("recording") => recording(form),
         Some("start-and-stop") => start_and_stop(form),
         Some("voices") => voices(form),
+        Some("files") => files(form),
         _ => summary(form),
     };
     Content {
@@ -261,6 +263,62 @@ fn voices(form: &mut Form) -> Vec<AnyElement> {
         Some(tr("While a meeting records with an on-device model, tell apart the people in the call, or around your microphone when there is no call, as they speak. Uses more of your computer, and stops on its own if it can't keep up.")),
     )];
     vec![form.section(tr("Who said what"), None, rows)]
+}
+
+fn files(form: &mut Form) -> Vec<AnyElement> {
+    let title = index::title("audio-retention");
+    // Before the choice of how long, recordings were kept or not.
+    let never_chosen = form.settings.chosen("audio_retention").is_none();
+    let kept = form.settings.chosen("save_recordings") != Some(false.into());
+    let value = if never_chosen && !kept {
+        "none".into()
+    } else {
+        form.settings.text("audio_retention")
+    };
+    let options = [
+        ("none", tr("Don't save")),
+        ("oneDay", tr("1 day")),
+        ("threeDays", tr("3 days")),
+        ("oneWeek", tr("1 week")),
+        ("oneMonth", tr("1 month")),
+        ("forever", tr("Forever")),
+    ];
+    let options = options.map(|(value, name)| (value.to_owned(), name));
+    let control = form.select(
+        "audio-retention",
+        title,
+        &value,
+        options.to_vec(),
+        |value, cx| {
+            set_all(
+                [
+                    ("audio_retention", value.into()),
+                    ("save_recordings", (value != "none").into()),
+                ],
+                cx,
+            );
+        },
+    );
+    let rows = vec![
+        form.row(
+            "audio-retention",
+            Some(tr("Choose how long recordings stay on this device.")),
+            control,
+        ),
+        form.choice(
+            "transcript-retention",
+            "transcript_retention",
+            Some(tr("Delete a meeting's transcript for good once the meeting is this old. Notes, summaries and recordings stay.")),
+            vec![
+                ("oneWeek", tr("1 week")),
+                ("oneMonth", tr("1 month")),
+                ("threeMonths", tr("3 months")),
+                ("oneYear", tr("1 year")),
+                ("forever", tr("Forever")),
+            ],
+        ),
+    ];
+    vec![form.section(tr("Storage"), None, rows)]
 }
 
 /// The microphones that are connected, and the chosen one even when it isn't.

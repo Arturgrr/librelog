@@ -604,7 +604,9 @@ impl Recorder {
             .global::<Store>()
             .spawn(|db| async move { store::microphones(&db).await });
         let files = cx.global::<Store>().files();
+        let locks = cx.global::<Store>().recording_locks();
         let started = self.engine.runtime.spawn(async move {
+            drop(locks.lock(&note).await);
             let id = note.clone();
             let before = tokio::task::spawn_blocking(move || store::recorded_before(&files, &id));
             let offset = before.await??;

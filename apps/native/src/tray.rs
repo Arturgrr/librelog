@@ -21,6 +21,7 @@ use crate::{
     hotkeys::RecordableKeys,
     i18n::{date_text, fill, time_text, tr},
     library::Live,
+    lock::{Locks, is_app_locked},
     main_window,
     preferences::preferences,
     recorder::{Phase, recorder},
@@ -138,6 +139,7 @@ pub fn install(
             }),
             cx.observe(&recorder(cx), |this, _, cx| this.recorded(cx)),
             cx.observe(&kept, |this, _, cx| this.refresh(cx)),
+            cx.observe_global::<Locks>(|this, cx| this.refresh(cx)),
         ];
         if capture::available() {
             subscriptions.push(cx.subscribe(&captures(cx), |this, _, event, cx| {
@@ -295,7 +297,7 @@ impl TrayIcon {
         let recorder = recorder(cx).read(cx);
         let runs = !matches!(recorder.phase(), Phase::Idle | Phase::Starting);
         let kept = self.kept.read(cx).value();
-        let locked = false;
+        let locked = is_app_locked(cx);
         let title = kept.title.trim();
         let is_named = !title.is_empty()
             && !UNTITLED.contains(&&*title.to_lowercase())
@@ -523,7 +525,9 @@ pub fn start_meeting(cx: &mut App) {
         cx.update(|cx| match made {
             Ok(Ok(note)) => {
                 recorder(cx).update(cx, |recorder, cx| recorder.start(note.clone(), cx));
-                if let Some(main) = main_window::window(cx) {
+                if is_app_locked(cx) {
+                    main_window::show(|shell, window, cx| shell.show_note(note, window, cx), cx);
+                } else if let Some(main) = main_window::window(cx) {
                     let _ = main.update(cx, |shell, window, cx| shell.show_note(note, window, cx));
                 }
             }

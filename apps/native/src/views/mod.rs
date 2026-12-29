@@ -14,6 +14,7 @@ mod folders;
 mod format_page;
 mod icon_picker;
 mod list_column;
+mod lock_screen;
 mod meeting;
 mod meeting_captures;
 mod menu;

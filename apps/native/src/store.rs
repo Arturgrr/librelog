@@ -10,6 +10,7 @@ mod recordings;
 mod settings;
 mod source_apps;
 mod speech;
+mod spreadsheet;
 mod summary;
 mod tasks;
 mod templates;
@@ -24,6 +25,7 @@ use std::{
     sync::Arc,
 };
 
+use anlg_audio_retention::SessionAudioLocks;
 use anlg_db_core::Db;
 use anlg_fs_sync_core::FsSyncCore;
 use anlg_tiptap::merge::{MergeSide, merge_documents};
@@ -79,6 +81,7 @@ pub use speech::{
     only_recordings, reaches_speech, speech_address, speech_takes_no_key, spoken_codes,
     unknown_languages,
 };
+pub use spreadsheet::{Sheet, spreadsheet};
 pub use summary::{
     Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,
     is_untitled, keep_summary, list_promised, load_summary_states, prepare_summary, save_summary,
@@ -186,6 +189,7 @@ pub struct Store {
     runtime: Arc<Runtime>,
     db: Arc<Db>,
     files: Arc<FsSyncCore>,
+    recordings: Arc<SessionAudioLocks>,
     profile: Arc<Path>,
 }
 
@@ -211,6 +215,7 @@ impl Store {
             runtime: Arc::new(runtime),
             db: Arc::new(db.with_context(|| format!("open {}", database.display()))?),
             files: Arc::new(FsSyncCore::new(profile.to_owned())),
+            recordings: Arc::default(),
             profile: profile.into(),
         })
     }
@@ -219,8 +224,17 @@ impl Store {
         &self.profile
     }
 
+    pub fn database(&self) -> PathBuf {
+        self.profile.join(DATABASE)
+    }
+
     pub fn files(&self) -> Arc<FsSyncCore> {
         self.files.clone()
+    }
+
+    /// What reads a recording waits here for the one that deletes it.
+    pub fn recording_locks(&self) -> Arc<SessionAudioLocks> {
+        self.recordings.clone()
     }
 
     /// Where the shape of a note's recording is kept, to draw it at once.

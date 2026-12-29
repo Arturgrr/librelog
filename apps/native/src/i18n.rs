@@ -210,7 +210,8 @@ pub fn plural(message: SharedString, count: usize) -> SharedString {
         PluralCategory::MANY => "many",
         PluralCategory::OTHER => "other",
     };
-    let form = plural_form(&message, wanted)
+    let form = plural_form(&message, &format!("={count}"))
+        .or_else(|| plural_form(&message, wanted))
         .or_else(|| plural_form(&message, "other"))
         .unwrap_or(&message);
     form.replace('#', &count.to_string()).into()
@@ -223,6 +224,27 @@ fn plural_form<'a>(message: &'a str, name: &str) -> Option<&'a str> {
         let (form, text) = form.split_once('{')?;
         (form.trim() == name).then_some(text)
     })
+}
+
+/// A size, as `1.2 GB`.
+pub fn size_text(bytes: u64) -> String {
+    let (mut value, mut unit) = (bytes as f64, 0);
+    while value >= 1000. && unit < 4 {
+        value /= 1000.;
+        unit += 1;
+    }
+    let mut number = if unit < 2 {
+        format!("{value:.0}")
+    } else {
+        format!("{value:.1}")
+    };
+    if number.ends_with(".0") {
+        number.truncate(number.len() - 2);
+    }
+    if language() != SOURCE && !matches!(language(), "ja" | "ko" | "zh") {
+        number = number.replace('.', ",");
+    }
+    format!("{number} {}", ["byte", "kB", "MB", "GB", "TB"][unit])
 }
 
 /// A day in the order the language writes it, without the year when `short`.
@@ -274,6 +296,17 @@ mod tests {
         assert_eq!(plural(message.into(), 1), "1 day left");
         assert_eq!(plural(message.into(), 30), "30 days left");
         assert_eq!(plural_form(message, "few"), None);
+        let message = "{0, plural, =0 {None left} one {# left} other {# left}}";
+        assert_eq!(plural(message.into(), 0), "None left");
+        assert_eq!(plural(message.into(), 2), "2 left");
+    }
+
+    #[test]
+    fn sizes_are_short() {
+        assert_eq!(size_text(0), "0 byte");
+        assert_eq!(size_text(1_499), "1 kB");
+        assert_eq!(size_text(12_000_000), "12 MB");
+        assert_eq!(size_text(1_260_000_000), "1.3 GB");
     }
 
     #[test]

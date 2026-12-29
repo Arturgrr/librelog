@@ -1,5 +1,6 @@
 pub mod annotate;
 pub mod audio;
+pub mod backup;
 pub mod calls;
 pub mod capture;
 pub mod chime;
@@ -20,6 +21,8 @@ pub mod permissions;
 pub mod preferences;
 pub mod providers;
 pub mod recorder;
+pub mod retention;
+pub mod sharing;
 pub mod startup;
 pub mod store;
 pub mod summarizer;

@@ -9,6 +9,7 @@ use gpui::{
 use tokio::task::JoinHandle;
 
 use super::{
+    lock_screen,
     meeting::{MeetingEvent, MeetingView},
     meeting_captures::MeetingCaptures,
     overlays::{Anchor, Overlays},
@@ -640,10 +641,8 @@ impl NoteView {
                 tr(
                     "Librelog can't confirm on this computer that it's you, so this note stays locked.",
                 )
-            } else if cfg!(target_os = "macos") {
-                tr("Use Touch ID or enter your password to view.")
             } else {
-                tr("Authenticate to continue.")
+                lock_screen::hint()
             },
             locks.asking(),
         );

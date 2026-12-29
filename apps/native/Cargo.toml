@@ -18,7 +18,9 @@ anlg-annotate-engine = { path = "../../crates/annotate-engine", package = "annot
 anlg-annotate-runtime = { path = "../../crates/annotate-runtime", package = "annotate-runtime" }
 anlg-audio = { path = "../../crates/audio", package = "audio" }
 anlg-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
+anlg-audio-retention = { path = "../../crates/audio-retention", package = "audio-retention" }
 anlg-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" }
+anlg-backup = { path = "../../crates/backup", package = "backup" }
 anlg-capture-editor = { path = "../../crates/capture-editor", package = "capture-editor" }
 anlg-capture-engine = { path = "../../crates/capture-engine", package = "capture-engine", default-features = false, features = ["async-io"] }
 anlg-capture-runtime = { path = "../../crates/capture-runtime", package = "capture-runtime" }
@@ -77,6 +79,7 @@ markup5ever_rcdom = "=0.38.0"
 mime_guess = "2"
 owhisper-interface = { path = "../../crates/owhisper-interface" }
 ractor = { version = "0.15", features = ["async-trait"] }
+raw-window-handle = "0.6"
 regex = "1"
 reqwest = "0.13"
 rodio = "0.22"
@@ -102,9 +105,6 @@ anlg-desktop-portal = { path = "../../crates/desktop-portal", package = "desktop
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["x11", "wayland"] }
 x11rb = { version = "0.13", features = ["randr", "shape"] }
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
-raw-window-handle = "0.6"
-
 # Compiles the shaders when the app starts, so that building it doesn't need the
 # Metal toolchain, which Xcode no longer brings.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -113,7 +113,7 @@ anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "loc
 anlg-permissions = { path = "../../crates/permissions", package = "permissions", features = ["private-tcc"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["runtime_shaders"] }
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder", "NSRunningApplication"] }
+objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder", "NSRunningApplication", "NSView", "NSWindow"] }
 
 [features]
 default = ["gguf"]

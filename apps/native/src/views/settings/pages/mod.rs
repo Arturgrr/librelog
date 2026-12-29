@@ -6,11 +6,13 @@ pub mod dictionary;
 pub mod general;
 pub mod notes;
 pub mod notifications;
+mod permissions;
 pub mod privacy;
 pub mod setup;
 pub mod shortcuts;
+pub mod storage;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 use gpui::{AnyView, Entity};
 
@@ -26,6 +28,9 @@ pub struct Kept {
     /// The word of the Dictionary, or the replacement, that is being changed.
     pub word: Option<String>,
     pub draft: Option<Draft>,
+    pub storage: storage::Kept,
+    /// The permissions are read while this is kept.
+    pub permissions: Option<Rc<()>>,
     /// The page of the models, which is one of its own.
     pub models: Option<AnyView>,
     pub choices: HashMap<&'static str, Entity<ModelChoice>>,

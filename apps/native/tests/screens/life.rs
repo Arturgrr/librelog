@@ -5,12 +5,13 @@ use std::{path::PathBuf, rc::Rc, time::Duration};
 use gpui::{AppContext as _, HeadlessAppContext, WindowHandle, px, size};
 use librelog_native::{
     flags,
+    lock::Locks,
     notices::{self, Cards, Notice},
     preferences::preferences,
     store::Store,
     views::{
         Shell,
-        settings::{Page, open_settings},
+        settings::{Page, open_part, open_settings},
     },
 };
 
@@ -22,6 +23,9 @@ pub fn draw(
     picture: impl Fn(&mut HeadlessAppContext, &str),
 ) {
     notifications(cx, &picture);
+    permissions(cx, &picture);
+    restore(cx, window, &picture);
+    locked(cx, &picture);
     setup(cx, window, picture);
 }
 
@@ -29,12 +33,75 @@ fn notifications(cx: &mut HeadlessAppContext, picture: impl Fn(&mut HeadlessAppC
     for (name, page, row) in [
         ("notifications", Page::Notifications, None),
         ("start-and-stop", Page::Notes, Some("always-record-apps")),
+        ("files", Page::Notes, Some("audio-retention")),
+        ("privacy", Page::Privacy, None),
+        ("storage", Page::General, Some("csv-export")),
+        ("tray", Page::General, Some("home-screen")),
     ] {
         cx.update(|cx| open_settings(page, row, cx));
         // The row stays lit for a moment.
         cx.advance_clock(Duration::from_secs(3));
         picture(cx, &format!("settings-{name}"));
     }
+}
+
+fn permissions(cx: &mut HeadlessAppContext, picture: impl Fn(&mut HeadlessAppContext, &str)) {
+    cx.update(|cx| open_part(Page::Privacy, "permissions", cx));
+    picture(cx, "settings-permissions");
+}
+
+/// A backup of the notes of the pictures, brought back where they are and where
+/// they are not.
+fn restore(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<Shell>,
+    picture: impl Fn(&mut HeadlessAppContext, &str),
+) {
+    let folder = tempfile::tempdir().unwrap();
+    let (from, to) = (folder.path().join("from"), folder.path().join("one.backup"));
+    let store = Store::open(&from).unwrap();
+    let (database, file) = (store.database(), to.clone());
+    store.block_on(|db| async move {
+        for title in ["Weekly planning", "Interview with Ana", ""] {
+            let note = librelog_native::store::create_note(&db, "").await.unwrap();
+            librelog_native::store::rename_note(&db, &note, title)
+                .await
+                .unwrap();
+        }
+        let options = anlg_backup::CreateOptions {
+            app_version: "1.0.0".into(),
+            recordings: true,
+            captures: true,
+            dictations: true,
+            sensitive: true,
+        };
+        let roots = anlg_backup::Roots::beside(&from);
+        anlg_backup::create(&database, &roots, &file, options, Default::default())
+            .await
+            .unwrap();
+    });
+    cx.update(|cx| open_settings(Page::General, Some("backup"), cx));
+    let opened = window.update(cx, |shell, window, cx| shell.open_backup(to, window, cx));
+    opened.unwrap();
+    for _ in 0..50 {
+        settle(cx);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    picture(cx, "restore");
+    super::press(cx, window, "escape");
+}
+
+fn locked(cx: &mut HeadlessAppContext, picture: impl Fn(&mut HeadlessAppContext, &str)) {
+    let set = |on: bool, cx: &mut HeadlessAppContext| {
+        cx.update(|cx| {
+            cx.set_global(Locks::new(Some(Rc::new(|_, _| {}))));
+            preferences(cx).update(cx, |it, cx| it.set([("lock_app", on.into())], cx));
+        });
+        settle(cx);
+    };
+    set(true, cx);
+    picture(cx, "locked");
+    set(false, cx);
 }
 
 /// The notices, over whatever is behind them.

@@ -109,6 +109,7 @@ anlg-audio-interface = { path = "crates/audio-interface", package = "audio-inter
 anlg-audio-mime = { path = "crates/audio-mime", package = "audio-mime" }
 anlg-audio-mock = { path = "crates/audio-mock", package = "audio-mock" }
 anlg-audio-norm = { path = "crates/audio-norm", package = "audio-norm" }
+anlg-audio-retention = { path = "crates/audio-retention", package = "audio-retention" }
 anlg-audio-snapshot = { path = "crates/audio-snapshot", package = "audio-snapshot" }
 anlg-audio-sync = { path = "crates/audio-sync", package = "audio-sync" }
 anlg-audio-utils = { path = "crates/audio-utils", package = "audio-utils" }
