@@ -616,6 +616,11 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Writes over the selection, as when it is typed.
+    pub fn insert(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
+        self.replace_text(None, text, cx)
+    }
+
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
         self.buffer.anchor = 0;
         self.buffer.cursor = self.buffer.text.len();

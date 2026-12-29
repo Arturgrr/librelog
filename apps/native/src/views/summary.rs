@@ -15,7 +15,7 @@ use super::{
 use crate::{
     editor::EditorPane,
     i18n::{fill, tr},
-    store::{self, Ask, Length, Store, SummaryState},
+    store::{self, Ask, Length, ShownEdit, Store, SummaryState},
     summarizer::{Failed, LeftOut, Step, summarizer},
     ui::{
         a11y::Accessible,
@@ -74,7 +74,7 @@ pub struct SummaryView {
     note: String,
     state: SummaryState,
     /// The change that the assistant made to a page, until it is undone or kept.
-    changed: HashMap<String, String>,
+    changed: HashMap<String, ShownEdit>,
     overlays: Entity<Overlays>,
     /// The text that is being written.
     text: SharedString,
@@ -174,6 +174,11 @@ impl SummaryView {
                 }
             });
         });
+    }
+
+    /// What the assistant changed in a page.
+    pub fn change_of(&self, page: &str) -> Option<&ShownEdit> {
+        self.changed.get(page)
     }
 
     /// Whether a note without a summary has something to say about one.
@@ -387,7 +392,7 @@ impl SummaryView {
     /// What there is to know about a summary, above it.
     pub fn banners(&self, page: &str, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
         if let Some(edit) = self.changed.get(page) {
-            return Some(self.render_changed(edit, window, cx));
+            return Some(self.render_changed(&edit.id, window, cx));
         }
         let fresh = self.state.pages.get(page)?;
         let (text, keep) = if let Some(model) = &fresh.fallback_model {

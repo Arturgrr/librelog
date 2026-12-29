@@ -77,8 +77,8 @@ pub use contacts::{
 };
 pub use dictation::{
     Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext,
-    PROMPT_ACTION, Prompt, Refining, Script, SoundRules, WAKE_MODELS, WakeWord, dictation_prompts,
-    dictation_scripts, wake_model,
+    PROMPT_ACTION, Prompt, Refining, Script, SoundRules, VOICE_CHAT, WAKE_MODELS, WakeWord,
+    dictation_prompts, dictation_scripts, wake_model,
 };
 pub(crate) use dictation::{excluded_of, shortcuts_of};
 pub use dictations::{
@@ -89,8 +89,8 @@ pub use dictations::{
     replace_dictation_text, restore_dictation,
 };
 pub use edits::{
-    Correction, EditOf, MoveRefusal, Moved, Proposal, SummaryEdit, TranscriptText, Undone,
-    apply_edit, correct_note, decline_edit, edit_summary, keep_summary_edit, move_contents,
+    Correction, EditOf, MoveRefusal, Moved, Proposal, ShownEdit, SummaryEdit, TranscriptText,
+    Undone, apply_edit, correct_note, decline_edit, edit_summary, keep_summary_edit, move_contents,
     propose_edit, shown_summary_edit, transcript_texts, undo_summary_edit, undoable_edits,
 };
 pub use export::{Export, FileKind, export_note, file_name};
@@ -134,8 +134,8 @@ pub use source_apps::{SourceApp, add_source_apps};
 pub use speech::{
     Keys, LiveModel, LiveSpeech, Speech, SpeechChoice, SpeechError, SpeechModel, dictation_model,
     dictionary_terms, load_annotate_speech, load_dictation_speech, load_live_speech, load_speech,
-    local_annotate_speech, local_speech, only_recordings, reaches_speech, speech_address,
-    speech_takes_no_key, spoken_codes, transcribes, unknown_languages,
+    local_annotate_speech, local_speech, only_recordings, reaches_speech, replacements,
+    speech_address, speech_takes_no_key, spoken_codes, transcribes, unknown_languages,
 };
 pub use spreadsheet::{Sheet, spreadsheet};
 pub use summary::{

@@ -11,6 +11,7 @@ use anlg_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Erro
 use anlg_dictation_engine::{
     insertion::{InsertMode, field::DictationField},
     target_app::TargetApp,
+    voice_turn::VoiceTurn,
 };
 use anlg_dictation_runtime::{DictationOutcome, DictationPhase, DictationStatus};
 use anlg_dictation_sounds::DictationCue;
@@ -20,8 +21,8 @@ use gpui::{Entity, TestAppContext};
 use serde_json::{Value, json};
 
 use super::{
-    Deed, Dictated, Dictation, Hold, VoiceCommand, WakeState, dictation, install,
-    testing::FakeDesktop,
+    Aim, Deed, Dictated, Dictation, Hears, Hold, Listening, Model as Hearing, VoiceCommand,
+    WakeState, dictation, install, testing::FakeDesktop,
 };
 use crate::{
     audio::testing::{Answer, FakeSound, serve_model, serve_speech},
@@ -1015,4 +1016,58 @@ fn the_phrase_is_not_waited_for_while_the_keys_are_let_go(cx: &mut TestAppContex
     it.until("the pause", |it| state(it) == WakeState::Paused);
     it.desktop.let_go(false);
     it.until("the microphone", |it| state(it) == WakeState::Listening);
+}
+
+#[gpui::test]
+fn another_part_of_the_app_hears_the_person_with_dictation_off(cx: &mut TestAppContext) {
+    let mut settings = with_model(settings("make it polite"), |_| {
+        Answer::Write("<result>Could you give me that?</result>".into())
+    });
+    settings.retain(|(key, _)| *key != "dictation_enabled");
+    settings.extend([
+        ("dictation_voice_edit", true.into()),
+        ("voice_chat_shortcut", "F7".into()),
+    ]);
+    let mut it = open(settings, always(), cx);
+    it.until("the only key that works", |it| {
+        let computer = it.desktop.computer();
+        computer.held.iter().any(|hold| {
+            matches!(hold, Hold::Keys(keys) if keys.shortcuts.is_empty()
+                && keys.actions.iter().map(|it| &*it.id).eq(["voice-chat"]))
+        })
+    });
+    let ear = it
+        .dictation
+        .read_with(it.cx, |dictation, _| dictation.ear());
+    let (heard, hears) = mpsc::channel();
+    let listening = Listening {
+        turn: Some(VoiceTurn {
+            without_echo: false,
+        }),
+        silence: Some(Duration::from_secs(60)),
+        ..Listening::default()
+    };
+    let tell = Box::new(move |update| {
+        let _ = heard.send(update);
+    });
+    futures::executor::block_on(ear.listen(listening, tell)).unwrap();
+    let update = hears.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(update, Hears::Speech);
+    std::thread::sleep(Duration::from_millis(500));
+    let words = futures::executor::block_on(ear.take(Hearing::Notes)).unwrap();
+    assert_eq!(words.text, "make it polite");
+    let aim = Aim {
+        selection: Some("give me that".into()),
+        before: None,
+    };
+    let refined = futures::executor::block_on(ear.refine(words.text, aim)).unwrap();
+    assert!(refined.edit);
+    assert_eq!(refined.text, "Could you give me that?");
+
+    // The microphone is free again.
+    let again = ear.listen(Listening::default(), Box::new(|_| {}));
+    futures::executor::block_on(again).unwrap();
+    ear.cancel();
+    let gone = futures::executor::block_on(ear.take(Hearing::Dictation));
+    assert!(gone.is_err());
 }

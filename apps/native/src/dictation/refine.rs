@@ -40,6 +40,8 @@ pub struct Moment<'a> {
     pub field: Option<&'a DictationField>,
     pub extra: Option<ExtraContext>,
     pub prompt: Option<String>,
+    /// What is written before the place where it goes.
+    pub before: Option<String>,
 }
 
 /// What to type for the words that were heard.
@@ -81,7 +83,7 @@ pub async fn refine(
         replacements: filled_in(refining.replacements),
         vocabulary: refining.vocabulary,
         instructions: some(refining.instructions),
-        before: None,
+        before: moment.before,
         context: moment
             .field
             .filter(|_| refining.context)
@@ -227,6 +229,7 @@ pub async fn process(
             field: None,
             extra: None,
             prompt: None,
+            before: None,
         },
         stop,
     )

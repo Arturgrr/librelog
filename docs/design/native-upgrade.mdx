@@ -20,7 +20,7 @@ Only one copy of it opens a folder. Opening it again brings the window of the on
 3. **Meetings.** Recording, the live transcript, the player and the summary. Recording into a note, the live transcript, transcribing the recording when nothing was written live or something was missed, the transcript of a past meeting, its player and the summary, written after the meeting or when asked, are done.
 4. **Dictation, Mostrar and captures.** Done: dictation with its history and the indicator on the screen; Mostrar, with the ink, the capsule and the clicks; screenshots and recordings with their cards, the area selector, the image editor, the list of captures and the ones attached to a meeting.
 5. **Settings.** The screen is there, with its search, the shortcuts, the providers and models of transcription and intelligence, their keys, the models that run on the computer, and the pages of General, Appearance, AI notes, Dictation, Captures, Mostrar, Notifications, Dictionary and Privacy. The first setup, the insights and the palette of commands are there too.
-6. **AI.** The chat is there, over the note or beside it, with its tools, the ones of the person's MCP servers, saved prompts and skills, and its page in the settings. The search and the chat find notes by what is in them and by meaning. Automations run and are edited, with the digests, the profile for AI agents and the knowledge base.
+6. **AI.** The chat is there, over the note or beside it, typed, dictated or talked with, with its tools, the ones of the person's MCP servers, saved prompts and skills, and its page in the settings. The search and the chat find notes by what is in them and by meaning. Automations run and are edited, with the digests, the profile for AI agents and the knowledge base.
 7. **Packaging and [the bridge](#the-bridge).** The [preview's packages](#the-preview), its updates, the check of the profile and bringing a copy of the current app's library are done. The switch isn't.
 
 ### What is left out so far
@@ -42,7 +42,7 @@ Only one copy of it opens a folder. Opening it again brings the window of the on
 - An automation can't be tried before it is turned on.
 - A folder's page has its notes, tasks and context, and not its materials, captures or dictations. Folder icons don't show.
 - Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and Apple Intelligence can't write summaries yet.
-- The chat has no voice: dictating a question, talking with it and hearing its answers. It takes no files, its answers can't be selected in part, and there is no window of its own for a quick question. A changed summary says so above it, with a way back, and doesn't mark what changed. A change to a note is reviewed in the chat, not in a tab. The width of the panel isn't remembered. It never reads, lists or changes a locked note, open or not.
+- Talking with the chat isn't there on Windows, and on Linux it needs a voice of the system (`spd-say` or `espeak-ng`). The chat takes no files and has no window of its own for a quick question: the current app shows the files that are added and never sends them, and nothing opens that window. The page that reviews a change to a note takes the place of the note, and leaving it doesn't decline the change, which keeps waiting in the chat. The chat never reads, lists or changes a locked note, open or not.
 - The Mac's own contacts aren't searched. The summary the AI writes of a contact leaves locked notes out.
 - A note has its type beside its folders, and not in a panel with its date and who was there.
 - Coding agents read and change the notes through the app's own local API and MCP server, on ports 47820 and 47821 unless the settings say otherwise, but the screen that runs an agent in a terminal isn't there, nor what opens it: its section in the settings, **Open in Coding Agent** in the menu of a note, and the shortcut that speaks a task. The terminal itself is still in `plugins/agent/src/terminal.rs`, which doesn't need Tauri.
@@ -116,6 +116,7 @@ The main window now copies that state to `webview-state.json`, beside `store.jso
 | `librelog:sidebar-expanded` | Whether the sidebar shows labels | Yes |
 | `librelog:list-width` | Width of the list | Yes |
 | `librelog.last-screen` | Where to open again | Yes |
+| `librelog:chat-panel-share` | Width of the chat beside the note, only written by the native app | – |
 | `librelog.template-picker.recent-emojis` | Emojis picked last | Yes |
 | `librelog:dismissed-saved-capture-audio-prompts` | Saved-audio notices already closed | Yes |
 | `librelog:agent-notices-seen` | The last agent change already told | Yes |

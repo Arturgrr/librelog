@@ -60,6 +60,7 @@ anlg-note-summaries = { path = "../../crates/note-summaries", package = "note-su
 anlg-notification-interface = { path = "../../crates/notification-interface", package = "notification-interface" }
 anlg-permissions = { path = "../../crates/permissions", package = "permissions" }
 anlg-pii = { path = "../../crates/pii", package = "pii" }
+anlg-read-aloud = { path = "../../crates/read-aloud", package = "read-aloud" }
 anlg-recording-environment = { path = "../../crates/recording-environment", package = "recording-environment", default-features = false, features = ["async-io"] }
 anlg-screen-history = { path = "../../crates/screen-history", package = "screen-history", default-features = false, features = ["async-io"] }
 anlg-script-transform = { path = "../../crates/script-transform", package = "script-transform" }

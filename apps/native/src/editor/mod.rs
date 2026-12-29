@@ -1,6 +1,7 @@
 //! The note editor. The document model, its transactions and the text surface
 //! come from Anarlog 2.0 (MIT); see `THIRD_PARTY_NOTICES.md`.
 
+mod changes;
 mod clipboard;
 mod document;
 mod files;

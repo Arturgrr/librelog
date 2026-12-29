@@ -46,6 +46,7 @@ on:
       - crates/note-summaries/**
       - crates/owhisper-*/**
       - crates/pii/**
+      - crates/read-aloud/**
       - crates/recording-environment/**
       - crates/resampler/**
       - crates/screen-ocr/**
@@ -102,6 +103,7 @@ on:
       - crates/note-summaries/**
       - crates/owhisper-*/**
       - crates/pii/**
+      - crates/read-aloud/**
       - crates/recording-environment/**
       - crates/resampler/**
       - crates/screen-ocr/**

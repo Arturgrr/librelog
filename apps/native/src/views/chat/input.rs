@@ -36,7 +36,7 @@ struct Draft {
 
 /// Where the question is written, with what was asked before.
 pub(super) struct Composer {
-    input: Entity<TextInput>,
+    pub(super) input: Entity<TextInput>,
     named: Vec<(String, To)>,
     /// The conversation that the text is for.
     talk: String,
@@ -173,7 +173,7 @@ impl Composer {
     }
 
     /// The names in the text, with what they stand for.
-    fn mentions(&self, text: &str) -> Vec<To> {
+    pub(super) fn mentions(&self, text: &str) -> Vec<To> {
         self.named
             .iter()
             .filter(|(label, _)| text.contains(&format!("@{label}")))
@@ -452,6 +452,17 @@ impl ChatView {
                 .on_click(cx.listener(|this, _, _, cx| this.submit(cx)))
                 .into_any_element()
         };
+        let buttons = if busy {
+            Vec::new()
+        } else {
+            self.voice_buttons(window, cx)
+        };
+        let (voice, button) = if self.voice.is_on() {
+            let send = (busy || has_text || panel).then_some(button);
+            (self.render_voice(send, window, cx), None)
+        } else {
+            (None, Some(button))
+        };
         let input = div()
             .min_w_0()
             .flex_1()
@@ -486,7 +497,15 @@ impl ChatView {
             .when(topic != super::Topic::Help, |view| {
                 view.child(self.render_scope(window, cx))
             })
-            .child(if panel {
+            .child(if let Some(voice) = voice {
+                let field = field.flex().flex_col().gap_2().py_2();
+                let field = if panel {
+                    field.px_2()
+                } else {
+                    field.pl_4().pr(px(6.))
+                };
+                field.child(input.flex_none()).child(voice)
+            } else if panel {
                 field
                     .px_2()
                     .pt_3()
@@ -495,7 +514,14 @@ impl ChatView {
                     .flex_col()
                     .gap_1()
                     .child(input.flex_none())
-                    .child(div().flex().justify_end().child(button))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .gap_1()
+                            .children(buttons)
+                            .children(button),
+                    )
             } else {
                 field
                     .min_h(px(40.))
@@ -506,7 +532,13 @@ impl ChatView {
                     .items_end()
                     .gap_2()
                     .child(input.py(px(4.)))
-                    .when(busy || has_text, |view| view.child(button))
+                    .child(
+                        div()
+                            .flex()
+                            .gap_1()
+                            .children(buttons)
+                            .when(busy || has_text, |view| view.children(button)),
+                    )
             })
     }
 }

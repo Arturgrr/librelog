@@ -43,6 +43,7 @@ pub mod sharing;
 pub mod startup;
 pub mod store;
 pub mod summarizer;
+pub mod talk;
 pub mod transcriber;
 pub mod tray;
 pub mod ui;

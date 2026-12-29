@@ -58,7 +58,7 @@ use super::{
 use crate::{
     i18n::{fill, language_code, tr},
     models::{For, Here, Warm},
-    store::{self, Destination, DictationChoices, Mode, Refining},
+    store::{self, Destination, DictationChoices, MicrophoneRules, Mode, Refining},
     transcriber,
 };
 
@@ -134,6 +134,8 @@ pub struct Desk {
     pub teaching: Mutex<Option<String>>,
     /// An edit by voice waits in its window.
     pub has_draft: AtomicBool,
+    /// The person talks with the chat.
+    pub conversing: AtomicBool,
 }
 
 fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -163,8 +165,8 @@ impl Desk {
 
     /// The microphone that comes first of the connected ones, or nothing for the
     /// one of the system.
-    pub async fn microphone(&self, choices: &DictationChoices) -> Option<String> {
-        let rules = choices.microphone.clone();
+    pub async fn microphone(&self, rules: &MicrophoneRules) -> Option<String> {
+        let rules = rules.clone();
         let audio = self.audio.clone();
         let silent = lock(&self.silent_microphone).clone();
         let found = tokio::task::spawn_blocking(move || {
@@ -436,7 +438,10 @@ impl Job {
         });
         let microphone = match &self.elsewhere.microphone {
             Some(name) => Some(name.clone()),
-            None => self.unless_stopped(desk.microphone(choices)).await?,
+            None => {
+                self.unless_stopped(desk.microphone(&choices.microphone))
+                    .await?
+            }
         };
         desk.show(choices.hud.clone());
         let preview = self.preview(own_model);
@@ -814,6 +819,7 @@ impl Job {
                 field: field.as_deref(),
                 extra,
                 prompt: choices.prompt_in(mode.as_ref()).filter(|_| !memo),
+                before: None,
             },
             &self.abort,
         )

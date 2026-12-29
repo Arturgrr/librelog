@@ -71,6 +71,8 @@ struct OpenPage {
     base: Arc<str>,
     pane: Entity<EditorPane>,
     dirty: bool,
+    /// The change that its text shows.
+    marks: Option<String>,
     _changes: Subscription,
 }
 
@@ -287,6 +289,19 @@ impl NoteView {
         self.title.read(cx).buffer.text.clone()
     }
 
+    #[cfg(test)]
+    pub fn marked_changes(&self, cx: &gpui::App) -> Vec<String> {
+        let open = self.pages.get(self.active);
+        open.map_or_else(Vec::new, |open| open.pane.read(cx).marked_changes())
+    }
+
+    /// The name of one of its pages.
+    pub fn title_of(&self, page: &str) -> Option<SharedString> {
+        let open = self.pages.iter().find(|open| open.page.id == page)?;
+        let title = open.page.title.trim();
+        (!title.is_empty()).then(|| title.to_owned().into())
+    }
+
     /// The page with the summary: the one on screen, or the first.
     pub(super) fn summary_page(&self) -> Option<String> {
         let is_summary = |open: &&OpenPage| open.page.kind == PageKind::Summary;
@@ -449,6 +464,7 @@ impl NoteView {
                     page,
                     pane,
                     dirty: false,
+                    marks: None,
                     _changes: changes,
                 });
             }
@@ -477,6 +493,7 @@ impl NoteView {
             self.reload_meeting(cx);
             self.reload_summary(cx);
         }
+        self.mark_changes(cx);
         if std::mem::take(&mut self.fresh) {
             let title = self.title.focus_handle(cx);
             self.overlays
@@ -567,11 +584,26 @@ impl NoteView {
         }
     }
 
+    /// Marks in each summary what the assistant changed.
+    fn mark_changes(&mut self, cx: &mut Context<Self>) {
+        for open in &mut self.pages {
+            let change = self.summary.read(cx).change_of(&open.page.id);
+            if change.map(|change| &change.id) == open.marks.as_ref() {
+                continue;
+            }
+            open.marks = change.map(|change| change.id.clone());
+            let change = change.map(|it| (it.before.as_str().into(), it.after.as_str().into()));
+            open.pane
+                .update(cx, |pane, cx| pane.show_changes(change, cx));
+        }
+    }
+
     /// Shows a summary that begins, unless the person is writing in the note.
     fn follow_summary(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // The page is known once a model was found and there is enough to say.
         let summary = self.summary.read(cx);
         let page = summary.at_work(cx).then(|| summary.page(cx)).flatten();
+        self.mark_changes(cx);
         if page.is_some() != self.summarizing {
             self.summarizing = page.is_some();
             let writing = self.title.focus_handle(cx).is_focused(window)

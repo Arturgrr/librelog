@@ -440,8 +440,9 @@ pub fn title_or_untitled(title: &str) -> SharedString {
 }
 
 pub fn mono(text: impl Into<SharedString>) -> Div {
-    div()
-        .font_family(MONO)
-        .text_size(TEXT_XS)
-        .child(text.into())
+    mono_style().child(text.into())
+}
+
+pub fn mono_style() -> Div {
+    div().font_family(MONO).text_size(TEXT_XS)
 }

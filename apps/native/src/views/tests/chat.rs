@@ -148,14 +148,20 @@ fn an_edit_is_applied_only_when_agreed_and_keeps_what_was_typed(cx: &mut TestApp
     let provider = Provider::begin(cx, &store, edit("Budget\n\nFrom the assistant"));
     click(cx, "chat-open");
     ask(cx, "Say who wrote it");
-    until(cx, "the question", |cx| cx.debug_bounds("chat-decline"));
+    // It is read whole, in the place of the note and of the chat over it.
+    until(cx, "the review", |cx| cx.debug_bounds("review"));
+    assert!(cx.debug_bounds("chat-decline").is_none());
     assert!(!body(&store, &note).body.contains("From the assistant"));
-    click(cx, "chat-decline");
+    click(cx, "review-decline");
+    until(cx, "the note", |cx| {
+        cx.debug_bounds("review").is_none().then_some(())
+    });
     wait_for_answer(cx, "Done.");
     assert!(!body(&store, &note).body.contains("From the assistant"));
 
     provider.says(edit("Budget\n\nFrom the assistant"));
     ask(cx, "Say it again");
+    click(cx, "review-close");
     until(cx, "the question", |cx| cx.debug_bounds("chat-agree"));
     let open = shell.read_with(cx, |shell, _| shell.open_view().unwrap());
     cx.focus(&open);
@@ -248,6 +254,11 @@ fn a_summary_that_the_chat_changed_can_go_back(cx: &mut TestAppContext) {
         changed.then_some(())
     });
     until(cx, "the way back", |cx| cx.debug_bounds("summary-changed"));
+    until(cx, "what is new", |cx| {
+        let open = shell.read_with(cx, |shell, _| shell.open_view())?;
+        let marks = open.read_with(cx, |note, cx| note.marked_changes(cx));
+        (marks == ["Shorter now."]).then_some(())
+    });
     cx.simulate_keystrokes(TOGGLE);
     click(cx, "summary-undo-edit");
     until(cx, "the old summary", |_| {
@@ -356,4 +367,94 @@ fn a_question_is_limited_to_a_folder(cx: &mut TestAppContext) {
     until(cx, "no limit", |cx| {
         (scope(cx) == QuestionScope::default()).then_some(())
     });
+}
+
+#[gpui::test]
+fn a_question_is_dictated_or_talked_about(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    cx.update(|_, cx| crate::talk::install(Arc::new(crate::talk::testing::Mute), cx));
+    Provider::begin(cx, &store, Answer::Write("Yes.".into()));
+    cx.simulate_keystrokes(TOGGLE);
+    until(cx, "the chat", |cx| cx.debug_bounds("chat-dictate"));
+    cx.simulate_input("Is it");
+    // The room for the text goes before the one of the conversation.
+    until(cx, "the text", |cx| {
+        cx.debug_bounds("chat-talk").is_none().then_some(())
+    });
+    click(cx, "chat-dictate");
+    until(cx, "the microphone", |cx| {
+        cx.debug_bounds("chat-voice-stop")
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    until(cx, "the end", |cx| {
+        if let Some(stop) = cx.debug_bounds("chat-voice-stop") {
+            cx.simulate_click(stop.center(), Modifiers::default());
+        }
+        cx.debug_bounds("chat-dictate").map(|_| ())
+    });
+    let text = shell.read_with(cx, |shell, cx| shell.chat().read(cx).written(cx));
+    assert_eq!(text, "Is it");
+
+    cx.simulate_keystrokes("shift-home backspace");
+    click(cx, "chat-talk");
+    until(cx, "the conversation", |cx| {
+        cx.debug_bounds("chat-talk-end")
+    });
+    click(cx, "chat-talk-end");
+    until(cx, "the buttons", |cx| cx.debug_bounds("chat-talk"));
+    // It ends with the chat too.
+    click(cx, "chat-talk");
+    until(cx, "the conversation", |cx| {
+        cx.debug_bounds("chat-talk-end")
+    });
+    cx.simulate_keystrokes(TOGGLE);
+    cx.simulate_keystrokes(TOGGLE);
+    until(cx, "the buttons", |cx| cx.debug_bounds("chat-talk"));
+}
+
+#[gpui::test]
+fn a_part_of_the_talk_is_selected_and_copied(cx: &mut TestAppContext) {
+    let (_folder, store, _shell, cx) = open(cx);
+    let answer = "The **launch** is on Friday.\n\n| Who | When |\n|---|---|\n| Ana | today |";
+    Provider::begin(cx, &store, Answer::Write(answer.into()));
+    cx.simulate_keystrokes(TOGGLE);
+    until(cx, "the suggestions", |cx| cx.debug_bounds("suggestion-0"));
+    ask(cx, "Is it ready?");
+    wait_for_answer(cx, "Friday");
+    let text = until(cx, "the answer", |cx| cx.debug_bounds("chat-text"));
+    let (start, end) = (
+        point(text.left(), text.top() + px(12.)),
+        point(text.right() - px(4.), text.bottom() - px(8.)),
+    );
+    let copy = if cfg!(target_os = "macos") {
+        "cmd-c"
+    } else {
+        "ctrl-c"
+    };
+    let copied = |cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes(copy);
+        cx.read_from_clipboard().and_then(|it| it.text())
+    };
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    let whole = "The launch is on Friday.\nWho\tWhen\nAna\ttoday";
+    assert_eq!(copied(cx).as_deref(), Some(whole));
+
+    // From the end to the start it is the same.
+    cx.simulate_mouse_down(end, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(start, MouseButton::Left, Modifiers::default());
+    assert_eq!(copied(cx).as_deref(), Some(whole));
+
+    // Twice for a word.
+    let word = point(text.left() + px(38.), start.y);
+    cx.simulate_event(gpui::MouseDownEvent {
+        button: MouseButton::Left,
+        position: word,
+        modifiers: Modifiers::default(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    assert_eq!(copied(cx).as_deref(), Some("launch"));
 }

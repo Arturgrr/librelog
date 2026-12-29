@@ -23,6 +23,7 @@ pub enum WakeState {
     /// Its model is not downloaded.
     NoModel,
     InMeeting,
+    InVoiceChat,
     Locked,
     /// With the shortcuts.
     Paused,
@@ -42,6 +43,8 @@ impl WakeState {
 async fn held_by(desk: &Desk) -> Option<WakeState> {
     if desk.meeting.load(Ordering::Relaxed) {
         Some(WakeState::InMeeting)
+    } else if desk.conversing.load(Ordering::Relaxed) {
+        Some(WakeState::InVoiceChat)
     } else if desk.desktop.locked().await {
         Some(WakeState::Locked)
     } else if desk.keys_let_go.load(Ordering::Relaxed) {

@@ -35,7 +35,7 @@ use crate::{
     recorder::{self, HoldsComputer},
     retention, screen_history, sharing, startup,
     store::Store,
-    summarizer, transcriber,
+    summarizer, talk, transcriber,
     tray::{self, Closing},
     ui::{assets::Assets, theme::load_fonts},
     updates::{self, Source},
@@ -226,6 +226,8 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         cx,
     )?;
     cx.set_global(RecordableKeys(hotkeys.clone()));
+    #[cfg(not(windows))]
+    talk::install(Arc::new(talk::ThisVoice), cx);
     annotate::install(
         transcriber::keys_of_the_computer(),
         annotate::computer(&hotkeys, cx),

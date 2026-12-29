@@ -13,6 +13,7 @@ use crate::{
 pub const MAX_SHORTCUTS: usize = 6;
 pub const DICTATION: &str = "dictation_shortcuts";
 pub const PALETTE: &str = "command_palette_shortcut";
+pub const VOICE_CHAT: &str = "voice_chat_shortcut";
 const BESIDE: &str = "shortcut_bindings";
 const DOUBLE_TAP: &str = "DoubleTap+";
 
@@ -31,6 +32,7 @@ pub enum Group {
     Dictation,
     Captures,
     Annotate,
+    Assistant,
 }
 
 /// One of the shortcuts that can be changed.
@@ -357,6 +359,16 @@ pub const SHORTCUTS: &[Shortcut] = &[
             }
         },
     },
+    // No voice of Windows is spoken with yet.
+    #[cfg(not(windows))]
+    Shortcut {
+        key: VOICE_CHAT,
+        id: "voice-chat-shortcut",
+        group: Group::Assistant,
+        kind: Kind::Action,
+        switch: None,
+        description: || tr("Opens the chat and starts listening. Press it again to end."),
+    },
 ];
 
 impl Shortcut {
@@ -375,7 +387,7 @@ impl Shortcut {
     /// The switch of its feature: while that is off, its keys are free.
     fn feature(&self) -> Option<&'static str> {
         match self.group {
-            Group::General | Group::Meetings => None,
+            Group::General | Group::Meetings | Group::Assistant => None,
             Group::Dictation => Some("dictation_enabled"),
             Group::Captures => match self.key {
                 "replay_shortcut" => Some("replay_enabled"),

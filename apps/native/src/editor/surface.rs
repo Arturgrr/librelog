@@ -786,6 +786,13 @@ pub enum RowPlace {
     Cell,
 }
 
+/// What is marked in the text that is no part of it.
+#[derive(Clone, Copy)]
+pub struct Marks<'a> {
+    pub found: &'a Found,
+    pub changes: &'a [Range<usize>],
+}
+
 pub fn render_row(
     row: Arc<Row>,
     block_start: usize,
@@ -793,7 +800,7 @@ pub fn render_row(
     place: RowPlace,
     placeholder: Option<SharedString>,
     marked: Option<Range<usize>>,
-    found: &Found,
+    marks: Marks,
     window: &mut Window,
     cx: &mut Context<EditorPane>,
 ) -> gpui::AnyElement {
@@ -906,17 +913,26 @@ pub fn render_row(
         }
     }
     let row_start = block_start + row.start;
+    let bytes = |place: &Range<usize>| {
+        let start = place.start.checked_sub(block_start)?;
+        if place.start < row_start {
+            return None;
+        }
+        Some(row.byte(start)?..row.byte(place.end - block_start)?)
+    };
+    for range in marks.changes.iter().filter_map(bytes) {
+        let color = colors.primary.opacity(0.16);
+        runs = change_runs(runs, range, |run| run.background_color = Some(color));
+    }
+    let found = marks.found;
     for (index, place) in found.places.iter().enumerate() {
-        if let Some(start) = place.start.checked_sub(block_start)
-            && place.start >= row_start
-            && let (Some(start), Some(end)) = (row.byte(start), row.byte(place.end - block_start))
-        {
+        if let Some(range) = bytes(place) {
             let color = if index == found.at {
                 colors.search_match_active
             } else {
                 colors.search_match
             };
-            runs = change_runs(runs, start..end, |run| run.background_color = Some(color));
+            runs = change_runs(runs, range, |run| run.background_color = Some(color));
         }
     }
     if let Some(marked) = marked

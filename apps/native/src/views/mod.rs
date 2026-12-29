@@ -43,6 +43,7 @@ mod permission_blocks;
 mod picker;
 mod place_picker;
 mod record;
+mod review;
 pub(crate) mod saver;
 pub(crate) mod screen_memory;
 pub mod settings;
@@ -60,6 +61,7 @@ mod transcribe_options;
 mod trash;
 mod updates;
 
+pub use chat::ChatView;
 pub(crate) use dictation_page::written_date;
 pub(crate) use diff::{Diff, render_diff};
 pub use palette::plain;

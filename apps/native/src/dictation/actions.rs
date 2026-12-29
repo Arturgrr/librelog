@@ -28,8 +28,9 @@ use crate::{
     recorder::{Phase, recorder},
     store::{
         self, Destination, DictationChoices, DictationWriters, Keys, PROMPT_ACTION, Preset,
-        Settings,
+        Settings, VOICE_CHAT,
     },
+    talk,
 };
 
 /// Past this, the person has moved on and would not expect it.
@@ -80,6 +81,7 @@ impl Dictation {
                 "undo" => self.undo(cx),
                 "typed-text" => self.clean_typed(cx),
                 "scratchpad" => cx.defer(windows::toggle_scratchpad),
+                VOICE_CHAT => cx.defer(talk::toggle),
                 id => {
                     if let Some(prompt) = id.strip_prefix(PROMPT_ACTION) {
                         self.switch_prompt(prompt, cx);
@@ -578,6 +580,7 @@ async fn clean_typed(desk: &Desk, choices: &DictationChoices) -> Result<Option<H
             field: Some(&field),
             extra: None,
             prompt: None,
+            before: None,
         },
         &CancellationToken::new(),
     )
@@ -653,6 +656,7 @@ async fn clean_again(
             field: None,
             extra: None,
             prompt,
+            before: None,
         },
         &CancellationToken::new(),
     )
@@ -700,6 +704,7 @@ async fn repeat(desk: &Desk, choices: &DictationChoices, text: String) -> Result
             field: None,
             extra: None,
             prompt: choices.prompt_in(mode),
+            before: None,
         },
         &CancellationToken::new(),
     )

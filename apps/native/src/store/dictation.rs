@@ -47,6 +47,8 @@ const ACTIONS: &[(&str, &str)] = &[
     #[cfg(not(windows))]
     ("typed-text", "typed_text"),
 ];
+/// Talks with the chat, with dictation off too.
+pub const VOICE_CHAT: &str = "voice-chat";
 pub const PROMPT_ACTION: &str = "prompt:";
 const MOST_PROMPTS: usize = 20;
 const MOST_MODES: usize = 20;
@@ -930,6 +932,11 @@ fn dictation_keys(settings: &Settings) -> DictationKeys {
             shortcut,
         }));
     }
+    let talks = shortcuts_of(settings, "voice_chat_shortcut", false);
+    actions.extend(talks.into_iter().map(|shortcut| ActionShortcut {
+        id: VOICE_CHAT.into(),
+        shortcut,
+    }));
     let of_prompts = dictation_prompts(settings)
         .into_iter()
         .filter(|prompt| !prompt.shortcut.is_empty());

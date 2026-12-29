@@ -187,6 +187,7 @@ anlg-permissions = { path = "crates/permissions", package = "permissions" }
 anlg-pii = { path = "crates/pii", package = "pii" }
 anlg-portable = { path = "crates/portable", package = "portable" }
 anlg-pyannote-local = { path = "crates/pyannote-local", package = "pyannote-local" }
+anlg-read-aloud = { path = "crates/read-aloud", package = "read-aloud" }
 anlg-recording-environment = { path = "crates/recording-environment", package = "recording-environment", default-features = false }
 anlg-resampler = { path = "crates/resampler", package = "resampler" }
 anlg-screen-history = { path = "crates/screen-history", package = "screen-history", default-features = false }

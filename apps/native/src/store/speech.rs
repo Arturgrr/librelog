@@ -461,7 +461,7 @@ pub(super) fn heard_terms(settings: &Settings) -> RankRequest {
     terms
 }
 
-pub(super) fn replacements(settings: &Settings) -> Vec<Replacement> {
+pub fn replacements(settings: &Settings) -> Vec<Replacement> {
     settings
         .list("personalization_dictionary_replacements")
         .into_iter()

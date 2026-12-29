@@ -73,6 +73,7 @@ pub fn page(form: &mut Form) -> Content {
         (Group::Dictation, tr("Dictation")),
         (Group::Captures, tr("Captures")),
         (Group::Annotate, tr("Show")),
+        (Group::Assistant, tr("Assistant")),
     ] {
         let of_group: Vec<_> = shown
             .iter()

@@ -196,6 +196,7 @@ impl ChatView {
                 let time = source.ms.map(|ms| format_time(ms).into());
                 Some(tooltip(title, time)(window, cx))
             }),
+            selection: Some(self.selection.clone()),
         }
     }
 
@@ -395,7 +396,13 @@ impl ChatView {
                         .py_1()
                         .rounded(radius::LG)
                         .bg(colors.layer_2)
-                        .child(SharedString::from(plain(message))),
+                        .child(self.selection.draw(
+                            message.id.clone().into(),
+                            plain(message).into(),
+                            false,
+                            [],
+                            window,
+                        )),
                 )
                 .child(under.child(time))
                 .into_any_element();

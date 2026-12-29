@@ -12,6 +12,7 @@ use gpui::{
 };
 
 use super::{
+    changes::Changes,
     clipboard,
     document::{Document, EditResult, NodeRef, utf8},
     files::{self, Pictures},
@@ -83,6 +84,7 @@ pub struct EditorPane {
     pub(super) suggestions: Option<Suggestions>,
     pub(super) tags: Tags,
     pub(super) found: Found,
+    pub(super) changes: Changes,
     pub(super) link_input: Option<LinkEditor>,
     pub(super) viewport: Option<gpui::Bounds<Pixels>>,
     pub(super) wrap_end: bool,
@@ -148,6 +150,7 @@ impl EditorPane {
             suggestions: None,
             tags: Tags::default(),
             found: Found::default(),
+            changes: Changes::default(),
             link_input: None,
             viewport: None,
             wrap_end: false,
@@ -208,6 +211,8 @@ impl EditorPane {
         self.mention = None;
         self.link_input = None;
         self.learn_tags();
+        self.changes
+            .follow(self.model.as_ref().map(|model| &model.document));
         cx.notify();
     }
 
@@ -251,6 +256,7 @@ impl EditorPane {
         let changed = model.revision != before;
         if changed {
             model.ensure_image_trailing_paragraphs();
+            self.changes.follow(Some(&model.document));
             let count = model.document.root.children.render_blocks();
             let block = surface::block_index(&model.document, model.selection.head);
             if count != self.list_count {
@@ -572,7 +578,10 @@ impl EditorPane {
                         RowPlace::Body,
                         placeholder(row),
                         marked.clone(),
-                        &self.found,
+                        surface::Marks {
+                            found: &self.found,
+                            changes: &self.changes.places,
+                        },
                         window,
                         cx,
                     )
@@ -634,7 +643,10 @@ impl EditorPane {
                                 RowPlace::Cell,
                                 None,
                                 marked.clone(),
-                                &self.found,
+                                surface::Marks {
+                                    found: &self.found,
+                                    changes: &self.changes.places,
+                                },
                                 window,
                                 cx,
                             )

@@ -10,6 +10,7 @@ mod cleanup_only;
 mod control;
 mod desktop;
 mod draft;
+mod ear;
 pub mod hud;
 mod job;
 mod layouts;
@@ -55,7 +56,8 @@ use tokio::{runtime::Runtime, sync::Notify, task::AbortHandle};
 pub use actions::{Deed, To};
 pub use control::{Reply, failed};
 pub use desktop::{Desktop, Insertion, ThisComputer, copy_picture, copy_text};
-pub use refine::{Processed, process};
+pub use ear::{Aim, Ear, Hears, Listening, Model, Tell, Words};
+pub use refine::{Processed, Refined, process};
 pub use shortcuts::{GlobalKeys, Hold, Keyboard};
 pub use wake::WakeState;
 
@@ -67,7 +69,7 @@ use crate::{
     recorder::{Phase, recorder},
     store::{
         self, DictationChoices, DictationKeys, Keys, MicrophoneRules, SETTINGS_TABLES, SoundRules,
-        Store, WakeWord,
+        Store, VOICE_CHAT, WakeWord,
     },
     voiceprints,
 };
@@ -154,7 +156,7 @@ impl Trouble {
         Self::Said(words::in_language(&message))
     }
 
-    fn text(self) -> SharedString {
+    pub fn text(self) -> SharedString {
         match self {
             Self::Stopped => tr("Dictation cancelled."),
             Self::NothingHeard => tr("No speech detected. Please try again."),
@@ -266,6 +268,7 @@ pub fn install(
         silent_microphone: Mutex::new(None),
         teaching: Mutex::new(None),
         has_draft: AtomicBool::new(false),
+        conversing: AtomicBool::new(false),
     });
     let keyboard = keyboard(runtime.handle(), messages);
     let mut core = core::Runtime::default();
@@ -348,6 +351,18 @@ impl Dictation {
         &self.status
     }
 
+    /// An ear for a part of the app that hears the person too. It works with
+    /// dictation off.
+    pub fn ear(&self) -> Ear {
+        let choices = self.choices.as_ref();
+        Ear::new(
+            self.desk.clone(),
+            self.runtime.handle().clone(),
+            self.keys_of_providers.clone(),
+            choices.map_or_else(MicrophoneRules::default, |it| it.microphone.clone()),
+        )
+    }
+
     /// Reads the settings again, a moment after they change.
     fn load(&mut self, cx: &mut Context<Self>) {
         let (desk, keys) = (self.desk.clone(), self.keys_of_providers.clone());
@@ -370,11 +385,17 @@ impl Dictation {
     }
 
     fn choose(&mut self, choices: Arc<DictationChoices>, cx: &mut Context<Self>) {
-        let keys = if choices.on {
-            choices.keys.clone()
-        } else {
-            DictationKeys::default()
-        };
+        let mut keys = choices.keys.clone();
+        if !choices.on {
+            keys = DictationKeys {
+                actions: keys
+                    .actions
+                    .into_iter()
+                    .filter(|it| it.id == VOICE_CHAT)
+                    .collect(),
+                ..DictationKeys::default()
+            };
+        }
         if self.held.as_ref().is_none_or(|held| *held != keys) {
             // The keys that end it may be other ones now.
             if self.held.is_some() {
@@ -416,7 +437,7 @@ impl Dictation {
             lid::set_clamshell_microphone(rules.with_lid_closed.clone());
             anlg_audio_actual::set_input_channels(rules.channels.clone());
             let chosen = if rules.stays_open {
-                desk.microphone(&choices).await
+                desk.microphone(&choices.microphone).await
             } else {
                 None
             };

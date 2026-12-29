@@ -39,6 +39,7 @@ use librelog_native::{
     recorder::{self, recorder},
     store::{Ask, Keys, Store, add_capture_folder, set_setting},
     summarizer::{self, summarizer},
+    talk,
     transcriber::{self, transcriber},
     ui::{assets::Assets, theme::Appearance},
     views::{
@@ -154,6 +155,7 @@ fn main() {
             cx,
         )
         .unwrap();
+        talk::install(Arc::new(talk::testing::Mute), cx);
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         capture::install(|_, messages| screen.listen(messages), cx).unwrap();
         screen_memory::install(cx);

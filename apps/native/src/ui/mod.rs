@@ -7,6 +7,7 @@ pub mod controls;
 pub mod input;
 pub mod markdown;
 pub mod pictures;
+pub mod selection;
 pub mod template_icon;
 pub mod text;
 pub mod theme;

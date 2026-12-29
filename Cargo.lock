@@ -11036,6 +11036,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "read-aloud"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "read-fonts"
 version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14818,13 +14825,13 @@ version = "0.1.0"
 dependencies = [
  "audio-utils",
  "dictation-sounds",
+ "read-aloud",
  "serde",
  "specta",
  "specta-typescript",
  "tauri",
  "tauri-plugin",
  "tauri-specta",
- "tokio",
 ]
 
 [[package]]

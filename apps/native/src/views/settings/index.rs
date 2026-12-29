@@ -1341,6 +1341,14 @@ pub static ENTRIES: &[Entry] = &[
         title: || tr("Skills"),
         keywords: || tr("skills skill.md instructions workflows chat assistant upload"),
     },
+    #[cfg(not(windows))]
+    Entry {
+        id: "voice-chat-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Voice chat shortcut"),
+        keywords: || tr("talk speak voice conversation hands-free read aloud answers shortcut"),
+    },
     Entry {
         id: "mcp-servers",
         page: Page::Assistant,

@@ -8,6 +8,7 @@ use super::super::{
     Content, Page, SettingsView,
     ai::Picks,
     form::{FieldLook, Form, chosen, set},
+    keys::{Group, SHORTCUTS},
     open_settings,
 };
 use super::servers;
@@ -44,12 +45,27 @@ pub fn page(form: &mut Form) -> Content {
     let body = vec![
         form.section(tr("Model"), None, vec![model, meaning]),
         form.section(tr("Changes to summaries"), None, vec![review]),
+        if cfg!(windows) {
+            div().into_any_element()
+        } else {
+            talking(form)
+        },
         about_you(form),
         prompts(form),
         skills(form),
         servers::section(form),
     ];
     Content::new(tr("Assistant"), body)
+}
+
+fn talking(form: &mut Form) -> AnyElement {
+    let keys = SHORTCUTS.iter().filter(|it| it.group == Group::Assistant);
+    let rows = form.shortcuts(keys);
+    form.section(
+        tr("Voice chat"),
+        Some(tr("Talk with the chat and hear its answers in this computer's own voice. Start it with the button beside the chat's microphone. Your transcription model turns what you say into text, and the audio isn't kept.")),
+        vec![rows],
+    )
 }
 
 fn by_meaning(form: &mut Form) -> AnyElement {
