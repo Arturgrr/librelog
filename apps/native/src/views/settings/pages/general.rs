@@ -1,12 +1,16 @@
 use gpui::{AnyElement, App, SharedString, div, prelude::*};
 
-use super::super::{
-    Content,
-    form::{FieldLook, Form, chosen, set, set_all},
+use super::{
+    super::{
+        Content,
+        form::{FieldLook, Form, chosen, set, set_all},
+    },
+    captures::{choose_folder, shortened},
 };
 use crate::{
     i18n::{self, language_code, language_name, tr},
     startup,
+    ui::components::text_button,
 };
 
 const PROXIES: [&str; 4] = ["http", "https", "socks5", "socks5h"];
@@ -44,13 +48,37 @@ pub fn page(form: &mut Form) -> Content {
         detect(form),
         week_start(form),
     ];
-    let network = vec![proxy(form)];
+    let network = vec![exports(form), proxy(form)];
     let body = vec![
         form.section(tr("Opening"), None, opening),
         form.section(tr("Language & Region"), None, region),
         form.section(tr("Data and network"), None, network),
     ];
     Content::new(tr("General"), body)
+}
+
+fn exports(form: &mut Form) -> AnyElement {
+    let own = form.settings.text("export_directory");
+    let folder = if own.is_empty() {
+        dirs::download_dir()
+            .unwrap_or_default()
+            .display()
+            .to_string()
+    } else {
+        own.clone()
+    };
+    let usual = (!own.is_empty()).then(|| {
+        text_button("export-downloads", tr("Use Downloads"), form.window)
+            .on_click(|_, _, cx| set("export_directory", "", cx))
+    });
+    let choose = text_button("export-folder", tr("Choose folder"), form.window)
+        .on_click(|_, _, cx| choose_folder("export_directory", tr("Choose export folder"), cx));
+    let home = dirs::home_dir();
+    form.row(
+        "export-location",
+        Some(shortened(&folder, home.as_deref())),
+        div().flex().gap_2().children(usual).child(choose),
+    )
 }
 
 fn start_at_login(form: &mut Form) -> Option<AnyElement> {

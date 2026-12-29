@@ -5,11 +5,11 @@ use gpui::{
     Task, Window, div, prelude::*, px,
 };
 
-use super::{MeetingView, speaker_label};
+use super::MeetingView;
 use crate::{
     audio::Player,
     i18n::{fill, plural, tr},
-    store::{self, Reach, Spoke, Store, Voice},
+    store::{self, Reach, Spoke, Store, Voice, speaker_label},
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, floating, icon, icon_button, primary_button, text_button},

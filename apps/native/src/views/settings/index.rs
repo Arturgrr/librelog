@@ -60,6 +60,13 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("calendar monday sunday"),
     },
     Entry {
+        id: "export-location",
+        page: Page::General,
+        part: None,
+        title: || tr("Export location"),
+        keywords: || tr("export folder pdf markdown text org download"),
+    },
+    Entry {
         id: "network-proxy",
         page: Page::General,
         part: None,

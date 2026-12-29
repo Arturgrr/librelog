@@ -3,6 +3,7 @@ mod captures;
 mod contacts;
 mod dictation;
 mod dictations;
+mod export;
 mod files;
 pub mod folders;
 mod intelligence;
@@ -58,6 +59,7 @@ pub use dictations::{
     recent_dictations, record_dictation, remove_dictation_folder, replace_dictation_text,
     restore_dictation,
 };
+pub use export::{Export, FileKind, export_note, file_name};
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
     add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
@@ -96,7 +98,7 @@ pub use templates::{
 pub use transcript::{
     Chapter, Doubt, HIDE_HESITATIONS, Mark, SHOW_DOUBTS, Speaker, Spoken, Transcript,
     TranscriptVersion, Turn, Voice, add_mark, clear_transcript, delete_version, load_transcript,
-    remove_mark, restore_version,
+    remove_mark, restore_version, speaker_label,
 };
 pub use transcript_edit::{
     Candidate, Part, Person as Spoke, Reach, join_voices, load_candidates, name_voice,

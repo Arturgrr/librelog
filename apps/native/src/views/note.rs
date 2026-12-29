@@ -27,7 +27,7 @@ use crate::{
     summarizer::summarizer,
     ui::{
         a11y::{Accessible, toggled},
-        components::{TEXT, TEXT_XS, empty_state, icon, primary_button},
+        components::{TEXT, TEXT_XS, empty_state, icon, icon_button, primary_button},
         input::{InputEvent, TextInput},
         theme::{MEDIUM, radius, theme},
     },
@@ -99,11 +99,12 @@ pub struct NoteView {
     recording: bool,
     /// And what is said in it is being written.
     heard: bool,
-    overlays: Entity<Overlays>,
+    pub(super) overlays: Entity<Overlays>,
     fresh: bool,
     failed: bool,
     summarizing: bool,
     folders_anchor: Anchor,
+    pub(super) more_anchor: Anchor,
     /// One write or reload of this note at a time.
     turn: Arc<Mutex<()>>,
     save_timer: Task<()>,
@@ -192,6 +193,7 @@ impl NoteView {
             failed: false,
             summarizing: false,
             folders_anchor: Anchor::default(),
+            more_anchor: Anchor::default(),
             turn: Arc::default(),
             save_timer: Task::ready(()),
             load: Task::ready(()),
@@ -209,6 +211,24 @@ impl NoteView {
     #[cfg(test)]
     pub(super) fn text(&self, cx: &gpui::App) -> Option<Arc<str>> {
         self.pages.get(self.active)?.pane.read(cx).body()
+    }
+
+    pub(super) fn title_text(&self, cx: &App) -> String {
+        self.title.read(cx).buffer.text.clone()
+    }
+
+    /// The page with the summary: the one on screen, or the first.
+    pub(super) fn summary_page(&self) -> Option<String> {
+        let is_summary = |open: &&OpenPage| open.page.kind == PageKind::Summary;
+        self.pages
+            .get(self.active)
+            .filter(is_summary)
+            .or_else(|| self.pages.iter().find(is_summary))
+            .map(|open| open.page.id.clone())
+    }
+
+    pub(super) fn meeting_view(&self) -> Option<&Entity<MeetingView>> {
+        self.meeting.as_ref().map(|(meeting, _)| meeting)
     }
 
     #[cfg(test)]
@@ -1080,7 +1100,13 @@ impl Render for NoteView {
                             .child(tr("Try again")),
                     )
                 })
-                .child(record::controls(&self.id, &self.overlays, window, cx)),
+                .child(record::controls(&self.id, &self.overlays, window, cx))
+                .child(
+                    icon_button("note-more", tr("More"), "MoreHorizontalIcon", window)
+                        .relative()
+                        .child(self.more_anchor.track())
+                        .on_click(cx.listener(|this, _, window, cx| this.open_more(window, cx))),
+                ),
         )
         .children(self.find.as_ref().map(|(bar, _)| {
             div()

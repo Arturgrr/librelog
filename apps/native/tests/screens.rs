@@ -196,6 +196,11 @@ fn main() {
         press(&mut cx, window, "ctrl-f");
         picture(&mut cx, "transcript-edit");
         press(&mut cx, window, "escape");
+        click(&mut cx, window, 1176., 24.);
+        picture(&mut cx, "note-more");
+        press(&mut cx, window, "up enter");
+        picture(&mut cx, "note-export");
+        press(&mut cx, window, "escape");
         click(&mut cx, window, 650., 24.);
         cx.update(|cx| {
             transcriber(cx).update(cx, |transcriber, cx| {

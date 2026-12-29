@@ -195,3 +195,6 @@ msgstr "The models that write summaries and clean up dictation."
 
 msgid "To stop a recording, press its shortcut again or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
 msgstr "To stop a recording, press its shortcut again or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
+
+msgid "export folder pdf markdown text org download"
+msgstr "export folder pdf markdown text org download"

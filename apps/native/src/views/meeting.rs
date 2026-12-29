@@ -32,7 +32,7 @@ use super::{
 };
 use crate::{
     audio::{Player, PlayerEvent, State},
-    i18n::{self, tr},
+    i18n::tr,
     recorder::{Recorder, recorder},
     store::{self, Part, Reach, Spoke, Store, Transcript, Turn},
     transcriber::transcriber,
@@ -159,6 +159,14 @@ impl MeetingView {
         );
         self.fresh = fresh;
         cx.notify();
+    }
+
+    pub fn has_recording(&self) -> bool {
+        self.player.is_some()
+    }
+
+    pub fn transcript(&self) -> Rc<Transcript> {
+        self.transcript.clone()
     }
 
     #[cfg(test)]
@@ -311,7 +319,7 @@ impl MeetingView {
         });
     }
 
-    fn transcribe(&self, cx: &mut Context<Self>) {
+    pub fn transcribe(&self, cx: &mut Context<Self>) {
         let note = self.note.clone();
         transcriber(cx).update(cx, |transcriber, cx| transcriber.start(note, None, cx));
     }
@@ -768,7 +776,7 @@ impl MeetingView {
                                 .border_color(colors.primary.opacity(0.3))
                         })
                         .children(speaker.map(|speaker| {
-                            let label = speaker_label(&speaker.label);
+                            let label = speaker.name();
                             div()
                                 .py_1()
                                 .flex()
@@ -989,7 +997,7 @@ pub(super) fn wave(
 /// A turn as it is copied.
 fn written(turn: &Turn) -> String {
     match &turn.speaker {
-        Some(speaker) => format!("{}: {}", speaker_label(&speaker.label), turn.text),
+        Some(speaker) => format!("{}: {}", speaker.name(), turn.text),
         None => turn.text.clone(),
     }
 }
@@ -1011,19 +1019,6 @@ fn round_check(on: bool, colors: Theme) -> impl IntoElement {
             view.bg(colors.primary)
                 .child(icon("CheckIcon", px(10.), colors.primary_foreground))
         })
-}
-
-/// The transcript calls the voices without a name in English.
-fn speaker_label(label: &str) -> SharedString {
-    if label == "You" {
-        return tr("You");
-    }
-    match label.strip_prefix("Speaker ") {
-        Some(number) if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) => {
-            i18n::fill(tr("Speaker {speakerNumber}"), "speakerNumber", number)
-        }
-        _ => label.to_owned().into(),
-    }
 }
 
 pub(super) fn clock(time: Duration) -> String {
@@ -1102,11 +1097,5 @@ mod tests {
         let color = Rgba::from(voice_color(10., true));
         let bytes = [color.r, color.g, color.b].map(|part| (part * 255.).round() as u8);
         assert_eq!(bytes, [242, 121, 143]);
-    }
-
-    #[test]
-    fn only_numbered_voices_are_translated() {
-        assert_eq!(speaker_label("Speaker 2"), "Speaker 2");
-        assert_eq!(speaker_label("Speaker Box"), "Speaker Box");
     }
 }

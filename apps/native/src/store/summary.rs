@@ -455,7 +455,7 @@ impl Memo {
     }
 }
 
-fn read_document(body: &str, format: &str) -> (Value, String) {
+pub(super) fn read_document(body: &str, format: &str) -> (Value, String) {
     if format == "markdown" {
         let document = anlg_tiptap::md_to_tiptap_json(body).unwrap_or_default();
         return (document, body.to_owned());

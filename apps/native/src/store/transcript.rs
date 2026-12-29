@@ -12,9 +12,11 @@ use anlg_transcript::{
     materialize_live_transcript, normalize_legacy_batch_channels, normalize_stored_transcript,
     parse_stored_speaker_hints, render_input_from_stored, render_transcript_segments,
 };
+use gpui::SharedString;
 use serde_json::Value;
 
 use super::{setting, transcript_edit::Part};
+use crate::i18n::{fill, tr};
 
 pub const HIDE_HESITATIONS: &str = "transcript_hide_fillers";
 pub const SHOW_DOUBTS: &str = "transcript_show_confidence";
@@ -160,6 +162,25 @@ impl Transcript {
         }
         voices.sort_by_key(|voice| std::cmp::Reverse(voice.words));
         voices
+    }
+}
+
+impl Speaker {
+    /// The transcript calls the voices without a name in English.
+    pub fn name(&self) -> SharedString {
+        speaker_label(&self.label)
+    }
+}
+
+pub fn speaker_label(label: &str) -> SharedString {
+    if label == "You" {
+        return tr("You");
+    }
+    match label.strip_prefix("Speaker ") {
+        Some(number) if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) => {
+            fill(tr("Speaker {speakerNumber}"), "speakerNumber", number)
+        }
+        _ => label.to_owned().into(),
     }
 }
 
@@ -887,5 +908,11 @@ mod tests {
             let revealed = load_transcript(db, note, true, "pt").await.unwrap();
             assert_eq!(revealed.turns.len(), 1);
         });
+    }
+
+    #[test]
+    fn only_numbered_voices_are_translated() {
+        assert_eq!(speaker_label("Speaker 2"), "Speaker 2");
+        assert_eq!(speaker_label("Speaker Box"), "Speaker Box");
     }
 }
