@@ -1,7 +1,7 @@
 //! The automations: the ones that come with the app, the ones that the person
 //! makes, and what the app writes about them from the meetings.
 
-mod kit;
+pub(super) mod kit;
 mod overview;
 mod starter;
 mod workflow;

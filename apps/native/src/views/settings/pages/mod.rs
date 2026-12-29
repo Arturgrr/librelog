@@ -6,6 +6,7 @@ pub mod dictation;
 pub mod dictionary;
 pub mod general;
 pub mod imports;
+pub mod integrations;
 pub mod known_voices;
 pub mod notes;
 pub mod notifications;
@@ -39,6 +40,7 @@ pub struct Kept {
     /// Why the last file could not be a skill.
     pub skill_problem: Option<gpui::SharedString>,
     pub servers: servers::Kept,
+    pub integrations: integrations::Kept,
     pub draft: Option<Draft>,
     pub storage: storage::Kept,
     /// The permissions are read while this is kept.

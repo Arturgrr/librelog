@@ -255,3 +255,24 @@ msgstr "Paste a dictation"
 
 msgid "The AI model did not answer in time."
 msgstr "The AI model did not answer in time."
+
+msgid "command line terminal cli install tool agent"
+msgstr "command line terminal cli install tool agent"
+
+msgid "mcp config claude desktop codex cursor agent bundle"
+msgstr "mcp config claude desktop codex cursor agent bundle"
+
+msgid "skill claude code codex cursor opencode install teach"
+msgstr "skill claude code codex cursor opencode install teach"
+
+msgid "agent permission access folders read write mcp"
+msgstr "agent permission access folders read write mcp"
+
+msgid "api openai endpoint token port server transcription developer"
+msgstr "api openai endpoint token port server transcription developer"
+
+msgid "webhook http url event meeting integration zapier n8n"
+msgstr "webhook http url event meeting integration zapier n8n"
+
+msgid "hook script shell command automation"
+msgstr "hook script shell command automation"

@@ -87,15 +87,15 @@ fn stored(store: &Store, key: &str) -> Option<Value> {
         .chosen(key)
 }
 
-struct Opened<'a> {
+pub(super) struct Opened<'a> {
     _folder: tempfile::TempDir,
-    store: Store,
-    view: Entity<SettingsView>,
+    pub store: Store,
+    pub view: Entity<SettingsView>,
     computer: FakeComputer,
-    cx: &'a mut VisualTestContext,
+    pub cx: &'a mut VisualTestContext,
 }
 
-fn opened(cx: &mut TestAppContext) -> Opened<'_> {
+pub(super) fn opened(cx: &mut TestAppContext) -> Opened<'_> {
     let (folder, store, shell, cx) = open(cx);
     let computer = FakeComputer::default();
     let fake = Arc::new(computer.clone());
@@ -114,13 +114,13 @@ fn opened(cx: &mut TestAppContext) -> Opened<'_> {
 }
 
 impl Opened<'_> {
-    fn go(&mut self, page: Page, row: Option<&str>) {
+    pub fn go(&mut self, page: Page, row: Option<&str>) {
         self.cx.update(|_, cx| open_settings(page, row, cx));
         self.cx.run_until_parked();
     }
 
     /// Opens the page of a row and waits for it to be on the screen.
-    fn go_to(&mut self, row: &str) {
+    pub fn go_to(&mut self, row: &str) {
         self.go(Page::General, Some(row));
         let view = self.view.clone();
         until(self.cx, row, |cx| {
@@ -133,7 +133,7 @@ impl Opened<'_> {
         self.cx.run_until_parked();
     }
 
-    fn click(&mut self, what: &str) {
+    pub fn click(&mut self, what: &str) {
         let bounds = self
             .cx
             .debug_bounds(Box::leak(what.to_owned().into_boxed_str()))
@@ -143,7 +143,7 @@ impl Opened<'_> {
         self.cx.run_until_parked();
     }
 
-    fn wait_for(&mut self, key: &str, value: Value) {
+    pub fn wait_for(&mut self, key: &str, value: Value) {
         let store = self.store.clone();
         until(self.cx, key, |_| {
             (stored(&store, key).as_ref() == Some(&value)).then_some(())
