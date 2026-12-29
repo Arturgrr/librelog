@@ -42,6 +42,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "Coffee01Icon",
     "CompassIcon",
     "CopyIcon",
+    "CpuIcon",
     "CreditCardIcon",
     "CrownIcon",
     "Cursor01Icon",
@@ -114,6 +115,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "PieChartIcon",
     "PinIcon",
     "PlayIcon",
+    "Plug01Icon",
     "PlusIcon",
     "Presentation01Icon",
     "Pulse01Icon",
@@ -125,6 +127,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "Settings02Icon",
     "ShieldCheckIcon",
     "ShoppingBag01Icon",
+    "ShuffleIcon",
     "SidebarLeftIcon",
     "SignpostIcon",
     "SparkleIcon",
@@ -143,6 +146,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "TextUnderlineIcon",
     "TrashIcon",
     "TrendingUpIcon",
+    "TriangleAlertIcon",
     "TrophyIcon",
     "Upload01Icon",
     "UserIcon",
@@ -155,12 +159,80 @@ const ICONS: &[(&str, &[u8])] = icons![
     "ZapIcon",
 ];
 
+macro_rules! marks {
+    ($($name:literal),* $(,)?) => {
+        &[$((
+            concat!("providers/", $name),
+            include_bytes!(concat!("../../assets/providers/", $name)).as_slice(),
+        )),*]
+    };
+}
+
+/// The marks of the providers of AI.
+const MARKS: &[(&str, &[u8])] = marks![
+    "alebex.svg",
+    "alibaba_cloud.svg",
+    "amazon_bedrock.svg",
+    "anthropic.svg",
+    "apple_speech.svg",
+    "aquavoice-dark.png",
+    "aquavoice-light.png",
+    "assemblyai.svg",
+    "aws_transcribe.svg",
+    "azure_ai.svg",
+    "azure_openai.svg",
+    "cartesia.svg",
+    "cerebras.svg",
+    "cloudflare_workers_ai.svg",
+    "cohere.svg",
+    "corti.svg",
+    "deepgram.svg",
+    "deepseek.svg",
+    "elevenlabs.svg",
+    "fireworks.svg",
+    "fishaudio.svg",
+    "gladia.svg",
+    "google_cloud.svg",
+    "google_generative_ai.svg",
+    "google_vertex_ai.svg",
+    "gradium.svg",
+    "groq.svg",
+    "inworld.png",
+    "lmstudio.svg",
+    "meta.svg",
+    "mistral.svg",
+    "modulate.png",
+    "moonshot.svg",
+    "nari.png",
+    "nvidia.svg",
+    "ollama.svg",
+    "openai.svg",
+    "openrouter.svg",
+    "pyannote-dark.png",
+    "pyannote-light.png",
+    "revai.svg",
+    "scaleway.svg",
+    "siliconflow.svg",
+    "smallestai.svg",
+    "soniox-dark.png",
+    "soniox-light.png",
+    "speechmatics.svg",
+    "together.svg",
+    "unsloth.png",
+    "venice.png",
+    "wisprflow.png",
+    "xai.svg",
+    "zai.svg",
+    "zoom_scribe.svg",
+];
+
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
         Ok(ICONS
             .iter()
+            .chain(MARKS)
             .find(|(name, _)| *name == path)
             .map(|(_, bytes)| Cow::Borrowed(*bytes)))
     }
@@ -168,6 +240,7 @@ impl AssetSource for Assets {
     fn list(&self, path: &str) -> anyhow::Result<Vec<SharedString>> {
         Ok(ICONS
             .iter()
+            .chain(MARKS)
             .filter(|(name, _)| name.starts_with(path))
             .map(|(name, _)| (*name).into())
             .collect())

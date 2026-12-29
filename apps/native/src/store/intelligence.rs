@@ -220,6 +220,38 @@ pub async fn has_text_model(db: &Db) -> anyhow::Result<bool> {
         && chosen("current_llm_model"))
 }
 
+/// Where the provider answers, unless it is at an address of the person's.
+pub fn text_address(provider: &str) -> Option<&'static str> {
+    let own = ADDRESSES.iter().find(|(name, _)| *name == provider);
+    own.map(|(_, address)| *address)
+}
+
+pub fn text_takes_no_key(provider: &str) -> bool {
+    KEYLESS.contains(&provider)
+}
+
+/// Whether the provider is a program of the person's own computer.
+pub fn is_local_server(provider: &str) -> bool {
+    LOCAL.contains(&provider)
+}
+
+/// Says hi to a model, to know that it answers. Slow: it reads its key.
+pub fn greeting(
+    settings: &Settings,
+    keys: &Keys,
+    choice: &(String, String),
+) -> Result<impl Future<Output = Result<String, anlg_llm_client::Error>> + use<>, ModelError> {
+    let model = reach(settings, keys, choice, None)?;
+    let http = client(settings, std::iter::once(&model))?;
+    let request = anlg_llm_client::Request {
+        system: "If user says hi, respond with hello, without any other text.".into(),
+        prompt: "Hi".into(),
+        max_tokens: model.answer_limit(),
+        ..Default::default()
+    };
+    Ok(async move { anlg_llm_client::answer(&http, &model.model, request).await })
+}
+
 fn reach(
     settings: &Settings,
     keys: &Keys,
@@ -232,19 +264,17 @@ fn reach(
     if provider == BUILT_IN {
         return built_in(settings, model, effort);
     }
-    let own = ADDRESSES.iter().find(|(name, _)| name == provider);
+    let own = text_address(provider);
     if ELSEWHERE.contains(&&**provider) || (own.is_none() && !ADDRESSED.contains(&&**provider)) {
         return Err(ModelError::NotHere(model.clone()));
     }
-    let saved = settings
-        .row(&format!("ai_provider:llm:{provider}"))
-        .or_else(|| settings.old_file()?.get("ai")?.get("llm")?.get(provider));
+    let saved = settings.provider("llm", provider);
     let field = |name: &str| {
         let value = saved.and_then(|saved| saved.get(name)?.as_str());
         value.map(str::trim).filter(|value| !value.is_empty())
     };
     let address = field("base_url")
-        .or(own.map(|(_, address)| *address))
+        .or(own)
         .ok_or(ModelError::NotSetUp)?
         .to_owned();
     let keyless = KEYLESS.contains(&&**provider);
@@ -389,11 +419,18 @@ impl Limits {
     }
 }
 
-/// Reaches the providers through the proxy of the settings, and what is on this
-/// computer without any.
 fn client<'a>(
     settings: &Settings,
     models: impl Iterator<Item = &'a TextModel>,
+) -> anyhow::Result<reqwest::Client> {
+    http_client(settings, models.map(|it| &*it.model.address))
+}
+
+/// Reaches the providers through the proxy of the settings, and what is on this
+/// computer without any.
+pub fn http_client<'a>(
+    settings: &Settings,
+    mut addresses: impl Iterator<Item = &'a str>,
 ) -> anyhow::Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(30))
@@ -402,7 +439,7 @@ fn client<'a>(
         settings.text("network_proxy"),
         settings.text("network_proxy_url"),
     );
-    if mode == "direct" || models.into_iter().all(|it| is_loopback(&it.model.address)) {
+    if mode == "direct" || addresses.all(is_loopback) {
         builder = builder.no_proxy();
     } else if mode == "custom" && !proxy.is_empty() {
         let here = reqwest::NoProxy::from_string("localhost,127.0.0.1,::1");

@@ -1,4 +1,6 @@
-pub use anlg_gguf_model::{DevicePreference as SttDevicePreference, SttDevice, SttDeviceKind};
+pub use anlg_gguf_model::{
+    DevicePreference as SttDevicePreference, SttDevice, SttDeviceKind, TimestampGranularity,
+};
 pub use anlg_local_model::{
     APPLE_SPEECH_DEFAULT_LOCALE, AppleSpeechModel, GgufModel, LocalModel, SoniqoModel, WhisperModel,
 };

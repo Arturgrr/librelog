@@ -162,3 +162,18 @@ msgstr "Não foi possível escrever o texto. Ele está no histórico de ditados.
 
 msgid "Release the shortcut's keys for the text to be typed. It is in the history of your dictations."
 msgstr "Solte as teclas do atalho para o texto ser escrito. Ele está no histórico de ditados."
+
+msgid "- Ensure Ollama is **running** (`ollama serve`)\n- Download a model with `ollama pull qwen3:4b`"
+msgstr "- Confira se o Ollama está **aberto** (`ollama serve`)\n- Baixe um modelo com `ollama pull qwen3:4b`"
+
+msgid "- Runs a model on this computer with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.\n- Download a model below. It loads with the first summary, which can take a minute, and unloads after 5 idle minutes.\n- Very long meetings are read in parts, or need more memory."
+msgstr "- Roda um modelo neste computador com o llama.cpp. Não precisa do Ollama nem do LM Studio, e nada sai do seu computador.\n- Baixe um modelo abaixo. Ele carrega no primeiro resumo, o que pode levar um minuto, e sai da memória depois de 5 minutos parado.\n- Reuniões muito longas são lidas em partes ou precisam de mais memória."
+
+msgid "Download an open speech model and run it with transcribe.cpp on this computer, so audio never leaves it. It transcribes after the recording. Models download from Hugging Face only when you ask, under the license shown with each."
+msgstr "Baixe um modelo de fala aberto e rode com o transcribe.cpp neste computador, para o áudio nunca sair dele. Ele transcreve depois da gravação. Os modelos só são baixados do Hugging Face quando você pede, sob a licença mostrada em cada um."
+
+msgid "From the Librelog you already use"
+msgstr "Do Librelog que você já usa"
+
+msgid "The models that write summaries and clean up dictation."
+msgstr "Os modelos que escrevem resumos e limpam o ditado."

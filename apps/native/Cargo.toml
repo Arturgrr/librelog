@@ -71,6 +71,7 @@ markup5ever_rcdom = "=0.38.0"
 mime_guess = "2"
 owhisper-interface = { path = "../../crates/owhisper-interface" }
 ractor = { version = "0.15", features = ["async-trait"] }
+regex = "1"
 reqwest = "0.13"
 rodio = "0.22"
 serde = { version = "1", features = ["derive"] }

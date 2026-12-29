@@ -5343,6 +5343,7 @@ dependencies = [
  "ractor",
  "raw-window-handle",
  "recording-environment",
+ "regex",
  "reqwest",
  "rodio",
  "secure-store",

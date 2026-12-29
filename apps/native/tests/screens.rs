@@ -40,6 +40,9 @@ use librelog_native::{
     },
 };
 
+#[path = "screens/ai.rs"]
+mod ai;
+
 /// How far down the list the locked note is.
 const LOCKED: f32 = 440.;
 /// The note with a picture and files.
@@ -110,6 +113,7 @@ fn main() {
     cx.allow_parking();
     cx.update(|cx| {
         launch::prepare(store, cx).unwrap();
+        ai::install(cx);
         cx.set_global(Locks::new(Some(Rc::new(|_, _| {}))));
         let keys: Keys = Arc::new(|_| Ok(None));
         recorder::install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
@@ -304,6 +308,7 @@ fn main() {
         capture_editor(&mut cx, appearance, out);
         #[cfg(target_os = "linux")]
         annotation(&mut cx, appearance, out);
+        ai::pages(&mut cx, appearance, out);
     }
 }
 

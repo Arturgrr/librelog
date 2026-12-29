@@ -511,6 +511,15 @@ impl Models {
         cx.notify();
     }
 
+    /// Uses again the GPUs that were set aside after a failure.
+    pub fn try_gpus_again(&mut self, cx: &mut Context<Self>) {
+        if let (Some(computer), Some(runtime)) = (&self.computer, &self.runtime) {
+            computer.forgive_devices();
+            runtime.spawn(computer.restart_speech());
+        }
+        self.reload(cx);
+    }
+
     fn not_wanted(&mut self, model: &Model) {
         match model {
             Model::Speech(model) => {

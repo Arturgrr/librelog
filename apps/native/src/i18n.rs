@@ -1,6 +1,9 @@
-use std::sync::{
-    Mutex, PoisonError,
-    atomic::{AtomicUsize, Ordering},
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use chrono::Locale;
@@ -93,6 +96,28 @@ pub fn starts_on_sunday() -> bool {
                 | "ZA"
         )
     )
+}
+
+/// The languages that people speak in, by the code that models know them by,
+/// named in the language of the interface.
+static LANGUAGES: LazyLock<HashMap<String, BTreeMap<String, String>>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../assets/languages.json")).expect("the names of languages")
+});
+
+/// `code` in the words of the interface, or itself when it is not a known one.
+pub fn language_name(code: &str) -> SharedString {
+    LANGUAGES
+        .get(language())
+        .and_then(|names| names.get(language_code(code)))
+        .map_or(code, String::as_str)
+        .to_owned()
+        .into()
+}
+
+/// `pt` for `pt-BR`.
+pub fn language_code(tag: &str) -> &str {
+    let base = tag.split(['-', '_', '.']).next().unwrap_or(tag);
+    if base == "fil" { "tl" } else { base }
 }
 
 pub fn language() -> &'static str {

@@ -8,6 +8,7 @@ pub mod launch;
 pub mod library;
 pub mod lock;
 pub mod models;
+pub mod providers;
 pub mod recorder;
 pub mod store;
 pub mod summarizer;

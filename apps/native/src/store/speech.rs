@@ -7,7 +7,9 @@ use anlg_dictation_core::{
 use anlg_language::Language;
 use anlg_listener_core::{TranscriptionMode, actors::resolve_transcription_mode};
 use anlg_local_stt_engine::LocalModel;
-use anlg_transcription_core::listener2::{BatchProvider, is_supported_languages_batch};
+use anlg_transcription_core::listener2::{
+    BatchProvider, is_supported_languages_batch, is_supported_languages_live,
+};
 use anyhow::Context as _;
 use owhisper_interface::KeywordBoost;
 use serde_json::Value;
@@ -672,22 +674,66 @@ pub(super) fn read_key(keys: &Keys, name: &str, optional: bool) -> anyhow::Resul
     }
 }
 
+/// Where the provider answers, unless it is at an address of the person's.
+pub fn speech_address(provider: &str) -> Option<&'static str> {
+    let own = ADDRESSES.iter().find(|(name, _)| *name == provider);
+    own.map(|(_, address)| *address)
+}
+
+pub fn speech_takes_no_key(provider: &str) -> bool {
+    KEYLESS.contains(&provider)
+}
+
+/// Whether this app can transcribe with a provider that is not this computer.
+pub fn reaches_speech(provider: &str) -> bool {
+    kind_of(provider).is_some()
+}
+
+/// Which of the languages of the settings a model can't transcribe, live or a
+/// whole recording. None at all when it knows each but not all of them at once,
+/// and nothing when it is fine.
+pub fn unknown_languages(
+    settings: &Settings,
+    provider: &str,
+    model: &str,
+    live: bool,
+) -> Option<Vec<String>> {
+    let name = match provider {
+        "custom" | "cloudflare_workers_ai" => "deepgram",
+        "litellm" => "openai_compatible",
+        "apple_speech" => "apple-speech",
+        provider => provider,
+    };
+    let check = if live {
+        is_supported_languages_live
+    } else {
+        is_supported_languages_batch
+    };
+    let model = (!model.is_empty()).then_some(model);
+    let knows = |languages: &[Language]| check(name, model, languages).unwrap_or(true);
+    let languages = languages(settings);
+    if knows(&languages) {
+        return None;
+    }
+    let unknown = languages
+        .iter()
+        .filter(|language| !knows(std::slice::from_ref(language)));
+    Some(unknown.map(|language| language.bcp47_code()).collect())
+}
+
 /// The address and the key of a provider.
 fn reach(
     settings: &Settings,
     keys: &Keys,
     provider: &str,
 ) -> Result<(String, String), SpeechError> {
-    let saved = settings
-        .row(&format!("ai_provider:stt:{provider}"))
-        .or_else(|| settings.old_file()?.get("ai")?.get("stt")?.get(provider));
+    let saved = settings.provider("stt", provider);
     let field = |name: &str| {
         let value = saved.and_then(|saved| saved.get(name)?.as_str());
         value.map(str::trim).filter(|value| !value.is_empty())
     };
-    let own = ADDRESSES.iter().find(|(name, _)| *name == provider);
     let address = field("base_url")
-        .or(own.map(|(_, address)| *address))
+        .or(speech_address(provider))
         .ok_or(SpeechError::NotSetUp)?;
     let keyless = KEYLESS.contains(&provider);
     let key = match read_key(keys, &format!("stt:{provider}"), keyless)? {

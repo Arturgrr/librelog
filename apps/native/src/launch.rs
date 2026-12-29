@@ -19,7 +19,7 @@ use crate::{
     i18n,
     i18n::tr,
     lock::Locks,
-    models, recorder, store,
+    models, providers, recorder, store,
     store::Store,
     summarizer, transcriber,
     ui::{
@@ -99,6 +99,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     transcriber::install(keys.clone(), cx)?;
     summarizer::install(keys.clone(), cx)?;
     models::follow_meetings(keys, cx);
+    providers::install(Arc::new(providers::Keychain), cx);
     Ok(())
 }
 
