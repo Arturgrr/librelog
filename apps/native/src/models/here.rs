@@ -1,5 +1,6 @@
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
+use anlg_dictation_engine::wake::Recognize;
 use anlg_file::ProxyMode;
 use anlg_local_llm::{Endpoint, LlmError, LlmModel, LlmModelEntry, RuntimeStatus, ServerState};
 use anlg_local_stt_engine::{
@@ -103,6 +104,13 @@ pub trait Computer: Send + Sync + 'static {
     /// Loads a model that is served and keeps it, for a while at most.
     fn hold(&self, speech: LocalSpeech, time: Duration) -> BoxFuture<'static, Option<String>>;
     fn let_go(&self, hold: String);
+    /// Loads a small model apart from the others, to hear phrases as they come.
+    /// Nothing when it is not downloaded.
+    fn listener(
+        &self,
+        model: String,
+        languages: Vec<String>,
+    ) -> BoxFuture<'static, Result<Option<Recognize>, String>>;
     /// Stops the speech models that nothing uses, which start again with the
     /// settings as they are then.
     fn restart_speech(&self) -> BoxFuture<'static, ()>;
@@ -140,6 +148,17 @@ impl Here {
         match &self.computer {
             Some(computer) => computer.serve_speech(whose, speech.clone()).await,
             None => Err("no models run here".into()),
+        }
+    }
+
+    pub async fn listener(
+        &self,
+        model: &str,
+        languages: Vec<String>,
+    ) -> Result<Option<Recognize>, String> {
+        match &self.computer {
+            Some(computer) => computer.listener(model.to_owned(), languages).await,
+            None => Ok(None),
         }
     }
 

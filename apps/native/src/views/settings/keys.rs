@@ -182,6 +182,31 @@ pub const SHORTCUTS: &[Shortcut] = &[
         },
     },
     Shortcut {
+        key: "dictation_scratchpad_shortcut",
+        id: "scratchpad-shortcut",
+        group: Group::Dictation,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            tr(
+                "Opens a small notes window that stays in front of other apps, and puts it away when pressed again.",
+            )
+        },
+    },
+    #[cfg(not(windows))]
+    Shortcut {
+        key: "dictation_typed_text_shortcut",
+        id: "typed-text-shortcut",
+        group: Group::Dictation,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            tr(
+                "Select text in any app and press it: your AI model cleans it up as it would a dictation.",
+            )
+        },
+    },
+    Shortcut {
         key: "capture_shortcut_area",
         id: "capture-area-shortcut",
         group: Group::Captures,

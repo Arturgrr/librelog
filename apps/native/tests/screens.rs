@@ -426,6 +426,8 @@ fn settings(
                     ("dictation_voice_edit", true.into()),
                     ("dictation_assistant_name", "Ana".into()),
                     ("dictation_cleanup", true.into()),
+                    ("dictation_live_preview", true.into()),
+                    ("dictation_wake_word", true.into()),
                 ],
                 cx,
             );
@@ -441,6 +443,8 @@ fn settings(
         ("notes-files", Page::Notes, Some("watched-folder")),
         ("notes-recording", Page::Notes, Some("microphone-priority")),
         ("dictation", Page::Dictation, None),
+        ("dictation-live", Page::Dictation, Some("live-typing")),
+        ("dictation-wake", Page::Dictation, Some("wake-word")),
         ("dictation-voice", Page::Dictation, Some("stop-on-silence")),
         (
             "dictation-sound",
@@ -530,7 +534,7 @@ fn dictations(
     click(cx, window, 340., 217.);
     cx.update(|cx| {
         transcriber(cx).update(cx, |transcriber, cx| {
-            transcriber.transcribe_dictation(FAILED.into(), cx);
+            transcriber.transcribe_dictation(FAILED.into(), Default::default(), cx);
         });
     });
     picture(cx, "dictation-working");

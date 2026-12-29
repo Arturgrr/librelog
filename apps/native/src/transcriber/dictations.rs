@@ -2,7 +2,7 @@ use anlg_annotate_runtime::{Transcript, Word};
 use anlg_dictation_core::credits::drop_ghost_text;
 
 use super::*;
-use crate::store::NewText;
+use crate::store::{NewText, SpeechChoice};
 
 /// How transcribing a dictation again goes.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,7 +32,12 @@ impl Transcriber {
     }
 
     /// Transcribes the kept recording of a dictation, which gets the new text.
-    pub fn transcribe_dictation(&mut self, id: String, cx: &mut Context<Self>) {
+    pub fn transcribe_dictation(
+        &mut self,
+        id: String,
+        choice: SpeechChoice,
+        cx: &mut Context<Self>,
+    ) {
         self.stop_dictation(&id, cx);
         let stopped = Arc::new(AtomicBool::new(false));
         let (steps, mut taken) = mpsc::unbounded();
@@ -45,8 +50,9 @@ impl Transcriber {
         let here = models::here(cx);
         let work = {
             let id = id.clone();
-            self.runtime
-                .spawn(async move { transcribe(&db, folder, keys, &here, &link, &id).await })
+            self.runtime.spawn(async move {
+                transcribe(&db, folder, keys, choice, &here, &link, &id).await
+            })
         };
         let of = id.clone();
         let work = cx.spawn(async move |this, cx| {
@@ -190,6 +196,7 @@ async fn transcribe(
     db: &Db,
     folder: PathBuf,
     keys: Keys,
+    choice: SpeechChoice,
     here: &Here,
     link: &Arc<Link>,
     id: &str,
@@ -199,7 +206,7 @@ async fn transcribe(
         .and_then(|entry| entry.audio)
         .ok_or(Failure::Stopped)?;
     let path = store::dictation_audio(&folder, &audio)?;
-    let speech = store::load_dictation_speech(db, &keys)
+    let speech = store::load_dictation_speech(db, &keys, choice)
         .await
         .map_err(Failure::Setup)?;
     let recording = path.to_string_lossy();

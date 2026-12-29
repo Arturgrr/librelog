@@ -5,6 +5,7 @@ mod answer;
 mod draft;
 mod offer;
 mod picker;
+mod scratchpad;
 
 use std::sync::Arc;
 
@@ -35,6 +36,7 @@ struct Open {
     answer: Option<AnyWindowHandle>,
     draft: Option<AnyWindowHandle>,
     offer: Option<AnyWindowHandle>,
+    scratchpad: Option<AnyWindowHandle>,
 }
 
 impl Global for Open {}
@@ -49,6 +51,7 @@ pub(super) fn all(cx: &mut App) -> Vec<(&'static str, AnyWindowHandle)> {
         ("answer", &mut open.answer),
         ("draft", &mut open.draft),
         ("offer", &mut open.offer),
+        ("scratchpad", &mut open.scratchpad),
     ]
     .into_iter()
     .filter_map(|(name, window)| Some((name, window.take()?)))
@@ -185,12 +188,60 @@ pub(super) fn close_draft(cx: &mut App) {
     close(|open| &mut open.draft, cx);
 }
 
+/// Brings the scratchpad over the app in front, or puts it away when it is there.
+pub(super) fn toggle_scratchpad(cx: &mut App) {
+    let shown = cx.default_global::<Open>().scratchpad;
+    let in_front = shown.and_then(|window| {
+        window
+            .update(cx, |_, window, _| {
+                let in_front = window.is_window_active();
+                if !in_front {
+                    window.activate_window();
+                }
+                in_front
+            })
+            .ok()
+    });
+    match in_front {
+        Some(true) => close(|open| &mut open.scratchpad, cx),
+        Some(false) => {}
+        None => {
+            let look = Look {
+                title: tr("Scratchpad"),
+                size: size(px(420.), px(360.)),
+                resizable: true,
+                aside: false,
+            };
+            open(
+                |open| &mut open.scratchpad,
+                look,
+                scratchpad::Scratchpad::new,
+                cx,
+            );
+        }
+    }
+}
+
+/// Tells something in a corner, for a moment.
+pub(super) fn tell(title: SharedString, about: SharedString, cx: &mut Context<Dictation>) {
+    aside(title, Some(about), None, cx);
+}
+
 /// Asks in a corner whether to do something.
 pub(super) fn offer(
     title: SharedString,
     about: Option<SharedString>,
     button: SharedString,
     deed: Deed,
+    cx: &mut Context<Dictation>,
+) {
+    aside(title, about, Some((button, deed)), cx);
+}
+
+fn aside(
+    title: SharedString,
+    about: Option<SharedString>,
+    asks: Option<(SharedString, Deed)>,
     cx: &mut Context<Dictation>,
 ) {
     let dictation = cx.entity();
@@ -205,7 +256,7 @@ pub(super) fn offer(
         open(
             |open| &mut open.offer,
             look,
-            move |_, cx| offer::Offer::new(dictation, title, about, button, deed, cx),
+            move |_, cx| offer::Offer::new(dictation, title, about, asks, cx),
             cx,
         );
     });

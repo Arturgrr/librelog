@@ -800,6 +800,7 @@ impl Writer<'_> {
             max_tokens: limit,
             temperature: self.model.temperature,
             top_p: self.model.top_p,
+            audio: None,
         };
         let mut events = pin!(anlg_llm_client::ask(
             &self.writers.http,

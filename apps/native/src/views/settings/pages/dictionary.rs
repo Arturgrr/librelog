@@ -6,6 +6,7 @@ use super::super::{
     form::{FieldLook, Form, chosen, set, set_all},
 };
 use crate::{
+    dictation::{dictation, is_installed},
     i18n::{fill, tr, tr_in},
     store::{Settings, Store, settle_suggestion, suggested_terms},
     ui::{
@@ -20,6 +21,7 @@ const LONGEST_TERM: usize = 64;
 const MOST_TERMS: usize = 500;
 const MOST_SPELLINGS: usize = 16;
 const MOST_REPLACEMENTS: usize = 100;
+const MOST_TAUGHT_WORDS: usize = 6;
 const LONGEST_PHRASE: usize = 100;
 const LONGEST_TEXT: usize = 2_000;
 
@@ -255,6 +257,42 @@ fn save_term(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
         store_terms(&list, cx);
     }
     stop_editing(view, cx);
+}
+
+/// What the speech model writes for a term, to keep as misheard: not the term
+/// itself, nor a whole sentence.
+fn taught_spelling(term: &str, heard: &str) -> Option<String> {
+    let spelling = heard.trim_matches(|letter: char| !letter.is_alphanumeric());
+    let short = spelling.split_whitespace().count() <= MOST_TAUGHT_WORDS
+        && spelling.chars().count() <= LONGEST_TERM;
+    (!spelling.is_empty() && !same(spelling, term.trim()) && short).then(|| spelling.to_owned())
+}
+
+/// Keeps what was heard when a term was said as a misheard spelling of it. Says
+/// how that went.
+pub fn learn_spelling(term: &str, heard: &str, cx: &mut App) -> Result<SharedString, SharedString> {
+    let mut list = terms(&chosen(cx));
+    let of_term = |text| fill(text, "0", term);
+    let Some(entry) = list.iter_mut().find(|entry| entry.term == term) else {
+        return Err(tr("Could not save the changes. Try again."));
+    };
+    let Some(spelling) = taught_spelling(term, heard) else {
+        return Ok(of_term(tr(
+            "Your speech model already writes {0} correctly",
+        )));
+    };
+    let both = |text| fill(fill(text, "spelling", &spelling), "0", term);
+    if entry.misheard.iter().any(|known| same(known, &spelling)) {
+        return Ok(both(tr("{spelling} is already a misheard spelling of {0}")));
+    }
+    let known = entry.misheard.clone();
+    let next = clean(term, known.iter().cloned().chain([spelling.clone()]));
+    if next.len() == known.len() {
+        return Err(of_term(tr("{0} can't hold another misheard spelling")));
+    }
+    entry.misheard = next;
+    store_terms(&list, cx);
+    Ok(both(tr("{spelling} will now be written as {0}")))
 }
 
 fn settle(term: String, cx: &App) {
@@ -539,6 +577,31 @@ fn term_row(form: &mut Form, entry: &Term) -> AnyElement {
             store_terms(&list, cx);
         },
     );
+    let teaching = is_installed(form.cx)
+        && dictation(form.cx).read(form.cx).teaching().as_ref() == Some(&term);
+    let taught = term.clone();
+    let teach = is_installed(form.cx).then(|| {
+        icon_button(
+            SharedString::from(format!("teach-{term}")),
+            fill(tr("Teach pronunciation: {term}"), "term", &term),
+            "Mic01Icon",
+            form.window,
+        )
+        .when(teaching, |view| view.bg(theme(form.window).layer_2))
+        .on_click(form.cx.listener(move |_, _, _, cx| {
+            let term = (!teaching).then(|| taught.clone());
+            dictation(cx).update(cx, |dictation, cx| dictation.teach(term, cx));
+            cx.notify();
+        }))
+    });
+    let now = teaching.then(|| {
+        div()
+            .id("teaching")
+            .flex_none()
+            .a11y_status(tr("Dictate the term now"), false)
+            .text_size(TEXT_XS)
+            .child(tr("Dictate the term now"))
+    });
     line(form)
         .child(turn)
         .child(
@@ -557,6 +620,8 @@ fn term_row(form: &mut Form, entry: &Term) -> AnyElement {
                 .text_color(theme(form.window).text_muted)
                 .child(entry.misheard.join(", ")),
         )
+        .children(now)
+        .children(teach)
         .child(edit)
         .child(remove)
         .into_any_element()
@@ -835,6 +900,15 @@ mod tests {
         assert!(term_problem(&list, "one, two", "three", None).is_some());
         assert!(term_problem(&list, &"a".repeat(65), "", None).is_some());
         assert!(term_problem(&list, "one", "three", None).is_none());
+    }
+
+    #[test]
+    fn what_is_heard_for_a_term_is_a_misheard_spelling() {
+        let heard = |heard| taught_spelling("Kubernetes", heard);
+        assert_eq!(heard("Cooper netties.").as_deref(), Some("Cooper netties"));
+        assert_eq!(heard("kubernetes!"), None);
+        assert_eq!(heard("well I would say that it is this"), None);
+        assert_eq!(heard("..."), None);
     }
 
     #[test]

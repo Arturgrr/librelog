@@ -5,7 +5,7 @@ use anlg_dictation_core::{
 };
 use anlg_dictation_engine::{
     insertion::{
-        DictationInsertion, InsertMode,
+        DictationInsertion, InsertMode, LiveTypingEnd,
         field::{DictationField, FieldRequest},
     },
     return_to_app::ReturnTarget,
@@ -29,6 +29,8 @@ pub struct Computer {
     pub typed: Vec<Insertion>,
     pub sounds: Vec<DictationCue>,
     pub undone: Vec<String>,
+    /// What was typed while it was said.
+    pub live: Vec<String>,
     pub ran: Vec<VoiceCommand>,
     pub sends_cancelled: usize,
     pub held: Vec<Hold>,
@@ -139,6 +141,28 @@ impl Desktop for FakeDesktop {
             it.undone.push(typed);
             Ok(())
         })
+    }
+
+    fn type_live(&self, _: String, sure: String, unsure: String) -> BoxFuture<'static, bool> {
+        self.now(|it| {
+            it.live.push(sure + &unsure);
+            true
+        })
+    }
+
+    fn finish_live(&self, _: String, text: Option<String>) -> BoxFuture<'static, LiveTypingEnd> {
+        self.now(|it| {
+            let placed = !it.live.is_empty() && text.is_some();
+            it.live.extend(text.clone());
+            LiveTypingEnd {
+                placed,
+                rest: text.filter(|_| !placed),
+            }
+        })
+    }
+
+    fn locked(&self) -> BoxFuture<'static, bool> {
+        self.now(|_| false)
     }
 
     fn run(&self, command: VoiceCommand) -> BoxFuture<'static, Result<(), String>> {

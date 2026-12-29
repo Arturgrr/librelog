@@ -9,11 +9,12 @@ use anlg_dictation_core::{
 };
 use anlg_dictation_engine::{
     insertion::{
-        self, DictationInsertion, InsertMode, SendAfterInsert,
+        self, DictationInsertion, InsertMode, LiveTypingEnd, SendAfterInsert,
         field::{DictationField, FieldRequest},
     },
     modes,
     return_to_app::{self, ReturnTarget},
+    screen_lock,
     target_app::{self, TargetApp},
     voice_command,
 };
@@ -59,7 +60,14 @@ pub trait Desktop: Send + Sync {
         typed: String,
         exclusions: Option<ContextExclusions>,
     ) -> BoxFuture<'static, Result<(), String>>;
+    /// Shows the words of a dictation in the field while it is said. Says whether it
+    /// can go on.
+    fn type_live(&self, token: String, sure: String, unsure: String) -> BoxFuture<'static, bool>;
+    /// Puts the text in the place of those words, or takes them away.
+    fn finish_live(&self, token: String, text: Option<String>)
+    -> BoxFuture<'static, LiveTypingEnd>;
     fn run(&self, command: VoiceCommand) -> BoxFuture<'static, Result<(), String>>;
+    fn locked(&self) -> BoxFuture<'static, bool>;
     /// Keeps the key that sends from being pressed.
     fn cancel_send(&self);
     fn copied_text(&self) -> BoxFuture<'static, Option<String>>;
@@ -160,8 +168,36 @@ impl Desktop for ThisComputer {
         insertion::undo(typed, exclusions).boxed()
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn type_live(&self, token: String, sure: String, unsure: String) -> BoxFuture<'static, bool> {
+        async move { insertion::type_live(&token, &sure, &unsure).await }.boxed()
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn type_live(&self, _: String, _: String, _: String) -> BoxFuture<'static, bool> {
+        std::future::ready(false).boxed()
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn finish_live(
+        &self,
+        token: String,
+        text: Option<String>,
+    ) -> BoxFuture<'static, LiveTypingEnd> {
+        async move { insertion::finish_live_typing(&token, text).await }.boxed()
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn finish_live(&self, _: String, text: Option<String>) -> BoxFuture<'static, LiveTypingEnd> {
+        std::future::ready(LiveTypingEnd::untouched(text)).boxed()
+    }
+
     fn run(&self, command: VoiceCommand) -> BoxFuture<'static, Result<(), String>> {
         voice_command::run(command).boxed()
+    }
+
+    fn locked(&self) -> BoxFuture<'static, bool> {
+        screen_lock::locked().boxed()
     }
 
     fn cancel_send(&self) {

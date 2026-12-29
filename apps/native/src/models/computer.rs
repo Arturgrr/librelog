@@ -8,6 +8,7 @@ use std::{
 };
 
 use anlg_db_core::Db;
+use anlg_dictation_engine::wake::Recognize;
 use anlg_file::ProxyMode;
 use anlg_local_llm::{Endpoint, LlmError, LlmModel, LocalLlm, ServerState};
 use anlg_local_stt_engine::{CustomSttModelInfo, FoundSttModel, LocalModel, LocalStt};
@@ -305,6 +306,22 @@ impl Computer for ThisComputer {
     ) -> BoxFuture<'static, Result<Served, String>> {
         let this = self.clone();
         let work = self.run(async move { this.serve(whose, speech).await });
+        Box::pin(async move { work.await? })
+    }
+
+    fn listener(
+        &self,
+        model: String,
+        languages: Vec<String>,
+    ) -> BoxFuture<'static, Result<Option<Recognize>, String>> {
+        let this = self.clone();
+        let work = self.run(async move {
+            match this.speech.load_listener(&model, languages).await {
+                Ok(recognize) => Ok(Some(Box::new(recognize) as Recognize)),
+                Err(anlg_local_stt_engine::Error::ModelNotDownloaded) => Ok(None),
+                Err(error) => Err(error.to_string()),
+            }
+        });
         Box::pin(async move { work.await? })
     }
 

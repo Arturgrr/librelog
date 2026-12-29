@@ -39,6 +39,8 @@ pub enum Source {
     Kept,
     /// A file that is chosen next.
     File,
+    /// The recording of a dictation, whose id stands in place of the note's.
+    Dictation,
 }
 
 /// Asks the model and the language of one transcription.
@@ -189,6 +191,9 @@ impl TranscribeOptions {
                 };
                 transcriber(cx).update(cx, |transcriber, cx| transcriber.hear(note, hearing, cx));
             }
+            Source::Dictation => transcriber(cx).update(cx, |transcriber, cx| {
+                transcriber.transcribe_dictation(note, choice, cx);
+            }),
             Source::File => {
                 let picked = cx.prompt_for_paths(one_file(tr("Upload Audio")));
                 cx.spawn(async move |_, cx| {
@@ -314,6 +319,13 @@ impl Render for TranscribeOptions {
                     "Transcribe this recording again, with another model or language if you like. Your settings stay as they are.",
                 ),
                 tr("Re-transcribe"),
+            ),
+            Source::Dictation => (
+                tr("Transcribe again"),
+                tr(
+                    "Transcribe this recording again, with another model or language if you like. Your settings stay as they are.",
+                ),
+                tr("Transcribe again"),
             ),
             Source::File => (
                 tr("Upload audio"),

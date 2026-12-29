@@ -22,6 +22,7 @@ use gpui::{
 pub use self::{
     computer::{Computer, Desktop, Found, ThisComputer},
     index::settings_link,
+    pages::dictionary::learn_spelling,
 };
 use self::{
     form::{Field, Form},
@@ -32,6 +33,7 @@ use super::{
     overlays::{Anchor, Overlays},
 };
 use crate::{
+    dictation::{dictation, is_installed},
     i18n::tr,
     preferences::preferences,
     ui::{
@@ -253,7 +255,7 @@ impl SettingsView {
                 .text_size(TEXT)
                 .label(tr("Search settings..."))
         });
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.observe(&preferences(cx), |_, _, cx| cx.notify()),
             cx.subscribe(&query, |_, _, event, cx| {
                 if matches!(event, InputEvent::Changed) {
@@ -266,6 +268,9 @@ impl SettingsView {
                 }
             }),
         ];
+        if is_installed(cx) {
+            subscriptions.push(cx.observe(&dictation(cx), |_, _, cx| cx.notify()));
+        }
         Self {
             overlays,
             query,

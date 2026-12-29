@@ -20,7 +20,7 @@ use super::{
     overlays::{Action, Overlays},
     palette::{Offer, Offers, Palette},
     record,
-    settings::{AskedPlace, Place, SettingsEvent, SettingsView},
+    settings::{AskedPlace, Place, SettingsEvent, SettingsView, learn_spelling},
     summary,
     tasks::{TasksEvent, TasksPage, due_count},
     templates::TemplatesView,
@@ -252,6 +252,10 @@ impl Shell {
                 this.overlays.update(cx, |overlays, cx| match event {
                     Dictated::Say(text) => overlays.say(text.clone(), None, cx),
                     Dictated::Failed(text) => overlays.say_failed(text.clone(), cx),
+                    Dictated::Taught { term, text } => match learn_spelling(term, text, cx) {
+                        Ok(text) => overlays.say(text, None, cx),
+                        Err(text) => overlays.say_failed(text, cx),
+                    },
                 });
             }),
             cx.subscribe(&annotate(cx), |this, _, event, cx| {

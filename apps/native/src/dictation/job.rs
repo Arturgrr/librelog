@@ -47,8 +47,10 @@ use tokio_util::sync::CancellationToken;
 use super::{
     Message, Trouble,
     answer::Question,
+    audio_model,
     desktop::{Desktop, Insertion},
     draft::Edit,
+    live::LiveTyper,
     refine::{self, Moment},
     scripts,
 };
@@ -114,6 +116,8 @@ pub struct Desk {
     /// A chosen microphone that heard nothing, passed over until another one is
     /// chosen.
     pub silent_microphone: Mutex<Option<String>>,
+    /// The term of the Dictionary that the next dictation says.
+    pub teaching: Mutex<Option<String>>,
     /// An edit by voice waits in its window.
     pub has_draft: AtomicBool,
 }
@@ -177,6 +181,8 @@ struct Progress {
     /// The detector is sure that someone spoke.
     surely_spoken: bool,
     copied: Vec<String>,
+    /// A model wrote its text from the recording, which needs no cleaning up.
+    written: bool,
     /// The model that wrote it live.
     live: Option<(String, String, Option<String>)>,
     /// What was done instead of typing it, for the indicator.
@@ -201,6 +207,7 @@ pub struct Job {
     /// It goes into an app, and not to a file, a note or the clipboard.
     typed: bool,
     pub watches_copies: bool,
+    pub live: Option<LiveTyper>,
     app: Later<TargetApp>,
     mode: Later<Mode>,
     refining: Later<Refining>,
@@ -327,6 +334,8 @@ impl Job {
             began: SystemTime::now(),
             typed,
             watches_copies: choices.add_copied && !memo,
+            live: (typed && choices.types_live)
+                .then(|| LiveTyper::new(press.id.clone(), desktop.clone())),
             press,
             choices,
             app,
@@ -612,6 +621,11 @@ impl Job {
             Some(mode) => self.choices.speech_of(&mode).await,
             None => None,
         };
+        if own.is_none()
+            && let Some(written) = self.write_at_once(recording).await?
+        {
+            return Ok(written);
+        }
         let mut speech = match own {
             Some(speech) => speech.map_err(Arc::new),
             None => self.choices.speech.clone(),
@@ -651,6 +665,52 @@ impl Job {
             model: Some(model.model),
             language: (!codes.is_empty()).then(|| codes.join(",")),
         })
+    }
+
+    /// What an audio model makes of the recording, when one was chosen. The usual
+    /// way takes over when it fails.
+    async fn write_at_once(
+        &self,
+        recording: &DictationRecording,
+    ) -> Result<Option<DictationTranscript>, Trouble> {
+        let choices = &self.choices;
+        let spoken = matches!(
+            self.press.kind,
+            DictationKind::Dictation | DictationKind::Cleanup
+        );
+        let Some(writer) = choices.writers.audio.as_ref().filter(|_| spoken) else {
+            return Ok(None);
+        };
+        let field = self.field.clone().await;
+        let edits = choices.refining.voice_edit
+            && field.is_some_and(|field| field.selection.as_ref().is_some_and(|it| !it.is_empty()));
+        if edits {
+            return Ok(None);
+        }
+        let terms = anlg_dictation_core::rank_terms(&choices.heard_with(self.screen_terms().await));
+        let prompt = choices.prompt_in(self.mode.clone().await.as_ref());
+        let writing = audio_model::write(
+            writer,
+            &recording.file_path,
+            &choices.refining.spoken.languages,
+            &terms,
+            prompt.as_deref(),
+        );
+        let text = match self.unless_stopped(writing).await? {
+            Ok(text) if !text.is_empty() => text,
+            Ok(_) => return Ok(None),
+            Err(error) => {
+                tracing::warn!(%error, "an audio model did not write a dictation");
+                return Ok(None);
+            }
+        };
+        lock(&self.progress).written = true;
+        Ok(Some(DictationTranscript {
+            text,
+            provider: Some(writer.model.model.provider.clone()),
+            model: Some(writer.model.model.model.clone()),
+            language: None,
+        }))
     }
 
     /// Offers another language when it was not the chosen one that was spoken.
@@ -708,6 +768,9 @@ impl Job {
             mode = Some(said.clone());
             words = rest;
         }
+        if lock(&self.progress).written {
+            (refining.cleanup, refining.voice_edit) = (false, false);
+        }
         let deadline = refining.deadline;
         let refined = refine::refine(
             &desk.here,
@@ -754,6 +817,11 @@ impl Job {
     /// question, and then it is not typed.
     async fn do_instead(&self, desk: &Desk, text: &str) -> Option<SharedString> {
         let choices = &self.choices;
+        let taught = lock(&desk.teaching).take();
+        if let Some(term) = taught {
+            desk.tell(Message::Taught(term, text.to_owned()));
+            return Some(tr("Pronunciation learned"));
+        }
         if let Some(word) = &choices.command_word {
             let word = Some(&**word).filter(|word| !word.is_empty());
             if let Some(command) = parse_voice_command(text, word) {
@@ -825,6 +893,9 @@ impl Job {
             Ok((text.clone(), Some(label)))
         };
         let instead = lock(&self.progress).instead.clone();
+        if instead.is_some() || edit {
+            self.stop_typing().await;
+        }
         if let Some(label) = instead {
             return apart(label);
         }
@@ -867,13 +938,31 @@ impl Job {
         } else {
             self.choices.sends(asked)
         };
+        let mut left = text.clone();
+        if let Some(live) = &self.live
+            && let Some(ended) = live.finish(send.is_none().then(|| text.clone())).await
+        {
+            if ended.placed {
+                desk.tell(Message::Typed(Some((text.clone(), Instant::now()))));
+                return Ok((text, None));
+            }
+            // Words that were typed live stay when the person wrote after them.
+            if let Some(rest) = ended.rest.filter(|rest| *rest != text) {
+                if rest.trim().is_empty() {
+                    desk.tell(Message::Typed(None));
+                    return Ok((text, None));
+                }
+                left = rest;
+            }
+        }
+        let is_whole = left == text;
         if by_voice {
             desk.tell(Message::Sending(true));
         }
         let inserted = desk
             .desktop
             .insert(Insertion {
-                text: text.clone(),
+                text: left,
                 mode: fingerprint.map_or(InsertMode::Fit, |fingerprint| {
                     InsertMode::ReplaceSelection { fingerprint }
                 }),
@@ -900,9 +989,17 @@ impl Job {
         let typed = inserted.map_err(Trouble::from_engine)?.text;
         // Erasing it would not bring back what was selected.
         desk.tell(Message::Typed(
-            (!edit).then(|| (typed.clone(), Instant::now())),
+            (!edit && is_whole).then(|| (typed.clone(), Instant::now())),
         ));
-        Ok((typed, None))
+        Ok((if is_whole { typed } else { text }, None))
+    }
+
+    /// Takes away the words that were typed while they were said, unless they
+    /// became its text.
+    pub async fn stop_typing(&self) {
+        if let Some(live) = &self.live {
+            live.finish(None).await;
+        }
     }
 
     /// Keeps it in the history, and says whether that took its recording.

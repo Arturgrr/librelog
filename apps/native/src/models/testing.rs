@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use anlg_dictation_engine::wake::Recognize;
 use anlg_file::ProxyMode;
 use anlg_local_llm::{Endpoint, LlmError, LlmModel, LocalLlm, RuntimeStatus};
 use anlg_local_stt_engine::{
@@ -41,6 +42,8 @@ pub struct Shelf {
     pub shared: HashSet<Model>,
     /// The servers that answer for all the models.
     pub speech: Option<String>,
+    /// What the small model hears each time.
+    pub phrase: Option<String>,
     pub text: Option<(String, u32)>,
     pub served: Vec<(For, LocalSpeech)>,
     pub written_with: Vec<LlmModel>,
@@ -249,6 +252,19 @@ impl Computer for Running {
             let deleted = manager.delete(&made).await;
             deleted.map_err(|error| error.to_string())
         })
+    }
+
+    fn listener(
+        &self,
+        _: String,
+        _: Vec<String>,
+    ) -> BoxFuture<'static, Result<Option<Recognize>, String>> {
+        let this = self.this.clone();
+        let hears = this.shelf().phrase.is_some();
+        let recognize = hears.then(|| -> Recognize {
+            Box::new(move |_| Ok(this.shelf().phrase.clone().unwrap_or_default()))
+        });
+        std::future::ready(Ok(recognize)).boxed()
     }
 
     fn serve_speech(

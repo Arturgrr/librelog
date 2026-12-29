@@ -27,6 +27,8 @@ pub struct Refined {
     /// It replaces the text that was selected.
     pub edit: bool,
     pub notice: Option<SharedString>,
+    /// Why no model did what it was asked to.
+    pub raw: Option<RefineReason>,
 }
 
 /// What a dictation knows when its words are refined.
@@ -122,11 +124,20 @@ pub async fn refine(
         },
         (RefinePlan::Ask { pending, .. }, None) => resolve_refinement(pending, ModelReply::Failed),
     };
-    let typed = |text, edit, notice| Refined { text, edit, notice };
+    let typed = |text, edit, notice| Refined {
+        text,
+        edit,
+        notice,
+        raw: None,
+    };
     match outcome {
-        RefineOutcome::Cleaned { text }
-        | RefineOutcome::Raw { text, .. }
-        | RefineOutcome::Rewritten { text } => Ok(typed(text, false, None)),
+        RefineOutcome::Cleaned { text } | RefineOutcome::Rewritten { text } => {
+            Ok(typed(text, false, None))
+        }
+        RefineOutcome::Raw { text, reason } => Ok(Refined {
+            raw: Some(reason),
+            ..typed(text, false, None)
+        }),
         RefineOutcome::RewriteFailed { text, reason } => {
             Ok(typed(text, false, Some(not_rewritten(reason))))
         }

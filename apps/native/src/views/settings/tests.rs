@@ -254,6 +254,7 @@ fn every_row_of_the_index_is_on_its_page(cx: &mut TestAppContext) {
         ("dictation_cleanup", true.into()),
         ("dictation_context", true.into()),
         ("dictation_voice_edit", true.into()),
+        ("dictation_live_preview", true.into()),
         ("dictation_history_keep_audio", true.into()),
         ("dictation_send_after_paste", "all".into()),
         ("dictation_sounds", true.into()),

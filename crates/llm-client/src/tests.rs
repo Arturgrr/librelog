@@ -713,3 +713,38 @@ fn a_model_is_printed_without_its_key() {
     };
     assert!(!format!("{model:?}").contains("sk-secret"));
 }
+
+#[tokio::test]
+async fn a_recording_goes_with_the_prompt() {
+    let request = Request {
+        audio: Some(Audio {
+            media_type: "audio/mpeg".into(),
+            bytes: vec![1, 2, 3],
+        }),
+        ..request()
+    };
+    let server = Server::streaming(&chat_texts(&["Hi"])).await;
+    let model = server.model(Protocol::OpenAiChat, "openai", "gpt-audio");
+    assert_eq!(answer(&model, request.clone()).await.unwrap(), "Hi");
+    assert_eq!(
+        server.only_request().body["messages"][1]["content"],
+        json!([
+            {"type": "text", "text": "Summarize."},
+            {"type": "input_audio", "input_audio": {"data": "AQID", "format": "mp3"}},
+        ])
+    );
+
+    let server = Server::streaming(&[
+        json!({"candidates": [{"content": {"parts": [{"text": "Hi"}]}, "finishReason": "STOP"}]}),
+    ])
+    .await;
+    let model = server.model(Protocol::Google, "google_generative_ai", "gemini-2.5-flash");
+    assert_eq!(answer(&model, request).await.unwrap(), "Hi");
+    assert_eq!(
+        server.only_request().body["contents"][0]["parts"],
+        json!([
+            {"text": "Summarize."},
+            {"inlineData": {"mimeType": "audio/mpeg", "data": "AQID"}},
+        ])
+    );
+}

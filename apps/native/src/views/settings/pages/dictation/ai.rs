@@ -5,7 +5,9 @@ use super::lists::{LONGEST_PROMPT, Listed, MOST_LISTED, edit, items};
 use super::{MOST_LINES, Rows, open_apps, phrase, seconds};
 use crate::{
     i18n::{fill, tr, tr_in},
-    providers::Writes,
+    models::models,
+    providers::{Writes, providers},
+    store::hears_audio,
     ui::{
         components::text_button,
         theme::{MEDIUM, theme},
@@ -13,8 +15,8 @@ use crate::{
     views::{
         menu::MenuItem,
         settings::{
-            ai::Picks,
-            form::{FieldLook, Form, chosen, set},
+            ai::{Picks, text_offers},
+            form::{FieldLook, Form, chosen, set, set_all},
             index,
         },
     },
@@ -42,6 +44,7 @@ pub fn ai(form: &mut Form) -> Rows {
     )];
     if form.settings.is_on("dictation_cleanup") {
         rows.push(form.model("cleanup-model", Picks::Text(Writes::Cleanup)));
+        rows.push(audio_model(form));
         rows.extend(cleanup(form));
     }
     rows.push(form.toggle(
@@ -129,6 +132,47 @@ pub fn ai(form: &mut Form) -> Rows {
     vec![form.rows(rows), prompts(form)]
 }
 
+/// A model that hears the recording and writes the text by itself.
+fn audio_model(form: &mut Form) -> AnyElement {
+    let title = tr("Transcribe and clean in one step");
+    let chosen = (
+        form.settings.text("dictation_audio_model_provider"),
+        form.settings.text("dictation_audio_model"),
+    );
+    let known = providers(form.cx);
+    let offers = text_offers(known.read(form.cx), models(form.cx).read(form.cx), form.cx);
+    let key = |provider: &str, model: &str| format!("{provider}\n{model}");
+    let used = if chosen.0.is_empty() || chosen.1.is_empty() {
+        String::new()
+    } else {
+        key(&chosen.0, &chosen.1)
+    };
+    let mut options = vec![(String::new(), tr("Off"))];
+    options.extend(
+        offers
+            .into_iter()
+            .filter(|(provider, model, _)| {
+                hears_audio(provider, model) || key(provider, model) == used
+            })
+            .map(|(provider, model, label)| (key(&provider, &model), label)),
+    );
+    let control = form.select("audio-model", title.clone(), &used, options, |value, cx| {
+        let (provider, model) = value.split_once('\n').unwrap_or_default();
+        set_all(
+            [
+                ("dictation_audio_model_provider", provider.into()),
+                ("dictation_audio_model", model.into()),
+            ],
+            cx,
+        );
+    });
+    form.row(
+        "audio-model-dictation",
+        Some(tr("Experimental. An audio model from Gemini or OpenAI hears the recording and writes the cleaned text in one call, instead of speech-to-text followed by cleanup. If it fails or takes longer than 20 seconds, the dictation goes through speech-to-text as usual. Voice memos and edits by voice always use speech-to-text.")),
+        control,
+    )
+}
+
 fn cleanup(form: &mut Form) -> Rows {
     let waits = [3., 6., 10., 20.].map(|it| (it, seconds(it)));
     let title = tr("Wait for cleanup");
@@ -212,7 +256,23 @@ fn cleanup(form: &mut Form) -> Rows {
         "By default, cleanup removes filler words and stutters, fixes grammar, punctuation and capitalization, writes numbers, dates, money, emails and links the way they're typed, spells your Dictionary words, and applies the corrections you say. It never answers, adds to or translates what you said. Your instructions come after these rules and win where they conflict; they also apply to edits by voice.",
     );
     let instructions = form.labelled_field(label, Some(about), field);
-    let rows = vec![wait, skip, more, clipboard, selection, recent, instructions];
+    let changes = form.toggle(
+        "show-what-changed",
+        "dictation_show_changes",
+        Some(tr(
+            "After each dictation, a notification lists the words cleanup changed.",
+        )),
+    );
+    let rows = vec![
+        wait,
+        skip,
+        more,
+        clipboard,
+        selection,
+        recent,
+        changes,
+        instructions,
+    ];
     let rows = form.rows(rows);
     vec![form.under(rows)]
 }

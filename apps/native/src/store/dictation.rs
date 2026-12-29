@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 use anlg_db_core::Db;
 use anlg_dictation_core::{
     ClipboardPhrase, DictationStyle, FuzzySensitivity, OutputRules, RankRequest, Replacement,
-    SendPhrase, SpokenRules, SpokenSymbol, StopPhrase, SymbolTrigger, VocabularyEntry,
+    SendPhrase, SpokenRules, SpokenSymbol, StopPhrase, SymbolTrigger, VocabularyEntry, WakePhrases,
     chinese::{ChineseOutput, ChineseScript},
     context::ContextExclusions,
     modes::ModeRule,
@@ -39,6 +39,9 @@ const ACTIONS: &[(&str, &str)] = &[
     ("paste-raw", "paste_raw"),
     ("repeat", "repeat"),
     ("undo", "undo"),
+    ("scratchpad", "scratchpad"),
+    #[cfg(not(windows))]
+    ("typed-text", "typed_text"),
 ];
 pub const PROMPT_ACTION: &str = "prompt:";
 const MOST_PROMPTS: usize = 20;
@@ -97,6 +100,28 @@ pub enum Destination {
     App,
     Clipboard,
     File(String),
+}
+
+/// The phrases that start and end a dictation, and the model that hears them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WakeWord {
+    pub model: String,
+    pub phrases: WakePhrases,
+}
+
+/// The small ones of the catalog, the one that makes the fewest mistakes first.
+pub const WAKE_MODELS: [&str; 4] = [
+    "gguf-whisper-base",
+    "gguf-whisper-tiny",
+    "gguf-whisper-base.en",
+    "gguf-whisper-tiny.en",
+];
+
+/// The one that is chosen to hear the phrases.
+pub fn wake_model(settings: &Settings) -> &'static str {
+    let chosen = settings.text("dictation_wake_model");
+    let known = WAKE_MODELS.iter().find(|model| **model == chosen);
+    known.unwrap_or(&WAKE_MODELS[0])
 }
 
 /// How the words of a dictation become its text.
@@ -175,6 +200,10 @@ pub struct Prompt {
 }
 
 impl Prompt {
+    pub fn text(&self) -> &str {
+        self.prompt.trim()
+    }
+
     pub fn name(&self) -> SharedString {
         match self.name.trim() {
             "" => tr("Untitled prompt"),
@@ -219,7 +248,7 @@ pub fn dictation_scripts(settings: &Settings) -> Vec<Script> {
         .collect()
 }
 
-fn prompts(settings: &Settings) -> Vec<Prompt> {
+pub fn dictation_prompts(settings: &Settings) -> Vec<Prompt> {
     settings
         .list("dictation_cleanup_prompts")
         .into_iter()
@@ -246,6 +275,11 @@ pub struct DictationChoices {
     pub microphone: MicrophoneRules,
     pub sounds: SoundRules,
     pub speech: Result<Speech, Arc<SpeechError>>,
+    pub wake: Option<WakeWord>,
+    /// The words are typed in the field while they are said.
+    pub types_live: bool,
+    /// Tells what was changed from what was heard.
+    pub tells_changes: bool,
     /// The model that writes while the person speaks.
     pub live: Option<LiveModel>,
     pub shows_live_words: bool,
@@ -384,6 +418,22 @@ impl DictationChoices {
             },
             speech: speech.map_err(Arc::new),
             live,
+            wake: on("dictation_wake_word").then(|| WakeWord {
+                model: wake_model(&settings).into(),
+                phrases: WakePhrases {
+                    start: some(settings.text("dictation_wake_phrase").trim().into()),
+                    stop: some(settings.text("dictation_stop_phrase_text").trim().into()),
+                    languages: languages
+                        .iter()
+                        .filter(|it| *it != "auto")
+                        .cloned()
+                        .collect(),
+                },
+            }),
+            types_live: on("dictation_live_preview")
+                && (cfg!(target_os = "linux") && on("dictation_live_typing")
+                    || cfg!(target_os = "macos") && on("dictation_live_typing_canvas")),
+            tells_changes: on("dictation_show_changes") && !on("notification_disabled"),
             shows_live_words: on("dictation_live_preview"),
             live_words_faster: on("dictation_faster_live_text"),
             language,
@@ -407,7 +457,7 @@ impl DictationChoices {
                 .take(MOST_MODES)
                 .collect(),
             modes_by_voice: on("dictation_spoken_mode_switch"),
-            prompts: prompts(&settings),
+            prompts: dictation_prompts(&settings),
             prompt: settings.text("dictation_cleanup_prompt"),
             scripts: dictation_scripts(&settings)
                 .into_iter()
@@ -862,7 +912,7 @@ fn dictation_keys(settings: &Settings) -> DictationKeys {
             shortcut,
         }));
     }
-    let of_prompts = prompts(settings)
+    let of_prompts = dictation_prompts(settings)
         .into_iter()
         .filter(|prompt| !prompt.shortcut.is_empty());
     actions.extend(of_prompts.map(|prompt| ActionShortcut {

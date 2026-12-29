@@ -6,7 +6,7 @@ use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, ORIGIN};
 use serde_json::{Map, Value, json};
 
 use crate::error::Failure;
-use crate::{Effort, Error, Image, Model, Protocol, Request};
+use crate::{Audio, Effort, Error, Image, Model, Protocol, Request};
 
 // App attribution per https://openrouter.ai/docs/app-attribution
 const APP_URL: &str = "https://github.com/Arturgrr/librelog";
@@ -153,6 +153,14 @@ fn data_url(image: &Image) -> String {
     format!("data:{};base64,{data}", media_type(image))
 }
 
+/// What OpenAI calls the kind of a recording.
+fn audio_format(audio: &Audio) -> &str {
+    match audio.media_type.as_str() {
+        "audio/mpeg" => "mp3",
+        media_type => media_type.strip_prefix("audio/").unwrap_or(media_type),
+    }
+}
+
 /// The text of the prompt as `text` puts it, followed by its images as `image` does.
 fn content(
     request: &Request,
@@ -239,14 +247,22 @@ fn openai_reasons(model: &str) -> bool {
 fn openai_chat(model: &Model, request: &Request) -> Value {
     let from_openai = matches!(model.provider.as_str(), "openai" | "azure_openai");
     let reasons = from_openai && openai_reasons(&model.model);
-    let user = if request.images.is_empty() {
+    let audio = request.audio.as_ref().map(|audio| {
+        json!({"type": "input_audio", "input_audio": {
+            "data": BASE64_STANDARD.encode(&audio.bytes),
+            "format": audio_format(audio),
+        }})
+    });
+    let user = if request.images.is_empty() && audio.is_none() {
         json!(request.prompt)
     } else {
-        Value::Array(content(
+        let mut parts = content(
             request,
             |text| json!({"type": "text", "text": text}),
             |image| json!({"type": "image_url", "image_url": {"url": data_url(image)}}),
-        ))
+        );
+        parts.extend(audio);
+        Value::Array(parts)
     };
     let (reasoning, reasoning_effort) = match (model.provider.as_str(), model.effort) {
         // Built-in models run with thinking off.
@@ -333,6 +349,12 @@ fn google(model: &Model, request: &Request) -> Value {
             }})
         },
     );
+    parts.extend(request.audio.as_ref().map(|audio| {
+        json!({"inlineData": {
+            "mimeType": audio.media_type,
+            "data": BASE64_STANDARD.encode(&audio.bytes),
+        }})
+    }));
     if let Some(system) = system.filter(|_| gemma) {
         parts.insert(0, json!({"text": format!("{system}\n\n")}));
     }

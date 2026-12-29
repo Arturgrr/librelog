@@ -370,9 +370,15 @@ async fn recording_speech(
 
 /// How the settings say that a dictation is transcribed. The Dictionary is for
 /// the text it becomes, so it is left out.
-pub async fn load_dictation_speech(db: &Db, keys: &Keys) -> Result<Speech, SpeechError> {
+pub async fn load_dictation_speech(
+    db: &Db,
+    keys: &Keys,
+    choice: SpeechChoice,
+) -> Result<Speech, SpeechError> {
     let settings = Arc::new(Settings::load(db).await?);
-    dictation_speech(&settings, keys).await
+    let model = choice.model.unwrap_or_else(|| dictation_model(&settings));
+    let language = choice.language.or_else(|| dictation_language(&settings));
+    speech_with(&settings, keys, model, language).await
 }
 
 pub(super) async fn dictation_speech(

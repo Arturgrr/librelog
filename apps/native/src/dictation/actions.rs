@@ -1,14 +1,17 @@
 //! What the shortcuts of dictation do besides dictating.
 
 use std::{
-    sync::Arc,
+    sync::{Arc, PoisonError},
     time::{Duration, Instant},
 };
 
-use anlg_dictation_core::voice_command::VoiceCommand;
-use anlg_dictation_engine::hud::HudEvent;
+use anlg_dictation_core::{RefineReason, SpokenRules, voice_command::VoiceCommand};
+use anlg_dictation_engine::{
+    hud::HudEvent,
+    insertion::{InsertMode, field::FieldRequest},
+};
 use anlg_global_shortcuts::Event as Shortcut;
-use gpui::Context;
+use gpui::{Context, SharedString, Task};
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -21,7 +24,10 @@ use super::{
 use crate::{
     i18n::{fill, tr},
     recorder::{Phase, recorder},
-    store::{self, DictationChoices, PROMPT_ACTION, Preset, Settings},
+    store::{
+        self, Destination, DictationChoices, DictationWriters, Keys, PROMPT_ACTION, Preset,
+        Settings,
+    },
 };
 
 /// Past this, the person has moved on and would not expect it.
@@ -65,6 +71,8 @@ impl Dictation {
                 "paste-raw" => self.paste(true, cx),
                 "repeat" => self.repeat(cx),
                 "undo" => self.undo(cx),
+                "typed-text" => self.clean_typed(cx),
+                "scratchpad" => cx.defer(windows::toggle_scratchpad),
                 id => {
                     if let Some(prompt) = id.strip_prefix(PROMPT_ACTION) {
                         self.switch_prompt(prompt, cx);
@@ -214,6 +222,76 @@ impl Dictation {
             }
             Ok(None)
         });
+    }
+
+    /// Cleans up the text that is selected as it would a dictation.
+    fn clean_typed(&mut self, cx: &mut Context<Self>) {
+        let Some(choices) = self.choices.clone() else {
+            return;
+        };
+        if self.last.busy {
+            return;
+        }
+        if self.is_dictating() {
+            cx.emit(Dictated::Failed(tr(
+                "Finish dictating before cleaning up typed text.",
+            )));
+            return;
+        }
+        let desk = self.desk.clone();
+        self.alone(async move {
+            let failed = Some(HudEvent::Failed { reason: None });
+            match clean_typed(&desk, &choices).await {
+                Ok(shown) => Ok(shown),
+                Err(Typed::Nothing(trouble)) => Err((trouble, None)),
+                Err(Typed::Failed(trouble)) => Err((trouble, failed)),
+            }
+        });
+    }
+
+    /// Cleans up the words of an earlier dictation with what is chosen now, or
+    /// rewrites them with a prompt. Also says why no model did, when none did.
+    pub fn clean_again(
+        &self,
+        text: String,
+        prompt: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(String, Option<SharedString>), SharedString>> {
+        let Some(choices) = self.choices.clone() else {
+            return Task::ready(Err(tr("There's nothing to clean up.")));
+        };
+        let (desk, keys) = (self.desk.clone(), self.keys_of_providers.clone());
+        let work = self
+            .runtime
+            .spawn(async move { clean_again(&desk, &choices, &keys, text, prompt).await });
+        cx.background_executor().spawn(async move {
+            work.await
+                .map_err(anyhow::Error::from)
+                .map_err(Trouble::from)
+                .flatten()
+                .map_err(|trouble| match trouble {
+                    Trouble::NothingHeard => tr("There's nothing to clean up."),
+                    trouble => trouble.text(),
+                })
+        })
+    }
+
+    /// The next dictation says this term, for its sound to be known, or none does.
+    pub fn teach(&mut self, term: Option<String>, cx: &mut Context<Self>) {
+        *self
+            .desk
+            .teaching
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = term;
+        cx.notify();
+    }
+
+    pub fn teaching(&self) -> Option<String> {
+        self.desk
+            .teaching
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Makes a prompt the one in use, or none when it was.
@@ -390,6 +468,153 @@ async fn run(desk: Arc<Desk>, command: VoiceCommand) {
     }
 }
 
+/// Why the selected text stays as it is.
+enum Typed {
+    /// Before anything was done.
+    Nothing(Trouble),
+    Failed(Trouble),
+}
+
+async fn clean_typed(desk: &Desk, choices: &DictationChoices) -> Result<Option<HudEvent>, Typed> {
+    let mut refining = choices.refining.clone();
+    let field = desk
+        .desktop
+        .read_field(FieldRequest {
+            operation_id: uuid::Uuid::new_v4().to_string(),
+            context: refining.context,
+            selection: true,
+            exclusions: choices.exclusions.clone(),
+            selected_text: false,
+            ocr: false,
+            languages: Vec::new(),
+        })
+        .await;
+    let selected = field.selection.clone().zip(field.fingerprint.clone());
+    let Some((selection, fingerprint)) = selected.filter(|(text, _)| !text.is_empty()) else {
+        return Err(Typed::Nothing(Trouble::Said(tr(
+            "Select the text to clean up first. Text in password fields and apps dictation never reads can't be cleaned up.",
+        ))));
+    };
+    desk.tell(Message::Show(choices.hud.clone()));
+    desk.tell(Message::Show(HudEvent::Processing));
+    // It was written, so what is only said means nothing in it.
+    refining.spoken = SpokenRules {
+        languages: refining.spoken.languages,
+        ..Default::default()
+    };
+    refining.cleanup = true;
+    refining.voice_edit = false;
+    refining.rewrites = false;
+    refining.neutral = false;
+    refining.skip_below = 0;
+    refining.assistant_name.clear();
+    let refined = refine::refine(
+        &desk.here,
+        &choices.writers,
+        refining,
+        Moment {
+            operation: uuid::Uuid::new_v4().to_string(),
+            text: selection.trim().to_owned(),
+            terms: anlg_dictation_core::rank_terms(&choices.terms),
+            field: Some(&field),
+            extra: None,
+            prompt: None,
+        },
+        &CancellationToken::new(),
+    )
+    .await
+    .map_err(Typed::Failed)?;
+    match refined.raw {
+        None => {}
+        Some(RefineReason::NoModel) => desk.tell(Message::Say(tr(
+            "No AI model is available for cleanup, so only your Dictionary and style were applied.",
+        ))),
+        Some(_) => desk.tell(Message::Say(tr(
+            "Your AI model couldn't clean up the selected text, so only your Dictionary and style were applied.",
+        ))),
+    }
+    let Some(text) = replacement(&selection, &refined.text) else {
+        if refined.raw.is_none() {
+            desk.tell(Message::Say(tr("The selected text needs no changes.")));
+        }
+        return Ok(Some(HudEvent::Cancelled));
+    };
+    if choices.destination == Destination::Clipboard {
+        let copied = desk.desktop.copy(text).await;
+        copied.map_err(|error| Typed::Failed(error.into()))?;
+        return Ok(Some(HudEvent::Copied {
+            label: tr("Copied").into(),
+        }));
+    }
+    desk.desktop
+        .insert(Insertion {
+            text,
+            mode: InsertMode::ReplaceSelection { fingerprint },
+            exclusions: choices.exclusions.clone(),
+            send: None,
+            return_to: None,
+        })
+        .await
+        .map_err(|error| Typed::Failed(Trouble::from_engine(error)))?;
+    Ok(Some(HudEvent::Completed))
+}
+
+/// The text with the spaces that were around the selection, unless nothing
+/// changes.
+fn replacement(selection: &str, text: &str) -> Option<String> {
+    let text = text.trim();
+    let start = &selection[..selection.len() - selection.trim_start().len()];
+    let end = &selection[selection.trim_end().len()..];
+    let replaced = format!("{start}{text}{end}");
+    (!text.is_empty() && replaced != selection).then_some(replaced)
+}
+
+async fn clean_again(
+    desk: &Desk,
+    choices: &DictationChoices,
+    keys: &Keys,
+    text: String,
+    prompt: Option<String>,
+) -> Result<(String, Option<SharedString>), Trouble> {
+    // They are not looked for while dictation is off.
+    let writers = DictationWriters::load(&desk.db, keys).await?;
+    let mut refining = choices.refining.clone();
+    refining.cleanup = true;
+    refining.voice_edit = false;
+    refining.context = false;
+    let deadline = refining.deadline.as_secs().to_string();
+    let refined = refine::refine(
+        &desk.here,
+        &writers,
+        refining,
+        Moment {
+            operation: uuid::Uuid::new_v4().to_string(),
+            text,
+            terms: anlg_dictation_core::rank_terms(&choices.terms),
+            field: None,
+            extra: None,
+            prompt,
+        },
+        &CancellationToken::new(),
+    )
+    .await?;
+    let why = match refined.raw {
+        None | Some(RefineReason::TooShort) => refined.notice,
+        Some(RefineReason::TimedOut) => Some(fill(
+            tr("Your model didn't answer within {seconds} seconds, so this is the text as heard."),
+            "seconds",
+            &deadline,
+        )),
+        Some(RefineReason::NoModel) => Some(tr(
+            "No AI model is available, so this is the text as heard.",
+        )),
+        Some(_) => Some(tr(
+            "Your model couldn't clean this up, so this is the text as heard.",
+        )),
+    };
+    Ok((refined.text, why))
+}
+
 async fn repeat(desk: &Desk, choices: &DictationChoices, text: String) -> Result<(), Trouble> {
     let app = desk.desktop.app_in_front().await;
     let rules = choices.rules_of_modes();
@@ -428,7 +653,7 @@ async fn repeat(desk: &Desk, choices: &DictationChoices, text: String) -> Result
         .desktop
         .insert(Insertion {
             text,
-            mode: anlg_dictation_engine::insertion::InsertMode::Fit,
+            mode: InsertMode::Fit,
             exclusions: choices.exclusions.clone(),
             send: None,
             return_to: None,

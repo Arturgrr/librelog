@@ -214,6 +214,60 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("corrections dictionary learn"),
     },
     Entry {
+        id: "scratchpad-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Scratchpad"),
+        keywords: || tr("floating notes window quick note always on top shortcut tabs"),
+    },
+    #[cfg(not(windows))]
+    Entry {
+        id: "typed-text-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Clean up typed text"),
+        keywords: || tr("typed text cleanup rewrite shortcut"),
+    },
+    Entry {
+        id: "wake-word",
+        page: Page::Dictation,
+        part: Some("general"),
+        title: || tr("Wake word"),
+        keywords: || tr("hey voice activation always listening hands-free phrase start stop"),
+    },
+    Entry {
+        id: "audio-model-dictation",
+        page: Page::Dictation,
+        part: Some("ai"),
+        title: || tr("Transcribe and clean in one step"),
+        keywords: || tr("multimodal audio model gemini gpt audio one step experimental"),
+    },
+    Entry {
+        id: "show-what-changed",
+        page: Page::Dictation,
+        part: Some("ai"),
+        title: || tr("Show what changed"),
+        keywords: || tr("diff changes edits notification cleanup"),
+    },
+    #[cfg(target_os = "linux")]
+    Entry {
+        id: "live-typing",
+        page: Page::Dictation,
+        part: Some("general"),
+        title: || tr("Type live into the field"),
+        keywords: || tr("live typing type as you speak wayland x11 linux gtk google docs word"),
+    },
+    #[cfg(target_os = "macos")]
+    Entry {
+        id: "live-typing-canvas",
+        page: Page::Dictation,
+        part: Some("general"),
+        title: || tr("Type live into web documents"),
+        keywords: || {
+            tr("live typing type as you speak canvas browser google docs word zoho onlyoffice mac")
+        },
+    },
+    Entry {
         id: "avoid-bluetooth-microphone",
         page: Page::Dictation,
         part: Some("sound"),

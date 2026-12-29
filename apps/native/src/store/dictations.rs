@@ -537,6 +537,18 @@ pub async fn replace_dictation_text(
     Ok(())
 }
 
+/// Gives a dictation another final text. The one it had becomes a version.
+pub async fn keep_dictation_text(db: &Db, id: &str, text: String) -> anyhow::Result<()> {
+    let _turn = WRITES.lock().await;
+    change_text(db, id, |entry| {
+        entry.versions.insert(0, entry.text.clone());
+        entry.text.final_text = text;
+        entry.text.created_at = now();
+        Ok(())
+    })
+    .await
+}
+
 /// Swaps the text of a dictation with one of its versions.
 pub async fn restore_dictation(
     db: &Db,
@@ -1040,6 +1052,14 @@ mod tests {
             assert_eq!(entry.text, first.text);
             assert_eq!(entry.versions[0].final_text, "take 1");
             assert!(restore_dictation(&db, "one", &first.text).await.is_err());
+            let before = one().await.text;
+            keep_dictation_text(&db, "one", "better".into())
+                .await
+                .unwrap();
+            let entry = one().await;
+            assert_eq!(entry.versions[0], before);
+            assert_eq!(entry.text.final_text, "better");
+            assert_eq!(entry.text.raw_text, before.raw_text);
             for index in 2..=6 {
                 again(index).await;
             }

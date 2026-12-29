@@ -55,14 +55,15 @@ pub use contacts::{
 };
 pub use dictation::{
     Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext,
-    PROMPT_ACTION, Prompt, Refining, Script, SoundRules, dictation_scripts,
+    PROMPT_ACTION, Prompt, Refining, Script, SoundRules, WAKE_MODELS, WakeWord, dictation_prompts,
+    dictation_scripts, wake_model,
 };
 pub use dictations::{
     Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
     RecentDictation, add_dictation_folder, clear_dictations, delete_dictations, dictation_audio,
-    dictation_note, load_dictation, load_dictations, pin_dictation, purge_dictations,
-    recent_dictations, record_dictation, remove_dictation_folder, replace_dictation_text,
-    restore_dictation,
+    dictation_note, keep_dictation_text, load_dictation, load_dictations, pin_dictation,
+    purge_dictations, recent_dictations, record_dictation, remove_dictation_folder,
+    replace_dictation_text, restore_dictation,
 };
 pub use export::{Export, FileKind, export_note, file_name};
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
@@ -72,8 +73,9 @@ pub use folders::{
 };
 pub use imports::{Import, keep_importing, next_import, set_import, watched_folder};
 pub use intelligence::{
-    DictationWriters, ModelError, TextModel, Writers, greeting, has_text_model, http_client,
-    is_cleanup_only, is_local_server, load_writers, text_address, text_takes_no_key,
+    AudioWriter, DictationWriters, ModelError, TextModel, Writers, greeting, has_text_model,
+    hears_audio, http_client, is_cleanup_only, is_local_server, load_writers, text_address,
+    text_takes_no_key,
 };
 pub use learning::{learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms};
 pub use mentions::{file_by_tag, folder_of_tag, suggest_mentions, suggest_tags};
