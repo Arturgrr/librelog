@@ -3,7 +3,7 @@ title: "Design: upgrading to a native app"
 description: "How the Tauri app could hand over to a native one as an ordinary update, with nothing lost and a way back, and the first piece of it: view state kept outside the webview."
 ---
 
-Status: **the native app has started and no release ships it.** `apps/native` has its first three stages and [part of the fourth](#the-native-app). Of the switch itself, one piece is built, [the view state outside the webview](#view-state-outside-the-webview). Everything under [The bridge](#the-bridge) is a plan, and it waits for a native app that does what this one does.
+Status: **the native app has started and no release ships it.** `apps/native` has its first four stages and [most of the fifth](#the-native-app). Of the switch itself, one piece is built, [the view state outside the webview](#view-state-outside-the-webview). Everything under [The bridge](#the-bridge) is a plan, and it waits for a native app that does what this one does.
 
 ## The native app
 
@@ -16,8 +16,8 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 1. **Base.** Done: the window, the sidebar, the notes list with search, the tasks, and the editor, which saves.
 2. **Library.** Done: editing folders and tasks, the trash, contacts, note templates, and finding notes, folders and screens with the search. Locked notes open with Touch ID or the password on a Mac. Notes take pictures and files, pasted or dragged in.
 3. **Meetings.** Recording, the live transcript, the player and the summary. Recording into a note, the live transcript, transcribing the recording when nothing was written live or something was missed, the transcript of a past meeting, its player and the summary, written after the meeting or when asked, are done.
-4. **Dictation, Mostrar and captures.** Dictation is done, with its history and the indicator on the screen: it follows the shortcuts, microphone, model, cleanup, modes, destinations and phrases of the current app's settings. Mostrar and captures are not there yet.
-5. **Settings.** The screen is there, with its search, the shortcuts and the pages of General, Appearance, AI notes, Dictation, Mostrar, Dictionary and Privacy. The pages of the models and the first setup are not there yet.
+4. **Dictation, Mostrar and captures.** Done: dictation with its history and the indicator on the screen; Mostrar, with the ink, the capsule and the clicks; screenshots and recordings with their cards, the area selector, the image editor, the list of captures and the ones attached to a meeting.
+5. **Settings.** The screen is there, with its search, the shortcuts, the providers and models of transcription and intelligence, their keys, the models that run on the computer, and the pages of General, Appearance, AI notes, Dictation, Captures, Mostrar, Dictionary and Privacy. The first setup is not there yet.
 6. **AI.** Chat, automations and insights.
 7. **Packaging and [the bridge](#the-bridge).**
 
@@ -29,18 +29,21 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 - On Linux, where the current app can't ask for the password either, locked notes are listed and can't be opened.
 - A screen reader reads the interface but not the text of a note.
 - A transcript can be read, copied and heard. Naming its voices, correcting its words, marking parts, searching in it and going back to an earlier version are not there yet. Transcribing again keeps what was there as a version.
-- A recording is transcribed when it ends, with the model, the languages and the Dictionary of the current app's settings and with its keys, which macOS asks about. The models that need the current app's local server don't run yet, voices are not recognized by who they are, and the words of the note are not given to the model as hints. How long recordings are kept, the app chosen to record, pausing what is playing and stopping by itself when a call ends are not there yet. The microphone is the one chosen in the current app's settings, and changes only when recording again.
+- A recording is transcribed when it ends, with the model, the languages and the Dictionary of the current app's settings and with its keys, which macOS asks about. The models that run on the computer do so after the recording, except on a Mac with Soniqo or Apple Speech; Foundry Local is not there. Voices are not recognized by who they are, and the words of the note are not given to the model as hints. How long recordings are kept, the app chosen to record, pausing what is playing and stopping by itself when a call ends are not there yet. The microphone is the one chosen in the current app's settings, and changes only when recording again.
 - Dictation writes a change to selected text without showing it first, and doesn't answer questions about it. Voice commands, the wake word, live typing into the field, pasting the last one again or undoing it, learning from corrections, language suggestions, scripts and hooks, switching presets by shortcut, only the person's own voice, and models that listen and clean up at once or that run inside the app are not there yet.
 - The indicator of dictation doesn't show on Wayland desktops without layer shell, such as GNOME, where dictation itself works.
 - The history of dictations can transcribe one again only as the settings say. It has no statistics, import, player speed or cleaning up again.
 - Closing the window while recording finishes the file first. A recording that a crash cut keeps what was written, and is listed on the next start.
 - Moving or renaming a folder doesn't update the automations that use it, nor the folder where watched recordings go.
 - A folder's page has its notes, tasks and context, and not its materials, captures or dictations. Folder icons don't show.
-- Summaries are written without the pictures of the note, and don't suggest folders. The model and the language can't be changed for one summary. Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and the models that run inside the app can't write them yet.
+- Summaries are written without the pictures of the note, and don't suggest folders. The model and the language can't be changed for one summary. Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and Apple Intelligence can't write them yet. The built-in models need `llama-server`, which is not packed with the app yet.
 - A contact shows the summary the AI wrote, and doesn't write one. The Mac's own contacts aren't searched.
 - The automatic summary format can't be improved from examples, which needs AI. Note types aren't listed, and the emojis picked last aren't remembered.
 - The search doesn't find by meaning, nor settings (the settings have a search of their own), and forgets the last opened notes when the app closes. The palette of commands isn't there.
-- The settings only have what the native app does. A page or a row of the current app that is missing is of something that isn't there yet: captures, notifications, updates, the tray and the Dock, the time zone, the size of the interface, backup and storage, how long recordings and transcripts are kept, folder suggestions, locking the app, permissions, and everything of dictation listed above. The Dictionary has no import, export, packs or suggestions, and a dictation can't be tried with a level of the microphone.
+- The settings only have what the native app does. A page or a row of the current app that is missing is of something that isn't there yet: screen memory and the replay, notifications, updates, the tray and the Dock, the time zone, the size of the interface, backup and storage, how long recordings and transcripts are kept, folder suggestions, locking the app, permissions, and everything of dictation listed above. The Dictionary has no import, export, packs or suggestions, and a dictation can't be tried with a level of the microphone.
+- Mostrar doesn't take requests from coding agents. On native Wayland, the ink and the capsule don't show.
+- A captured video opens in the system's player: there is no video editor nor a player inside the app. An animated GIF plays. The recent captures of the tray and taking over the screenshot shortcuts of macOS are not there yet.
+- The model pages can't pull a model for Ollama, test the speed of one, or compare them in a table.
 - While a shortcut is recorded, the left and the right key of a modifier look the same: the side is chosen in the menu of the shortcut. Pressing a modifier twice is only offered on a Mac, from a menu.
 - Outside dialogs, Tab doesn't move between buttons.
 
