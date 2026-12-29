@@ -5,6 +5,7 @@ pub mod caret;
 pub mod components;
 pub mod controls;
 pub mod input;
+pub mod markdown;
 pub mod pictures;
 pub mod template_icon;
 pub mod text;

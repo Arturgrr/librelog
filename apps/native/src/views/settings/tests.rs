@@ -7,9 +7,10 @@ use serde_json::Value;
 
 use super::{
     AskedPlace, Computer, Found, Page, Place, SettingsView, ThisComputer, index, open_settings,
-    record_shortcut, settings_link,
+    pages::assistant::add_skill, record_shortcut, settings_link,
 };
 use crate::{
+    assistant::{SavedPrompt, Skill},
     hotkeys::{Kind, Recordable, RecordableKeys},
     store::{self, Settings, Store, set_setting},
     views::tests::{open, until},
@@ -378,4 +379,45 @@ fn search_takes_every_word_without_accents() {
     assert!(ids("").is_empty());
     assert_eq!(ids("Home scréen")[0], "home-screen");
     assert!(ids("home nothing-like-this").is_empty());
+}
+
+#[gpui::test]
+fn prompts_and_skills_of_the_assistant_are_kept(cx: &mut TestAppContext) {
+    let mut it = opened(cx);
+    it.go_to("saved-prompts");
+    it.click("new-prompt");
+    it.click("field-prompt-name");
+    it.cx.simulate_input("/Too Long");
+    it.click("save-prompt");
+    assert_eq!(stored(&it.store, "chat_saved_prompts"), None);
+    it.click("field-prompt-text");
+    it.cx.simulate_input("Say it in three points.");
+    it.click("save-prompt");
+    let prompts = |it: &Opened| -> Vec<SavedPrompt> {
+        let list = stored(&it.store, "chat_saved_prompts").unwrap_or_default();
+        serde_json::from_str(list.as_str().unwrap_or("[]")).unwrap()
+    };
+    until(it.cx, "the prompt", |cx| {
+        cx.debug_bounds("edit-prompt-too-long")
+    });
+    let store = it.store.clone();
+    until(it.cx, "it to be stored", |_| {
+        stored(&store, "chat_saved_prompts")
+    });
+    assert_eq!(prompts(&it)[0].name, "too-long");
+    assert_eq!(prompts(&it)[0].text, "Say it in three points.");
+
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("SKILL.md");
+    for description in ["First", "Second"] {
+        let text = format!("---\nname: Weekly\ndescription: {description}\n---\nDo it.");
+        std::fs::write(&file, text).unwrap();
+        it.view.update(it.cx, |_, cx| add_skill(file.clone(), cx));
+        // Under the same name it takes the place of the first.
+        until(it.cx, description, |_| {
+            let list = stored(&store, "chat_skills")?;
+            let list: Vec<Skill> = serde_json::from_str(list.as_str()?).unwrap();
+            (list.len() == 1 && list[0].description == description).then_some(())
+        });
+    }
 }

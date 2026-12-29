@@ -2,6 +2,7 @@ mod calendar;
 pub mod capture_editor;
 mod capture_page;
 mod captures;
+mod chat;
 mod contact_page;
 mod contacts;
 mod dialog;
@@ -39,4 +40,4 @@ mod templates;
 mod tests;
 mod trash;
 
-pub use shell::{NewNote, OpenSettings, Quit, Search, Shell, ToggleSidebar, bind_keys};
+pub use shell::{NewNote, OpenSettings, Quit, Search, Shell, ToggleChat, ToggleSidebar, bind_keys};

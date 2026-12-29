@@ -1,5 +1,6 @@
 pub mod annotate;
 pub mod appearance;
+pub mod assistant;
 pub mod captures;
 pub mod dictation;
 pub mod dictionary;
@@ -23,6 +24,10 @@ pub struct Kept {
     pub templates: Option<Entity<Live<Templates>>>,
     /// The word of the Dictionary, or the replacement, that is being changed.
     pub word: Option<String>,
+    /// The saved prompt that is being written, or "new".
+    pub prompt: Option<String>,
+    /// Why the last file could not be a skill.
+    pub skill_problem: Option<gpui::SharedString>,
     pub draft: Option<Draft>,
     /// The page of the models, which is one of its own.
     pub models: Option<AnyView>,

@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 use gpui::{
     Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Point, Render,
@@ -32,6 +32,8 @@ const LONGEST_INSTRUCTION: usize = 500;
 pub enum SummaryEvent {
     /// Write a summary once what is open in the note is stored.
     Write(Ask),
+    /// Take back a change of the assistant once the same is true.
+    Undo(String),
 }
 
 /// Offers the summary that a meeting ended without.
@@ -73,6 +75,8 @@ pub fn say_left_out(
 pub struct SummaryView {
     note: String,
     state: SummaryState,
+    /// The change that the assistant made to a page, until it is undone or kept.
+    changed: HashMap<String, String>,
     overlays: Entity<Overlays>,
     /// The text that is being written.
     text: SharedString,
@@ -106,6 +110,7 @@ impl SummaryView {
         let mut view = Self {
             note,
             state: SummaryState::default(),
+            changed: HashMap::new(),
             overlays,
             text: SharedString::default(),
             pane: None,
@@ -145,11 +150,18 @@ impl SummaryView {
     /// Reads again what the summaries are shown with.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         let note = self.note.clone();
-        let load = cx
-            .global::<Store>()
-            .spawn(|db| async move { store::load_summary_states(&db, &note).await });
+        let load = cx.global::<Store>().spawn(|db| async move {
+            let state = store::load_summary_states(&db, &note).await?;
+            let mut changed = HashMap::new();
+            for page in state.pages.keys() {
+                if let Some(edit) = store::shown_summary_edit(&db, page).await? {
+                    changed.insert(page.clone(), edit);
+                }
+            }
+            anyhow::Ok((state, changed))
+        });
         self.load = cx.spawn(async move |this, cx| {
-            let state = match load.await {
+            let (state, changed) = match load.await {
                 Ok(Ok(state)) => state,
                 Ok(Err(error)) => {
                     tracing::error!(%error, "could not load the state of the summaries");
@@ -158,8 +170,8 @@ impl SummaryView {
                 Err(_) => return,
             };
             let _ = this.update(cx, |this, cx| {
-                if this.state != state {
-                    this.state = state;
+                if this.state != state || this.changed != changed {
+                    (this.state, this.changed) = (state, changed);
                     cx.notify();
                 }
             });
@@ -379,6 +391,9 @@ impl SummaryView {
 
     /// What there is to know about a summary, above it.
     pub fn banners(&self, page: &str, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+        if let Some(edit) = self.changed.get(page) {
+            return Some(self.render_changed(edit, window, cx));
+        }
         let fresh = self.state.pages.get(page)?;
         let (text, keep) = if let Some(model) = &fresh.fallback_model {
             let text =
@@ -417,6 +432,43 @@ impl SummaryView {
                     .on_click(cx.listener(move |this, _, _, cx| this.keep(kept.clone(), cx))),
             );
         Some(div().flex().justify_center().px_6().pb_3().child(row))
+    }
+
+    /// Says that the assistant changed the summary, with the way back.
+    fn render_changed(&self, edit: &str, window: &Window, cx: &mut Context<Self>) -> Div {
+        let text = tr("The chat changed this summary.");
+        let (undone, kept) = (edit.to_owned(), edit.to_owned());
+        let row = div()
+            .id("summary-changed")
+            .debug_selector(|| "summary-changed".into())
+            .a11y_status(text.clone(), false)
+            .w_full()
+            .max_w(note_width(cx))
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_size(TEXT_XS)
+            .text_color(theme(window).text_muted)
+            .child(div().min_w_0().flex_1().child(text))
+            .child(
+                text_button("summary-undo-edit", tr("Undo"), window).on_click(
+                    cx.listener(move |_, _, _, cx| cx.emit(SummaryEvent::Undo(undone.clone()))),
+                ),
+            )
+            .child(
+                icon_button("summary-keep-edit", tr("Keep the change"), "XIcon", window).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        let edit = kept.clone();
+                        let work = cx
+                            .global::<Store>()
+                            .spawn(|db| async move { store::keep_summary_edit(&db, &edit).await });
+                        this.overlays.update(cx, |overlays, cx| {
+                            overlays.watch(work, tr("Something went wrong"), cx);
+                        });
+                    }),
+                ),
+            );
+        div().flex().justify_center().px_6().pb_3().child(row)
     }
 
     fn render_writing(

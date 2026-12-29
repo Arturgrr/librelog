@@ -449,7 +449,7 @@ fn lines(notes: &[&NoteItem], view: &View, now: DateTime<Local>) -> Vec<Line> {
 }
 
 /// The group a day is in, and whether the time alone tells its notes apart.
-fn day_group(date: DateTime<Local>, now: DateTime<Local>) -> (SharedString, bool) {
+pub(super) fn day_group(date: DateTime<Local>, now: DateTime<Local>) -> (SharedString, bool) {
     let days = (now.date_naive() - date.date_naive()).num_days();
     let label = match days {
         ..=0 => return (tr("Today"), true),

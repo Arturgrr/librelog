@@ -58,6 +58,7 @@ pub enum Page {
     Dictation,
     Captures,
     Annotate,
+    Assistant,
     Dictionary,
     Privacy,
 }
@@ -94,6 +95,7 @@ const NAV: &[(Name, Pages)] = &[
             (Page::Dictation, || tr("Dictation"), "Mic01Icon"),
             (Page::Captures, || tr("Captures"), "Camera01Icon"),
             (Page::Annotate, || tr("Show"), "HighlighterIcon"),
+            (Page::Assistant, || tr("Assistant"), "MessageCircleIcon"),
             (Page::Dictionary, || tr("Dictionary"), "BookOpen01Icon"),
         ],
     ),
@@ -124,6 +126,7 @@ fn content(page: Page, form: &mut Form) -> Content {
         Page::Dictation => pages::dictation::page(form),
         Page::Captures => pages::captures::page(form),
         Page::Annotate => pages::annotate::page(form),
+        Page::Assistant => pages::assistant::page(form),
         Page::Dictionary => pages::dictionary::page(form),
         Page::Privacy => pages::privacy::page(form),
     }
@@ -175,6 +178,16 @@ pub struct Place {
     pub row: Option<String>,
     /// Starts reading the keys of the shortcut that is the row.
     pub record: bool,
+}
+
+impl Place {
+    pub fn page(page: Page) -> Self {
+        Self {
+            page,
+            row: None,
+            record: false,
+        }
+    }
 }
 
 #[derive(Default)]

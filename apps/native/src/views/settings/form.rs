@@ -139,6 +139,11 @@ impl SettingsView {
             .unwrap_or_default()
     }
 
+    /// Whether something was typed in a field since it is there.
+    pub fn was_changed(&self, id: &str) -> bool {
+        self.fields.get(id).is_some_and(|field| field.changed)
+    }
+
     pub fn empty_field(&mut self, id: &str, cx: &mut Context<Self>) {
         if let Some(field) = self.fields.get(id) {
             field

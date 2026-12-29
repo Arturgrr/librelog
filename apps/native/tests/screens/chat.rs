@@ -1,0 +1,154 @@
+//! The conversation with the assistant, over the note and beside it.
+
+use std::{path::Path, sync::Mutex, time::Duration};
+
+use gpui::{AppContext as _, HeadlessAppContext, WindowHandle, px, size};
+use librelog_native::{
+    assistant::{Around, Topic, assistant},
+    audio::testing::Answer,
+    store::{Store, set_setting},
+    ui::theme::Appearance,
+    views::{
+        Shell,
+        settings::{Page, open_settings},
+    },
+};
+use serde_json::json;
+
+use super::{capture, click, hover, press, settle};
+
+/// What the model says next, the last one first.
+static NEXT: Mutex<Vec<Answer>> = Mutex::new(Vec::new());
+
+const DECIDED: &str = "Vocês fecharam **três pontos** [m:s1@00:01]:\n\n\
+    1. O lançamento fica para 15 de janeiro, com um grupo menor na primeira semana [m:s1].\n\
+    2. O orçamento do trimestre continua o mesmo.\n\
+    3. O time de lançamento aprova o texto final.\n\n\
+    | Quem | O quê |\n|---|---|\n| Ana | Manda o texto |\n| Rafa | Escolhe o grupo |\n\n\
+    Ficou em aberto quem cuida do `convite`.";
+const NOTE: &str = "## Antes da reunião\n\nConfirmar a data com o **time de lançamento** e revisar o cronograma.\n\n\
+    - Orçamento do trimestre\n- Quem aprova o texto final: Ana";
+
+/// The answer to a question of the chat, or nothing when it is of another part.
+pub fn answer(question: &str) -> Option<Answer> {
+    if question.contains("Write a concise chat title") {
+        return Some(Answer::Write("Decisões da Aurora".into()));
+    }
+    question
+        .contains("meeting tool guidance")
+        .then(|| NEXT.lock().unwrap().pop())?
+}
+
+fn says(answers: impl IntoIterator<Item = Answer>) {
+    let mut answers: Vec<_> = answers.into_iter().collect();
+    answers.reverse();
+    *NEXT.lock().unwrap() = answers;
+}
+
+fn ask(cx: &mut HeadlessAppContext, text: &str) {
+    cx.update(|cx| {
+        assistant(cx).update(cx, |it, cx| {
+            let around = Around {
+                note: Some("s1".into()),
+                ..Around::default()
+            };
+            it.set_around(around, cx);
+            it.send(Topic::General, text.into(), Vec::new(), cx);
+        });
+    });
+    std::thread::sleep(Duration::from_millis(600));
+    settle(cx);
+    std::thread::sleep(Duration::from_millis(300));
+    settle(cx);
+}
+
+pub fn pages(
+    cx: &mut HeadlessAppContext,
+    main: WindowHandle<Shell>,
+    appearance: Appearance,
+    out: &Path,
+) {
+    let window: WindowHandle<Shell> = cx
+        .open_window(size(px(1200.), px(760.)), |window, cx| {
+            cx.new(|cx| Shell::new(window, cx))
+        })
+        .unwrap();
+    let picture = |cx: &mut HeadlessAppContext, name: &str| {
+        settle(cx);
+        let name = format!("chat-{name}-{}.png", appearance.name());
+        capture(cx, window, &out.join(name));
+    };
+    let write_with = |cx: &mut HeadlessAppContext, provider: &'static str| {
+        let store = cx.update(|cx| cx.global::<Store>().clone());
+        store
+            .block_on(|db| async move {
+                set_setting(&db, "current_llm_provider", provider.into()).await
+            })
+            .unwrap();
+        settle(cx);
+    };
+    settle(cx);
+    write_with(cx, "");
+    click(cx, window, 80., 151.);
+    click(cx, window, 340., 150.);
+    picture(cx, "closed");
+    press(cx, window, "ctrl-j");
+    picture(cx, "not-set-up");
+    write_with(cx, "custom");
+    picture(cx, "suggestions");
+    press(cx, window, "@ c o n");
+    picture(cx, "mentions");
+    press(cx, window, "backspace backspace backspace backspace");
+
+    says([
+        Answer::Call("get_meeting", json!({ "meeting_id": "s1" })),
+        Answer::Write(DECIDED.into()),
+    ]);
+    ask(cx, "O que decidimos na última reunião?");
+    picture(cx, "answer");
+    says([Answer::Call("edit_memo", json!({ "content": NOTE }))]);
+    ask(cx, "Escreve na nota que a Ana aprova o texto");
+    picture(cx, "edit");
+    cx.update(|cx| assistant(cx).update(cx, |it, cx| it.stop(Topic::General, cx)));
+    settle(cx);
+    says([Answer::Refuse(401)]);
+    ask(cx, "E o orçamento?");
+    picture(cx, "failed");
+    // The button that moves it to the side.
+    click(cx, window, 1130., 133.);
+    picture(cx, "panel");
+    hover(cx, window, 1000., 400.);
+    says([
+        Answer::Call(
+            "draft_email",
+            json!({
+                "to": ["ana@example.com"],
+                "subject": "Texto do lançamento",
+                "body": "Oi, Ana!\n\nVocê consegue mandar a versão final até quinta?\n\nObrigado!",
+            }),
+        ),
+        Answer::Write("Pronto, é só revisar e abrir no seu email.".into()),
+    ]);
+    ask(cx, "Escreve um email para a Ana");
+    picture(cx, "email");
+    cx.update(|cx| assistant(cx).update(cx, |it, cx| it.new_talk(Topic::General, cx)));
+    let prompts =
+        json!([{ "id": "1", "name": "tldr", "text": "Resuma esta reunião em três pontos." }]);
+    let skills = json!([{ "id": "1", "name": "Relatório semanal", "description": "Junta as decisões e as pendências da semana.", "content": "x", "enabled": true }]);
+    let store = cx.update(|cx| cx.global::<Store>().clone());
+    store
+        .block_on(|db| async move {
+            set_setting(&db, "chat_saved_prompts", prompts.to_string().into()).await?;
+            set_setting(&db, "chat_skills", skills.to_string().into()).await
+        })
+        .unwrap();
+    write_with(cx, "");
+    cx.update_window(window.into(), |_, window, _| window.remove_window())
+        .unwrap();
+    for (name, row) in [("settings", None), ("settings-end", Some("chat-skills"))] {
+        cx.update(|cx| open_settings(Page::Assistant, row, cx));
+        settle(cx);
+        let name = format!("chat-{name}-{}.png", appearance.name());
+        capture(cx, main, &out.join(name));
+    }
+}

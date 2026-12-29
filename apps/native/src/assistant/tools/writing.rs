@@ -92,7 +92,8 @@ impl Toolbox {
         };
         let page = store::memo_page(&self.db, &id).await.map_err(failed)?;
         self.review_edit(Proposal {
-            id: call.to_owned(),
+            id: uuid::Uuid::new_v4().to_string(),
+            call: call.to_owned(),
             note: id,
             of: EditOf::Memo,
             page,
@@ -159,7 +160,8 @@ impl Toolbox {
         let latest = latest.into_iter().flat_map(|note| note.summaries);
         let current = latest.into_iter().find(|it| it.id == summary.id);
         self.review_edit(Proposal {
-            id: call.to_owned(),
+            id: uuid::Uuid::new_v4().to_string(),
+            call: call.to_owned(),
             note: id,
             of: EditOf::Summary,
             page: summary.id.clone(),

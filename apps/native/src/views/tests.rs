@@ -1,4 +1,5 @@
 mod captures;
+mod chat;
 mod dictations;
 
 use std::{

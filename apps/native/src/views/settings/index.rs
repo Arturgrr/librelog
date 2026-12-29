@@ -773,6 +773,41 @@ pub static ENTRIES: &[Entry] = &[
         title: || tr("Record GIF"),
         keywords: || tr("gif animation recording shortcut"),
     },
+    Entry {
+        id: "chat-review-summary-edits",
+        page: Page::Assistant,
+        part: None,
+        title: || tr("Review changes first"),
+        keywords: || tr("chat edit summary diff accept apply undo highlight"),
+    },
+    Entry {
+        id: "profile-role",
+        page: Page::Assistant,
+        part: None,
+        title: || tr("Your role"),
+        keywords: || tr("profile job title about me summaries chat"),
+    },
+    Entry {
+        id: "about-me",
+        page: Page::Assistant,
+        part: None,
+        title: || tr("About me"),
+        keywords: || tr("profile personal context summaries chat"),
+    },
+    Entry {
+        id: "saved-prompts",
+        page: Page::Assistant,
+        part: None,
+        title: || tr("Saved prompts"),
+        keywords: || tr("slash commands chat templates shortcuts"),
+    },
+    Entry {
+        id: "chat-skills",
+        page: Page::Assistant,
+        part: None,
+        title: || tr("Skills"),
+        keywords: || tr("skills skill.md instructions workflows chat assistant upload"),
+    },
 ];
 
 /// Settings that had another name when tags were not folders yet.
@@ -828,6 +863,7 @@ pub fn settings_link(page: &str, setting: Option<&str>, cx: &mut App) {
         "dictation" => (Page::Dictation, None),
         "dictation-history" => (Page::Dictation, Some("dictation-retention")),
         "annotate" => (Page::Annotate, None),
+        "assistant" => (Page::Assistant, None),
         "dictionary" => (Page::Dictionary, None),
         "privacy" | "permissions" => (Page::Privacy, None),
         _ => (Page::General, None),

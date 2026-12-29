@@ -4,12 +4,13 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Context, Entity, KeyBinding, MouseButton, MouseDownEvent, Render,
-    SharedString, Subscription, Window, actions, div, prelude::*, px, svg,
+    AnyElement, App, Context, DragMoveEvent, Entity, Focusable as _, KeyBinding, MouseButton,
+    MouseDownEvent, Render, SharedString, Subscription, Window, actions, div, prelude::*, px, svg,
 };
 
 use super::{
     captures::CapturesView,
+    chat::{ChatEvent, ChatView, Looking, Mode, undo_edit},
     contacts::{ContactsEvent, ContactsView},
     dictations::{DictationsEvent, DictationsView},
     folder_page::{FolderPage, FolderPageEvent},
@@ -19,7 +20,7 @@ use super::{
     overlays::{Action, Overlays},
     palette::{Offer, Offers, Palette},
     record,
-    settings::{AskedPlace, Place, SettingsEvent, SettingsView},
+    settings::{AskedPlace, Page, Place, SettingsEvent, SettingsView},
     summary,
     tasks::{TasksEvent, TasksPage, due_count},
     templates::TemplatesView,
@@ -27,6 +28,7 @@ use super::{
 };
 use crate::{
     annotate::{self, Annotated, act_name, annotate},
+    assistant::{Around, assistant},
     capture::{self, CaptureNews, captures},
     dictation::{Dictated, dictation},
     i18n::{fill, tr},
@@ -40,7 +42,7 @@ use crate::{
     ui::{
         a11y::Accessible,
         components::{
-            NavRow, button, count, empty_state, icon_button, nav_row, primary_icon_button,
+            NavRow, button, count, empty_state, icon_button, nav_row, primary_icon_button, raise,
             small_label, title_or_untitled,
         },
         theme::{SANS, is_dark, radius, theme},
@@ -52,14 +54,21 @@ const MAX_RECENT: usize = 5;
 
 actions!(
     librelog,
-    [Search, NewNote, ToggleSidebar, OpenSettings, Quit]
+    [
+        Search,
+        NewNote,
+        ToggleSidebar,
+        ToggleChat,
+        OpenSettings,
+        Quit
+    ]
 );
 
 pub fn bind_keys(cx: &mut App) {
     let keys = if cfg!(target_os = "macos") {
-        ["cmd-k", "cmd-n", "cmd-\\", "cmd-,", "cmd-q"]
+        ["cmd-k", "cmd-n", "cmd-\\", "cmd-,", "cmd-q", "cmd-j"]
     } else {
-        ["ctrl-k", "ctrl-n", "ctrl-\\", "ctrl-,", "ctrl-q"]
+        ["ctrl-k", "ctrl-n", "ctrl-\\", "ctrl-,", "ctrl-q", "ctrl-j"]
     };
     cx.bind_keys([
         KeyBinding::new(keys[0], Search, None),
@@ -67,6 +76,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys[2], ToggleSidebar, None),
         KeyBinding::new(keys[3], OpenSettings, None),
         KeyBinding::new(keys[4], Quit, None),
+        KeyBinding::new(keys[5], ToggleChat, None),
     ]);
 }
 
@@ -109,6 +119,9 @@ fn first_screen(cx: &App) -> Screen {
         .map_or(Screen::Tasks, |(_, screen)| screen)
 }
 
+/// The edge of the chat, while it is dragged.
+struct ChatEdge;
+
 /// The window: the sidebar, the list of notes and what is open.
 pub struct Shell {
     pub(super) library: Entity<Library>,
@@ -121,6 +134,7 @@ pub struct Shell {
     contacts: Entity<ContactsView>,
     templates: Entity<TemplatesView>,
     settings: Entity<SettingsView>,
+    chat: Entity<ChatView>,
     folder: Option<(Entity<FolderPage>, Subscription)>,
     screen: Screen,
     /// The notes opened last, for the search.
@@ -156,6 +170,15 @@ impl Shell {
         let contacts = cx.new(|cx| ContactsView::new(library.clone(), overlays.clone(), cx));
         let templates = cx.new(|cx| TemplatesView::new(library.clone(), overlays.clone(), cx));
         let settings = cx.new(|cx| SettingsView::new(overlays.clone(), cx));
+        let shell = cx.weak_entity();
+        let looking = move |cx: &App| {
+            shell
+                .read_with(cx, |shell, cx| shell.looking(cx))
+                .unwrap_or_default()
+        };
+        let people = contacts.read(cx).contacts().clone();
+        let (known, over) = (library.clone(), overlays.clone());
+        let chat = cx.new(|cx| ChatView::new(known, people, over, looking, window, cx));
         let store = cx.global::<Store>();
         let files = store.files();
         store.spawn(|db| async move {
@@ -194,6 +217,7 @@ impl Shell {
                 this.show(Screen::Notes, cx);
                 this.open_note(id.clone(), false, window, cx);
             }),
+            cx.subscribe_in(&chat, window, Self::follow_chat),
             cx.subscribe(&settings, |this, _, event, cx| {
                 let SettingsEvent::OpenTemplates = event;
                 this.show(Screen::Templates, cx);
@@ -326,6 +350,7 @@ impl Shell {
             contacts,
             templates,
             settings,
+            chat,
             folder: None,
             screen: first_screen(cx),
             recent: Vec::new(),
@@ -413,6 +438,184 @@ impl Shell {
         false
     }
 
+    /// What the assistant is told that the person sees.
+    fn shows_note(&self) -> bool {
+        match self.screen {
+            Screen::Notes => true,
+            Screen::Folder(_) => self.reading,
+            _ => false,
+        }
+    }
+
+    fn looking(&self, cx: &App) -> Looking {
+        let folder = match &self.screen {
+            Screen::Folder(path) => Some(path.clone()),
+            _ => None,
+        };
+        let note = self
+            .note
+            .as_ref()
+            .filter(|_| self.shows_note())
+            .map(|note| note.read(cx));
+        let summary = note.and_then(NoteView::summary);
+        Looking {
+            has_summary: summary.is_some_and(|page| page.has_text("")),
+            around: Around {
+                note: note.map(|note| note.id().to_owned()),
+                summary: summary.map(|page| page.id.clone()),
+                folder,
+            },
+        }
+    }
+
+    fn follow_chat(
+        &mut self,
+        _: &Entity<ChatView>,
+        event: &ChatEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            ChatEvent::OpenNote { note, ms } => {
+                if !matches!(self.screen, Screen::Notes | Screen::Folder(_)) {
+                    self.show(Screen::Notes, cx);
+                }
+                self.open_note(note.clone(), false, window, cx);
+                if let (Some(ms), Some(note)) = (*ms, &self.note) {
+                    note.update(cx, |note, cx| note.show_moment(ms, cx));
+                }
+            }
+            ChatEvent::OpenAiSettings => self.open_settings(Place::page(Page::Intelligence), cx),
+            ChatEvent::Settle { call, agreed } => {
+                let (call, agreed) = (call.clone(), *agreed);
+                self.once_saved(cx, move |cx| {
+                    assistant(cx).update(cx, |it, cx| it.settle(&call, agreed, cx));
+                });
+            }
+            ChatEvent::Undo(edit) => {
+                let (edit, overlays) = (edit.clone(), self.overlays.clone());
+                self.once_saved(cx, move |cx| undo_edit(edit, &overlays, cx));
+            }
+            ChatEvent::Moved => {
+                let closed = self.chat.read(cx).mode() == Mode::Closed;
+                if closed && self.chat.read(cx).is_writing(window, cx) {
+                    // Without a focus on screen no shortcut would work.
+                    match &self.note {
+                        Some(note) if self.shows_note() => window.focus(&note.focus_handle(cx), cx),
+                        _ => window.focus(&self.focus, cx),
+                    }
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    /// Stores what is being typed before something else writes the note.
+    fn once_saved(&self, cx: &mut Context<Self>, then: impl FnOnce(&mut App) + 'static) {
+        let Some(note) = self.note.clone() else {
+            then(cx);
+            return;
+        };
+        let save = note.update(cx, |note, cx| note.save(cx));
+        let overlays = self.overlays.clone();
+        cx.spawn(async move |_, cx| {
+            let saved = save.await;
+            cx.update(|cx| {
+                if saved {
+                    then(cx);
+                } else {
+                    overlays.update(cx, |overlays, cx| {
+                        let text = tr("Could not save the note. What you wrote is still here.");
+                        overlays.say_failed(text, cx);
+                    });
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The way into the chat, at the bottom of a note.
+    fn render_ask(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let colors = theme(window);
+        let writing = self
+            .note
+            .as_ref()
+            .is_some_and(|note| note.read(cx).unsaved(cx));
+        if !self.shows_note() || writing || self.chat.read(cx).mode() != Mode::Closed {
+            return None;
+        }
+        let ask = raise(div(), window)
+            .id("chat-open")
+            .debug_selector(|| "chat-open".into())
+            .a11y_button(tr("Ask Librelog anything"))
+            .occlude()
+            .h_10()
+            .w_full()
+            .max_w(px(640.))
+            .px_4()
+            .flex()
+            .items_center()
+            .rounded(radius::LG)
+            .bg(colors.card)
+            .text_size(px(14.))
+            .text_color(colors.text_faint)
+            .cursor_text()
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.chat
+                    .update(cx, |chat, cx| chat.show(Mode::Floating, window, cx));
+            }))
+            .child(tr("Ask anything"));
+        Some(
+            div()
+                .absolute()
+                .bottom_3()
+                .left_0()
+                .right_0()
+                .px_4()
+                .flex()
+                .justify_center()
+                .child(ask),
+        )
+    }
+
+    /// The chat beside the page, with the edge that changes its width.
+    fn render_chat_panel(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let width = self.chat.read(cx).width(window);
+        let chat = self.chat.clone();
+        div()
+            .relative()
+            .w(width)
+            .flex_shrink_0()
+            .h_full()
+            .py_2()
+            .pr_2()
+            .child(self.chat.clone())
+            .child(
+                div()
+                    .id("chat-edge")
+                    .absolute()
+                    .left(px(-3.))
+                    .top_0()
+                    .bottom_0()
+                    .w(px(6.))
+                    .occlude()
+                    .cursor_col_resize()
+                    .on_drag(ChatEdge, |_, _, _, cx| cx.new(|_| gpui::Empty))
+                    .on_drag_move(move |event: &DragMoveEvent<ChatEdge>, window, cx| {
+                        let to = event.event.position;
+                        chat.update(cx, |chat, cx| chat.resize(to, window, cx));
+                    }),
+            )
+    }
+
     fn save_context(&mut self, cx: &mut Context<Self>) -> Option<gpui::Task<()>> {
         let (page, _) = self.folder.as_ref()?;
         page.update(cx, |page, cx| page.save_context(cx))
@@ -494,6 +697,11 @@ impl Shell {
             FolderPageEvent::OpenNote(id) => this.open_note(id.clone(), false, window, cx),
             FolderPageEvent::OpenFolder(path) => this.show_folder(path.clone(), cx),
             FolderPageEvent::NewNote => this.new_note(false, window, cx),
+            FolderPageEvent::Ask => {
+                let path = page.read(cx).path().to_owned();
+                this.chat
+                    .update(cx, |chat, cx| chat.ask_about(path, window, cx));
+            }
             FolderPageEvent::Menu(position) => {
                 let path = page.read(cx).path().to_owned();
                 this.folder_menu(&path, *position, window, cx);
@@ -1193,6 +1401,10 @@ impl Shell {
         self.note.clone()
     }
 
+    pub(super) fn chat(&self) -> &Entity<ChatView> {
+        &self.chat
+    }
+
     pub(super) fn dictations(&self) -> &Entity<DictationsView> {
         &self.dictations
     }
@@ -1213,6 +1425,7 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
+        let mode = self.chat.read(cx).mode();
         let content = match (self.screen.clone(), &self.note) {
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
             (Screen::Trash, _) => self.trash.clone().into_any_element(),
@@ -1251,6 +1464,9 @@ impl Render for Shell {
                 this.new_note(false, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+            .on_action(cx.listener(|this, _: &ToggleChat, window, cx| {
+                this.chat.update(cx, |chat, cx| chat.toggle(window, cx));
+            }))
             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.show(Screen::Settings, cx)))
             .on_action(cx.listener(|this, _: &Quit, window, cx| {
                 if this.may_close(window, cx) {
@@ -1264,6 +1480,7 @@ impl Render for Shell {
             )
             .child(
                 div()
+                    .relative()
                     .flex_1()
                     .min_w_0()
                     .h_full()
@@ -1283,8 +1500,13 @@ impl Render for Shell {
                                 .border_color(colors.border_muted)
                         },
                     )
-                    .child(content),
+                    .child(content)
+                    .children(self.render_ask(window, cx))
+                    .when(mode == Mode::Floating, |view| view.child(self.chat.clone())),
             )
+            .when(mode == Mode::Panel, |view| {
+                view.child(self.render_chat_panel(window, cx))
+            })
             .child(self.overlays.clone())
     }
 }

@@ -5398,6 +5398,7 @@ dependencies = [
  "local-llm",
  "local-stt-engine",
  "managed-policy",
+ "markdown",
  "markup5ever_rcdom",
  "meeting-runtime",
  "meeting-transcripts",

@@ -54,6 +54,8 @@ impl EditOf {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Proposal {
     pub id: String,
+    /// The use of the tool that made it. Some providers give the same one twice.
+    pub call: String,
     pub note: String,
     pub of: EditOf,
     /// The page it replaces.
@@ -963,6 +965,7 @@ mod tests {
         store.block_on(|db| async move {
             let (note, _) = note_with_summary(&db).await;
             let proposal = |id: &str| Proposal {
+                call: id.into(),
                 id: id.into(),
                 note: note.clone(),
                 of: EditOf::Memo,

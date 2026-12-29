@@ -1,5 +1,6 @@
 //! Draws the main screens to `LIBRELOG_SCREENS_DIR`, in dark and in light. Does
-//! nothing without it. Needs a graphics driver; a software one is enough.
+//! nothing without it. `LIBRELOG_SCREENS_ONLY=chat` draws that part alone. Needs
+//! a graphics driver; a software one is enough.
 
 use std::{
     path::Path,
@@ -22,6 +23,7 @@ use gpui::{
 };
 use librelog_native::{
     annotate::{self, testing::FakeOutside},
+    assistant,
     audio::testing::{
         Answer, FakeSound, say_live, serve_live, serve_model, serve_speech, write_call,
     },
@@ -44,6 +46,8 @@ use librelog_native::{
 
 #[path = "screens/ai.rs"]
 mod ai;
+#[path = "screens/chat.rs"]
+mod chat;
 
 /// How far down the list the locked note is.
 const LOCKED: f32 = 440.;
@@ -86,7 +90,10 @@ fn main() {
     let address = serde_json::json!({ "base_url": address.unwrap(), "api_key": "" });
     let works = Arc::new(AtomicBool::new(true));
     let working = works.clone();
-    let model = serve_model(move |_| {
+    let model = serve_model(move |question| {
+        if let Some(answer) = chat::answer(question) {
+            return answer;
+        }
         if working.load(Ordering::Relaxed) {
             Answer::Begin(SUMMARY.into())
         } else {
@@ -135,7 +142,8 @@ fn main() {
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         capture::install(|_, messages| screen.listen(messages), cx).unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
-        summarizer::install(keys, cx).unwrap();
+        summarizer::install(keys.clone(), cx).unwrap();
+        assistant::install(keys, cx).unwrap();
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
@@ -166,6 +174,10 @@ fn main() {
                 &out.join(format!("{name}-{}.png", appearance.name())),
             );
         };
+        if std::env::var("LIBRELOG_SCREENS_ONLY").is_ok_and(|only| only == "chat") {
+            chat::pages(&mut cx, window, appearance, out);
+            continue;
+        }
         click(&mut cx, window, 80., 121.);
         picture(&mut cx, "tasks");
         click(&mut cx, window, 80., 151.);
@@ -322,6 +334,7 @@ fn main() {
         #[cfg(target_os = "linux")]
         annotation(&mut cx, appearance, out);
         ai::pages(&mut cx, appearance, out);
+        chat::pages(&mut cx, window, appearance, out);
     }
 }
 

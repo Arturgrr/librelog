@@ -256,7 +256,7 @@ fn an_edit_waits_for_the_person(cx: &mut TestAppContext) {
     let call = desk.change(|it, _| {
         let proposal = it.proposals().next().unwrap();
         assert_eq!((proposal.of, &*proposal.current), (EditOf::Memo, "Before"));
-        proposal.id.clone()
+        proposal.call.clone()
     });
     desk.change(|it, cx| it.settle(&call, true, cx));
     assert_eq!(desk.answered(), "Done.");

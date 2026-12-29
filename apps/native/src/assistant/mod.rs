@@ -17,7 +17,7 @@ use std::{collections::HashMap, time::Duration};
 
 use futures::{StreamExt as _, channel::mpsc, channel::oneshot};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
@@ -26,8 +26,8 @@ pub use self::{
     message::{Message, Ref, Role, Source, To, ToolPart, Use},
     scope::{QuestionScope, Range, Reach, ScopeNote},
     skills::{
-        BadSkill, LONGEST_PROMPT, LONGEST_PROMPT_NAME, MOST_SKILLS, SavedPrompt, Skill, expand,
-        prompt_name,
+        BadSkill, LONGEST_PROMPT, LONGEST_PROMPT_NAME, LONGEST_SKILL, MOST_SKILLS, SavedPrompt,
+        Skill, expand, prompt_name,
     },
     tools::{Editable, Question, editable},
 };
@@ -107,7 +107,7 @@ impl Approval {
     /// The use of the tool that waits for it.
     pub fn call(&self) -> &str {
         match &self.question {
-            Question::Edit(proposal) => &proposal.id,
+            Question::Edit(proposal) => &proposal.call,
             Question::Setting { call, .. } => call,
             Question::IsBusy(_) => "",
         }
@@ -815,40 +815,4 @@ async fn keep(
         tokio::time::sleep(wait).await;
     }
     store::save_message(db, chat, message, title, instead_of).await
-}
-
-/// The notes and people that an answer was made from, for the person to open.
-pub fn found_in(message: &Message) -> Vec<(To, String)> {
-    let mut found: Vec<(To, String)> = Vec::new();
-    for tool in message.parts.iter().filter_map(ToolPart::read) {
-        let Use::Done(output) = tool.state else {
-            continue;
-        };
-        let contacts = match tool.name {
-            "list_meetings"
-            | "search_meetings"
-            | "search_sessions"
-            | "search_meeting_content"
-            | "semantic_search"
-            | "find_related_meetings" => false,
-            "search_contacts" => true,
-            _ => continue,
-        };
-        let list = [&output["results"], &output["meetings"]];
-        for item in list.into_iter().filter_map(Value::as_array).flatten() {
-            let id = item["meeting_id"].as_str().or(item["id"].as_str());
-            let Some(id) = id.map(str::to_owned) else {
-                continue;
-            };
-            let (to, name) = if contacts {
-                (To::Human { human_id: id }, &item["name"])
-            } else {
-                (To::Session { session_id: id }, &item["title"])
-            };
-            if !found.iter().any(|(other, _)| *other == to) {
-                found.push((to, name.as_str().unwrap_or_default().to_owned()));
-            }
-        }
-    }
-    found
 }
