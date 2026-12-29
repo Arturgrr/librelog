@@ -4,7 +4,7 @@ use anlg_pii::{Kind, Redactor};
 use regex::Regex;
 use serde_json::Value;
 
-use crate::{Error, Request};
+use crate::{Conversation, Error, Message, Said};
 
 const LABELS_NOTE: &str = "Private values in this conversation were replaced by labels in square brackets, such as [CARD 1] or [EMAIL 2]. Where a value belongs in your answer or in a tool call, write its label exactly as given, brackets included; the user sees the real value. Never guess a value, renumber a label, or mention that values were replaced.";
 
@@ -14,14 +14,17 @@ static UNFINISHED_LABEL: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap()
 });
 
-/// The request with its private values replaced by labels, and what puts them back when there were
+/// The conversation with its private values replaced by labels, and what puts them back when there were
 /// any. It runs on a thread of its own because a long transcript takes a while.
-pub async fn hide(request: Request, kinds: &[Kind]) -> Result<(Request, Option<Restorer>), Error> {
+pub async fn hide(
+    conversation: Conversation,
+    kinds: &[Kind],
+) -> Result<(Conversation, Option<Restorer>), Error> {
     if kinds.is_empty() {
-        return Ok((request, None));
+        return Ok((conversation, None));
     }
     let redactor = Redactor::new(kinds.iter().copied());
-    tokio::task::spawn_blocking(move || replace(request, redactor))
+    tokio::task::spawn_blocking(move || replace(conversation, redactor))
         .await
         .ok()
         .flatten()
@@ -30,32 +33,80 @@ pub async fn hide(request: Request, kinds: &[Kind]) -> Result<(Request, Option<R
         })
 }
 
-fn replace(mut request: Request, mut redactor: Redactor) -> Option<(Request, Option<Restorer>)> {
-    redactor.reserve(&request.system);
-    redactor.reserve(&request.prompt);
-    for text in [&mut request.system, &mut request.prompt] {
-        let mut value = Value::String(std::mem::take(text));
-        redactor.redact_json(&mut value);
-        let Value::String(redacted) = value else {
-            return None;
-        };
-        *text = redacted;
-    }
+fn replace(
+    mut conversation: Conversation,
+    mut redactor: Redactor,
+) -> Option<(Conversation, Option<Restorer>)> {
+    each_text(&mut conversation, &mut |text| {
+        match text {
+            Sent::Text(text) => redactor.reserve(text),
+            Sent::Json(value) => redactor.reserve(&value.to_string()),
+        }
+        Some(())
+    })?;
+    each_text(&mut conversation, &mut |text| {
+        match text {
+            Sent::Text(text) => {
+                let mut value = Value::String(std::mem::take(text));
+                redactor.redact_json(&mut value);
+                let Value::String(redacted) = value else {
+                    return None;
+                };
+                *text = redacted;
+            }
+            Sent::Json(value) => redactor.redact_json(value),
+        }
+        Some(())
+    })?;
     if redactor.replacements().is_empty() {
-        return Some((request, None));
+        return Some((conversation, None));
     }
-    if !request.system.is_empty() {
-        request.system.push_str("\n\n");
+    if !conversation.system.is_empty() {
+        conversation.system.push_str("\n\n");
     }
-    request.system.push_str(LABELS_NOTE);
+    conversation.system.push_str(LABELS_NOTE);
     let restorer = Restorer {
         redactor,
         held: String::new(),
     };
-    Some((request, Some(restorer)))
+    Some((conversation, Some(restorer)))
+}
+
+enum Sent<'a> {
+    Text(&'a mut String),
+    Json(&'a mut Value),
+}
+
+/// Everything the user or a tool wrote, in the order it is sent. A value keeps its label for as
+/// long as the conversation only grows.
+fn each_text(
+    conversation: &mut Conversation,
+    visit: &mut impl FnMut(Sent) -> Option<()>,
+) -> Option<()> {
+    visit(Sent::Text(&mut conversation.system))?;
+    for message in &mut conversation.messages {
+        match message {
+            Message::User { text, .. } => visit(Sent::Text(text))?,
+            Message::Assistant(said) => {
+                for said in said {
+                    match said {
+                        Said::Thought { text, .. } | Said::Text(text) => visit(Sent::Text(text))?,
+                        Said::Call(call) => visit(Sent::Json(&mut call.input))?,
+                    }
+                }
+            }
+            Message::Tools(results) => {
+                for result in results {
+                    visit(Sent::Json(&mut result.output))?;
+                }
+            }
+        }
+    }
+    Some(())
 }
 
 /// Puts the values back in streamed text, holding back a label until all of it arrived.
+#[derive(Clone)]
 pub struct Restorer {
     redactor: Redactor,
     held: String,
@@ -74,5 +125,9 @@ impl Restorer {
 
     pub fn finish(&mut self) -> String {
         self.redactor.restore(&std::mem::take(&mut self.held))
+    }
+
+    pub fn restore_json(&self, value: &mut Value) {
+        self.redactor.restore_json(value);
     }
 }

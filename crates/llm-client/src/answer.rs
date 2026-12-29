@@ -1,50 +1,81 @@
+use crate::Turn;
 use crate::private::Restorer;
 use crate::reply::Part;
-use crate::{Error, Event};
 
 /// Turns the parts of a reply into what the caller sees.
 pub struct Answer {
     thoughts: Thoughts,
-    hidden: Option<Restorer>,
-    blank: bool,
+    text: Option<Restorer>,
+    thought: Option<Restorer>,
 }
 
 impl Answer {
     pub fn new(hidden: Option<Restorer>) -> Self {
         Self {
             thoughts: Thoughts::Unknown(String::new()),
-            hidden,
-            blank: true,
+            thought: hidden.clone(),
+            text: hidden,
         }
     }
 
-    pub fn push(&mut self, part: Part) -> Event {
-        let Part::Text(text) = part else {
-            return Event::Thinking;
-        };
-        let mut text = self.thoughts.leave_out(&text);
-        if let Some(hidden) = &mut self.hidden {
-            text = hidden.push(&text);
+    /// Never empty: something came, even if there is nothing to show.
+    pub fn push(&mut self, part: Part) -> Vec<Turn> {
+        let mut turns = Vec::new();
+        match part {
+            Part::Waiting | Part::Done => {}
+            Part::Thought(thought) => {
+                let thought = restore(&mut self.thought, thought);
+                turns.extend(some(thought).map(Turn::Thought));
+            }
+            Part::ThoughtOver(kept) => {
+                turns.extend(finish(&mut self.thought).map(Turn::Thought));
+                turns.push(Turn::ThoughtOver(kept));
+            }
+            Part::Text(text) => {
+                let (thought, text) = self.thoughts.take_out(&text);
+                let thought = restore(&mut self.thought, thought);
+                let text = restore(&mut self.text, text);
+                turns.extend(some(thought).map(Turn::Thought));
+                turns.extend(some(text).map(Turn::Text));
+            }
+            Part::Call(mut call) => {
+                turns.extend(self.last_text());
+                if let Some(hidden) = &self.text {
+                    hidden.restore_json(&mut call.input);
+                }
+                turns.push(Turn::Call(call));
+            }
         }
-        self.event(text).unwrap_or(Event::Thinking)
+        if turns.is_empty() {
+            turns.push(Turn::Waiting);
+        }
+        turns
     }
 
-    pub fn finish(&mut self) -> Vec<Result<Event, Error>> {
-        let mut text = self.thoughts.finish();
-        if let Some(hidden) = &mut self.hidden {
-            text = hidden.push(&text) + &hidden.finish();
-        }
-        let mut last: Vec<_> = self.event(text).map(Ok).into_iter().collect();
-        if self.blank {
-            last.push(Err(Error::Empty));
-        }
-        last
+    pub fn finish(&mut self) -> Vec<Turn> {
+        let thought = finish(&mut self.thought).map(Turn::Thought);
+        thought.into_iter().chain(self.last_text()).collect()
     }
 
-    fn event(&mut self, text: String) -> Option<Event> {
-        self.blank &= text.trim().is_empty();
-        (!text.is_empty()).then_some(Event::Text(text))
+    fn last_text(&mut self) -> Option<Turn> {
+        let held = restore(&mut self.text, self.thoughts.finish());
+        some(held + &finish(&mut self.text).unwrap_or_default()).map(Turn::Text)
     }
+}
+
+fn some(text: String) -> Option<String> {
+    (!text.is_empty()).then_some(text)
+}
+
+fn restore(hidden: &mut Option<Restorer>, text: String) -> String {
+    match hidden {
+        Some(hidden) => hidden.push(&text),
+        None => text,
+    }
+}
+
+fn finish(hidden: &mut Option<Restorer>) -> Option<String> {
+    some(hidden.as_mut()?.finish())
 }
 
 const TAGS: [(&str, &str); 2] = [("<think>", "</think>"), ("<thinking>", "</thinking>")];
@@ -61,9 +92,10 @@ enum Thoughts {
 }
 
 impl Thoughts {
-    fn leave_out(&mut self, text: &str) -> String {
+    /// What of the text is a thought, and what isn't.
+    fn take_out(&mut self, text: &str) -> (String, String) {
         match self {
-            Self::Over => text.to_string(),
+            Self::Over => (String::new(), text.to_string()),
             Self::Unknown(held) => {
                 held.push_str(text);
                 let start = held.trim_start();
@@ -76,23 +108,25 @@ impl Thoughts {
                         closing,
                         held: String::new(),
                     };
-                    return self.leave_out(&rest);
+                    return self.take_out(&rest);
                 }
                 if TAGS.iter().any(|(opening, _)| opening.starts_with(start)) {
-                    return String::new();
+                    return Default::default();
                 }
-                self.finish()
+                (String::new(), self.finish())
             }
             Self::Inside { closing, held } => {
                 held.push_str(text);
                 if let Some(end) = held.find(*closing) {
                     let rest = held[end + closing.len()..].to_string();
+                    held.truncate(end);
+                    let thought = std::mem::take(held);
                     *self = Self::Unknown(String::new());
-                    return self.leave_out(&rest);
+                    let (more, text) = self.take_out(&rest);
+                    return (thought + &more, text);
                 }
                 let keep = held.floor_char_boundary(held.len().saturating_sub(closing.len()));
-                held.drain(..keep);
-                String::new()
+                (held.drain(..keep).collect(), String::new())
             }
         }
     }
