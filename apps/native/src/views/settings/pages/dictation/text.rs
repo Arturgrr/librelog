@@ -1,7 +1,7 @@
 use gpui::{AnyElement, SharedString, div, prelude::*, px};
 use serde_json::json;
 
-use super::{MAC, MOST_LINES, Rows, apps, phrase, styles};
+use super::{MAC, MOST_LINES, Rows, apps, phrase, scripts::scripts, styles};
 use crate::{
     i18n::tr,
     ui::{components::text_button, theme::MEDIUM},
@@ -18,10 +18,12 @@ pub fn text(form: &mut Form) -> Rows {
     let goes = destination(form);
     let sends = sending(form);
     let written = written(form);
+    let scripts = scripts(form);
     vec![
         form.section(tr("Where it goes"), None, goes),
         form.section(tr("Sending"), None, sends),
         form.section(tr("How it is written"), None, written),
+        form.rows(scripts),
     ]
 }
 
@@ -383,6 +385,25 @@ fn written(form: &mut Form) -> Rows {
         "dictation_paragraphs",
         Some(tr("Breaks a long dictation into paragraphs at the end of a sentence, about every 45 words. A field of one line gets it on one line.")),
     ));
+    rows.push(form.toggle(
+        "learn-punctuation",
+        "dictation_learn_punctuation",
+        Some(tr("When you fix only the punctuation of a dictation, such as taking off the last period or adding a comma after a word, Librelog notices it. After the same fix three times, it punctuates that way for you. Fixing it back once forgets it. Works where Librelog can read the field.")),
+    ));
+    if !form
+        .settings
+        .text("dictation_punctuation_habits")
+        .is_empty()
+    {
+        let forget = text_button(
+            "forget-punctuation",
+            tr("Forget learned punctuation"),
+            form.window,
+        )
+        .on_click(|_, _, cx| set("dictation_punctuation_habits", "", cx));
+        let forget = div().flex().child(forget).into_any_element();
+        rows.push(form.under(forget));
+    }
     rows.push(form.toggle(
         "code-commands",
         "dictation_code_commands",

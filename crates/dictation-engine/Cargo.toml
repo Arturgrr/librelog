@@ -32,8 +32,10 @@ anlg-audio-chunking = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-denoise = { workspace = true }
 anlg-dictation-core = { workspace = true }
+anlg-language = { workspace = true, features = ["dominant"] }
 anlg-recording-environment = { workspace = true }
 anlg-screen-ocr = { workspace = true, features = ["window"] }
+anlg-vad = { workspace = true, features = ["earshot"] }
 anlg-voiceprint = { workspace = true }
 arboard = { version = "3.6", features = ["wayland-data-control"] }
 owhisper-client = { workspace = true, features = ["local"] }

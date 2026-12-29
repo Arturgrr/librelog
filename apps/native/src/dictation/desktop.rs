@@ -4,7 +4,9 @@ use std::{
     time::Duration,
 };
 
-use anlg_dictation_core::{context::ContextExclusions, modes::ModeRule};
+use anlg_dictation_core::{
+    context::ContextExclusions, modes::ModeRule, voice_command::VoiceCommand,
+};
 use anlg_dictation_engine::{
     insertion::{
         self, DictationInsertion, InsertMode, SendAfterInsert,
@@ -13,6 +15,7 @@ use anlg_dictation_engine::{
     modes,
     return_to_app::{self, ReturnTarget},
     target_app::{self, TargetApp},
+    voice_command,
 };
 use anlg_dictation_sounds::{DictationCue, SoundSet, play_cue};
 use anyhow::Context as _;
@@ -44,6 +47,19 @@ pub trait Desktop: Send + Sync {
         &self,
         insertion: Insertion,
     ) -> BoxFuture<'static, Result<DictationInsertion, String>>;
+    /// Types a text as it is, in the app that `into` names or the one in front.
+    fn type_text(
+        &self,
+        text: String,
+        into: Option<ReturnTarget>,
+    ) -> BoxFuture<'static, Result<(), String>>;
+    /// Erases what was typed, while it is still right before the caret.
+    fn undo(
+        &self,
+        typed: String,
+        exclusions: Option<ContextExclusions>,
+    ) -> BoxFuture<'static, Result<(), String>>;
+    fn run(&self, command: VoiceCommand) -> BoxFuture<'static, Result<(), String>>;
     /// Keeps the key that sends from being pressed.
     fn cancel_send(&self);
     fn copied_text(&self) -> BoxFuture<'static, Option<String>>;
@@ -119,6 +135,33 @@ impl Desktop for ThisComputer {
             asked.return_to,
         )
         .boxed()
+    }
+
+    fn type_text(
+        &self,
+        text: String,
+        into: Option<ReturnTarget>,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        async move {
+            insertion::insertable(&text)?;
+            match into {
+                Some(into) => insertion::insert_into(text, into).await,
+                None => insertion::insert(text).await,
+            }
+        }
+        .boxed()
+    }
+
+    fn undo(
+        &self,
+        typed: String,
+        exclusions: Option<ContextExclusions>,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        insertion::undo(typed, exclusions).boxed()
+    }
+
+    fn run(&self, command: VoiceCommand) -> BoxFuture<'static, Result<(), String>> {
+        voice_command::run(command).boxed()
     }
 
     fn cancel_send(&self) {

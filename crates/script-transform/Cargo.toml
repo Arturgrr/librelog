@@ -5,6 +5,8 @@ edition = "2024"
 license.workspace = true
 
 [dependencies]
+anlg-managed-policy = { workspace = true }
+
 # The newest oxc the workspace's Rust 1.94 builds.
 oxc_allocator = "0.139"
 oxc_ast = "0.139"

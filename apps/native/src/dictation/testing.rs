@@ -1,9 +1,11 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use anlg_dictation_core::modes::ModeRule;
+use anlg_dictation_core::{
+    context::ContextExclusions, modes::ModeRule, voice_command::VoiceCommand,
+};
 use anlg_dictation_engine::{
     insertion::{
-        DictationInsertion,
+        DictationInsertion, InsertMode,
         field::{DictationField, FieldRequest},
     },
     return_to_app::ReturnTarget,
@@ -26,6 +28,8 @@ pub struct Computer {
     pub copied: Option<String>,
     pub typed: Vec<Insertion>,
     pub sounds: Vec<DictationCue>,
+    pub undone: Vec<String>,
+    pub ran: Vec<VoiceCommand>,
     pub sends_cancelled: usize,
     pub held: Vec<Hold>,
     messages: Option<UnboundedSender<Message>>,
@@ -107,6 +111,40 @@ impl Desktop for FakeDesktop {
                 text,
                 no_field: it.no_field,
             })
+        })
+    }
+
+    fn type_text(
+        &self,
+        text: String,
+        return_to: Option<ReturnTarget>,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        self.insert(Insertion {
+            text,
+            mode: InsertMode::Fit,
+            exclusions: None,
+            send: None,
+            return_to,
+        })
+        .map(|done| done.map(|_| ()))
+        .boxed()
+    }
+
+    fn undo(
+        &self,
+        typed: String,
+        _: Option<ContextExclusions>,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        self.now(|it| {
+            it.undone.push(typed);
+            Ok(())
+        })
+    }
+
+    fn run(&self, command: VoiceCommand) -> BoxFuture<'static, Result<(), String>> {
+        self.now(|it| {
+            it.ran.push(command);
+            Ok(())
         })
     }
 

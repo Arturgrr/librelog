@@ -482,7 +482,7 @@ fn own_model(settings: &Settings, name: &str) -> (String, String) {
     }
 }
 
-pub(super) fn dictation_model(settings: &Settings) -> (String, String) {
+pub fn dictation_model(settings: &Settings) -> (String, String) {
     let used = own_model(settings, "dictation_stt");
     // The current app switches the model for the app in front, and says which
     // one to go back to.

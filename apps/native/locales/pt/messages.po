@@ -201,3 +201,15 @@ msgstr "exportar pasta pdf markdown texto org baixar"
 
 msgid "Suggestions"
 msgstr "Sugestões"
+
+msgid "Edit by voice"
+msgstr "Editar por voz"
+
+msgid "Answer"
+msgstr "Resposta"
+
+msgid "Paste a dictation"
+msgstr "Colar um ditado"
+
+msgid "The AI model did not answer in time."
+msgstr "O modelo de IA não respondeu a tempo."

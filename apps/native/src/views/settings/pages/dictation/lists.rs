@@ -3,7 +3,11 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
-use super::{Rows, open_apps, styles};
+use super::{
+    Rows, open_apps,
+    scripts::{save_when_right, try_out},
+    styles,
+};
 use crate::{
     i18n::{fill, tr},
     ui::{
@@ -26,11 +30,12 @@ pub const LONGEST_PROMPT: usize = 4_000;
 /// What a mode leaves as it is for every app.
 const KEEP: &str = "keep";
 
-/// The two lists whose items have a dialog of their own.
+/// The lists whose items have a dialog of their own.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Listed {
     Prompt,
     Mode,
+    Script,
 }
 
 impl Listed {
@@ -38,6 +43,7 @@ impl Listed {
         match self {
             Self::Prompt => "dictation_cleanup_prompts",
             Self::Mode => "dictation_modes",
+            Self::Script => "dictation_scripts",
         }
     }
 
@@ -47,6 +53,7 @@ impl Listed {
             _ if !name.is_empty() => name.to_owned().into(),
             Self::Prompt => tr("Untitled prompt"),
             Self::Mode => tr("Untitled mode"),
+            Self::Script => tr("Untitled script"),
         }
     }
 
@@ -61,6 +68,7 @@ impl Listed {
                 places if places.is_empty() => tr("No apps or websites yet"),
                 places => places.join(", ").into(),
             },
+            Self::Script => SharedString::default(),
         }
     }
 }
@@ -95,6 +103,9 @@ pub fn edit(view: &mut SettingsView, of: Listed, item: &Value, cx: &mut Context<
         "promptId",
         "codeCommands",
         "presetId",
+        "source",
+        "enabled",
+        "approved",
     ];
     view.kept.draft = Some(Draft {
         of,
@@ -111,11 +122,21 @@ pub fn edit(view: &mut SettingsView, of: Listed, item: &Value, cx: &mut Context<
 
 fn close(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
     view.kept.draft = None;
+    view.kept.scripts.forget_draft();
     view.fields.retain(|id, _| !id.starts_with("draft-"));
     cx.notify();
 }
 
 fn save(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
+    let of = view.kept.draft.as_ref().map(|draft| draft.of);
+    if of == Some(Listed::Script) {
+        save_when_right(view, keep, cx);
+    } else {
+        keep(view, cx);
+    }
+}
+
+fn keep(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
     let Some(draft) = &view.kept.draft else {
         return;
     };
@@ -134,6 +155,13 @@ fn save(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
             item["prompt"] = cut(typed("prompt")).into();
             if item["shortcut"].is_null() {
                 item["shortcut"] = "".into();
+            }
+        }
+        Listed::Script => {
+            item["source"] = typed("source").into();
+            if old.is_none() {
+                item["enabled"] = true.into();
+                item["approved"] = Value::Null;
             }
         }
         Listed::Mode => {
@@ -234,6 +262,7 @@ pub fn items(form: &mut Form, of: Listed) -> Option<AnyElement> {
 }
 
 pub fn modes(form: &mut Form) -> Rows {
+    let presets = super::presets::presets(form);
     let of = Listed::Mode;
     let mut rows = Vec::new();
     rows.extend(items(form, of));
@@ -244,18 +273,38 @@ pub fn modes(form: &mut Form) -> Rows {
         );
         rows.push(div().flex().child(add).into_any_element());
     }
-    let by_voice = form.toggle(
+    let mut by_voice = vec![form.toggle(
         "spoken-mode-switch",
         "dictation_spoken_mode_switch",
         Some(tr("Start a dictation with a mode's spoken word, such as \"email, …\", to use that mode for it. Set each mode's word in Modes.")),
-    );
+    )];
+    by_voice.push(form.toggle(
+        "voice-commands",
+        "dictation_voice_commands",
+        Some(tr("Start a dictation with the command word to control the computer instead of typing: \"command, open Firefox\" (asks first), \"command, scroll down\", \"scroll up\" or \"go back\". In Portuguese, \"comando, abrir …\", \"rolar para baixo\", \"rolar para cima\" or \"voltar\".")),
+    ));
+    if form.settings.is_on("dictation_voice_commands") {
+        let word = form.settings.text("dictation_voice_command_word");
+        let label = tr("Command word");
+        let look = FieldLook::new(label.clone(), tr("command"));
+        let field = form.text("voice-command-word", &word, look, |text, cx| {
+            set("dictation_voice_command_word", text.trim(), cx);
+            Ok(())
+        });
+        let hint = tr(
+            "Leave it empty to use \"command\" and \"comando\". Pick a word you won't start ordinary dictations with.",
+        );
+        let field = form.labelled_field(label, Some(hint), field);
+        by_voice.push(form.under(field));
+    }
     vec![
         form.section(
             tr("Modes for apps and websites"),
             Some(tr("A mode changes how dictation is processed in the apps and websites it lists: its own cleanup instructions, style and speech model. A website it lists wins over an app, and anywhere else your settings above apply. To tell the website, Librelog reads the address of the page in front, on this computer only, and only in a browser whose private windows it can tell apart: Firefox, and Chrome, Chromium and Edge on Windows and Linux. In other browsers, a mode for the browser app applies.")),
             rows,
         ),
-        by_voice,
+        form.rows(by_voice),
+        presets,
     ]
 }
 
@@ -277,10 +326,17 @@ pub fn dialog(form: &mut Form) -> Option<AnyElement> {
             tr("Dictation mode"),
             tr("Anything left as in your settings keeps what you chose for dictation."),
         ),
+        Listed::Script => (
+            tr("Dictation script"),
+            tr(
+                "Export a function that takes the dictated text and returns what to type. It may be async, and has two seconds, or ten once you let it use the network with fetch.",
+            ),
+        ),
     };
     let content = match of {
         Listed::Prompt => prompt_fields(form),
         Listed::Mode => mode_fields(form),
+        Listed::Script => script_fields(form),
     };
     let colors = theme(form.window);
     let cancel = text_button("cancel-draft", tr("Cancel"), form.window)
@@ -378,6 +434,20 @@ fn prompt_fields(form: &mut Form) -> Rows {
             "Write {{vocabulary}} where your Dictionary's terms should go. Without it, they are listed after your prompt.",
         )),
     ]
+}
+
+fn script_fields(form: &mut Form) -> Rows {
+    let mut rows = vec![
+        draft_text(form, "name", FieldLook::new(tr("Name"), tr("Arrows")), None),
+        draft_text(
+            form,
+            "source",
+            FieldLook::new(tr("TypeScript"), "").rows(12),
+            None,
+        ),
+    ];
+    rows.extend(try_out(form));
+    rows
 }
 
 /// A choice of the draft: a word, a yes or a no, or nothing.
@@ -521,7 +591,6 @@ fn mode_fields(form: &mut Form) -> Rows {
         .iter()
         .filter_map(preset)
         .collect();
-    // They are made in the current app.
     if !presets.is_empty() {
         let mut options = vec![(KEEP.to_owned(), tr("The ones in use"))];
         options.extend(presets);

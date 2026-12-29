@@ -29,6 +29,7 @@ pub struct Kept {
     /// The page of the models, which is one of its own.
     pub models: Option<AnyView>,
     pub imports: imports::Imports,
+    pub scripts: dictation::scripts::Checked,
     pub voices: known_voices::Listed,
     pub choices: HashMap<&'static str, Entity<ModelChoice>>,
 }

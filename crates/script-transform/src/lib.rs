@@ -11,6 +11,7 @@
 //! The engine, the limits and approval by content hash follow Hex's
 //! `src/personal_commands` (MIT, © 2026 Christopher Langton).
 
+pub mod chain;
 mod fetch;
 mod trust;
 mod typescript;

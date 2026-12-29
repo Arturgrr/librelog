@@ -7,7 +7,7 @@ use super::super::{
 };
 use crate::{
     i18n::{fill, tr, tr_in},
-    store::Settings,
+    store::{Settings, Store, settle_suggestion, suggested_terms},
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, icon, icon_button, text_button},
@@ -37,7 +37,8 @@ struct Replacement {
 }
 
 pub fn page(form: &mut Form) -> Content {
-    let body = vec![
+    let suggested = suggestions(form);
+    let mut body = vec![
         terms_list(form),
         strength(form),
         fuzzy(form),
@@ -49,6 +50,9 @@ pub fn page(form: &mut Form) -> Content {
         ),
         replacements_list(form),
     ];
+    if let Some(suggested) = suggested {
+        body.insert(4, suggested);
+    }
     Content::new(tr("Dictionary"), body)
 }
 
@@ -251,6 +255,64 @@ fn save_term(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
         store_terms(&list, cx);
     }
     stop_editing(view, cx);
+}
+
+fn settle(term: String, cx: &App) {
+    cx.global::<Store>().spawn(|db| async move {
+        if let Err(error) = settle_suggestion(&db, &term).await {
+            tracing::error!(%error, "a suggested term could not be settled");
+        }
+    });
+}
+
+/// The terms that the person's own corrections taught, until they are taken or not.
+fn suggestions(form: &mut Form) -> Option<AnyElement> {
+    let suggested = suggested_terms(&form.settings);
+    if suggested.is_empty() {
+        return None;
+    }
+    let rows = suggested
+        .into_iter()
+        .map(|term| {
+            let (added, dismissed) = (term.clone(), term.clone());
+            let add = text_button(
+                SharedString::from(format!("add-suggested-{term}")),
+                tr("Add"),
+                form.window,
+            )
+            .aria_label(fill(tr("Add {term}"), "term", &term))
+            .on_click(move |_, _, cx| {
+                let list = terms(&chosen(cx));
+                if term_problem(&list, &added, "", None).is_none() {
+                    store_terms(&with_terms(list, &added, ""), cx);
+                    settle(added.clone(), cx);
+                }
+            });
+            let dismiss = text_button(
+                SharedString::from(format!("dismiss-suggested-{term}")),
+                tr("Dismiss"),
+                form.window,
+            )
+            .aria_label(fill(tr("Dismiss {term}"), "term", &term))
+            .on_click(move |_, _, cx| settle(dismissed.clone(), cx));
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .text_size(TEXT)
+                .child(div().min_w_0().flex_1().child(term))
+                .child(add)
+                .child(dismiss)
+                .into_any_element()
+        })
+        .collect();
+    Some(form.section(
+        tr("Suggested from your corrections"),
+        Some(tr(
+            "Words you fixed after dictating. Add them so dictation spells them right next time.",
+        )),
+        rows,
+    ))
 }
 
 fn stop_editing(view: &mut SettingsView, cx: &mut Context<SettingsView>) {

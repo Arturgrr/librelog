@@ -1,7 +1,8 @@
-//! The person's own scripts over the dictated text (`script-transform`).
+//! The scripts that Settings keeps, one after the other over the dictated text.
 
-use anlg_script_transform::{ScriptAccess, ScriptContext};
 use serde::{Deserialize, Serialize};
+
+use crate::{ScriptAccess, ScriptContext};
 
 /// One script, as Settings keeps it.
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -41,8 +42,8 @@ pub struct ScriptsOutcome {
 
 pub fn check(source: &str) -> ScriptCheck {
     ScriptCheck {
-        access: anlg_script_transform::access(source),
-        error: anlg_script_transform::check(source).err(),
+        access: crate::access(source),
+        error: crate::check(source).err(),
     }
 }
 
@@ -58,10 +59,10 @@ pub fn run(text: String, scripts: &[DictationScript], context: &ScriptContext) -
         return outcome;
     }
     for script in scripts {
-        let network = script.approved.as_deref()
-            == Some(anlg_script_transform::access(&script.source).hash.as_str());
-        let result = anlg_script_transform::run(&script.source, &outcome.text, context, network)
-            .and_then(|output| {
+        let network =
+            script.approved.as_deref() == Some(crate::access(&script.source).hash.as_str());
+        let result =
+            crate::run(&script.source, &outcome.text, context, network).and_then(|output| {
                 outcome.logs.extend(output.logs);
                 if output.text.trim().is_empty() {
                     Err("the script returned no text".into())
@@ -113,7 +114,7 @@ mod tests {
     fn an_approval_for_other_source_gives_no_network() {
         let source = "export default async () => (await fetch('http://127.0.0.1:9')).text()";
         let old = DictationScript {
-            approved: Some(anlg_script_transform::access("fetch(1)").hash),
+            approved: Some(crate::access("fetch(1)").hash),
             ..script("a", source)
         };
         let outcome = run("x".into(), &[old], &ScriptContext::default());

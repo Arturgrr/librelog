@@ -13,6 +13,7 @@ pub mod hud;
 pub mod insertion;
 #[cfg(target_os = "linux")]
 pub mod kwin;
+pub mod language;
 pub mod level;
 pub mod lid;
 pub mod microphone;
@@ -25,7 +26,9 @@ pub mod screen_lock;
 pub mod speech;
 mod tail;
 pub mod target_app;
+pub mod voice_command;
 pub mod voice_turn;
+pub mod wake;
 mod warm;
 
 pub use error::Error;

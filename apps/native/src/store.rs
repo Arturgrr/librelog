@@ -8,8 +8,10 @@ mod files;
 pub mod folders;
 mod imports;
 mod intelligence;
+mod learning;
 mod mentions;
 mod note_words;
+mod presets;
 mod recordings;
 mod settings;
 mod speech;
@@ -52,8 +54,8 @@ pub use contacts::{
     delete_contact, edit_contact, load_contacts, merge_people, order_pins, set_photo, toggle_pin,
 };
 pub use dictation::{
-    Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext, Refining,
-    SoundRules,
+    Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext,
+    PROMPT_ACTION, Prompt, Refining, Script, SoundRules, dictation_scripts,
 };
 pub use dictations::{
     Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
@@ -73,14 +75,16 @@ pub use intelligence::{
     DictationWriters, ModelError, TextModel, Writers, greeting, has_text_model, http_client,
     is_cleanup_only, is_local_server, load_writers, text_address, text_takes_no_key,
 };
+pub use learning::{learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms};
 pub use mentions::{file_by_tag, folder_of_tag, suggest_mentions, suggest_tags};
+pub use presets::{Preset, preset_in_use, presets, presets_of_layouts, use_preset};
 pub use recordings::{
     delete_recording, import_recording, list_missing_recordings, microphones, recorded_before,
     recording, settle_recording,
 };
 pub use settings::{SETTINGS_TABLES, Settings, forget_provider, is_managed_row, set_settings};
 pub use speech::{
-    Keys, LiveModel, LiveSpeech, Speech, SpeechChoice, SpeechError, SpeechModel,
+    Keys, LiveModel, LiveSpeech, Speech, SpeechChoice, SpeechError, SpeechModel, dictation_model,
     load_annotate_speech, load_dictation_speech, load_live_speech, load_speech,
     local_annotate_speech, local_speech, only_recordings, reaches_speech, speech_address,
     speech_takes_no_key, spoken_codes, transcribes, unknown_languages,

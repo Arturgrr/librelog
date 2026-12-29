@@ -1,6 +1,8 @@
 mod ai;
 mod history;
 mod lists;
+mod presets;
+pub mod scripts;
 mod sound;
 mod text;
 
@@ -67,6 +69,23 @@ fn general(form: &mut Form) -> Rows {
         )),
     )];
     first.push(form.model("dictation-speech", Picks::Speech(For::Dictation)));
+    let suggests = form.settings.is_on("dictation_language_suggestions");
+    first.push(
+        form.switch_row(
+            "language-suggestions",
+            tr("Suggest another language"),
+            Some(tr("When a dictation sounds like another language than the one you dictate in, a notification offers to switch. Nothing changes until you choose it, and a language you close is not suggested again.")),
+            suggests,
+            true,
+            |on, cx| {
+                set("dictation_language_suggestions", on, cx);
+                if on {
+                    // Turned back on, it may suggest every language again.
+                    set("dictation_language_dismissed", "[]", cx);
+                }
+            },
+        ),
+    );
     first.extend(language(form));
     let of_dictation: Vec<_> = SHORTCUTS
         .iter()

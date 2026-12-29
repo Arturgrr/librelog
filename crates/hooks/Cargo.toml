@@ -5,17 +5,24 @@ edition = "2024"
 license.workspace = true
 
 [dependencies]
+anlg-managed-policy = { workspace = true }
+anlg-settings-core = { workspace = true }
+
 futures-util = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 shellexpand = { workspace = true }
 specta = { workspace = true, features = ["derive"] }
+sqlx = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "process", "rt", "time"] }
+tracing = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [dev-dependencies]
+anlg-db-app = { workspace = true }
+anlg-db-core = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }

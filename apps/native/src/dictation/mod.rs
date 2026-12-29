@@ -2,26 +2,32 @@
 //! What happens next is decided by `anlg_dictation_runtime`; this carries it
 //! out, each dictation in a [`Job`] of its own.
 
+mod actions;
+mod answer;
 mod cleanup_only;
 mod desktop;
+mod draft;
 pub mod hud;
 mod job;
 mod refine;
+mod scripts;
 mod shortcuts;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 #[cfg(test)]
 mod tests;
+mod windows;
 pub(crate) mod words;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::Path,
     sync::{Arc, Mutex, atomic::AtomicBool, atomic::Ordering},
     time::{Duration, Instant},
 };
 
 use anlg_audio::AudioProvider;
+use anlg_dictation_core::voice_command::VoiceCommand;
 use anlg_dictation_engine::{
     hud::{HudEvent, HudPosition},
     insertion, lid,
@@ -35,10 +41,12 @@ use anlg_dictation_runtime::{
 };
 use anlg_dictation_sounds::DictationCue;
 use anlg_global_shortcuts::{ShortcutEvent, ShortcutMode};
+use anlg_hooks::user::HookTrigger;
 use futures::{StreamExt as _, channel::mpsc};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
-use tokio::runtime::Runtime;
+use tokio::{runtime::Runtime, task::AbortHandle};
 
+pub use actions::{Deed, To};
 pub use desktop::{Desktop, Insertion, ThisComputer, copy_picture};
 pub use shortcuts::{GlobalKeys, Hold, Keyboard};
 
@@ -54,8 +62,11 @@ use crate::{
     },
     voiceprints,
 };
+use actions::Last;
 use anlg_known_voices::Voices;
-use job::{Desk, Job, Request};
+use answer::{Answer, Question};
+use draft::{Draft, Edit, Over};
+use job::{Desk, Job, Request, run_hook, watch_correction};
 
 /// The settings and the keys are looked at again this long after a change.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -78,12 +89,28 @@ pub enum Message {
     Heard(String, RecordingUpdate),
     Show(HudEvent),
     Say(SharedString),
+    Failed(SharedString),
     /// The text went somewhere else than an app.
     WentTo(SharedString),
     /// The key that sends waits, for the person to be able to stop it.
     Sending(bool),
     Choices(Arc<DictationChoices>),
     Stopped(Instant),
+    /// What was heard, before anything is done with it.
+    Said(String),
+    /// What was typed and can be undone.
+    Typed(Option<(String, Instant)>),
+    /// An action is over, with how the indicator ends.
+    Acted(Option<HudEvent>),
+    /// A preset waits for its turn, or none does.
+    Waits(Option<usize>),
+    Command(VoiceCommand),
+    Ask(Box<Question>),
+    Draft(Box<Edit>),
+    /// Another instruction for the draft that is open.
+    Change(String),
+    /// It was in another language than the chosen one.
+    Spoke(String),
 }
 
 /// Why a step of a dictation did not give anything.
@@ -149,6 +176,12 @@ pub struct Dictation {
     hint: Option<SharedString>,
     shows: bool,
     muted: Task<()>,
+    last: Last,
+    /// The languages that were offered since the app started.
+    offered: HashSet<String>,
+    draft: Option<Entity<Draft>>,
+    /// Waits to see how the person corrects the last text.
+    correction: Option<AbortHandle>,
     _messages: Task<()>,
 }
 
@@ -191,6 +224,7 @@ pub fn install(
         here: models::here(cx),
         meeting: AtomicBool::new(false),
         silent_microphone: Mutex::new(None),
+        has_draft: AtomicBool::new(false),
     });
     let keyboard = keyboard(runtime.handle(), messages);
     let mut core = core::Runtime::default();
@@ -200,6 +234,7 @@ pub fn install(
         cx.observe(&recorder(cx), |this: &mut Dictation, recorder, cx| {
             let meets = recorder.read(cx).phase() != Phase::Idle;
             this.desk.meeting.store(meets, Ordering::Relaxed);
+            this.stop_waiting(cx);
         })
         .detach();
         cx.on_app_quit(|this: &mut Dictation, _| {
@@ -240,6 +275,10 @@ pub fn install(
             hint: None,
             shows: false,
             muted: Task::ready(()),
+            last: Last::default(),
+            offered: HashSet::new(),
+            draft: None,
+            correction: None,
             _messages: cx.spawn(async move |this, cx| {
                 while let Some(message) = heard.next().await {
                     if this.update(cx, |this, cx| this.take(message, cx)).is_err() {
@@ -361,7 +400,7 @@ impl Dictation {
             Message::Shortcut(anlg_global_shortcuts::Event::Mute { muted }) => {
                 self.mute(muted, cx);
             }
-            Message::Shortcut(_) => {}
+            Message::Shortcut(event) => self.act(event, cx),
             Message::Held(None) => tracing::info!("the shortcuts of dictation are set"),
             Message::Held(Some(problem)) => {
                 tracing::warn!(problem, "the shortcuts of dictation are not available");
@@ -380,6 +419,7 @@ impl Dictation {
                 self.show(event, cx);
             }
             Message::Say(text) => cx.emit(Dictated::Say(text)),
+            Message::Failed(text) => cx.emit(Dictated::Failed(text)),
             Message::WentTo(label) => {
                 // The indicator is the next one's while it records.
                 if self.status.capture.is_some() {
@@ -399,7 +439,42 @@ impl Dictation {
             }
             Message::Choices(choices) => self.choose(choices, cx),
             Message::Stopped(at) => self.stopped_at = Some(at),
+            Message::Said(text) => self.last.heard = text,
+            Message::Typed(typed) => self.last.typed = typed,
+            Message::Acted(shown) => self.acted(shown, cx),
+            Message::Waits(at) => self.waits(at, cx),
+            Message::Command(command) => self.command(command, cx),
+            Message::Ask(question) => self.ask(*question, cx),
+            Message::Draft(edit) => self.open_draft(*edit, cx),
+            Message::Change(instruction) => {
+                if let Some(draft) = &self.draft {
+                    draft.update(cx, |draft, cx| draft.change(&instruction, cx));
+                }
+            }
+            Message::Spoke(language) => self.offer_language(language, cx),
         }
+    }
+
+    fn ask(&mut self, question: Question, cx: &mut Context<Self>) {
+        let (desk, runtime) = (self.desk.clone(), self.runtime.handle().clone());
+        let answer = cx.new(|cx| Answer::new(desk, &runtime, question, cx));
+        cx.defer(move |cx| windows::show_answer(answer, cx));
+    }
+
+    fn open_draft(&mut self, edit: Edit, cx: &mut Context<Self>) {
+        let (desk, runtime) = (self.desk.clone(), self.runtime.handle().clone());
+        let draft = cx.new(|_| Draft::new(desk, runtime, edit));
+        cx.subscribe(&draft, |this, over, _: &Over, cx| {
+            if this.draft.as_ref() == Some(&over) {
+                this.draft = None;
+                this.desk.has_draft.store(false, Ordering::Relaxed);
+                cx.defer(windows::close_draft);
+            }
+        })
+        .detach();
+        self.draft = Some(draft.clone());
+        self.desk.has_draft.store(true, Ordering::Relaxed);
+        cx.defer(move |cx| windows::show_draft(draft, cx));
     }
 
     fn show(&self, event: HudEvent, cx: &mut Context<Self>) {
@@ -788,6 +863,19 @@ impl Dictation {
         } else {
             done.error.is_some().then_some(DictationCue::Error)
         };
+        if done.inserted {
+            self.last.text = done.final_text.clone();
+            self.learn(&job, &done.final_text);
+        }
+        if done.error.is_none() && !done.cancelled && !done.final_text.is_empty() {
+            let (db, job, text) = (self.desk.db.clone(), job.clone(), done.final_text.clone());
+            self.runtime.spawn(async move {
+                if !job.failed_edit() {
+                    let app = job.app_name().await;
+                    run_hook(db, HookTrigger::AfterDictation, app, Some(text)).await;
+                }
+            });
+        }
         let desk = self.desk.clone();
         self.runtime.spawn(async move {
             if let Some(cue) = cue {
@@ -811,6 +899,29 @@ impl Dictation {
                 claimed_audio,
             }));
         });
+    }
+
+    /// Counts the terms that it used, and looks later at how it is corrected.
+    fn learn(&mut self, job: &Arc<Job>, text: &str) {
+        if !job.choices.learns {
+            return;
+        }
+        let (desk, job, text) = (self.desk.clone(), job.clone(), text.to_owned());
+        self.runtime.spawn({
+            let (db, text) = (desk.db.clone(), text.clone());
+            async move {
+                if let Err(error) = store::learn_used_terms(&db, &text).await {
+                    tracing::warn!(%error, "the terms of a dictation were not counted");
+                }
+            }
+        });
+        // The next one may go in the same field.
+        if job.was_typed() {
+            let watch = self.runtime.spawn(watch_correction(desk, job, text));
+            if let Some(before) = self.correction.replace(watch.abort_handle()) {
+                before.abort();
+            }
+        }
     }
 
     fn set_status(&mut self, next: DictationStatus, cx: &mut Context<Self>) {
@@ -848,6 +959,7 @@ impl Dictation {
         }
         self.jobs
             .retain(|id, _| next.capture.as_ref() == Some(id) || next.jobs.contains(id));
+        self.stop_waiting(cx);
         cx.notify();
     }
 

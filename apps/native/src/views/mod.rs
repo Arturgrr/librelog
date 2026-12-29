@@ -46,5 +46,7 @@ mod tests;
 mod transcribe_options;
 mod trash;
 
+pub(crate) use dictation_page::written_date;
+pub(crate) use diff::{Diff, render_diff};
 pub use palette::plain;
 pub use shell::{NewNote, OpenSettings, Quit, Search, Shell, ToggleSidebar, bind_keys};

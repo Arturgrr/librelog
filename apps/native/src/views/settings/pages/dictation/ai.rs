@@ -64,12 +64,41 @@ pub fn ai(form: &mut Form) -> Rows {
         ));
     }
     rows.push(assistant(form));
+    let name = form.settings.text("dictation_assistant_name");
+    let name = name.trim();
+    let about = if name.is_empty() {
+        tr(
+            "Give your assistant a name above, then ask it a question from any app; your AI model answers in a floating panel instead of typing.",
+        )
+    } else {
+        let text = tr(
+            "Ask \"Hey {assistantName}\" a question from any app, such as \"Hey {assistantName}, what does this error mean?\", and your AI model answers in a floating panel instead of typing. The selected text, and the clipboard when you let cleanup read it, are sent with the question.",
+        );
+        fill(text, "assistantName", name)
+    };
+    let on = form.settings.is_on("dictation_answer_panel");
+    rows.push(form.switch_row(
+        "answer-panel",
+        tr("Answer questions in a panel (experimental)"),
+        Some(about),
+        on,
+        on || !name.is_empty(),
+        |on, cx| set("dictation_answer_panel", on, cx),
+    ));
     rows.push(translate(form));
     rows.push(form.toggle(
         "edit-selection-by-voice",
         "dictation_voice_edit",
         Some(tr("Select text, then dictate an instruction such as \"make this shorter\" to rewrite it with your selected AI model. If the edit fails, the selection is left unchanged.")),
     ));
+    if form.settings.is_on("dictation_voice_edit") {
+        let preview = form.toggle(
+            "voice-edit-preview",
+            "dictation_voice_edit_preview",
+            Some(tr("Show the edited text in a floating panel first. Dictate or type more changes, then choose Insert to write it over your selection. Experimental.")),
+        );
+        rows.push(form.under(preview));
+    }
     rows.push(form.toggle(
         "use-screen",
         "dictation_context",
@@ -91,6 +120,11 @@ pub fn ai(form: &mut Form) -> Rows {
             Some(tr("When an app gives Librelog no text to read, such as a remote desktop or a canvas editor, takes a picture of its window and reads the text from it on this computer, under the same rules as above. The picture is never kept or sent.")),
         ));
     }
+    rows.push(form.toggle(
+        "learn-from-corrections",
+        "dictation_learning",
+        Some(tr("Gives the words you dictate most a better chance of being heard right, and suggests Dictionary words when you fix a dictated word in the field. What it learns stays on this computer.")),
+    ));
     rows.push(exclusions(form));
     vec![form.rows(rows), prompts(form)]
 }

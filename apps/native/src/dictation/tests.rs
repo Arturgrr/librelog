@@ -19,7 +19,9 @@ use futures::stream;
 use gpui::{Entity, TestAppContext};
 use serde_json::{Value, json};
 
-use super::{Dictated, Dictation, Hold, dictation, install, testing::FakeDesktop};
+use super::{
+    Deed, Dictated, Dictation, Hold, VoiceCommand, dictation, install, testing::FakeDesktop,
+};
 use crate::{
     audio::testing::{Answer, FakeSound, serve_model, serve_speech},
     models::{
@@ -563,4 +565,208 @@ fn dictation_that_is_off_holds_no_keys(cx: &mut TestAppContext) {
             .iter()
             .all(|hold| matches!(hold, Hold::Keys(keys) if keys.shortcuts.is_empty())),
     );
+}
+
+impl Open<'_> {
+    fn act(&mut self, id: &str) {
+        self.desktop.press(Event::Action { id: id.into() });
+        self.cx.run_until_parked();
+    }
+
+    fn setting(&self, key: &'static str) -> String {
+        self.store
+            .block_on(|db| async move { store::Settings::load(&db).await })
+            .unwrap()
+            .text(key)
+    }
+}
+
+#[gpui::test]
+fn the_last_dictation_is_pasted_repeated_and_undone(cx: &mut TestAppContext) {
+    let mut settings = settings("send it to jon now");
+    settings.push((
+        "personalization_dictionary_replacements",
+        r#"[{"from":"jon","to":"John"}]"#.into(),
+    ));
+    let mut it = open(settings, Arc::new(Voice), cx);
+    it.desktop.press(Event::PasteLast { pick: false });
+    it.until("the notice", |it| {
+        let said = it.said.lock().unwrap();
+        said.iter().any(|it| it.contains("no dictation to paste"))
+    });
+    it.dictate(0);
+    let typed = it.typed()[0].clone();
+    assert!(typed.contains("John"), "{typed}");
+
+    it.desktop.press(Event::PasteLast { pick: false });
+    it.until("the last one", |it| it.typed().len() == 2);
+    it.act("paste-raw");
+    it.until("what was heard", |it| it.typed().len() == 3);
+    assert_eq!(
+        it.typed()[1..],
+        [typed.clone(), "send it to jon now".into()]
+    );
+
+    it.act("repeat");
+    it.until("the same again", |it| it.typed().len() == 4);
+    assert_eq!(it.typed()[3], typed);
+
+    it.act("undo");
+    it.until("the undoing", |it| !it.desktop.computer().undone.is_empty());
+    assert_eq!(it.desktop.computer().undone, [typed]);
+    it.act("undo");
+    it.until("that it is all undone", |it| {
+        let said = it.said.lock().unwrap();
+        said.iter().any(|it| it.contains("no dictation to undo"))
+    });
+}
+
+#[gpui::test]
+fn a_preset_waits_for_the_dictation_to_end(cx: &mut TestAppContext) {
+    let preset = |id: &str, model: &str| {
+        json!({
+            "id": id, "language": "en", "provider": "openai_compatible", "model": model,
+            "modelLabel": model,
+        })
+    };
+    let mut settings = settings("hello there");
+    settings.push((
+        "dictation_presets",
+        json!([preset("one", "whisper"), preset("two", "parakeet")])
+            .to_string()
+            .into(),
+    ));
+    let mut it = open(settings, Arc::new(Voice), cx);
+    it.desktop.press(Event::SwitchPreset);
+    it.until("the first", |it| {
+        it.setting("dictation_preset_active") == "one"
+    });
+
+    it.speak(0);
+    it.desktop.press(Event::SwitchPreset);
+    it.until("the notice", |it| {
+        let said = it.said.lock().unwrap();
+        said.iter().any(|it| it.contains("after this dictation"))
+    });
+    assert_eq!(it.setting("dictation_preset_active"), "one");
+    it.press(ShortcutEvent::Released);
+    it.until_done();
+    it.until("the second", |it| {
+        it.setting("dictation_preset_active") == "two"
+    });
+    assert_eq!(it.setting("dictation_stt_model"), "parakeet");
+}
+
+#[gpui::test]
+fn a_script_changes_the_text(cx: &mut TestAppContext) {
+    let mut settings = settings("hello there");
+    let script =
+        |id: &str, source: &str| json!({ "id": id, "name": id, "source": source, "enabled": true });
+    settings.push((
+        "dictation_scripts",
+        json!([
+            script(
+                "loud",
+                "export default (text: string) => text.toUpperCase();"
+            ),
+            script("broken", "export default () => { throw new Error('no'); };"),
+        ])
+        .to_string()
+        .into(),
+    ));
+    let mut it = open(settings, Arc::new(Voice), cx);
+    it.dictate(0);
+    assert_eq!(it.typed(), ["HELLO THERE"]);
+    let said = it.said.lock().unwrap().join("\n");
+    assert!(said.contains("broken"), "{said}");
+}
+
+#[gpui::test]
+fn a_command_controls_the_computer(cx: &mut TestAppContext) {
+    let mut settings = settings("command, scroll down");
+    settings.push(("dictation_voice_commands", true.into()));
+    let mut it = open(settings, Arc::new(Voice), cx);
+    it.dictate(0);
+    it.until("the command", |it| !it.desktop.computer().ran.is_empty());
+    assert!(it.typed().is_empty());
+}
+
+#[gpui::test]
+fn an_app_opens_only_once_the_person_says_so(cx: &mut TestAppContext) {
+    let mut settings = settings("command, open Firefox");
+    settings.push(("dictation_voice_commands", true.into()));
+    let mut it = open(settings, Arc::new(Voice), cx);
+    it.dictate(0);
+    it.until("the question", |it| !it.cx.windows().is_empty());
+    assert!(it.desktop.computer().ran.is_empty());
+    let command = VoiceCommand::Open {
+        app: "Firefox".into(),
+    };
+    it.dictation
+        .update(it.cx, |it, _| it.accept(Deed::Run(command.clone())));
+    it.until("the app", |it| !it.desktop.computer().ran.is_empty());
+    assert_eq!(it.desktop.computer().ran, [command]);
+}
+
+#[gpui::test]
+fn a_question_is_answered_in_a_window(cx: &mut TestAppContext) {
+    let mut settings = with_model(settings("Hey Ana, what is this?"), |asked| {
+        assert!(asked.contains("what is this") && asked.contains("a strange word"));
+        Answer::Write("A **word**.".into())
+    });
+    settings.extend([
+        ("dictation_assistant_name", "Ana".into()),
+        ("dictation_answer_panel", true.into()),
+        ("dictation_cleanup", true.into()),
+    ]);
+    let mut it = open(settings, Arc::new(Voice), cx);
+    it.desktop.computer().field = DictationField {
+        selection: Some("a strange word".into()),
+        selected_text: Some("a strange word".into()),
+        ..Default::default()
+    };
+    it.dictate(0);
+    it.until("the window", |it| !it.cx.windows().is_empty());
+    assert!(it.typed().is_empty());
+}
+
+#[gpui::test]
+fn an_edit_waits_until_it_is_inserted(cx: &mut TestAppContext) {
+    let mut settings = with_model(settings("make it polite"), |asked| {
+        Answer::Write(if asked.contains("shorter") {
+            "<result>That, please.</result>".into()
+        } else {
+            "<result>Could you give me that?</result>".into()
+        })
+    });
+    settings.extend([
+        ("dictation_voice_edit", true.into()),
+        ("dictation_voice_edit_preview", true.into()),
+    ]);
+    let mut it = open(settings, Arc::new(Voice), cx);
+    it.desktop.computer().field = DictationField {
+        selection: Some("give me that".into()),
+        fingerprint: Some("mark".into()),
+        ..Default::default()
+    };
+    it.dictate(0);
+    let mut draft = None;
+    it.until("the draft", |it| {
+        draft = it.dictation.read_with(it.cx, |it, _| it.draft.clone());
+        draft.is_some()
+    });
+    let draft = draft.unwrap();
+    assert!(it.typed().is_empty());
+    draft.update(it.cx, |draft, cx| draft.change("shorter", cx));
+    it.until("the change", |it| {
+        draft.read_with(it.cx, |draft, _| draft.text == "That, please.")
+    });
+    draft.update(it.cx, |draft, cx| draft.insert(cx));
+    it.until("the text", |it| !it.typed().is_empty());
+    let computer = it.desktop.computer();
+    assert_eq!(computer.typed[0].text, "That, please.");
+    assert!(matches!(
+        &computer.typed[0].mode,
+        InsertMode::ReplaceSelection { fingerprint } if fingerprint == "mark"
+    ));
 }

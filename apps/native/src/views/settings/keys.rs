@@ -122,6 +122,66 @@ pub const SHORTCUTS: &[Shortcut] = &[
         },
     },
     Shortcut {
+        key: "dictation_paste_last_shortcut",
+        id: "paste-last-shortcut",
+        group: Group::Dictation,
+        kind: Kind::Action,
+        switch: Some("dictation_paste_last_enabled"),
+        description: || {
+            tr(
+                "Pastes your last dictation into the focused app again. Hold it to choose which dictation to paste.",
+            )
+        },
+    },
+    Shortcut {
+        key: "dictation_paste_raw_shortcut",
+        id: "paste-raw-shortcut",
+        group: Group::Dictation,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            tr(
+                "Pastes your last dictation exactly as it was heard, before cleanup, prompts, replacements or spoken commands.",
+            )
+        },
+    },
+    Shortcut {
+        key: "dictation_repeat_shortcut",
+        id: "repeat-dictation-shortcut",
+        group: Group::Dictation,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            tr(
+                "Processes the words of your last dictation again with the settings, prompt and app of now, and types the result.",
+            )
+        },
+    },
+    Shortcut {
+        key: "dictation_undo_shortcut",
+        id: "undo-dictation-shortcut",
+        group: Group::Dictation,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            tr(
+                "Erases the text your last dictation typed, as long as it is still right before the cursor.",
+            )
+        },
+    },
+    Shortcut {
+        key: "dictation_preset_shortcut",
+        id: "switch-preset-shortcut",
+        group: Group::Dictation,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            tr(
+                "Switches dictation to the next preset. During a dictation, the switch waits until it finishes.",
+            )
+        },
+    },
+    Shortcut {
         key: "capture_shortcut_area",
         id: "capture-area-shortcut",
         group: Group::Captures,

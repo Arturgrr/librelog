@@ -34,6 +34,7 @@ anlg-export-core = { path = "../../crates/export-core", package = "export-core" 
 anlg-file = { path = "../../crates/file", package = "file" }
 anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
 anlg-global-shortcuts = { path = "../../crates/global-shortcuts", package = "global-shortcuts", default-features = false, features = ["async-io"] }
+anlg-hooks = { path = "../../crates/hooks", package = "hooks" }
 anlg-known-voices = { path = "../../crates/known-voices", package = "known-voices" }
 anlg-language = { path = "../../crates/language", package = "language", features = ["dominant"] }
 anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
@@ -49,6 +50,7 @@ anlg-note-library = { path = "../../crates/note-library", package = "note-librar
 anlg-note-summaries = { path = "../../crates/note-summaries", package = "note-summaries" }
 anlg-pii = { path = "../../crates/pii", package = "pii" }
 anlg-recording-environment = { path = "../../crates/recording-environment", package = "recording-environment", default-features = false, features = ["async-io"] }
+anlg-script-transform = { path = "../../crates/script-transform", package = "script-transform" }
 anlg-secure-store = { path = "../../crates/secure-store", package = "secure-store" }
 anlg-settings-core = { path = "../../crates/settings-core", package = "settings-core" }
 anlg-storage = { path = "../../crates/storage", package = "storage" }
