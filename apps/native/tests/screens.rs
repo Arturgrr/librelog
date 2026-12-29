@@ -45,6 +45,7 @@ use librelog_native::{
         Shell,
         capture_editor::{EditorWindow, Source},
         settings::{Computer, Found, Page, ThisComputer, open_settings},
+        video_editor::VideoWindow,
     },
     voiceprints,
 };
@@ -206,6 +207,10 @@ fn main() {
         life::cards(&mut cx, path);
         life::cannot_open(&mut cx, path);
         if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "life") {
+            continue;
+        }
+        if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "video") {
+            video_editor(&mut cx, &screen, appearance, out);
             continue;
         }
         let part = match std::env::var("LIBRELOG_SCREENS_ONLY").as_deref() {
@@ -410,6 +415,7 @@ fn main() {
         settings(&mut cx, window, picture);
         dictation_windows(&mut cx, appearance, out);
         capture_editor(&mut cx, appearance, out);
+        video_editor(&mut cx, &screen, appearance, out);
         #[cfg(target_os = "linux")]
         over_the_screen(&mut cx, appearance, out);
         #[cfg(target_os = "linux")]
@@ -1009,6 +1015,98 @@ fn capture_editor(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Pat
     picture(cx, "-discard");
     cx.update_window(window.into(), |_, window, _| window.remove_window())
         .unwrap();
+}
+
+/// The editor of a recording that kept its camera and its sounds apart.
+fn video_editor(
+    cx: &mut HeadlessAppContext,
+    screen: &FakeScreen,
+    appearance: Appearance,
+    out: &Path,
+) {
+    use anlg_capture_engine::{
+        CameraMove, CameraPlace, CaptureKind, VideoClick, VideoEdit, VideoKeyPress, VideoParts,
+        VideoProject,
+    };
+
+    let mut entry = screen.takes(CaptureKind::Video, "Demo", 1_000);
+    entry.duration_ms = 84_000;
+    (entry.width, entry.height) = (2400, 1520);
+    let part = |name: &str| Some(format!("/parts/{name}"));
+    let edit = serde_json::json!({
+        "clips": [{ "startMs": 0, "endMs": 30_000 }, { "startMs": 42_000, "endMs": 84_000 }],
+        "zooms": [
+            { "startMs": 8_000, "endMs": 20_000, "scale": 2, "x": 0.3, "y": 0.3 },
+            { "startMs": 50_000, "endMs": 62_000, "scale": 1.8, "x": 0.7, "y": 0.6 },
+        ],
+        "backdrop": {
+            "colors": ["#6366f1", "#ec4899"], "angle": 135, "image": null,
+            "padding": 0.08, "radius": 0.03, "shadow": 0.6,
+        },
+        "aspect": "auto", "showClicks": true, "showKeys": true,
+    });
+    let edit: VideoEdit = serde_json::from_value(edit).unwrap();
+    screen.desk().taken.last_mut().unwrap().clone_from(&entry);
+    screen.desk().project = Some(VideoProject {
+        entry: entry.clone(),
+        clicks: [2_000, 9_000, 14_000, 41_900, 55_000]
+            .map(|t_ms| VideoClick {
+                t_ms,
+                x: 0.4,
+                y: 0.35,
+            })
+            .into(),
+        keys: vec![VideoKeyPress {
+            t_ms: 41_500,
+            keys: vec!["⇧".into(), "⌘".into(), "K".into()],
+        }],
+        parts: VideoParts {
+            screen: part("screen.mp4"),
+            camera: part("camera.mp4"),
+            microphone: part("microphone.m4a"),
+            system: part("system.m4a"),
+        },
+        camera_moves: vec![CameraMove {
+            t_ms: 0,
+            place: CameraPlace {
+                x: 0.8,
+                y: 0.7,
+                width: 0.15,
+                height: 0.15 * 2400. / 1520.,
+                radius: 0.5,
+            },
+        }],
+        edit: Some(edit),
+    });
+    let window = cx
+        .open_window(size(px(1100.), px(760.)), |window, cx| {
+            cx.new(|cx| VideoWindow::new(entry.id.clone(), window, cx))
+        })
+        .unwrap();
+    cx.update_window(window.into(), |_, window, _| window.activate_window())
+        .unwrap();
+    let picture = |cx: &mut HeadlessAppContext, name: &str| {
+        settle(cx);
+        std::thread::sleep(Duration::from_millis(300));
+        settle(cx);
+        let name = format!("video-editor{name}-{}.png", appearance.name());
+        capture(cx, window, &out.join(name));
+    };
+    picture(cx, "-opened");
+    // The middle of the timeline, and the zoom there.
+    click(cx, window, 550., 645.);
+    picture(cx, "");
+    click(cx, window, 984., 22.);
+    picture(cx, "-tracks");
+    click(cx, window, 1048., 22.);
+    picture(cx, "-export");
+    click(cx, window, 730., 720.);
+    picture(cx, "-zoom");
+    cx.update_window(window.into(), |_, window, _| window.remove_window())
+        .unwrap();
+    let mut desk = screen.desk();
+    desk.project = None;
+    desk.taken.clear();
 }
 
 fn drag(

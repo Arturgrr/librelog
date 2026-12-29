@@ -323,7 +323,7 @@ impl CapturePage {
             copy.on_click(cx.listener(|this, _, _, cx| this.copy(cx)))
                 .into_any_element(),
         ];
-        if entry.kind == CaptureKind::Screenshot {
+        if captures(cx).read(cx).may_edit(entry.kind) {
             let entry = entry.clone();
             actions.push(
                 button("capture-edit", tr("Edit"), "PencilEdit01Icon", window)

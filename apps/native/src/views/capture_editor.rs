@@ -4,8 +4,8 @@
 
 mod canvas;
 mod color_picker;
-mod controls;
-mod panel;
+pub(super) mod controls;
+pub(super) mod panel;
 mod picture;
 #[cfg(test)]
 mod tests;
@@ -28,7 +28,7 @@ use image::RgbaImage;
 use self::{
     canvas::Shown,
     controls::{IconButton, Press, ghost, pressable, small_raised},
-    panel::{BackdropPicture, Panel},
+    panel::{BackdropEvent, BackdropPanel},
     picture::{Picture, Sizes},
 };
 use super::overlays::Overlays;
@@ -227,16 +227,14 @@ pub struct CaptureEditor {
     input: Option<(Entity<TextInput>, [Subscription; 2])>,
     text_family: SharedString,
     overlays: Entity<Overlays>,
-    panel: Panel,
+    panel: Entity<BackdropPanel>,
     panel_open: bool,
-    backdrop: Option<BackdropPicture>,
-    loading: Option<(String, Task<()>)>,
     shown: Option<Shown>,
     drawing: Option<Task<()>>,
     /// Drawings that are not on screen anymore, to take off the graphics card.
     gone: Vec<Arc<RenderImage>>,
     status: Option<Status>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 4],
 }
 
 impl CaptureEditor {
@@ -256,7 +254,13 @@ impl CaptureEditor {
         } = picture;
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let overlays = cx.new(|_| Overlays::default());
+        let panel = cx.new(|cx| BackdropPanel::new(overlays.clone(), focus.clone(), cx));
         let subscriptions = [
+            cx.observe(&panel, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&panel, window, |this, _, event, window, cx| {
+                this.set_backdrop(event, window, cx);
+            }),
             cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
             cx.observe_window_activation(window, |this, window, _| {
                 if !window.is_window_active() {
@@ -274,11 +278,9 @@ impl CaptureEditor {
             focus,
             keep_editing: cx.focus_handle().tab_stop(true),
             input: None,
-            overlays: cx.new(|_| Overlays::default()),
-            panel: Panel::new(cx),
+            overlays,
+            panel,
             panel_open: false,
-            backdrop: None,
-            loading: None,
             shown: None,
             drawing: None,
             gone: Vec::new(),
@@ -298,6 +300,18 @@ impl CaptureEditor {
             cx.notify();
         }
         self.follow(confirming, window, cx);
+    }
+
+    fn set_backdrop(&mut self, event: &BackdropEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.change(window, cx, |editor| match event {
+            BackdropEvent::Backdrop(backdrop) => editor.preview_backdrop(backdrop.clone()),
+            BackdropEvent::Aspect(aspect) => editor.preview_aspect(aspect),
+            BackdropEvent::Settled => editor.settle_backdrop(),
+            BackdropEvent::Unreadable => false,
+        });
+        if matches!(event, BackdropEvent::Unreadable) {
+            self.say(tr("Something went wrong"), true, cx);
+        }
     }
 
     /// Puts the focus where the editor's new state needs it.
@@ -444,7 +458,7 @@ impl CaptureEditor {
             job,
             chosen,
             renderer: self.renderer.clone(),
-            backdrop: self.kept_backdrop(),
+            backdrop: self.panel.read(cx).kept_picture(),
             target: self.target.clone(),
         };
         cx.spawn_in(window, async move |this, cx| {
@@ -770,7 +784,24 @@ impl Render for CaptureEditor {
                             })
                             .child(self.render_zoom(window, cx)),
                     )
-                    .when(panel, |view| view.child(self.render_panel(window, cx))),
+                    .when(panel, |view| {
+                        let doc = self.editor.doc();
+                        self.panel
+                            .update(cx, |panel, _| panel.show(&doc.backdrop, &doc.aspect));
+                        view.child(
+                            div()
+                                .id("capture-background")
+                                .w(px(panel::WIDTH))
+                                .h_full()
+                                .flex_shrink_0()
+                                .overflow_y_scroll()
+                                .border_l_1()
+                                .border_color(colors.border)
+                                .bg(colors.layer_1)
+                                .p_4()
+                                .child(self.panel.clone()),
+                        )
+                    }),
             );
         // Beside the editor, so that what is typed in a list is no shortcut.
         div()

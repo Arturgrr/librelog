@@ -11,7 +11,7 @@ pub use anlg_video_player::{Options, Problem};
 use gpui::{
     App, AppContext as _, Bounds, Context, EventEmitter, Global, Pixels, RenderImage, Task, Window,
 };
-use image::{Frame, RgbaImage};
+use image::{Frame, RgbaImage, imageops::flip_horizontal_in_place};
 
 /// How often a movie is asked for its picture.
 const TURN: Duration = Duration::from_millis(16);
@@ -42,6 +42,7 @@ pub struct Video {
     volume: f64,
     muted: bool,
     failed: bool,
+    mirrored: bool,
     picture: Option<Arc<RenderImage>>,
     /// Pictures that are not shown anymore, to take off the graphics card.
     gone: Vec<Arc<RenderImage>>,
@@ -72,6 +73,7 @@ impl Video {
             volume: 1.,
             muted: false,
             failed: false,
+            mirrored: false,
             picture: None,
             gone: Vec::new(),
             reading: None,
@@ -81,6 +83,11 @@ impl Video {
         };
         this.watch(cx);
         this
+    }
+
+    /// Shows it as in a mirror, from its next picture on.
+    pub fn mirror(&mut self) {
+        self.mirrored = true;
     }
 
     pub fn is_ready(&self) -> bool {
@@ -248,7 +255,8 @@ impl Video {
             self.next = Some(shot);
             return;
         }
-        let read = cx.background_spawn(async move { to_image(shot) });
+        let mirrored = self.mirrored;
+        let read = cx.background_spawn(async move { to_image(shot, mirrored) });
         self.reading = Some(cx.spawn(async move |this, cx| {
             let picture = read.await;
             let _ = this.update(cx, |this, cx| {
@@ -265,9 +273,12 @@ impl Video {
     }
 }
 
-fn to_image(shot: Shot) -> Option<Arc<RenderImage>> {
+fn to_image(shot: Shot, mirrored: bool) -> Option<Arc<RenderImage>> {
     let picture = shot.read()?;
-    let pixels = RgbaImage::from_raw(picture.width, picture.height, picture.pixels)?;
+    let mut pixels = RgbaImage::from_raw(picture.width, picture.height, picture.pixels)?;
+    if mirrored {
+        flip_horizontal_in_place(&mut pixels);
+    }
     Some(Arc::new(RenderImage::new(vec![Frame::new(pixels)])))
 }
 

@@ -274,6 +274,18 @@ pub fn contain(bounds: Bounds<Pixels>, shape: f32) -> Bounds<Pixels> {
     Bounds::new(origin, fitted)
 }
 
+/// The smallest place of this shape that covers `bounds`, from its middle.
+pub fn cover(bounds: Bounds<Pixels>, shape: f32) -> Bounds<Pixels> {
+    let width = bounds.size.width.max(bounds.size.height * shape);
+    let grown = size(width, width / shape.max(0.001));
+    let origin = bounds.origin
+        + point(
+            (bounds.size.width - grown.width) / 2.,
+            (bounds.size.height - grown.height) / 2.,
+        );
+    Bounds::new(origin, grown)
+}
+
 /// A video that fills its place, as far as its shape lets it.
 pub fn screen(video: &Entity<Video>, cx: &mut gpui::App) -> AnyElement {
     let pictures = video.update(cx, |video, _| video.pictures());

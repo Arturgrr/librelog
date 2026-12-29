@@ -5,14 +5,13 @@ use anlg_capture_editor::{
     Slider as Range, load_backdrop, render_backdrop,
 };
 use gpui::{
-    Bounds, Context, Div, FocusHandle, Hsla, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ObjectFit, PathPromptOptions, Pixels, RenderImage, Role,
-    SharedString, Stateful, Window, canvas, div, img, prelude::*, px,
+    Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Hsla, KeyDownEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, PathPromptOptions, Pixels, Render,
+    RenderImage, Role, SharedString, Stateful, Task, Window, canvas, div, img, prelude::*, px,
 };
 use image::{RgbaImage, imageops::thumbnail};
 
 use super::{
-    CaptureEditor,
     color_picker::ColorPicker,
     controls::{pressable, small_raised},
     picture::to_render,
@@ -25,7 +24,10 @@ use crate::{
         theme::{MEDIUM, radius, theme},
         tooltip::tooltip,
     },
-    views::{menu::MenuItem, overlays::Anchor},
+    views::{
+        menu::MenuItem,
+        overlays::{Anchor, Overlays},
+    },
 };
 
 pub(super) const WIDTH: f32 = 256.;
@@ -34,7 +36,7 @@ const KNOB: f32 = 14.;
 /// What the picker starts with when there is no color.
 const FIRST_COLOR: Color = Color(0x6366f1);
 
-pub(super) fn to_hsla(color: Color) -> Hsla {
+pub(in crate::views) fn to_hsla(color: Color) -> Hsla {
     gpui::rgb(color.0).into()
 }
 
@@ -144,36 +146,50 @@ struct Slider {
     track: Rc<Cell<Bounds<Pixels>>>,
 }
 
-/// What the panel keeps between two draws.
-pub(super) struct Panel {
+pub(in crate::views) enum BackdropEvent {
+    /// Shown while it is being chosen.
+    Backdrop(Backdrop),
+    Aspect(String),
+    /// What was shown stays, as one step to undo.
+    Settled,
+    /// The chosen picture can't be read.
+    Unreadable,
+}
+
+/// The background around a picture or a recording. What it shows is what its
+/// owner last gave it.
+pub(in crate::views) struct BackdropPanel {
+    backdrop: Backdrop,
+    aspect: String,
+    picture: Option<BackdropPicture>,
+    loading: Option<(String, Task<()>)>,
     sliders: [Slider; 4],
     held: Option<Control>,
     gradients: Vec<Arc<RenderImage>>,
     shape: Anchor,
     color: Anchor,
     asking: bool,
+    overlays: Entity<Overlays>,
+    /// Where the focus goes from a control.
+    outside: FocusHandle,
 }
 
-impl Panel {
-    pub fn new(cx: &mut Context<CaptureEditor>) -> Self {
-        Self {
-            sliders: std::array::from_fn(|_| Slider {
-                focus: cx.focus_handle().tab_stop(true),
-                track: Rc::default(),
-            }),
-            held: None,
-            gradients: GRADIENTS.iter().map(|colors| gradient(colors)).collect(),
-            shape: Anchor::default(),
-            color: Anchor::default(),
-            asking: false,
-        }
-    }
-}
+impl EventEmitter<BackdropEvent> for BackdropPanel {}
 
-fn gradient(colors: &[Color]) -> Arc<RenderImage> {
+fn swatch(colors: &[Color]) -> Arc<RenderImage> {
     let side = SWATCH as u32 * 2;
-    let mut doc = Doc::new(side, side, 1.);
+    gradient(colors, Backdrop::default().angle, (side, side))
+}
+
+/// Some colors, one after the other, over a picture of this many pixels.
+pub(in crate::views) fn gradient(
+    colors: &[Color],
+    angle: f64,
+    (width, height): (u32, u32),
+) -> Arc<RenderImage> {
+    let mut doc = Doc::new(width, height, 1.);
     doc.backdrop.colors = colors.to_vec();
+    doc.backdrop.angle = angle;
     let layer = Layer {
         region: doc.bounds(),
         doc: Arc::new(doc),
@@ -183,7 +199,7 @@ fn gradient(colors: &[Color]) -> Arc<RenderImage> {
     to_render(render_backdrop(&layer, None))
 }
 
-fn section(title: SharedString, window: &Window) -> Div {
+pub(in crate::views) fn section(title: SharedString, window: &Window) -> Div {
     div().flex().flex_col().gap_2().child(
         div()
             .text_size(TEXT_XS)
@@ -194,16 +210,45 @@ fn section(title: SharedString, window: &Window) -> Div {
     )
 }
 
-impl CaptureEditor {
+impl BackdropPanel {
+    pub fn new(overlays: Entity<Overlays>, outside: FocusHandle, cx: &mut Context<Self>) -> Self {
+        Self {
+            backdrop: Backdrop::default(),
+            aspect: "auto".into(),
+            picture: None,
+            loading: None,
+            sliders: std::array::from_fn(|_| Slider {
+                focus: cx.focus_handle().tab_stop(true),
+                track: Rc::default(),
+            }),
+            held: None,
+            gradients: GRADIENTS.iter().map(|colors| swatch(colors)).collect(),
+            shape: Anchor::default(),
+            color: Anchor::default(),
+            asking: false,
+            overlays,
+            outside,
+        }
+    }
+
+    pub fn show(&mut self, backdrop: &Backdrop, aspect: &str) {
+        if self.backdrop != *backdrop {
+            self.backdrop = backdrop.clone();
+        }
+        if self.aspect != aspect {
+            self.aspect = aspect.to_owned();
+        }
+    }
+
     /// The picture at `path`: `None` until it is read, and `Some(None)` when it
     /// can't be.
     #[allow(clippy::option_option)]
-    pub(super) fn backdrop_picture(
+    pub fn read_picture(
         &mut self,
         path: &str,
         cx: &mut Context<Self>,
     ) -> Option<Option<Arc<RgbaImage>>> {
-        if let Some(picture) = self.backdrop.as_ref().filter(|kept| kept.path == path) {
+        if let Some(picture) = self.picture.as_ref().filter(|kept| kept.path == path) {
             return Some(picture.full.clone());
         }
         if self.loading.as_ref().is_none_or(|(kept, _)| kept != path) {
@@ -213,7 +258,7 @@ impl CaptureEditor {
                 let picture = work.await;
                 let _ = this.update(cx, |this, cx| {
                     this.loading = None;
-                    this.backdrop = Some(picture);
+                    this.picture = Some(picture);
                     cx.notify();
                 });
             });
@@ -223,23 +268,25 @@ impl CaptureEditor {
     }
 
     /// The background picture that was read, with its path.
-    pub(super) fn kept_backdrop(&self) -> Option<(String, Option<Arc<RgbaImage>>)> {
-        let kept = self.backdrop.as_ref()?;
+    pub fn kept_picture(&self) -> Option<(String, Option<Arc<RgbaImage>>)> {
+        let kept = self.picture.as_ref()?;
         Some((kept.path.clone(), kept.full.clone()))
     }
 
-    fn preview(&mut self, backdrop: Backdrop, window: &mut Window, cx: &mut Context<Self>) {
-        self.change(window, cx, |editor| editor.preview_backdrop(backdrop));
+    fn preview(&mut self, backdrop: Backdrop, cx: &mut Context<Self>) {
+        self.backdrop = backdrop.clone();
+        cx.emit(BackdropEvent::Backdrop(backdrop));
+        cx.notify();
     }
 
-    pub(super) fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.change(window, cx, |editor| editor.settle_backdrop());
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        cx.emit(BackdropEvent::Settled);
     }
 
-    fn pick_colors(&mut self, colors: &[Color], window: &mut Window, cx: &mut Context<Self>) {
-        let backdrop = self.editor.doc().backdrop.with_colors(colors);
-        self.preview(backdrop, window, cx);
-        self.settle(window, cx);
+    fn pick_colors(&mut self, colors: &[Color], cx: &mut Context<Self>) {
+        let backdrop = self.backdrop.with_colors(colors);
+        self.preview(backdrop, cx);
+        self.settle(cx);
     }
 
     /// Asks for a picture and reads it before showing it, because it may be
@@ -251,7 +298,7 @@ impl CaptureEditor {
             multiple: false,
             prompt: None,
         });
-        self.panel.asking = true;
+        self.asking = true;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let path: Option<PathBuf> = match chosen.await {
@@ -271,93 +318,88 @@ impl CaptureEditor {
                 ),
                 None => None,
             };
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.panel.asking = false;
+            let _ = this.update(cx, |this, cx| {
+                this.asking = false;
                 cx.notify();
                 let Some(picture) = picture else {
                     return;
                 };
                 if picture.full.is_none() {
-                    this.say(tr("Something went wrong"), true, cx);
+                    cx.emit(BackdropEvent::Unreadable);
                     return;
                 }
-                let backdrop = this.editor.doc().backdrop.with_image(picture.path.clone());
-                this.backdrop = Some(picture);
-                this.preview(backdrop, window, cx);
-                this.settle(window, cx);
+                let backdrop = this.backdrop.with_image(picture.path.clone());
+                this.picture = Some(picture);
+                this.preview(backdrop, cx);
+                this.settle(cx);
             });
         })
         .detach();
     }
 
     fn open_shapes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let current = self.editor.doc().aspect.clone();
+        let current = self.aspect.clone();
         let editor = cx.weak_entity();
         let items = ASPECTS
             .iter()
             .map(|aspect| {
                 let editor = editor.clone();
-                MenuItem::choice(
-                    shape_label(aspect),
-                    current == *aspect,
-                    move |window, cx| {
-                        let _ = editor.update(cx, |this, cx| {
-                            this.change(window, cx, |editor| {
-                                editor.preview_aspect(aspect) | editor.settle_backdrop()
-                            });
-                        });
-                    },
-                )
+                MenuItem::choice(shape_label(aspect), current == *aspect, move |_, cx| {
+                    let _ = editor.update(cx, |this, cx| {
+                        this.aspect = (*aspect).to_owned();
+                        cx.emit(BackdropEvent::Aspect(this.aspect.clone()));
+                        this.settle(cx);
+                    });
+                })
             })
             .collect();
-        let position = self.panel.shape.below();
+        let position = self.shape.below();
         self.overlays.update(cx, |overlays, cx| {
             overlays.open_menu(items, position, window, cx);
         });
     }
 
     fn open_colors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let backdrop = &self.editor.doc().backdrop;
+        let backdrop = &self.backdrop;
         let color = backdrop.colors.first().copied().unwrap_or(FIRST_COLOR);
         let editor = cx.weak_entity();
-        let changed =
-            move |color: Color, settled: bool, window: &mut Window, cx: &mut gpui::App| {
-                let _ = editor.update(cx, |this, cx| {
-                    let backdrop = this.editor.doc().backdrop.with_colors(&[color]);
-                    this.preview(backdrop, window, cx);
-                    if settled {
-                        this.settle(window, cx);
-                    }
-                });
-            };
+        let changed = move |color: Color, settled: bool, _: &mut Window, cx: &mut gpui::App| {
+            let _ = editor.update(cx, |this, cx| {
+                let backdrop = this.backdrop.with_colors(&[color]);
+                this.preview(backdrop, cx);
+                if settled {
+                    this.settle(cx);
+                }
+            });
+        };
         let picker = cx.new(|cx| ColorPicker::new(color, changed, window, cx));
-        let position = self.panel.color.below();
+        let position = self.color.below();
         self.overlays.update(cx, |overlays, cx| {
             overlays.open_at(position, picker, window, cx);
         });
     }
 
-    fn slide(&mut self, control: Control, value: f64, window: &mut Window, cx: &mut Context<Self>) {
+    fn slide(&mut self, control: Control, value: f64, cx: &mut Context<Self>) {
         let range = control.range();
-        let mut backdrop = self.editor.doc().backdrop.or_start();
+        let mut backdrop = self.backdrop.or_start();
         let value = (value / range.step).round() * range.step;
         control.set(&mut backdrop, value.clamp(0., range.max));
-        self.preview(backdrop, window, cx);
+        self.preview(backdrop, cx);
     }
 
-    fn slide_to(&mut self, x: Pixels, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(control) = self.panel.held else {
+    fn slide_to(&mut self, x: Pixels, cx: &mut Context<Self>) {
+        let Some(control) = self.held else {
             return;
         };
-        let track = self.panel.sliders[control as usize].track.get();
+        let track = self.sliders[control as usize].track.get();
         let share = (x - track.left() - px(KNOB / 2.)) / (track.size.width - px(KNOB));
         let value = f64::from(share.clamp(0., 1.)) * control.range().max;
-        self.slide(control, value, window, cx);
+        self.slide(control, value, cx);
     }
 
-    fn let_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.held.take().is_some() {
-            self.settle(window, cx);
+    fn let_go(&mut self, cx: &mut Context<Self>) {
+        if self.held.take().is_some() {
+            self.settle(cx);
         }
     }
 
@@ -368,10 +410,7 @@ impl CaptureEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (range, value) = (
-            control.range(),
-            control.of(&self.editor.doc().backdrop.or_start()),
-        );
+        let (range, value) = (control.range(), control.of(&self.backdrop.or_start()));
         let value = match event.keystroke.key.as_str() {
             "left" | "down" => value - range.step,
             "right" | "up" => value + range.step,
@@ -380,13 +419,13 @@ impl CaptureEditor {
             "home" => 0.,
             "end" => range.max,
             "escape" => {
-                window.focus(&self.focus, cx);
+                window.focus(&self.outside, cx);
                 cx.stop_propagation();
                 return;
             }
             _ => return,
         };
-        self.slide(control, value, window, cx);
+        self.slide(control, value, cx);
         cx.stop_propagation();
     }
 
@@ -398,9 +437,9 @@ impl CaptureEditor {
     ) -> impl IntoElement + use<> {
         let colors = theme(window);
         let range = control.range();
-        let value = control.of(&self.editor.doc().backdrop);
+        let value = control.of(&self.backdrop);
         let share = (value / range.max).clamp(0., 1.) as f32;
-        let Slider { focus, track } = &self.panel.sliders[control as usize];
+        let Slider { focus, track } = &self.sliders[control as usize];
         let track = track.clone();
         let entity = cx.entity();
         let line = || {
@@ -442,36 +481,34 @@ impl CaptureEditor {
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                            this.panel.held = Some(control);
-                            this.slide_to(event.position.x, window, cx);
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                            this.held = Some(control);
+                            this.slide_to(event.position.x, cx);
                         }),
                     )
                     .on_key_down(cx.listener(move |this, event, window, cx| {
                         this.slider_key(control, event, window, cx);
                     }))
-                    .on_key_up(cx.listener(|this, _, window, cx| this.settle(window, cx)))
+                    .on_key_up(cx.listener(|this, _, _, cx| this.settle(cx)))
                     .child(
                         canvas(
                             move |bounds, _, _| track.set(bounds),
                             move |_, (), window, _| {
                                 let moved = entity.clone();
                                 window.on_mouse_event(
-                                    move |event: &MouseMoveEvent, phase, window, cx| {
+                                    move |event: &MouseMoveEvent, phase, _, cx| {
                                         moved.update(cx, |this, cx| {
-                                            if phase.bubble() && this.panel.held == Some(control) {
-                                                this.slide_to(event.position.x, window, cx);
+                                            if phase.bubble() && this.held == Some(control) {
+                                                this.slide_to(event.position.x, cx);
                                             }
                                         });
                                     },
                                 );
-                                window.on_mouse_event(
-                                    move |_: &MouseUpEvent, phase, window, cx| {
-                                        if phase.capture() {
-                                            entity.update(cx, |this, cx| this.let_go(window, cx));
-                                        }
-                                    },
-                                );
+                                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                                    if phase.capture() {
+                                        entity.update(cx, |this, cx| this.let_go(cx));
+                                    }
+                                });
                             },
                         )
                         .absolute()
@@ -505,15 +542,15 @@ impl CaptureEditor {
         window: &Window,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        let backdrop = &self.editor.doc().backdrop;
+        let backdrop = &self.backdrop;
         let on = backdrop.image.is_none() && backdrop.colors == colors;
         pressable(id, label, true, window)
             .relative()
             .h(px(SWATCH))
             .border_0()
             .aria_toggled(toggled(on))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.pick_colors(colors, window, cx);
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.pick_colors(colors, cx);
             }))
             .child(match colors {
                 [color] => div()
@@ -522,10 +559,11 @@ impl CaptureEditor {
                     .rounded(radius::MD)
                     .bg(to_hsla(*color))
                     .into_any_element(),
-                _ => img(self.panel.gradients[id.1].clone())
+                _ => img(self.gradients[id.1].clone())
                     .absolute()
                     .inset_0()
                     .size_full()
+                    .object_fit(ObjectFit::Fill)
                     .rounded(radius::MD)
                     .into_any_element(),
             })
@@ -541,18 +579,16 @@ impl CaptureEditor {
                 )
             })
     }
+}
 
-    pub(super) fn render_panel(
-        &self,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+impl Render for BackdropPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let window = &*window;
         let colors = theme(window);
-        let doc = self.editor.doc();
-        let backdrop = &doc.backdrop;
+        let backdrop = &self.backdrop;
         let on = backdrop.is_shown();
         let preview = self
-            .backdrop
+            .picture
             .as_ref()
             .filter(|kept| Some(&kept.path) == backdrop.image.as_ref())
             .and_then(|kept| kept.preview.clone());
@@ -578,18 +614,9 @@ impl CaptureEditor {
                 .grid_cols(6)
                 .gap_2()
         };
-        let shape = shape_label(&doc.aspect);
+        let shape = shape_label(&self.aspect);
         let first = backdrop.colors.first().copied().unwrap_or(FIRST_COLOR);
         div()
-            .id("capture-background")
-            .w(px(WIDTH))
-            .h_full()
-            .flex_shrink_0()
-            .overflow_y_scroll()
-            .border_l_1()
-            .border_color(colors.border)
-            .bg(colors.layer_1)
-            .p_4()
             .flex()
             .flex_col()
             .gap_5()
@@ -614,7 +641,7 @@ impl CaptureEditor {
                         .bg(colors.card)
                         .font_weight(gpui::FontWeight::NORMAL)
                         .on_click(cx.listener(|this, _, window, cx| this.open_shapes(window, cx)))
-                        .child(self.panel.shape.track())
+                        .child(self.shape.track())
                         .child(shape)
                         .child(icon(
                             "ArrowDown01Icon",
@@ -622,7 +649,7 @@ impl CaptureEditor {
                             colors.icon_muted,
                         )),
                     )
-                    .when(!on && doc.aspect != "auto", |view| {
+                    .when(!on && self.aspect != "auto", |view| {
                         view.child(
                             div()
                                 .text_size(TEXT_XS)
@@ -643,9 +670,9 @@ impl CaptureEditor {
                                 small_raised("background-none", tr("None"), on, window)
                                     .aria_toggled(toggled(!on))
                                     .when(on, |view| {
-                                        view.on_click(cx.listener(|this, _, window, cx| {
-                                            this.preview(Backdrop::default(), window, cx);
-                                            this.settle(window, cx);
+                                        view.on_click(cx.listener(|this, _, _, cx| {
+                                            this.preview(Backdrop::default(), cx);
+                                            this.settle(cx);
                                         }))
                                     })
                                     .child(tr("None")),
@@ -654,10 +681,10 @@ impl CaptureEditor {
                                 small_raised(
                                     "background-picture",
                                     tr("Picture…"),
-                                    !self.panel.asking,
+                                    !self.asking,
                                     window,
                                 )
-                                .when(!self.panel.asking, |view| {
+                                .when(!self.asking, |view| {
                                     view.on_click(cx.listener(|this, _, window, cx| {
                                         this.choose_picture(window, cx);
                                     }))
@@ -685,7 +712,7 @@ impl CaptureEditor {
                                 .on_click(
                                     cx.listener(|this, _, window, cx| this.open_colors(window, cx)),
                                 )
-                                .child(self.panel.color.track())
+                                .child(self.color.track())
                                 .child(
                                     div()
                                         .absolute()

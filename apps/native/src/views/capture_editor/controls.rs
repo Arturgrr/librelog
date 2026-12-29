@@ -13,7 +13,7 @@ pub(super) type Press = fn(&mut CaptureEditor, &mut Window, &mut Context<Capture
 
 /// A button that Tab reaches and a click leaves the focus where it was, so that
 /// the text being typed goes on.
-pub(super) fn pressable(
+pub(in crate::views) fn pressable(
     id: impl Into<ElementId>,
     label: SharedString,
     enabled: bool,
@@ -49,7 +49,7 @@ pub(super) fn pressable(
 }
 
 /// A button with no surface, as the `ghost` one of the current app.
-pub(super) fn ghost(
+pub(in crate::views) fn ghost(
     id: impl Into<ElementId>,
     label: SharedString,
     enabled: bool,
@@ -65,7 +65,7 @@ pub(super) fn ghost(
 }
 
 /// A small button with the raised surface of the neutral ones.
-pub(super) fn small_raised(
+pub(in crate::views) fn small_raised(
     id: impl Into<ElementId>,
     label: SharedString,
     enabled: bool,
@@ -83,7 +83,7 @@ pub(super) fn small_raised(
         .when(enabled, |view| view.hover(|view| view.opacity(0.85)))
 }
 
-pub(super) struct IconButton {
+pub(in crate::views) struct IconButton {
     pub id: &'static str,
     pub label: SharedString,
     pub keys: Option<SharedString>,
