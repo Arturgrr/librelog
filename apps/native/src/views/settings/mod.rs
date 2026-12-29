@@ -13,6 +13,9 @@ mod shortcut_row;
 #[cfg(test)]
 mod tests;
 
+pub(super) use pages::storage::{left_out, progress};
+pub(super) use restore::{counts, deleted_here, failures};
+
 use std::{collections::HashMap, time::Duration};
 
 use gpui::{
@@ -468,7 +471,10 @@ impl SettingsView {
 
     fn render_nav(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let query = index::fold(self.query.read(cx).buffer.text.trim());
-        let found = index::search(&query);
+        let mut found = index::search(&query);
+        if !super::bring::is_offered(cx) {
+            found.retain(|entry| entry.id != "bring-library");
+        }
         let mut groups: Vec<AnyElement> = Vec::new();
         if !found.is_empty() {
             let rows = found
@@ -519,7 +525,7 @@ impl SettingsView {
                 .child(icon("Search01Icon", px(32.), colors.icon_muted))
                 .child(tr("No results found."))
         });
-        list_column()
+        list_column(cx)
             .child(list_header(tr("Settings")))
             .child(
                 div()

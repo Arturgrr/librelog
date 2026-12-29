@@ -2,6 +2,10 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use super::{SAVED, Saved, Step, is_needed, steps};
 use crate::{
+    bridge::{
+        Current, CurrentLibrary,
+        tests::{Left, made},
+    },
     flags,
     preferences::preferences,
     store::{Store, set_setting},
@@ -122,4 +126,27 @@ fn skipping_captures_turns_them_off(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         assert!(!preferences(cx).read(cx).settings().is_on("capture_enabled"));
     });
+}
+
+#[gpui::test]
+fn the_library_of_the_current_app_is_offered_and_brought(cx: &mut TestAppContext) {
+    let (_profile, store, shell, cx) = open(cx);
+    begin(&shell, false, cx);
+    until(cx, "the setup", |cx| cx.debug_bounds("setup-without"));
+    assert!(cx.debug_bounds("bring-now").is_none());
+
+    let left = made(Left::new());
+    let library = Current::find(left.data.path());
+    cx.update(|_, cx| cx.set_global(CurrentLibrary(library)));
+    begin(&shell, false, cx);
+    click(cx, "bring-now");
+    until(cx, "the end", |cx| cx.debug_bounds("bring-done"));
+    let titles: Vec<String> = store
+        .block_on(|db| async move {
+            sqlx::query_scalar("SELECT title FROM sessions")
+                .fetch_all(db.pool())
+                .await
+        })
+        .unwrap();
+    assert_eq!(titles, ["Weekly"]);
 }

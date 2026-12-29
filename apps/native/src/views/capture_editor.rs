@@ -34,7 +34,7 @@ use self::{
 use super::overlays::Overlays;
 use crate::{
     i18n::tr,
-    launch::APP_ID,
+    identity::APP_ID,
     sharing,
     ui::{
         a11y::Accessible,

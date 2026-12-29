@@ -26,7 +26,7 @@ use tokio::runtime::Runtime;
 
 use crate::{
     i18n::{fill, tr},
-    launch::{APP_ID, CURRENT_APPS},
+    identity::{APP_ID, CURRENT_APPS},
     models::{self, For, Here},
     recorder::{RecorderEvent, recorder},
     store::{self, Capture, Keys, Saved, Speech, SpeechChoice, SpeechError, SpeechModel, Store},

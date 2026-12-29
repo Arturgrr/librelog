@@ -5,11 +5,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::launch::APP_ID;
+use crate::identity::{APP_ID, REPLACES};
 
 /// Apart from the name of the current app, whose entry would be taken for one
 /// of this app's.
-const NAME: &str = "Librelog native";
+const NAME: &str = if REPLACES {
+    "Librelog"
+} else {
+    "Librelog native"
+};
 
 struct Entry {
     folder: PathBuf,

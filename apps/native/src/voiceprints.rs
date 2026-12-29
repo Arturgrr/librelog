@@ -6,7 +6,7 @@ use anlg_transcript::SegmentKey;
 use gpui::{App, Global};
 
 use crate::{
-    launch::{APP_ID, CURRENT_APPS},
+    identity::{APP_ID, CURRENT_APPS},
     recorder::{RecorderEvent, recorder},
     store::{self, Settings, Store},
 };

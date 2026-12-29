@@ -1,18 +1,43 @@
-use gpui::{Div, SharedString, div, prelude::*, px};
+use gpui::{App, Div, DragMoveEvent, SharedString, div, prelude::*, px};
 
-use super::notes::WIDTH;
-use crate::ui::{a11y::Accessible, components::TEXT, theme::MEDIUM};
+use crate::{
+    ui::{a11y::Accessible, components::TEXT, theme::MEDIUM},
+    view_state,
+};
+
+struct ListEdge;
 
 /// The second column of a screen that has a list.
-pub fn list_column() -> Div {
+pub fn list_column(cx: &App) -> Div {
     div()
-        .w(WIDTH)
+        .relative()
+        .w(view_state::list_width(cx))
         .h_full()
         .flex_shrink_0()
         .flex()
         .flex_col()
         .px_2()
         .pb_2()
+        .child(edge())
+}
+
+/// Changes the width of the lists of every screen.
+pub fn edge() -> impl IntoElement {
+    div()
+        .id("list-edge")
+        .absolute()
+        .right(px(-3.))
+        .top_0()
+        .bottom_0()
+        .w(px(6.))
+        .occlude()
+        .cursor_col_resize()
+        .on_drag(ListEdge, |_, _, _, cx| cx.new(|_| gpui::Empty))
+        .on_drag_move(|event: &DragMoveEvent<ListEdge>, _, cx| {
+            let moved = event.event.position.x - event.bounds.center().x;
+            view_state::set_list_width(view_state::list_width(cx) + moved, cx);
+            cx.refresh_windows();
+        })
 }
 
 /// What the list is of, before what can be done to it.

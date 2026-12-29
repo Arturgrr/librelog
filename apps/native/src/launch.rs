@@ -8,23 +8,28 @@ use std::{
 use anlg_audio_actual::ActualAudio;
 use anlg_recording_environment::{AudioBehavior, Config};
 use anyhow::{Context as _, bail};
+use futures::StreamExt as _;
 use gpui::{
-    App, AppContext as _, Bounds, Menu, MenuItem, QuitMode, TitlebarOptions, WindowBounds,
-    WindowHandle, WindowOptions, point, px, size,
+    App, AppContext as _, Bounds, Global, QuitMode, TitlebarOptions, WindowBounds, WindowHandle,
+    WindowOptions, point, px, size,
 };
 
 use crate::{
     annotate, assistant,
     audio::OutputOf,
-    automations, calls, capture,
+    automations,
+    bridge::{self, Current, CurrentLibrary, Guard, Problem},
+    calls, capture,
     chime::Speaker,
     dictation::{self, GlobalKeys, ThisComputer, hud},
     dock, finished,
     hotkeys::{Hotkeys, RecordableKeys},
-    i18n::tr,
+    identity::{self, APP_ID, NAME},
     importer,
+    instance::{self, Instance},
+    links,
     lock::Locks,
-    main_window, meaning, meeting_shortcut, models, notices,
+    main_window, meaning, meeting_shortcut, menus, models, notices,
     permissions::{self, ThisSystem},
     preferences, providers,
     recorder::{self, HoldsComputer},
@@ -33,59 +38,126 @@ use crate::{
     summarizer, transcriber,
     tray::{self, Closing},
     ui::{assets::Assets, theme::load_fonts},
+    view_state,
     views::{
-        OpenSettings, Quit, Shell, bind_keys,
+        self, Shell, bind_keys, cannot_open,
         onboarding::{self, Music},
         settings,
     },
     voiceprints,
 };
 
-/// Its own folder: until this app has everything the current one has, they must
-/// not write to the same data.
-pub const APP_ID: &str = "com.arturgrr.librelog.native";
-
-/// The data folders of the current app, one for each channel.
-pub const CURRENT_APPS: &[&str] = &[
-    "com.arturgrr.librelog",
-    "com.arturgrr.librelog.staging",
-    "com.arturgrr.librelog.dev",
-    "com.arturgrr.librelog.desktop",
-];
-
 pub fn run(args: impl Iterator<Item = OsString>) -> anyhow::Result<()> {
     let data = dirs::data_dir().context("this system has no data folder")?;
-    let profile = profile(args, &data)?;
+    let Asked {
+        profile,
+        links,
+        checks,
+    } = asked(args, &data)?;
     std::fs::create_dir_all(&profile).with_context(|| format!("create {}", profile.display()))?;
-    let store = Store::open(&profile)?;
+    let instance::Start::First(instance) = instance::start(&profile, &links)? else {
+        return Ok(());
+    };
+    let checked = checks.then(|| check(&profile));
     let app = gpui_platform::application()
         .with_assets(Assets)
         .with_quit_mode(QuitMode::Explicit);
     app.on_reopen(|cx| main_window::show(|_, _, _| {}, cx));
+    let tell = instance.tell.clone();
+    app.on_open_urls(move |links| {
+        let _ = tell.unbounded_send(links);
+    });
     app.run(move |cx| {
-        if let Err(error) = start(store, cx) {
-            tracing::error!(%error, "could not open the window");
-            cx.quit();
+        if !identity::REPLACES {
+            cx.set_global(CurrentLibrary(Current::find(&data)));
+        }
+        follow_other_starts(instance, cx);
+        match checked {
+            Some(Err(problems)) => cannot_open::show(profile, problems, cx),
+            Some(Ok(guard)) => begin(&profile, guard, cx),
+            None => begin(&profile, Guard::default(), cx),
         }
     });
     Ok(())
 }
 
-/// The folder to open: this app's own, or the copy named by `--profile`.
-fn profile(mut args: impl Iterator<Item = OsString>, data: &Path) -> anyhow::Result<PathBuf> {
-    let Some(option) = args.next() else {
-        return Ok(data.join(APP_ID));
-    };
-    if option != "--profile" {
-        bail!("unknown option {}", option.display());
+/// Before anything is written in a folder of the current app.
+pub fn check(profile: &Path) -> Result<Guard, Vec<Problem>> {
+    let runtime = tokio::runtime::Runtime::new()
+        .map_err(|error| vec![Problem::Database(error.to_string())])?;
+    runtime.block_on(bridge::enter(profile, &transcriber::keys_of_the_computer()))
+}
+
+/// Holds what says that the folder is in use for as long as the app runs.
+struct InUse {
+    _guard: Guard,
+}
+
+impl Global for InUse {}
+
+pub fn begin(profile: &Path, guard: Guard, cx: &mut App) {
+    cx.set_global(InUse { _guard: guard });
+    if let Err(error) = Store::open(profile).and_then(|store| start(store, cx)) {
+        tracing::error!("could not open the app: {error:#}");
+        cx.quit();
     }
-    let folder = PathBuf::from(args.next().context("--profile needs a folder")?);
+}
+
+/// Shows the window each time the app is opened again, for as long as it runs.
+fn follow_other_starts(mut instance: Instance, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        while let Some(asked) = instance.opened.next().await {
+            cx.update(|cx| {
+                main_window::show(
+                    move |_, _, cx| {
+                        for link in asked.iter().filter_map(|link| links::settings(link)) {
+                            settings::settings_link(&link.page, link.setting.as_deref(), cx);
+                        }
+                    },
+                    cx,
+                );
+            });
+        }
+    })
+    .detach();
+}
+
+#[derive(Debug, PartialEq)]
+struct Asked {
+    /// This app's own folder, or the copy named by `--profile`.
+    profile: PathBuf,
+    links: Vec<String>,
+    /// The folder may be one that the current app wrote.
+    checks: bool,
+}
+
+fn asked(mut args: impl Iterator<Item = OsString>, data: &Path) -> anyhow::Result<Asked> {
+    let mut asked = Asked {
+        profile: identity::folder(data),
+        links: Vec::new(),
+        checks: identity::REPLACES,
+    };
+    while let Some(option) = args.next() {
+        if option == "--profile" {
+            asked.profile = copy_of_a_profile(
+                PathBuf::from(args.next().context("--profile needs a folder")?),
+                data,
+            )?;
+            asked.checks = true;
+        } else if let Some(link) = option.to_str().filter(|text| text.contains("://")) {
+            asked.links.push(link.to_owned());
+        } else if !option.to_string_lossy().starts_with("-psn_") {
+            // The Finder of older systems gives each app its number.
+            bail!("unknown option {}", option.display());
+        }
+    }
+    Ok(asked)
+}
+
+fn copy_of_a_profile(folder: PathBuf, data: &Path) -> anyhow::Result<PathBuf> {
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let chosen = real(&folder);
-    if CURRENT_APPS
-        .iter()
-        .any(|id| chosen.starts_with(real(&data.join(id))))
-    {
+    if identity::current_folders(data).any(|used| chosen.starts_with(real(&used))) {
         bail!("that is the data of the Librelog in use: copy the folder and open the copy");
     }
     Ok(folder)
@@ -95,6 +167,7 @@ fn profile(mut args: impl Iterator<Item = OsString>, data: &Path) -> anyhow::Res
 pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     load_fonts(cx)?;
     bind_keys(cx);
+    view_state::install(store.profile(), cx);
     cx.set_global(store);
     preferences::install(cx)?;
     preferences::follow_the_look(cx);
@@ -164,11 +237,7 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     permissions::translate_help();
     cx.set_global(Music::on_the_computer());
     startup::refresh();
-    let mut menu = Menu::new("Librelog");
-    menu.items
-        .push(MenuItem::action(tr("Settings"), OpenSettings));
-    menu.items.push(MenuItem::action(tr("Quit Librelog"), Quit));
-    cx.set_menus(vec![menu]);
+    menus::install(cx);
     main_window::install(open_window, cx);
     // Before the tray, for the menu bar brings the window back.
     let settings = preferences::preferences(cx).read(cx).settings();
@@ -202,7 +271,7 @@ fn open_window(cx: &mut App) -> anyhow::Result<WindowHandle<Shell>> {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(720.), px(480.))),
         titlebar: Some(TitlebarOptions {
-            title: Some("Librelog".into()),
+            title: Some(NAME.into()),
             appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(12.), px(16.))),
         }),
@@ -217,7 +286,7 @@ fn open_window(cx: &mut App) -> anyhow::Result<WindowHandle<Shell>> {
             let mut shell = Shell::new(window, cx);
             if set_up {
                 shell.set_up(false, window, cx);
-            } else if let Some(left) = left {
+            } else if let Some(left) = left.or_else(|| views::last_place(cx)) {
                 shell.come_back(left, window, cx);
             }
             shell.tell_what_is_new(cx);
@@ -231,7 +300,7 @@ mod tests {
     use super::*;
 
     fn open(args: &[&str], data: &Path) -> anyhow::Result<PathBuf> {
-        profile(args.iter().map(OsString::from), data)
+        asked(args.iter().map(OsString::from), data).map(|asked| asked.profile)
     }
 
     #[test]
@@ -240,6 +309,9 @@ mod tests {
         let data = data.path();
         let current = data.join("com.arturgrr.librelog");
         std::fs::create_dir_all(current.join("inner")).unwrap();
+        // Where a release of the current app has the notes.
+        let notes = data.join("librelog");
+        std::fs::create_dir(&notes).unwrap();
         std::fs::create_dir(data.join("copy")).unwrap();
 
         assert_eq!(open(&[], data).unwrap(), data.join(APP_ID));
@@ -249,6 +321,7 @@ mod tests {
             copy
         );
         for used in [
+            notes,
             current.clone(),
             current.join("inner"),
             data.join("copy/../com.arturgrr.librelog"),
@@ -257,5 +330,23 @@ mod tests {
         }
         assert!(open(&["--profile"], data).is_err());
         assert!(open(&["--other"], data).is_err());
+    }
+
+    #[test]
+    fn links_are_told_from_options() {
+        let data = tempfile::tempdir().unwrap();
+        let link = "librelog-native://settings/notes";
+        let asked = asked(
+            [link, "--profile", "x"].map(OsString::from).into_iter(),
+            data.path(),
+        );
+        assert_eq!(
+            asked.unwrap(),
+            Asked {
+                profile: "x".into(),
+                links: vec![link.into()],
+                checks: true,
+            }
+        );
     }
 }

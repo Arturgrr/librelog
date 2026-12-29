@@ -19,18 +19,12 @@ use tokio::{runtime::Handle, sync::RwLock};
 use super::here::{
     Catalog, Computer, For, LocalSpeech, Model, News, Served, SpeechEntry, TextEntry,
 };
-use crate::{launch::CURRENT_APPS, store::Settings};
-
-/// The folders where the current app keeps its models, besides the ones of its
-/// data.
-const OTHER_FOLDERS: &[&str] = &["librelog", "com.arturgrr.librelog.nightly"];
+use crate::{identity::current_folders, store::Settings};
 
 /// The models of the current app, by its channels.
 pub fn models_of_current_apps(data: &Path) -> Vec<PathBuf> {
-    OTHER_FOLDERS
-        .iter()
-        .chain(CURRENT_APPS)
-        .map(|app| data.join(app).join("models"))
+    current_folders(data)
+        .map(|app| app.join("models"))
         .collect()
 }
 
@@ -130,7 +124,7 @@ impl ThisComputer {
     ) -> Self {
         let base = profile.join("models");
         let shared = data.map(models_of_current_apps).unwrap_or_default();
-        anlg_local_stt_engine::configure(Some(profile), env!("CARGO_PKG_VERSION"));
+        anlg_local_stt_engine::configure(Some(profile), crate::identity::VERSION);
         let host = Arc::new(Host {
             base: base.clone(),
             shared: shared.clone(),

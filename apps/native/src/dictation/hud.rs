@@ -76,7 +76,7 @@ mod window {
         place::{Area, Placing, scale, window_size},
         system::Desktop,
     };
-    use crate::launch::APP_ID;
+    use crate::identity::APP_ID;
 
     /// How often a shown HUD moves to the display under the pointer.
     const FOLLOW_EVERY: Duration = Duration::from_millis(250);

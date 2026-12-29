@@ -25,7 +25,7 @@ use tokio::{runtime::Runtime, task::JoinHandle};
 
 use crate::{
     i18n::tr,
-    launch::APP_ID,
+    identity::APP_ID,
     library::Live,
     models::{For, choice_of, save},
     store::{self, Keys, SETTINGS_TABLES, Settings, Store},
@@ -52,7 +52,7 @@ pub enum Kind {
 
 impl Kind {
     /// As the settings and the names of the keys have it.
-    fn code(self) -> &'static str {
+    pub fn code(self) -> &'static str {
         match self {
             Self::Speech => "stt",
             Self::Text => "llm",

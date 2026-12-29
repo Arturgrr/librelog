@@ -13,6 +13,7 @@ use sqlx::{Row as _, SqliteConnection, sqlite::SqliteRow};
 use tokio::sync::Mutex;
 
 use super::{folders, now, paths, settings::Settings, sorted, write_note};
+use crate::identity;
 
 /// Every change of the history waits for the one before: a kept recording that
 /// is not linked yet would be deleted as one that nothing needs.
@@ -237,13 +238,16 @@ async fn with_audio<T: Send + 'static>(
     folder: &Path,
     work: impl FnOnce(&Path) -> Result<T, anlg_dictation_engine::Error> + Send + 'static,
 ) -> anyhow::Result<T> {
-    let folder = history::directory(folder);
+    let folder = history::directory(&identity::own_files(folder));
     Ok(tokio::task::spawn_blocking(move || work(&folder)).await??)
 }
 
 /// Where a kept recording is, or an error when it is gone.
 pub fn dictation_audio(folder: &Path, name: &str) -> anyhow::Result<PathBuf> {
-    Ok(history::resolve(&history::directory(folder), name)?)
+    Ok(history::resolve(
+        &history::directory(&identity::own_files(folder)),
+        name,
+    )?)
 }
 
 /// Saves a dictation, unless the settings say that it is not to be. One without
@@ -874,7 +878,7 @@ mod tests {
     }
 
     fn kept(folder: &Path) -> Vec<String> {
-        let mut names: Vec<_> = std::fs::read_dir(history::directory(folder))
+        let mut names: Vec<_> = std::fs::read_dir(history::directory(&identity::own_files(folder)))
             .into_iter()
             .flatten()
             .map(|file| file.unwrap().file_name().into_string().unwrap())

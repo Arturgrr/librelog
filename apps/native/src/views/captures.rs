@@ -377,7 +377,7 @@ impl CapturesView {
     fn render_list(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme(window);
         let lines = self.lines.clone();
-        list_column()
+        list_column(cx)
             .child(list_header(tr("Captures")))
             .child(
                 field(self.query.clone(), Some("Search01Icon"), window)

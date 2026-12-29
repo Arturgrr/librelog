@@ -138,6 +138,25 @@ impl Control {
         }
     }
 
+    /// One of the steps of a longer job, from `from` to `to` of its thousandths.
+    /// It stops with the job.
+    pub fn part(&self, from: u64, to: u64) -> Self {
+        let whole = self.report.clone();
+        Self {
+            cancelled: self.cancelled.clone(),
+            report: Arc::new(move |step| {
+                let total = u128::from(step.total_bytes.max(1));
+                let done = u128::from(step.done_bytes).min(total);
+                let moved = u128::from(to.saturating_sub(from)) * done / total;
+                whole(Progress {
+                    phase: step.phase,
+                    done_bytes: from + u64::try_from(moved).unwrap_or_default(),
+                    total_bytes: 1000,
+                });
+            }),
+        }
+    }
+
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
     }
@@ -165,7 +184,7 @@ impl Control {
 
 /// Free space on the volume that holds `path`, or the nearest existing
 /// directory above it.
-fn available_space(path: &Path) -> Option<u64> {
+pub fn available_space(path: &Path) -> Option<u64> {
     let existing = path.ancestors().find(|dir| dir.exists())?;
     let canonical = existing.canonicalize().ok()?;
     sysinfo::Disks::new_with_refreshed_list()
@@ -181,9 +200,30 @@ fn available_space(path: &Path) -> Option<u64> {
 }
 
 /// Fails when `needed` bytes are known not to fit where `path` is.
-fn require_space(path: &Path, needed: u64) -> Result<()> {
+pub fn require_space(path: &Path, needed: u64) -> Result<()> {
     match available_space(path) {
         Some(available) if available < needed => Err(Error::NoSpace { needed, available }),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_step_tells_where_the_whole_job_is_and_stops_with_it() {
+        let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let whole = Control::new({
+            let heard = heard.clone();
+            move |step| heard.lock().unwrap().push(step.done_bytes)
+        });
+        let second = whole.part(500, 900);
+        second.tell(Phase::Reading, 0, 0);
+        second.tell(Phase::Copying, 1, 2);
+        second.tell(Phase::Finishing, 3, 2);
+        assert_eq!(*heard.lock().unwrap(), [500, 700, 900]);
+        whole.cancel();
+        assert!(second.check().is_err());
     }
 }

@@ -8,6 +8,7 @@ use gpui::{
 
 use super::{
     folders::{Dragged, NoteDrag},
+    list_column,
     menu::MenuItem,
     overlays::{Anchor, Overlays},
     picker::{FolderChoices, Picker, folder_choices},
@@ -27,9 +28,8 @@ use crate::{
         input::{InputEvent, TextInput},
         theme::{MEDIUM, radius, theme},
     },
+    view_state,
 };
-
-pub const WIDTH: Pixels = px(252.);
 
 pub enum NotesEvent {
     Open(String),
@@ -495,7 +495,9 @@ impl Render for NotesList {
         let lines = self.lines.clone();
         let rows = cx.entity();
         div()
-            .w(WIDTH)
+            .relative()
+            .w(view_state::list_width(cx))
+            .child(list_column::edge())
             .h_full()
             .flex_shrink_0()
             .flex()

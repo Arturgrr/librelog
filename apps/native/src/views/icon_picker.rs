@@ -16,6 +16,7 @@ use crate::{
         template_icon::{TEMPLATE_ICONS, color_of},
         theme::{radius, theme},
     },
+    view_state,
 };
 
 const COLORS: [&str; 5] = ["#aeaeae", "#959595", "#808080", "#6b6b6b", "#5c5c5c"];
@@ -164,6 +165,11 @@ impl IconPicker {
     }
 
     fn choose(&mut self, icon: TemplateIcon, cx: &mut Context<Self>) {
+        if let TemplateIcon::Emoji { value } = &icon
+            && let Some(code) = emojis::get(value).and_then(|emoji| emoji.shortcode())
+        {
+            view_state::picked_emoji(code, cx);
+        }
         (self.pick)(icon, cx);
         cx.emit(DismissEvent);
     }
@@ -252,7 +258,7 @@ impl Render for IconPicker {
         let colors = theme(window);
         let query = self.query.read(cx).buffer.text.trim().to_lowercase();
         let rows = Rc::new(if self.emojis {
-            emoji_rows(&query)
+            emoji_rows(&query, &view_state::recent_emojis(cx))
         } else {
             icon_rows(&query)
         });
@@ -328,12 +334,17 @@ fn icon_rows(query: &str) -> Vec<Row> {
 }
 
 /// Everything under its headings, or what a search finds.
-fn emoji_rows(query: &str) -> Vec<Row> {
+fn emoji_rows(query: &str, recent: &[String]) -> Vec<Row> {
     if query.is_empty() {
-        let frequent: Vec<_> = FREQUENT
+        let mut frequent: Vec<_> = recent
             .iter()
-            .filter_map(|emoji| emojis::get(emoji))
+            .filter_map(|code| emojis::get_by_shortcode(code))
             .collect();
+        for emoji in FREQUENT.iter().filter_map(|emoji| emojis::get(emoji)) {
+            if !frequent.contains(&emoji) {
+                frequent.push(emoji);
+            }
+        }
         let mut rows = vec![Row::Title(tr("Frequently used"))];
         rows.extend(in_rows(&frequent, Row::Emojis));
         for (title, list) in GROUPS.iter() {
@@ -360,7 +371,7 @@ mod tests {
     #[test]
     fn a_search_finds_by_name() {
         let emojis = |query| {
-            emoji_rows(query)
+            emoji_rows(query, &[])
                 .into_iter()
                 .flat_map(|row| match row {
                     Row::Emojis(list) => list,

@@ -470,7 +470,7 @@ impl ContactsView {
                     .collect()
             }),
         );
-        list_column()
+        list_column(cx)
             .child(header)
             .child(field(self.query.clone(), Some("Search01Icon"), window).flex_shrink_0())
             .children(new_person.map(|input| input.mt_2().flex_shrink_0()))

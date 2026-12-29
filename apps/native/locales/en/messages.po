@@ -255,3 +255,63 @@ msgstr "Paste a dictation"
 
 msgid "The AI model did not answer in time."
 msgstr "The AI model did not answer in time."
+
+msgid "{app} is open and uses the same notes. Quit it completely and try again."
+msgstr "{app} is open and uses the same notes. Quit it completely and try again."
+
+msgid "Your notes were last opened by a newer version of Librelog, which this one can't follow. Install the newer version."
+msgstr "Your notes were last opened by a newer version of Librelog, which this one can't follow. Install the newer version."
+
+msgid "The database of your notes can't be opened: {why}"
+msgstr "The database of your notes can't be opened: {why}"
+
+msgid "The file {file} can't be read: {why}"
+msgstr "The file {file} can't be read: {why}"
+
+msgid "How the window was left is from a newer version of Librelog. Install the newer version."
+msgstr "How the window was left is from a newer version of Librelog. Install the newer version."
+
+msgid "The keys of your providers can't be read: {why}"
+msgstr "The keys of your providers can't be read: {why}"
+
+msgid "Recordings that were cut short and wait to be recovered: {count}. Open the previous version, which finishes them, and come back."
+msgstr "Recordings that were cut short and wait to be recovered: {count}. Open the previous version, which finishes them, and come back."
+
+msgid "There isn't room for a copy of your notes: it needs {needed} and there are {free} free."
+msgstr "There isn't room for a copy of your notes: it needs {needed} and there are {free} free."
+
+msgid "A copy of your notes could not be saved first: {why}"
+msgstr "A copy of your notes could not be saved first: {why}"
+
+msgid "Stopped. What was already copied stays, and copying again brings the rest."
+msgstr "Stopped. What was already copied stays, and copying again brings the rest."
+
+msgid "Bring your Librelog library"
+msgstr "Bring your Librelog library"
+
+msgid "copy import notes previous app library preview"
+msgstr "copy import notes previous app library preview"
+
+msgid "Adds a copy of the notes, recordings, captures, dictations and settings of the Librelog on this computer. The original is only read, and nothing you have here is changed or deleted."
+msgstr "Adds a copy of the notes, recordings, captures, dictations and settings of the Librelog on this computer. The original is only read, and nothing you have here is changed or deleted."
+
+msgid "Copying your library…"
+msgstr "Copying your library…"
+
+msgid "Copy my library"
+msgstr "Copy my library"
+
+msgid "Everything from your library is already here."
+msgstr "Everything from your library is already here."
+
+msgid "Not copied:"
+msgstr "Not copied:"
+
+msgid "Librelog can't open your notes"
+msgstr "Librelog can't open your notes"
+
+msgid "Nothing was changed. Your notes are as you left them."
+msgstr "Nothing was changed. Your notes are as you left them."
+
+msgid "Get another version"
+msgstr "Get another version"

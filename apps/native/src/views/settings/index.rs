@@ -102,6 +102,13 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("backup restore save everything one file move new computer"),
     },
     Entry {
+        id: "bring-library",
+        page: Page::General,
+        part: None,
+        title: || tr("Bring your Librelog library"),
+        keywords: || tr("copy import notes previous app library preview"),
+    },
+    Entry {
         id: "csv-export",
         page: Page::General,
         part: None,

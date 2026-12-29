@@ -43,6 +43,7 @@ use std::{
 };
 
 use anlg_audio_retention::SessionAudioLocks;
+use anlg_backup::Roots;
 use anlg_db_core::Db;
 use anlg_fs_sync_core::FsSyncCore;
 use anlg_tiptap::merge::{MergeSide, merge_documents};
@@ -56,6 +57,8 @@ use tokio::{
     sync::broadcast,
     task::JoinHandle,
 };
+
+use crate::identity;
 
 pub use annotate::{AnnotateChoices, AnnotateKeys, AnnotateMicrophone, Kept};
 pub use captures::{
@@ -285,6 +288,14 @@ impl Store {
 
     pub fn profile(&self) -> &Path {
         &self.profile
+    }
+
+    /// Where what goes in a backup is.
+    pub fn roots(&self) -> Roots {
+        Roots {
+            dictations: identity::own_files(&self.profile).join("dictation-history"),
+            ..Roots::beside(&self.profile)
+        }
     }
 
     pub fn database(&self) -> PathBuf {
@@ -550,6 +561,15 @@ pub struct WelcomeNote {
 }
 
 const WELCOME: &str = "librelog-onboarding-demo-v1";
+
+/// Whether the note is there, and not in the Trash.
+pub async fn has_note(db: &Db, id: &str) -> anyhow::Result<bool> {
+    let found = "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ? AND deleted_at IS NULL)";
+    Ok(sqlx::query_scalar(found)
+        .bind(id)
+        .fetch_one(db.pool())
+        .await?)
+}
 
 pub async fn has_notes(db: &Db) -> anyhow::Result<bool> {
     let any = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sessions)");

@@ -472,7 +472,7 @@ impl TemplatesView {
                     .collect()
             }),
         );
-        list_column()
+        list_column(cx)
             .child(header)
             .child(field(self.query.clone(), Some("Search01Icon"), window).flex_shrink_0())
             .child(if nothing {

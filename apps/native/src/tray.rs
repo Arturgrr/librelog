@@ -657,7 +657,7 @@ fn menu(facts: &Facts) -> Vec<Item> {
     });
     menu.push(action("settings", tr("Settings")));
     menu.push(Item::Separator);
-    let version = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let version = format!("v{}", crate::identity::VERSION);
     menu.push(Item::action("version", version).enabled(false));
     menu.push(Item::Separator);
     menu.push(action("hide", tr("Hide")));

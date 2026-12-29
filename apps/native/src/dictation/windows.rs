@@ -20,7 +20,7 @@ use gpui::{
 use super::{Dictation, actions::Deed, answer::Answer, draft::Draft};
 use crate::{
     i18n::tr,
-    launch::APP_ID,
+    identity::APP_ID,
     ui::{
         components::TEXT,
         theme::{SANS, theme},

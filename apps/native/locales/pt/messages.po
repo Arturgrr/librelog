@@ -255,3 +255,63 @@ msgstr "Colar um ditado"
 
 msgid "The AI model did not answer in time."
 msgstr "O modelo de IA não respondeu a tempo."
+
+msgid "{app} is open and uses the same notes. Quit it completely and try again."
+msgstr "O {app} está aberto e usa as mesmas notas. Encerre-o por completo e tente de novo."
+
+msgid "Your notes were last opened by a newer version of Librelog, which this one can't follow. Install the newer version."
+msgstr "Suas notas foram abertas por uma versão mais nova do Librelog, que esta não consegue acompanhar. Instale a versão mais nova."
+
+msgid "The database of your notes can't be opened: {why}"
+msgstr "O banco de dados das suas notas não pode ser aberto: {why}"
+
+msgid "The file {file} can't be read: {why}"
+msgstr "O arquivo {file} não pode ser lido: {why}"
+
+msgid "How the window was left is from a newer version of Librelog. Install the newer version."
+msgstr "O estado da janela é de uma versão mais nova do Librelog. Instale a versão mais nova."
+
+msgid "The keys of your providers can't be read: {why}"
+msgstr "As chaves dos seus provedores não podem ser lidas: {why}"
+
+msgid "Recordings that were cut short and wait to be recovered: {count}. Open the previous version, which finishes them, and come back."
+msgstr "Gravações interrompidas que esperam ser recuperadas: {count}. Abra a versão anterior, que as termina, e volte."
+
+msgid "There isn't room for a copy of your notes: it needs {needed} and there are {free} free."
+msgstr "Não há espaço para uma cópia das suas notas: são necessários {needed} e há {free} livres."
+
+msgid "A copy of your notes could not be saved first: {why}"
+msgstr "Não foi possível salvar antes uma cópia das suas notas: {why}"
+
+msgid "Stopped. What was already copied stays, and copying again brings the rest."
+msgstr "Interrompido. O que já foi copiado fica, e copiar de novo traz o resto."
+
+msgid "Bring your Librelog library"
+msgstr "Trazer sua biblioteca do Librelog"
+
+msgid "copy import notes previous app library preview"
+msgstr "copiar importar notas app anterior biblioteca prévia"
+
+msgid "Adds a copy of the notes, recordings, captures, dictations and settings of the Librelog on this computer. The original is only read, and nothing you have here is changed or deleted."
+msgstr "Adiciona uma cópia das notas, gravações, capturas, ditados e configurações do Librelog deste computador. O original só é lido, e nada do que você tem aqui é alterado ou excluído."
+
+msgid "Copying your library…"
+msgstr "Copiando sua biblioteca…"
+
+msgid "Copy my library"
+msgstr "Copiar minha biblioteca"
+
+msgid "Everything from your library is already here."
+msgstr "Tudo da sua biblioteca já está aqui."
+
+msgid "Not copied:"
+msgstr "Não copiado:"
+
+msgid "Librelog can't open your notes"
+msgstr "O Librelog não consegue abrir suas notas"
+
+msgid "Nothing was changed. Your notes are as you left them."
+msgstr "Nada foi alterado. Suas notas estão como você as deixou."
+
+msgid "Get another version"
+msgstr "Obter outra versão"

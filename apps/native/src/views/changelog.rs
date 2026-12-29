@@ -50,7 +50,7 @@ pub fn versions() -> &'static [&'static str] {
 }
 
 pub fn installed() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    crate::identity::VERSION
 }
 
 /// The notes in the language of the interface, or in English.

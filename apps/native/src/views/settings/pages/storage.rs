@@ -22,6 +22,7 @@ use crate::{
         components::{TEXT_XS, checkbox, danger_button, text_button},
         theme::theme,
     },
+    views,
 };
 
 const AGES: [usize; 4] = [30, 90, 180, 365];
@@ -67,12 +68,10 @@ impl Default for Kept {
 }
 
 pub fn rows(form: &mut Form) -> Vec<AnyElement> {
-    vec![
-        folder(form),
-        backup(form),
-        spreadsheets(form),
-        disk_usage(form),
-    ]
+    let mut rows = vec![folder(form), backup(form)];
+    rows.extend(bring(form));
+    rows.extend([spreadsheets(form), disk_usage(form)]);
+    rows
 }
 
 fn folder(form: &mut Form) -> AnyElement {
@@ -116,6 +115,25 @@ fn backup(form: &mut Form) -> AnyElement {
         .child(controls)
         .children(outcome)
         .into_any_element()
+}
+
+/// The library of the app that this one is a preview of.
+fn bring(form: &mut Form) -> Option<AnyElement> {
+    let offer = views::bring::offer(form.window, form.cx)?;
+    let row = form.row(
+        "bring-library",
+        Some(tr("Adds a copy of the notes, recordings, captures, dictations and settings of the Librelog on this computer. The original is only read, and nothing you have here is changed or deleted.")),
+        div(),
+    );
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(row)
+            .child(offer)
+            .into_any_element(),
+    )
 }
 
 /// How far a backup is, with the way to stop it.
@@ -259,7 +277,7 @@ fn back_up(recordings: bool, captures: bool, cx: &mut App) {
 }
 
 /// What a backup says it does not hold.
-pub fn left_out(left_out: &[LeftOut]) -> Option<SharedString> {
+pub fn left_out(title: &str, left_out: &[LeftOut]) -> Option<SharedString> {
     if left_out.is_empty() {
         return None;
     }
@@ -276,7 +294,7 @@ pub fn left_out(left_out: &[LeftOut]) -> Option<SharedString> {
             fill(message, "count", &it.count.to_string()).to_string()
         })
         .collect();
-    Some(format!("{} {}", tr("Not in the backup:"), names.join(" · ")).into())
+    Some(format!("{title} {}", names.join(" · ")).into())
 }
 
 fn said(outcome: Outcome, form: &Form) -> AnyElement {
@@ -292,7 +310,11 @@ fn said(outcome: Outcome, form: &Form) -> AnyElement {
                 notes as usize,
             );
             let text = format!("{saved} ({})", size_text(bytes));
-            (text.into(), left_out(&out), false)
+            (
+                text.into(),
+                left_out(&tr("Not in the backup:"), &out),
+                false,
+            )
         }
         Outcome::Stopped => (tr("Stopped. No backup was saved."), None, false),
         Outcome::Failed(why) => (why, None, true),

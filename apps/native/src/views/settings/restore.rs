@@ -180,46 +180,58 @@ impl RestoreDialog {
                 section(tr("In this backup"))
                     .child(muted(about.into(), window))
                     .child(counts(&preview.manifest.counts, window))
-                    .children(left_out(&preview.manifest.left_out).map(|text| muted(text, window))),
+                    .children(
+                        left_out(&tr("Not in the backup:"), &preview.manifest.left_out)
+                            .map(|text| muted(text, window)),
+                    ),
             )
             .child(section(tr("Will be added")).children(adds))
             .into_any_element()
     }
 
     fn done(&self, restored: &Restored, window: &Window) -> AnyElement {
-        let colors = theme(window);
-        let failures = (!restored.failures.is_empty()).then(|| {
-            let title = plural(
-                tr("{0, plural, one {# item could not be restored:} other {# items could not be restored:}}"),
-                restored.failures.len(),
-            );
-            let lines = restored
-                .failures
-                .iter()
-                .map(|it| format!("{}: {}", it.what, it.reason));
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .text_size(TEXT_XS)
-                .child(
-                    div()
-                        .id("restore-failures")
-                        .a11y_status(title.clone(), true)
-                        .text_color(colors.danger)
-                        .child(title),
-                )
-                .children(lines.map(|line| div().text_color(colors.text_muted).child(line)))
-        });
         div()
             .flex()
             .flex_col()
             .gap_3()
             .child(counts(&restored.added, window))
             .children(deleted_here(restored.deleted_here, window))
-            .children(failures)
+            .children(failures(restored, window))
             .into_any_element()
     }
+}
+
+pub fn failures(restored: &Restored, window: &Window) -> Option<AnyElement> {
+    let colors = theme(window);
+    if restored.failures.is_empty() {
+        return None;
+    }
+    let title = plural(
+        tr(
+            "{0, plural, one {# item could not be restored:} other {# items could not be restored:}}",
+        ),
+        restored.failures.len(),
+    );
+    let lines = restored
+        .failures
+        .iter()
+        .map(|it| format!("{}: {}", it.what, it.reason));
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .text_size(TEXT_XS)
+            .child(
+                div()
+                    .id("restore-failures")
+                    .a11y_status(title.clone(), true)
+                    .text_color(colors.danger)
+                    .child(title),
+            )
+            .children(lines.map(|line| div().text_color(colors.text_muted).child(line)))
+            .into_any_element(),
+    )
 }
 
 fn outcome_title(restored: &Restored) -> SharedString {
@@ -251,7 +263,7 @@ fn section(title: SharedString) -> gpui::Div {
     )
 }
 
-fn deleted_here(count: u32, window: &Window) -> Option<AnyElement> {
+pub fn deleted_here(count: u32, window: &Window) -> Option<AnyElement> {
     (count > 0).then(|| {
         muted(
             plural(
@@ -264,7 +276,7 @@ fn deleted_here(count: u32, window: &Window) -> Option<AnyElement> {
 }
 
 /// What a backup holds, or what bringing it back adds.
-fn counts(counts: &Counts, window: &Window) -> AnyElement {
+pub fn counts(counts: &Counts, window: &Window) -> AnyElement {
     let colors = theme(window);
     let rows = [
         (tr("Notes"), counts.notes),

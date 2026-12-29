@@ -291,6 +291,10 @@ fn every_row_of_the_index_is_on_its_page(cx: &mut TestAppContext) {
     } else {
         vec!["noise-reduction", "dictation-output-file"]
     };
+    let left = crate::bridge::tests::made(crate::bridge::tests::Left::new());
+    let library = crate::bridge::Current::find(left.data.path());
+    it.cx
+        .update(|_, cx| cx.set_global(crate::bridge::CurrentLibrary(library)));
     let mut missing = Vec::new();
     for entry in index::ENTRIES {
         it.go(Page::General, Some(entry.id));
@@ -357,13 +361,13 @@ fn the_app_opens_where_it_was(cx: &mut TestAppContext) {
             .read_with(cx, |it, _| it.settings().text("home_screen") == "last")
             .then_some(())
     });
+    it.cx
+        .update(|_, cx| crate::view_state::install(&profile, cx));
     let bounds = it.cx.debug_bounds("nav-dictations").unwrap();
     it.cx.simulate_click(bounds.center(), Modifiers::default());
     it.cx.run_until_parked();
-    assert_eq!(
-        std::fs::read_to_string(profile.join("last-screen")).unwrap(),
-        "dictations"
-    );
+    let kept = it.cx.update(|_, cx| crate::view_state::last_screen(cx));
+    assert_eq!(kept.unwrap().kind, "dictations");
 }
 
 #[gpui::test]

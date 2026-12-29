@@ -4,6 +4,8 @@ use std::{path::PathBuf, rc::Rc, time::Duration};
 
 use gpui::{AppContext as _, HeadlessAppContext, WindowHandle, px, size};
 use librelog_native::{
+    backup::backups,
+    bridge::{Current, CurrentLibrary, Problem},
     flags,
     lock::Locks,
     notices::{self, Cards, Notice},
@@ -11,6 +13,7 @@ use librelog_native::{
     store::Store,
     views::{
         Shell,
+        cannot_open::CannotOpen,
         settings::{Page, open_part, open_settings},
     },
 };
@@ -29,7 +32,8 @@ pub fn draw(
     palette(cx, window, &picture);
     insights(cx, window, &picture);
     news(cx, window, &picture);
-    setup(cx, window, picture);
+    setup(cx, window, &picture);
+    bring(cx, window, picture);
 }
 
 fn notifications(cx: &mut HeadlessAppContext, picture: impl Fn(&mut HeadlessAppContext, &str)) {
@@ -246,6 +250,59 @@ pub fn cards(cx: &mut HeadlessAppContext, path: impl Fn(&str) -> PathBuf) {
     settle(cx);
     capture(cx, window, &path("notices"));
     cx.update(|cx| notices::notices(cx).update(cx, |it, cx| it.clear(cx)));
+    window
+        .update(cx, |_, window, _| window.remove_window())
+        .unwrap();
+}
+
+/// The library of another app, offered in the first setup and in the settings.
+fn bring(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<Shell>,
+    picture: impl Fn(&mut HeadlessAppContext, &str),
+) {
+    let data = tempfile::tempdir().unwrap();
+    let library = data.path().join("librelog");
+    std::fs::create_dir(&library).unwrap();
+    let store = Store::open(&library).unwrap();
+    store.block_on(|db| async move {
+        librelog_native::store::create_note(&db, "").await.unwrap();
+    });
+    let found = Current::find(data.path());
+    cx.update(|cx| cx.set_global(CurrentLibrary(found.clone())));
+    window
+        .update(cx, |shell, window, cx| shell.set_up(false, window, cx))
+        .unwrap();
+    picture(cx, "setup-library");
+    window
+        .update(cx, |shell, _, cx| shell.leave_setup(cx))
+        .unwrap();
+    cx.update(|cx| {
+        backups(cx).update(cx, |it, cx| it.bring(found.unwrap(), cx));
+        open_settings(Page::General, Some("bring-library"), cx);
+    });
+    for _ in 0..50 {
+        settle(cx);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    picture(cx, "settings-library");
+    cx.update(|cx| cx.set_global(CurrentLibrary(None)));
+}
+
+/// What is shown when the folder of the current app can't be opened.
+pub fn cannot_open(cx: &mut HeadlessAppContext, path: impl Fn(&str) -> PathBuf) {
+    let problems = vec![
+        Problem::InUse("Librelog"),
+        Problem::File("settings.json", "expected value at line 1 column 1".into()),
+        Problem::Recordings(2),
+    ];
+    let window = cx
+        .open_window(size(px(520.), px(400.)), |_, cx| {
+            cx.new(|_| CannotOpen::new(PathBuf::new(), problems))
+        })
+        .unwrap();
+    settle(cx);
+    capture(cx, window, &path("cannot-open"));
     window
         .update(cx, |_, window, _| window.remove_window())
         .unwrap();

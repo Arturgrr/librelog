@@ -58,7 +58,7 @@ pub use wake::WakeState;
 use crate::{
     annotate,
     i18n::{fill, tr},
-    launch::APP_ID,
+    identity::APP_ID,
     models,
     recorder::{Phase, recorder},
     store::{

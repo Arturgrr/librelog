@@ -7,9 +7,9 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Context, DismissEvent, DragMoveEvent, Entity, ExternalPaths, Focusable as _,
-    KeyBinding, MouseButton, MouseDownEvent, Render, SharedString, Subscription, Task, Window,
-    actions, div, prelude::*, px, svg,
+    AnyElement, App, ClipboardItem, Context, DismissEvent, DragMoveEvent, Entity, ExternalPaths,
+    Focusable as _, KeyBinding, MouseButton, MouseDownEvent, Render, SharedString, Subscription,
+    Task, Window, actions, div, prelude::*, px, svg,
 };
 
 use super::{
@@ -44,6 +44,7 @@ use crate::{
     capture::{self, CaptureNews, captures},
     dictation::{Dictated, dictation},
     i18n::{fill, tr},
+    identity::{APP_ID, NAME, VERSION},
     importer::{ImporterEvent, importer, is_recording},
     library::Library,
     lock, main_window,
@@ -62,6 +63,7 @@ use crate::{
         },
         theme::{SANS, is_dark, radius, theme},
     },
+    view_state::{self, LastScreen},
 };
 
 /// The window, for what is dragged over it.
@@ -129,7 +131,7 @@ enum Screen {
 }
 
 /// The screens that the app can open at, by the name that is kept.
-const OPENING: [(&str, Screen); 8] = [
+const OPENING: [(&str, Screen); 9] = [
     ("tasks", Screen::Tasks),
     ("notes", Screen::Notes),
     ("dictations", Screen::Dictations),
@@ -138,22 +140,46 @@ const OPENING: [(&str, Screen); 8] = [
     ("insights", Screen::Insights),
     ("automations", Screen::Automations),
     ("trash", Screen::Trash),
+    ("captures", Screen::Captures),
 ];
 
-/// The file of the profile with the last screen open.
-const LAST_SCREEN: &str = "last-screen";
+/// The screen of what the current app has as pages of their own.
+fn screen_named(kind: &str) -> Option<Screen> {
+    match kind {
+        "sessions" | "folders" => Some(Screen::Notes),
+        "humans" | "organizations" => Some(Screen::Contacts),
+        _ => OPENING
+            .into_iter()
+            .find(|(known, _)| *known == kind)
+            .map(|(_, screen)| screen),
+    }
+}
+
+/// The note that was open, for who chose to open the app where it was.
+pub fn last_place(cx: &App) -> Option<Left> {
+    if preferences(cx).read(cx).settings().text("home_screen") != "last" {
+        return None;
+    }
+    let last = view_state::last_screen(cx).filter(|last| last.kind == "sessions")?;
+    let note = last.id?;
+    let id = note.clone();
+    let exists = cx
+        .global::<Store>()
+        .block_on(|db| async move { store::has_note(&db, &id).await });
+    exists.unwrap_or(false).then_some(Left {
+        screen: Screen::Notes,
+        note: Some(note),
+        reading: false,
+    })
+}
 
 /// The screen that the settings say to open at.
 fn first_screen(cx: &App) -> Screen {
     let mut name = preferences(cx).read(cx).settings().text("home_screen");
     if name == "last" {
-        let file = cx.global::<Store>().profile().join(LAST_SCREEN);
-        name = std::fs::read_to_string(file).unwrap_or_default();
+        name = view_state::last_screen(cx).map_or_else(String::new, |last| last.kind);
     }
-    OPENING
-        .into_iter()
-        .find(|(known, _)| *known == name)
-        .map_or(Screen::Tasks, |(_, screen)| screen)
+    screen_named(&name).unwrap_or(Screen::Tasks)
 }
 
 /// Where the window was when it was put away.
@@ -436,8 +462,8 @@ impl Shell {
             note_events: None,
             reading: false,
             dragged: None,
-            closed: HashSet::new(),
-            rail: false,
+            closed: view_state::closed_folders(cx),
+            rail: !view_state::is_sidebar_wide(cx),
             creating: false,
             closing: false,
             discarding: false,
@@ -627,6 +653,20 @@ impl Shell {
         self.show(Screen::Settings, cx);
         self.settings
             .update(cx, |settings, cx| settings.open_backup(file, window, cx));
+    }
+
+    /// What to tell of this app when something goes wrong.
+    pub fn about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = format!("{NAME} {VERSION}\n{APP_ID}");
+        let copied = text.clone();
+        let run = move |_: String, _: &mut Window, cx: &mut App| {
+            cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+            gpui::Task::ready(Ok(()))
+        };
+        let title = fill(tr("About {app}"), "app", NAME);
+        let dialog = cx.new(|cx| Dialog::new(title, text.into(), tr("Copy"), Rc::new(run), cx));
+        self.overlays
+            .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
     }
 
     /// Without the tray, the app stops running in the background.
@@ -911,18 +951,21 @@ impl Shell {
         cx.notify();
     }
 
-    /// Only for who chose to open the app where it was.
-    fn remember_screen(&self, cx: &App) {
-        if preferences(cx).read(cx).settings().text("home_screen") != "last" {
-            return;
-        }
-        let Some((name, _)) = OPENING.iter().find(|(_, screen)| *screen == self.screen) else {
-            return;
+    fn remember_screen(&self, cx: &mut App) {
+        let last = |kind: &str, id| LastScreen {
+            kind: kind.to_owned(),
+            id,
         };
-        let file = cx.global::<Store>().profile().join(LAST_SCREEN);
-        if let Err(error) = std::fs::write(file, name) {
-            tracing::warn!(%error, "could not keep the last screen");
-        }
+        let note = self.note.as_ref().filter(|_| self.shows_note());
+        let screen = match (&self.screen, note) {
+            (_, Some(note)) => last("sessions", Some(note.read(cx).id().to_owned())),
+            (Screen::Folder(_), None) => last("folders", None),
+            (screen, None) => match OPENING.iter().find(|(_, known)| known == screen) {
+                Some((name, _)) => last(name, None),
+                None => return,
+            },
+        };
+        view_state::set_last_screen(screen, cx);
     }
 
     fn open_settings(&mut self, place: Place, cx: &mut Context<Self>) {
@@ -977,6 +1020,7 @@ impl Shell {
             .iter()
             .filter_map(|path| folders::moved(path, from, to))
             .collect();
+        view_state::set_closed_folders(&self.closed, cx);
         self.tasks
             .update(cx, |tasks, cx| tasks.follow_folder(from, to, cx));
         self.notes
@@ -1004,6 +1048,7 @@ impl Shell {
         self.note_events = None;
         self.reading = false;
         self.notes.update(cx, |notes, cx| notes.select(None, cx));
+        self.remember_screen(cx);
         cx.notify();
     }
 
@@ -1033,7 +1078,9 @@ impl Shell {
             }),
         );
         self.reading = true;
-        self.note.replace(note)
+        let left = self.note.replace(note);
+        self.remember_screen(cx);
+        left
     }
 
     /// Opens a note from the search, which gave the focus back to the text that
@@ -1194,6 +1241,7 @@ impl Shell {
                             if !this.closed.remove(&path) {
                                 this.closed.insert(path.clone());
                             }
+                            view_state::set_closed_folders(&this.closed, cx);
                             cx.notify();
                         }))
                         .child(
@@ -1613,6 +1661,7 @@ impl Shell {
 
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.rail = !self.rail;
+        view_state::set_sidebar_wide(!self.rail, cx);
         cx.notify();
     }
 }

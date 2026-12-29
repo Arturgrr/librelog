@@ -11,7 +11,7 @@ use super::{
     Cards, Notices, Place,
     card::{ROOM, WIDTH},
 };
-use crate::{launch::APP_ID, sharing};
+use crate::{identity::APP_ID, sharing};
 
 const TOP: f32 = 15.;
 const RIGHT: f32 = 24.;

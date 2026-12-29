@@ -193,9 +193,9 @@ fn main() {
             );
         };
         life::draw(&mut cx, window, picture);
-        life::cards(&mut cx, |name| {
-            out.join(format!("{name}-{}.png", appearance.name()))
-        });
+        let path = |name: &str| out.join(format!("{name}-{}.png", appearance.name()));
+        life::cards(&mut cx, path);
+        life::cannot_open(&mut cx, path);
         if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "life") {
             continue;
         }

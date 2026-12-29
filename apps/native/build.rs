@@ -15,6 +15,11 @@ const CHANGELOGS: &str = "../../packages/changelog/content/desktop";
 const SOURCES: &str = "src";
 /// The user docs, which the help answers from.
 const DOCS: &str = "../../docs";
+/// Its version is the one of every release.
+const RELEASE: &str = "../desktop/package.json";
+/// Set to 1, builds the app that takes the place of the current one: with its
+/// id, its data and its updates.
+const REPLACES: &str = "LIBRELOG_NATIVE_REPLACES";
 
 fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
@@ -29,6 +34,22 @@ fn main() {
     fs::write(out.join("changelogs.rs"), changelogs()).expect("generated changelogs");
     println!("cargo:rerun-if-changed={DOCS}");
     fs::write(out.join("docs.rs"), docs()).expect("generated docs");
+    println!("cargo:rerun-if-changed={RELEASE}");
+    println!("cargo:rustc-env=LIBRELOG_VERSION={}", version());
+    println!("cargo:rerun-if-env-changed={REPLACES}");
+    println!("cargo:rustc-check-cfg=cfg(replaces_current_app)");
+    if env::var(REPLACES).is_ok_and(|value| value == "1") {
+        println!("cargo:rustc-cfg=replaces_current_app");
+    }
+}
+
+fn version() -> String {
+    let package = fs::read_to_string(RELEASE).expect("package.json");
+    let line = package
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("\"version\": \""))
+        .expect("version of the release");
+    line.trim_end_matches(['"', ',']).to_owned()
 }
 
 /// The English notes are in the folder, and each translation in one of its own.

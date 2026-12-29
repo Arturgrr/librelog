@@ -500,7 +500,7 @@ impl DictationsView {
             )
         });
         let lines = self.lines.clone();
-        list_column()
+        list_column(cx)
             .child(header)
             .child(
                 field(self.query.clone(), Some("Search01Icon"), window)

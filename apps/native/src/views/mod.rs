@@ -1,5 +1,7 @@
 mod automations;
+mod bring;
 mod calendar;
+pub mod cannot_open;
 pub mod capture_editor;
 mod capture_page;
 mod captures;
@@ -61,5 +63,5 @@ pub(crate) use diff::{Diff, render_diff};
 pub use palette::plain;
 pub use shell::{
     Left, NewNote, OpenSettings, Quit, Search, Shell, ToggleChat, ToggleSidebar, bind_keys,
-    set_up_again,
+    last_place, set_up_again,
 };

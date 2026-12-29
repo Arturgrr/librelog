@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anlg_backup::{
     Control, CreateOptions, Error, LeftOut, Manifest, Phase, Plan, Progress, RestoreOptions,
-    Restored, Roots,
+    Restored,
 };
 use anyhow::Context as _;
 use futures::{
@@ -16,6 +16,7 @@ use futures::{
 use gpui::{App, AppContext as _, Context, Entity, Global, SharedString, Task};
 
 use crate::{
+    bridge::{self, Brought, Current, NoCopy},
     i18n::{fill, tr},
     store::Store,
 };
@@ -27,6 +28,8 @@ pub enum Work {
     Saving,
     Reading,
     Restoring,
+    /// Copying the library of the current app.
+    Bringing,
 }
 
 pub struct Running {
@@ -62,6 +65,8 @@ pub struct Preview {
 pub struct Backups {
     pub running: Option<Running>,
     pub outcome: Option<Outcome>,
+    /// How copying the library of the current app ended.
+    pub brought: Option<Result<Brought, SharedString>>,
 }
 
 struct Installed(Entity<Backups>);
@@ -78,17 +83,17 @@ pub fn backups(cx: &mut App) -> Entity<Backups> {
 
 impl Backups {
     /// Runs one at a time. Without the answer it was not the only one.
-    fn run<T: Send + 'static, F>(
+    fn run<T: Send + 'static, E: From<Error> + Send + 'static, F>(
         &mut self,
         work: Work,
         start: impl FnOnce(Store, Control) -> F,
         cx: &mut Context<Self>,
-    ) -> Task<Result<T, Error>>
+    ) -> Task<Result<T, E>>
     where
-        F: Future<Output = Result<T, Error>> + Send + 'static,
+        F: Future<Output = Result<T, E>> + Send + 'static,
     {
         if self.running.is_some() {
-            return Task::ready(Err(Error::Busy));
+            return Task::ready(Err(Error::Busy.into()));
         }
         let (sender, mut steps) = mpsc::unbounded::<Progress>();
         let control = Control::new(move |progress| {
@@ -121,7 +126,8 @@ impl Backups {
                 Err(Error::Io {
                     path: String::new(),
                     source: std::io::Error::other(error),
-                })
+                }
+                .into())
             });
             let _ = this.update(cx, |this, cx| {
                 this.running = None;
@@ -160,13 +166,13 @@ impl Backups {
             Work::Saving,
             |store, control| async move {
                 let options = CreateOptions {
-                    app_version: env!("CARGO_PKG_VERSION").into(),
+                    app_version: crate::identity::VERSION.into(),
                     recordings,
                     captures,
                     dictations: true,
                     sensitive: true,
                 };
-                let roots = Roots::beside(store.profile());
+                let roots = store.roots();
                 anlg_backup::create(&store.database(), &roots, &target, options, control).await
             },
             cx,
@@ -200,7 +206,7 @@ impl Backups {
             |store, control| async move {
                 let manifest = anlg_backup::inspect(&file)?;
                 let bytes = std::fs::metadata(&file).map_or(0, |file| file.len());
-                let roots = Roots::beside(store.profile());
+                let roots = store.roots();
                 let options = RestoreOptions::default();
                 let db = store.db();
                 let plan = anlg_backup::plan(db.pool(), &roots, &file, options, control).await?;
@@ -222,16 +228,40 @@ impl Backups {
     ) -> Task<Result<Restored, Error>> {
         self.run(
             Work::Restoring,
-            |store, control| async move { restore(&store, &file, control).await },
+            |store, control| async move {
+                add(&store, &file, RestoreOptions::default(), control).await
+            },
             cx,
         )
     }
+
+    /// Adds a copy of the library of the current app, which stays as it is.
+    pub fn bring(&mut self, current: Current, cx: &mut Context<Self>) {
+        self.brought = None;
+        let brought = self.run(
+            Work::Bringing,
+            |store, control| async move { bridge::bring(&current, &store, &control).await },
+            cx,
+        );
+        cx.spawn(async move |this, cx| {
+            let brought = brought.await.map_err(|error: NoCopy| error.text());
+            let _ = this.update(cx, |this, cx| {
+                this.brought = Some(brought);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
 }
 
-async fn restore(store: &Store, file: &Path, control: Control) -> Result<Restored, Error> {
+pub(crate) async fn add(
+    store: &Store,
+    file: &Path,
+    options: RestoreOptions,
+    control: Control,
+) -> Result<Restored, Error> {
     let db = store.db();
-    let roots = Roots::beside(store.profile());
-    let options = RestoreOptions::default();
+    let roots = store.roots();
     let restored = anlg_backup::restore(db.pool(), &roots, file, options, control).await?;
     // A backup from before tags became folders brings tags.
     let filed = anlg_db_app::file_tags_into_folders(db.pool()).await;

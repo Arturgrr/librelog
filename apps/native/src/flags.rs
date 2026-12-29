@@ -7,7 +7,7 @@ use std::{io, path::Path, sync::Mutex};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
-const FILE: &str = "store.json";
+pub const FILE: &str = "store.json";
 const SCOPE: &str = "desktop";
 
 pub const SETUP_NEEDED: &str = "OnboardingNeeded2";
@@ -30,6 +30,24 @@ fn scope(file: &Map<String, Value>) -> io::Result<Map<String, Value>> {
         Some(text) => Ok(serde_json::from_str(text)?),
         None => Ok(Map::new()),
     }
+}
+
+/// Whether what the app remembers can be read.
+pub fn check(profile: &Path) -> io::Result<()> {
+    scope(&read(profile)?).map(drop)
+}
+
+/// Takes the pins and the notes opened last of `from`, where this profile has
+/// none.
+pub fn take_from(from: &Path, profile: &Path) -> io::Result<()> {
+    let theirs = scope(&read(from)?)?;
+    let own = scope(&read(profile)?)?;
+    for key in [PINNED, RECENT] {
+        if let Some(value) = theirs.get(key).filter(|_| !own.contains_key(key)) {
+            set(profile, key, value)?;
+        }
+    }
+    Ok(())
 }
 
 /// Nothing when it was never set, or can't be read.

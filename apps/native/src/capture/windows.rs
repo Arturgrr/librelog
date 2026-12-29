@@ -37,7 +37,7 @@ use super::{
     area::{Area, Frame},
     cards::{Act, Cards, Tell, WIDTH, stack_height},
 };
-use crate::{dictation::hud::system::Desktop, launch::APP_ID};
+use crate::{dictation::hud::system::Desktop, identity::APP_ID};
 
 /// How far the cards are from the edges of the screen.
 const INSET: f32 = 16.;

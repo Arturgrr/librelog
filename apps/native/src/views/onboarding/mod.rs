@@ -29,7 +29,9 @@ use super::{
     },
 };
 use crate::{
-    annotate, capture, flags,
+    annotate,
+    backup::backups,
+    capture, flags,
     i18n::{fill, language_code, language_name, own_language_name, tr},
     models::{For, Model, models},
     permissions::{Permission, asks_for_screen, permissions},
@@ -206,6 +208,8 @@ impl Onboarding {
         cx.observe(&preferences(cx), |_, _, cx| cx.notify())
             .detach();
         cx.observe(&models(cx), |_, _, cx| cx.notify()).detach();
+        let backups = backups(cx);
+        cx.observe(&backups, |_, _, cx| cx.notify()).detach();
         let providers = providers(cx);
         cx.observe(&providers, |_, _, cx| cx.notify()).detach();
         Self {
@@ -1161,6 +1165,11 @@ impl Render for Onboarding {
         let installing = install.is_some();
         let mut sections = Vec::new();
         let current = self.current();
+        let library = if self.again {
+            None
+        } else {
+            library(window, cx)
+        };
         for step in steps().into_iter().filter(|step| *step <= current) {
             let words = words(step, speech.as_ref(), text.as_ref(), installing);
             let body = if step != current {
@@ -1226,6 +1235,7 @@ impl Render for Onboarding {
                     .flex()
                     .flex_col()
                     .gap_4()
+                    .children(library)
                     .children(
                         sections
                             .into_iter()
@@ -1234,6 +1244,41 @@ impl Render for Onboarding {
             )
             .child(self.overlays.clone())
     }
+}
+
+/// The preview starts empty beside an app that has a library.
+fn library(window: &Window, cx: &mut App) -> Option<Div> {
+    let colors = theme(window);
+    let offer = super::bring::offer(window, cx)?;
+    let title = tr("Bring your Librelog library");
+    Some(
+        raise(div(), window)
+            .debug_selector(|| "setup-library".into())
+            .flex_shrink_0()
+            .max_w(px(WIDTH))
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .rounded(radius::LG)
+            .bg(colors.surface_raised_base)
+            .child(
+                div()
+                    .id("setup-library-title")
+                    .a11y_heading(title.clone(), 2)
+                    .text_size(px(14.))
+                    .font_weight(MEDIUM)
+                    .child(title),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .line_height(px(20.))
+                    .text_color(colors.text_muted)
+                    .child(tr("Adds a copy of the notes, recordings, captures, dictations and settings of the Librelog on this computer. The original is only read, and nothing you have here is changed or deleted.")),
+            )
+            .child(offer),
+    )
 }
 
 fn community(window: &Window) -> Div {
