@@ -192,3 +192,6 @@ msgstr "Do Librelog que você já usa"
 
 msgid "The models that write summaries and clean up dictation."
 msgstr "Os modelos que escrevem resumos e limpam o ditado."
+
+msgid "To stop a recording, press its shortcut again or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
+msgstr "Para parar uma gravação, aperte o atalho dela de novo ou pare o compartilhamento pelo indicador da sua área de trabalho. As gravações ainda não têm som."

@@ -1,5 +1,6 @@
 pub mod annotate;
 pub mod appearance;
+pub mod captures;
 pub mod dictation;
 pub mod dictionary;
 pub mod general;
@@ -9,9 +10,9 @@ pub mod shortcuts;
 
 use std::collections::HashMap;
 
-use gpui::Entity;
+use gpui::{AnyView, Entity};
 
-use super::computer::Looking;
+use super::{ai::ModelChoice, computer::Looking};
 use crate::{library::Live, store::Templates};
 
 /// What a page keeps while it is open.
@@ -23,6 +24,9 @@ pub struct Kept {
     /// The word of the Dictionary, or the replacement, that is being changed.
     pub word: Option<String>,
     pub draft: Option<Draft>,
+    /// The page of the models, which is one of its own.
+    pub models: Option<AnyView>,
+    pub choices: HashMap<&'static str, Entity<ModelChoice>>,
 }
 
 /// A mode or a prompt of dictation while its dialog is open.

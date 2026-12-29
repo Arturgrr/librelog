@@ -742,6 +742,7 @@ pub async fn add_dictation_folder(db: &Db, id: &str, path: &str) -> anyhow::Resu
     let path = folders::ensure(&mut transaction, path).await?;
     anlg_db_app::file_item_in_folder(&mut transaction, "dictation", id, &path).await?;
     transaction.commit().await?;
+    folders::tell(db);
     Ok(())
 }
 
@@ -754,6 +755,7 @@ pub async fn remove_dictation_folder(db: &Db, id: &str, path: &str) -> anyhow::R
     .bind(path)
     .execute(db.pool())
     .await?;
+    folders::tell(db);
     Ok(())
 }
 

@@ -28,7 +28,7 @@ use crate::{
     launch::APP_ID,
     library::Live,
     models::{For, choice_of, save},
-    store::{self, Keys, Settings, Store},
+    store::{self, Keys, SETTINGS_TABLES, Settings, Store},
     transcriber::keys_of_the_computer,
 };
 
@@ -274,7 +274,7 @@ pub fn providers(cx: &mut App) -> Entity<Providers> {
     }
     let vault = installed.vault.clone();
     let live = Live::new(
-        &["app_settings"],
+        SETTINGS_TABLES,
         |db| Box::pin(async move { Settings::load(&db).await }),
         cx,
     );

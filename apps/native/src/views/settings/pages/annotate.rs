@@ -2,12 +2,14 @@ use gpui::{AnyElement, div, prelude::*, px, rgb};
 
 use super::super::{
     Content,
+    ai::Picks,
     form::{Form, set},
     keys::{Group, SHORTCUTS},
 };
 use crate::{
     annotate,
     i18n::tr,
+    models::For,
     store::Store,
     ui::{
         a11y::Accessible,
@@ -33,6 +35,7 @@ pub fn page(form: &mut Form) -> Content {
     if linux {
         first.push(form.note(tr("Your desktop asks which screen to share when you start an annotation, and remembers it where it can. The capsule and your marks are part of the recording.")));
     }
+    first.push(form.model("annotate-speech", Picks::Speech(For::Annotate)));
     let shortcuts: Vec<_> = SHORTCUTS
         .iter()
         .filter(|shortcut| shortcut.group == Group::Annotate)

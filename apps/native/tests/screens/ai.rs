@@ -21,7 +21,7 @@ use librelog_native::{
     },
     store::{Store, set_setting},
     ui::theme::{Appearance, SANS, theme},
-    views::ai::{IntelligencePage, OtherModelsPage, TranscriptionPage},
+    views::settings::ai::{IntelligencePage, OtherModelsPage, TranscriptionPage},
 };
 use serde_json::json;
 

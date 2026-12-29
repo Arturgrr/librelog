@@ -69,6 +69,7 @@ pub fn page(form: &mut Form) -> Content {
     }
     for (group, name) in [
         (Group::Dictation, tr("Dictation")),
+        (Group::Captures, tr("Captures")),
         (Group::Annotate, tr("Show")),
     ] {
         let of_group: Vec<_> = shown

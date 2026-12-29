@@ -188,6 +188,7 @@ pub async fn move_task(db: &Db, id: &str, from: &Place, to: &Place) -> anyhow::R
         put_in_folder(&mut transaction, id, path).await?;
     }
     transaction.commit().await?;
+    folders::tell(db);
     Ok(())
 }
 
@@ -204,7 +205,9 @@ async fn leave_folder(conn: &mut SqliteConnection, id: &str, path: &str) -> anyh
 
 pub async fn remove_task_folder(db: &Db, id: &str, path: &str) -> anyhow::Result<()> {
     let mut connection = db.pool().acquire().await?;
-    leave_folder(&mut connection, id, path).await
+    leave_folder(&mut connection, id, path).await?;
+    folders::tell(db);
+    Ok(())
 }
 
 pub async fn delete_task(db: &Db, id: &str) -> anyhow::Result<()> {

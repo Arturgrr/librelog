@@ -26,6 +26,7 @@ const SIDES: [[&str; 3]; 4] = [
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Group {
     Dictation,
+    Captures,
     Annotate,
 }
 
@@ -121,6 +122,68 @@ pub const SHORTCUTS: &[Shortcut] = &[
         },
     },
     Shortcut {
+        key: "capture_shortcut_area",
+        id: "capture-area-shortcut",
+        group: Group::Captures,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            if cfg!(target_os = "linux") {
+                tr(
+                    "Opens your desktop's screenshot tool, where you pick an area, a window or the screen.",
+                )
+            } else {
+                tr("Drag over what you want. Space switches to picking a window.")
+            }
+        },
+    },
+    Shortcut {
+        key: "capture_shortcut_fullscreen",
+        id: "capture-fullscreen-shortcut",
+        group: Group::Captures,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            if cfg!(target_os = "linux") {
+                tr("Takes the whole screen at once.")
+            } else {
+                tr("Takes the display under the pointer at once.")
+            }
+        },
+    },
+    Shortcut {
+        key: "capture_shortcut_window",
+        id: "capture-window-shortcut",
+        group: Group::Captures,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            if cfg!(target_os = "linux") {
+                tr("Opens your desktop's screenshot tool, where you pick the window.")
+            } else {
+                tr("Click the window you want.")
+            }
+        },
+    },
+    Shortcut {
+        key: "capture_shortcut_record",
+        id: "capture-record-shortcut",
+        group: Group::Captures,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            tr("Records a movie of an area, a window or the whole screen. Press it again to stop.")
+        },
+    },
+    Shortcut {
+        key: "capture_shortcut_gif",
+        id: "capture-gif-shortcut",
+        group: Group::Captures,
+        kind: Kind::Action,
+        switch: None,
+        description: || tr("Records an animated GIF. Press it again to stop."),
+    },
+    Shortcut {
         key: "annotate_shortcut",
         id: "annotate-shortcut",
         group: Group::Annotate,
@@ -184,6 +247,7 @@ impl Shortcut {
     fn feature(&self) -> &'static str {
         match self.group {
             Group::Dictation => "dictation_enabled",
+            Group::Captures => "capture_enabled",
             Group::Annotate => "annotate_enabled",
         }
     }

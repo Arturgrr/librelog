@@ -5,6 +5,7 @@ use super::lists::{LONGEST_PROMPT, Listed, MOST_LISTED, edit, items};
 use super::{MOST_LINES, Rows, open_apps, phrase, seconds};
 use crate::{
     i18n::{fill, tr, tr_in},
+    providers::Writes,
     ui::{
         components::text_button,
         theme::{MEDIUM, theme},
@@ -12,6 +13,7 @@ use crate::{
     views::{
         menu::MenuItem,
         settings::{
+            ai::Picks,
             form::{FieldLook, Form, chosen, set},
             index,
         },
@@ -39,6 +41,7 @@ pub fn ai(form: &mut Form) -> Rows {
         Some(tr("Removes filler words, fixes punctuation and applies the corrections you say (\"no, I mean Friday\") using your selected AI model. If the model is slow or fails, your words are typed as you said them.")),
     )];
     if form.settings.is_on("dictation_cleanup") {
+        rows.push(form.model("cleanup-model", Picks::Text(Writes::Cleanup)));
         rows.extend(cleanup(form));
     }
     rows.push(form.toggle(

@@ -31,7 +31,7 @@ use crate::{
     i18n::{fill, tr},
     library::Live,
     recorder::{self, recorder},
-    store::{self, Keys, Store},
+    store::{self, Keys, SETTINGS_TABLES, Store},
     transcriber::transcriber,
 };
 
@@ -120,7 +120,7 @@ pub fn install(
     let store = cx.global::<Store>();
     let computer = find(store, meeting.clone(), sender, runtime.handle().clone());
     let rules = Live::new(
-        &["app_settings"],
+        SETTINGS_TABLES,
         |db| Box::pin(async move { read_rules(&db).await }),
         cx,
     );

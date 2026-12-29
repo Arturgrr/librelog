@@ -17,9 +17,11 @@ use self::{
 };
 use crate::{
     i18n::{fill, language_name, tr},
+    models::For,
     ui::components::text_button,
     views::settings::{
         Content,
+        ai::Picks,
         form::{FieldLook, Form, chosen, set},
         keys::{DICTATION, Group, Mode as Press, SHORTCUTS, Shortcut, read},
         pages::{general, notes::strings, shortcuts},
@@ -64,6 +66,7 @@ fn general(form: &mut Form) -> Rows {
             "Keep Librelog running to use your dictation shortcuts in other apps.",
         )),
     )];
+    first.push(form.model("dictation-speech", Picks::Speech(For::Dictation)));
     first.extend(language(form));
     let of_dictation: Vec<_> = SHORTCUTS
         .iter()

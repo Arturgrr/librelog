@@ -1,6 +1,7 @@
 //! The settings: their own list of pages, a search over every setting, and the
 //! page that is open. See `form.rs` for what a page is made of.
 
+pub mod ai;
 mod computer;
 mod form;
 mod index;
@@ -49,8 +50,12 @@ pub enum Page {
     General,
     Appearance,
     Shortcuts,
+    Transcription,
+    Intelligence,
+    OtherModels,
     Notes,
     Dictation,
+    Captures,
     Annotate,
     Dictionary,
     Privacy,
@@ -69,13 +74,24 @@ const NAV: &[(Name, Pages)] = &[
             (Page::Shortcuts, || tr("Shortcuts"), "KeyboardIcon"),
         ],
     ),
-    // Transcription, Intelligence and Other models.
-    (|| tr("Models"), &[]),
+    (
+        || tr("Models"),
+        &[
+            (
+                Page::Transcription,
+                || tr("Transcription"),
+                "AudioWaveformIcon",
+            ),
+            (Page::Intelligence, || tr("Intelligence"), "SparkleIcon"),
+            (Page::OtherModels, || tr("Other models"), "CpuIcon"),
+        ],
+    ),
     (
         || tr("Features"),
         &[
             (Page::Notes, || tr("AI notes"), "NoteIcon"),
             (Page::Dictation, || tr("Dictation"), "Mic01Icon"),
+            (Page::Captures, || tr("Captures"), "Camera01Icon"),
             (Page::Annotate, || tr("Show"), "HighlighterIcon"),
             (Page::Dictionary, || tr("Dictionary"), "BookOpen01Icon"),
         ],
@@ -96,8 +112,16 @@ fn content(page: Page, form: &mut Form) -> Content {
         Page::General => pages::general::page(form),
         Page::Appearance => pages::appearance::page(form),
         Page::Shortcuts => pages::shortcuts::page(form),
+        Page::Transcription | Page::Intelligence | Page::OtherModels => {
+            let models = form.models(page);
+            Content {
+                titled: false,
+                ..Content::new(page.name(), vec![models])
+            }
+        }
         Page::Notes => pages::notes::page(form),
         Page::Dictation => pages::dictation::page(form),
+        Page::Captures => pages::captures::page(form),
         Page::Annotate => pages::annotate::page(form),
         Page::Dictionary => pages::dictionary::page(form),
         Page::Privacy => pages::privacy::page(form),
@@ -117,6 +141,8 @@ impl Page {
 /// one at a time, and the open one.
 struct Content {
     title: SharedString,
+    /// Its title is drawn here, and not by what is in it.
+    titled: bool,
     lead: Option<SharedString>,
     parts: Vec<(&'static str, SharedString)>,
     body: Vec<AnyElement>,
@@ -126,6 +152,7 @@ impl Content {
     fn new(title: SharedString, body: Vec<AnyElement>) -> Self {
         Self {
             title,
+            titled: true,
             lead: None,
             parts: Vec::new(),
             body,
@@ -508,6 +535,7 @@ impl Render for SettingsView {
         let page = self.page;
         let Content {
             title,
+            titled,
             lead,
             parts,
             body,
@@ -551,7 +579,7 @@ impl Render for SettingsView {
                             .flex()
                             .flex_col()
                             .gap_6()
-                            .child(
+                            .children(titled.then(|| {
                                 div()
                                     .child(
                                         div()
@@ -569,8 +597,8 @@ impl Render for SettingsView {
                                             .line_height(px(20.))
                                             .text_color(colors.text_muted)
                                             .child(lead)
-                                    })),
-                            )
+                                    }))
+                            }))
                             .children(parts)
                             .child(
                                 div()

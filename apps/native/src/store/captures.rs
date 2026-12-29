@@ -113,7 +113,7 @@ pub async fn add_capture_folder(db: &Db, id: &str, path: &str) -> anyhow::Result
     let path = folders::ensure(&mut transaction, path).await?;
     anlg_db_app::file_item_in_folder(&mut transaction, "capture", id, &path).await?;
     transaction.commit().await?;
-    tell(db);
+    folders::tell(db);
     Ok(())
 }
 
@@ -126,14 +126,8 @@ pub async fn remove_capture_folder(db: &Db, id: &str, path: &str) -> anyhow::Res
     .bind(path)
     .execute(db.pool())
     .await?;
-    tell(db);
+    folders::tell(db);
     Ok(())
-}
-
-/// SQLite says nothing of what changes in a table `WITHOUT ROWID`.
-fn tell(db: &Db) {
-    db.change_notifier()
-        .notify_external_change(&["item_folders".to_owned()]);
 }
 
 /// The captures attached to a note, the oldest first, and where its files are.

@@ -123,6 +123,13 @@ pub async fn delete_folder(db: &Db, files: &FsSyncCore, path: &str) -> anyhow::R
         .map_err(anyhow::Error::msg)
 }
 
+/// Something was put in a folder or taken out of one. SQLite says nothing of what
+/// changes in a table `WITHOUT ROWID`.
+pub(super) fn tell(db: &Db) {
+    db.change_notifier()
+        .notify_external_change(&["item_folders".into(), "session_extra_folders".into()]);
+}
+
 /// Makes `path` the main folder of the note.
 pub async fn move_note(db: &Db, note_id: &str, path: &str) -> anyhow::Result<()> {
     let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
@@ -142,6 +149,7 @@ pub async fn move_note(db: &Db, note_id: &str, path: &str) -> anyhow::Result<()>
         .execute(&mut *transaction)
         .await?;
     transaction.commit().await?;
+    tell(db);
     Ok(())
 }
 
@@ -166,6 +174,7 @@ pub async fn add_note_folder(db: &Db, note_id: &str, path: &str) -> anyhow::Resu
         anlg_db_app::add_session_extra_folder(&mut transaction, note_id, &path).await?;
     }
     transaction.commit().await?;
+    tell(db);
     Ok(())
 }
 
@@ -195,6 +204,7 @@ pub async fn remove_note_folder(db: &Db, note_id: &str, path: &str) -> anyhow::R
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
+    tell(db);
     Ok(())
 }
 
@@ -312,6 +322,27 @@ mod tests {
             assert_eq!(folders().await, ["c"]);
             remove_note_folder(&db, &id, "c").await.unwrap();
             assert!(folders().await.is_empty());
+        });
+    }
+
+    #[test]
+    fn the_app_hears_of_what_goes_in_a_folder() {
+        let profile = tempfile::tempdir().unwrap();
+        let store = Store::open(profile.path()).unwrap();
+        let mut changes = store.changes();
+        store.block_on(|db| async move {
+            for adds in [true, false] {
+                if adds {
+                    crate::store::add_dictation_folder(&db, "one", "Work")
+                        .await
+                        .unwrap();
+                } else {
+                    crate::store::remove_dictation_folder(&db, "one", "Work")
+                        .await
+                        .unwrap();
+                }
+                while !changes.recv().await.unwrap().contains("item_folders") {}
+            }
         });
     }
 }

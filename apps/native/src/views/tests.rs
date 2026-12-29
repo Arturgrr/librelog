@@ -24,7 +24,7 @@ use crate::{
         self, For, Model,
         testing::{FakeComputer, SPEECH, TEXT, heard_here},
     },
-    preferences,
+    preferences, providers,
     recorder::{Phase, install, recorder},
     store::{self, Page, PageKind, Store, TemplateIcon},
     summarizer::{self, LeftOut, SummarizerEvent},
@@ -85,6 +85,7 @@ pub(super) fn open(
         cx.set_global(Screen(screen));
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
+        providers::install(Arc::new(providers::testing::FakeVault::default()), cx);
         models::follow_meetings(keys, cx);
     });
     let (shell, cx) = cx.add_window_view(Shell::new);

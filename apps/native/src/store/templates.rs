@@ -240,6 +240,7 @@ pub async fn add_template_folder(db: &Db, id: &str, path: &str) -> anyhow::Resul
     let path = folders::ensure(&mut transaction, path).await?;
     anlg_db_app::file_item_in_folder(&mut transaction, "template", id, &path).await?;
     transaction.commit().await?;
+    folders::tell(db);
     Ok(())
 }
 
@@ -252,6 +253,7 @@ pub async fn remove_template_folder(db: &Db, id: &str, path: &str) -> anyhow::Re
     .bind(path)
     .execute(db.pool())
     .await?;
+    folders::tell(db);
     Ok(())
 }
 

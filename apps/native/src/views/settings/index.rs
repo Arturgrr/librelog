@@ -724,6 +724,55 @@ pub static ENTRIES: &[Entry] = &[
         title: || tr("Pen shortcut"),
         keywords: || tr("show annotate pen draw shortcut"),
     },
+    Entry {
+        id: "enable-screenshots",
+        page: Page::Captures,
+        part: Some("general"),
+        title: || tr("Enable screenshots and recordings"),
+        keywords: || tr("screenshot screen recording capture"),
+    },
+    Entry {
+        id: "capture-close-after-copy",
+        page: Page::Captures,
+        part: Some("general"),
+        title: || tr("Close the editor after copying"),
+        keywords: || tr("screenshot editor copy clipboard close card"),
+    },
+    Entry {
+        id: "capture-area-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Capture area"),
+        keywords: || tr("screenshot area shortcut"),
+    },
+    Entry {
+        id: "capture-fullscreen-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Capture full screen"),
+        keywords: || tr("screenshot full screen shortcut"),
+    },
+    Entry {
+        id: "capture-window-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Capture window"),
+        keywords: || tr("screenshot window shortcut"),
+    },
+    Entry {
+        id: "capture-record-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Record screen"),
+        keywords: || tr("screen recording movie shortcut"),
+    },
+    Entry {
+        id: "capture-gif-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Record GIF"),
+        keywords: || tr("gif animation recording shortcut"),
+    },
 ];
 
 /// Settings that had another name when tags were not folders yet.

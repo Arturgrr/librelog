@@ -9,7 +9,11 @@ use gpui::{
 };
 use serde_json::Value;
 
-use super::{SettingsView, index};
+use super::{
+    Page, SettingsView,
+    ai::{IntelligencePage, ModelChoice, OtherModelsPage, Picks, TranscriptionPage},
+    index,
+};
 use crate::{
     i18n::tr,
     preferences::preferences,
@@ -725,6 +729,27 @@ impl Form<'_, '_> {
             .text_color(theme(self.window).text_muted)
             .child(text)
             .into_any_element()
+    }
+
+    /// The page of the models that transcribe, that write, or the others.
+    pub fn models(&mut self, page: Page) -> AnyElement {
+        let cx = &mut *self.cx;
+        let view = self.view.kept.models.get_or_insert_with(|| match page {
+            Page::Transcription => cx.new(TranscriptionPage::new).into(),
+            Page::Intelligence => cx.new(IntelligencePage::new).into(),
+            _ => cx.new(OtherModelsPage::new).into(),
+        });
+        view.clone().into_any_element()
+    }
+
+    /// The row that chooses one model, and the way to the others.
+    pub fn model(&mut self, id: &'static str, picks: Picks) -> AnyElement {
+        let cx = &mut *self.cx;
+        let choices = &mut self.view.kept.choices;
+        let choice = choices
+            .entry(id)
+            .or_insert_with(|| cx.new(|cx| ModelChoice::new(picks, cx)));
+        choice.clone().into_any_element()
     }
 
     pub fn section(

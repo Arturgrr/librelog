@@ -62,7 +62,7 @@ use crate::{
     hotkeys::Hotkeys,
     i18n::tr,
     recorder::{self, recorder},
-    store::{self, CaptureChoices, CaptureKeys, Store},
+    store::{self, CaptureChoices, CaptureKeys, SETTINGS_TABLES, Store},
     views::capture_editor::{self, EditorWindow, Source, Target, open_editor_window},
 };
 
@@ -191,7 +191,7 @@ pub fn install(
         let mut changes = store.changes();
         cx.spawn(async move |this, cx| {
             while let Some(tables) = changes.recv().await {
-                if tables.contains("app_settings")
+                if SETTINGS_TABLES.iter().any(|table| tables.contains(*table))
                     && this.update(cx, |this, cx| this.load(cx)).is_err()
                 {
                     return;

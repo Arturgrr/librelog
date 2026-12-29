@@ -1,5 +1,3 @@
-#[path = "settings/ai/mod.rs"]
-pub mod ai;
 mod calendar;
 pub mod capture_editor;
 mod capture_page;

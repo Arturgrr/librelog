@@ -3,12 +3,15 @@ use serde_json::json;
 
 use super::super::{
     Content, SettingsEvent,
+    ai::Picks,
     form::{Form, chosen, set},
     index,
 };
 use crate::{
     i18n::{fill, tr},
     library::Live,
+    models::For,
+    providers::Writes,
     store::load_templates,
     ui::{
         components::{TEXT, TEXT_XS, icon_button, text_button, title_or_untitled},
@@ -50,7 +53,13 @@ fn summary(form: &mut Form) -> Vec<AnyElement> {
         "note_full_width",
         Some(tr("Let the text fill the window. When off, wide windows center it at a comfortable reading width.")),
     )];
+    let models = vec![
+        form.model("notes-speech", Picks::Speech(For::Notes)),
+        form.model("notes-summary", Picks::Text(Writes::Notes)),
+        form.model("notes-fallback", Picks::Text(Writes::Fallback)),
+    ];
     vec![
+        form.section(tr("Models"), None, models),
         form.section(tr("Summary"), None, rows),
         form.section(tr("Note text"), None, text),
     ]

@@ -244,7 +244,8 @@ fn every_row_of_the_index_is_on_its_page(cx: &mut TestAppContext) {
     let mut it = opened(cx);
     // What makes the rows that depend on others show.
     let on = [
-        ("dictation_cleanup", Value::from(true)),
+        ("capture_enabled", Value::from(true)),
+        ("dictation_cleanup", true.into()),
         ("dictation_context", true.into()),
         ("dictation_history_keep_audio", true.into()),
         ("dictation_send_after_paste", "all".into()),
