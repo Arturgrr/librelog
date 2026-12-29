@@ -124,7 +124,7 @@ pub fn watched(form: &mut Form) -> Vec<AnyElement> {
     rows
 }
 
-fn failed(id: &'static str, text: SharedString, form: &Form) -> AnyElement {
+pub(super) fn failed(id: &'static str, text: SharedString, form: &Form) -> AnyElement {
     div()
         .id(id)
         .a11y_status(text.clone(), true)

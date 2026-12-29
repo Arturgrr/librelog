@@ -16,7 +16,7 @@ use super::{folders, now, paths, settings::Settings, sorted, write_note};
 
 /// Every change of the history waits for the one before: a kept recording that
 /// is not linked yet would be deleted as one that nothing needs.
-static WRITES: Mutex<()> = Mutex::const_new(());
+pub(super) static WRITES: Mutex<()> = Mutex::const_new(());
 
 const MOST_VERSIONS: usize = 5;
 const LONGEST_TITLE: usize = 60;
@@ -129,18 +129,18 @@ pub struct NewText {
     pub model: Option<String>,
 }
 
-struct Rules {
-    retention: String,
-    most: i64,
+pub(super) struct Rules {
+    pub(super) retention: String,
+    pub(super) most: i64,
     keep_audio: bool,
     audio_retention: String,
     audio_bytes: u64,
     excluded: Vec<String>,
-    privacy: bool,
+    pub(super) privacy: bool,
 }
 
 impl Rules {
-    async fn load(db: &Db) -> anyhow::Result<Self> {
+    pub(super) async fn load(db: &Db) -> anyhow::Result<Self> {
         let settings = Settings::load(db).await?;
         let known = |key, options: &[&str], other: &str| {
             let chosen = settings.text(key);
@@ -175,11 +175,11 @@ impl Rules {
         })
     }
 
-    fn off(&self) -> bool {
+    pub(super) fn off(&self) -> bool {
         self.retention == "off"
     }
 
-    fn excludes(&self, app: &TargetApp) -> bool {
+    pub(super) fn excludes(&self, app: &TargetApp) -> bool {
         [Some(&app.name), app.id.as_ref()]
             .into_iter()
             .flatten()
@@ -188,7 +188,7 @@ impl Rules {
 }
 
 /// What is older than this goes. Nothing for what stays.
-fn cutoff(retention: &str, now: DateTime<Utc>) -> Option<String> {
+pub(super) fn cutoff(retention: &str, now: DateTime<Utc>) -> Option<String> {
     let days = match retention {
         "day" => 1,
         "week" => 7,
@@ -198,7 +198,7 @@ fn cutoff(retention: &str, now: DateTime<Utc>) -> Option<String> {
     Some(iso(now - Duration::days(days)))
 }
 
-fn iso(date: DateTime<Utc>) -> String {
+pub(super) fn iso(date: DateTime<Utc>) -> String {
     date.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 

@@ -439,6 +439,7 @@ fn settings(
         ("appearance", Page::Appearance, None),
         ("shortcuts", Page::Shortcuts, None),
         ("notes", Page::Notes, None),
+        ("notes-outside", Page::Notes, Some("import-dictations")),
         ("notes-voices", Page::Notes, Some("remember-speakers")),
         ("notes-files", Page::Notes, Some("watched-folder")),
         ("notes-recording", Page::Notes, Some("microphone-priority")),

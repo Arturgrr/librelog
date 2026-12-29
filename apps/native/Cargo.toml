@@ -43,6 +43,7 @@ anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
 anlg-local-llm = { path = "../../crates/local-llm", package = "local-llm" }
 anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "local-stt-engine" }
 anlg-managed-policy = { path = "../../crates/managed-policy", package = "managed-policy" }
+anlg-meeting-import = { path = "../../crates/meeting-import", package = "meeting-import" }
 anlg-meeting-runtime = { path = "../../crates/meeting-runtime", package = "meeting-runtime" }
 anlg-meeting-transcripts = { path = "../../crates/meeting-transcripts", package = "meeting-transcripts" }
 anlg-model-downloader = { path = "../../crates/model-downloader", package = "model-downloader" }

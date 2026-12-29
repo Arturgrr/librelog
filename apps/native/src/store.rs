@@ -11,6 +11,7 @@ mod intelligence;
 mod learning;
 mod mentions;
 mod note_words;
+mod outside_dictations;
 mod presets;
 mod recordings;
 mod settings;
@@ -79,6 +80,9 @@ pub use intelligence::{
 };
 pub use learning::{learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms};
 pub use mentions::{file_by_tag, folder_of_tag, suggest_mentions, suggest_tags};
+pub use outside_dictations::{
+    Blocked, DictationImport, import_dictations, preview_dictation_import,
+};
 pub use presets::{Preset, preset_in_use, presets, presets_of_layouts, use_preset};
 pub use recordings::{
     delete_recording, import_recording, list_missing_recordings, microphones, recorded_before,

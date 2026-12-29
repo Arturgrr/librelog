@@ -737,6 +737,34 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("watched folder voice memos import automatic phone"),
     },
     Entry {
+        id: "import-dictations",
+        page: Page::Notes,
+        part: Some("files"),
+        title: || tr("Dictations from other apps"),
+        keywords: || {
+            tr("import wispr flow superwhisper voiceink handy openwhispr history csv migrate")
+        },
+    },
+    Entry {
+        id: "import-vocabulary",
+        page: Page::Notes,
+        part: Some("files"),
+        title: || tr("Words and replacements from other apps"),
+        keywords: || {
+            tr(
+                "import vocabulary dictionary snippets wispr flow superwhisper voiceink handy openwhispr migrate",
+            )
+        },
+    },
+    #[cfg(target_os = "macos")]
+    Entry {
+        id: "import-text-replacements",
+        page: Page::Notes,
+        part: Some("files"),
+        title: || tr("Text replacements from macOS"),
+        keywords: || tr("import keyboard shortcuts snippets dictionary migrate"),
+    },
+    Entry {
         id: "import-recordings",
         page: Page::Notes,
         part: Some("files"),

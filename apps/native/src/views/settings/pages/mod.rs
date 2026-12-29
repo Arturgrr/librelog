@@ -7,6 +7,7 @@ pub mod general;
 pub mod imports;
 pub mod known_voices;
 pub mod notes;
+pub mod outside;
 pub mod privacy;
 pub mod shortcuts;
 
@@ -29,6 +30,7 @@ pub struct Kept {
     /// The page of the models, which is one of its own.
     pub models: Option<AnyView>,
     pub imports: imports::Imports,
+    pub outside: outside::Outside,
     pub scripts: dictation::scripts::Checked,
     pub voices: known_voices::Listed,
     pub choices: HashMap<&'static str, Entity<ModelChoice>>,

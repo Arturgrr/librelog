@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+
+use anlg_meeting_import::ImportedVocabulary;
 use gpui::{AnyElement, App, Context, SharedString, div, prelude::*, px};
 use serde_json::{Value, json};
 
@@ -293,6 +296,88 @@ pub fn learn_spelling(term: &str, heard: &str, cx: &mut App) -> Result<SharedStr
     entry.misheard = next;
     store_terms(&list, cx);
     Ok(both(tr("{spelling} will now be written as {0}")))
+}
+
+/// What another app was taught that the Dictionary lacks.
+#[derive(Debug, Default, PartialEq)]
+pub struct Taught {
+    pub terms: Vec<String>,
+    /// Each phrase with what is written for it.
+    pub replacements: Vec<(String, String)>,
+    pub already_here: usize,
+    pub skipped: usize,
+}
+
+/// The other app never changes what is already here, turned off or not. Of its
+/// own doubles, the first counts.
+fn lacks(terms: &[Term], replacements: &[Replacement], found: &ImportedVocabulary) -> Taught {
+    let mut taught = Taught::default();
+    let mut known: HashSet<String> = terms.iter().map(|it| it.term.to_lowercase()).collect();
+    let mut seen = HashSet::new();
+    for term in found.terms.iter().map(|term| tidy(term)) {
+        let key = term.to_lowercase();
+        if term.is_empty() || !seen.insert(key.clone()) {
+            continue;
+        }
+        let fits = (2..=LONGEST_TERM).contains(&term.chars().count());
+        if known.contains(&key) {
+            taught.already_here += 1;
+        } else if !fits || known.len() >= MOST_TERMS {
+            taught.skipped += 1;
+        } else {
+            known.insert(key);
+            taught.terms.push(term);
+        }
+    }
+    let key = |phrase: &str| tidy(phrase).to_lowercase();
+    let mut known: HashSet<String> = replacements.iter().map(|it| key(&it.from)).collect();
+    let mut seen = HashSet::new();
+    for entry in &found.replacements {
+        let (from, to) = (entry.shortcut.trim(), entry.phrase.trim());
+        if !seen.insert(key(from)) {
+            continue;
+        }
+        let fits = !from.is_empty()
+            && !to.is_empty()
+            && from.chars().count() <= LONGEST_PHRASE
+            && to.chars().count() <= LONGEST_TEXT;
+        if known.contains(&key(from)) {
+            taught.already_here += 1;
+        } else if !fits || known.len() >= MOST_REPLACEMENTS {
+            taught.skipped += 1;
+        } else {
+            known.insert(key(from));
+            taught.replacements.push((from.to_owned(), to.to_owned()));
+        }
+    }
+    taught
+}
+
+pub fn lacks_of(found: &ImportedVocabulary, cx: &App) -> Taught {
+    let settings = chosen(cx);
+    lacks(&terms(&settings), &replacements(&settings), found)
+}
+
+/// Adds what the Dictionary lacks, and says how much that was.
+pub fn learn_from(found: &ImportedVocabulary, cx: &mut App) -> usize {
+    let settings = chosen(cx);
+    let (mut terms, mut replacements) = (terms(&settings), replacements(&settings));
+    let taught = lacks(&terms, &replacements, found);
+    let count = taught.terms.len() + taught.replacements.len();
+    if !taught.terms.is_empty() {
+        terms.extend(taught.terms.into_iter().map(|term| Term {
+            term,
+            misheard: Vec::new(),
+            on: true,
+        }));
+        store_terms(&terms, cx);
+    }
+    if !taught.replacements.is_empty() {
+        let new = taught.replacements.into_iter();
+        replacements.extend(new.map(|(from, to)| Replacement { from, to }));
+        store_replacements(&replacements, cx);
+    }
+    count
 }
 
 fn settle(term: String, cx: &App) {
@@ -884,6 +969,8 @@ fn replacement_row(form: &mut Form, list: &[Replacement], entry: &Replacement) -
 
 #[cfg(test)]
 mod tests {
+    use anlg_meeting_import::TextReplacement;
+
     use super::*;
 
     #[test]
@@ -909,6 +996,39 @@ mod tests {
         assert_eq!(heard("kubernetes!"), None);
         assert_eq!(heard("well I would say that it is this"), None);
         assert_eq!(heard("..."), None);
+    }
+
+    #[test]
+    fn another_app_adds_only_what_is_missing() {
+        let terms = with_terms(Vec::new(), "Kubernetes", "");
+        let replacements = [Replacement {
+            from: "my email".into(),
+            to: "me@example.com".into(),
+        }];
+        let one = |shortcut: &str, phrase: &str| TextReplacement {
+            shortcut: shortcut.into(),
+            phrase: phrase.into(),
+        };
+        let found = ImportedVocabulary {
+            terms: ["kubernetes", "Ana  Prado", "ana prado", "x"]
+                .map(str::to_owned)
+                .into(),
+            replacements: vec![
+                one("My Email", "other@example.com"),
+                one("omw", "on my way"),
+                one("omw", "again"),
+                one("empty", " "),
+            ],
+        };
+        assert_eq!(
+            lacks(&terms, &replacements, &found),
+            Taught {
+                terms: vec!["Ana Prado".into()],
+                replacements: vec![("omw".into(), "on my way".into())],
+                already_here: 2,
+                skipped: 2,
+            }
+        );
     }
 
     #[test]

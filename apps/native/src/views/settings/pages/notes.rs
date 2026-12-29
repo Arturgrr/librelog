@@ -8,7 +8,7 @@ use super::super::{
     form::{Form, chosen, set},
     index,
 };
-use super::{imports, known_voices};
+use super::{imports, known_voices, outside};
 use crate::{
     i18n::{fill, tr},
     library::Live,
@@ -192,7 +192,8 @@ fn voices(form: &mut Form) -> Vec<AnyElement> {
 
 fn files(form: &mut Form) -> Vec<AnyElement> {
     let (watched, import) = (imports::watched(form), imports::import(form));
-    vec![form.rows(watched), form.rows(import)]
+    let outside = outside::rows(form);
+    vec![form.rows(watched), form.rows(import), form.rows(outside)]
 }
 
 fn source(form: &mut Form) -> AnyElement {
