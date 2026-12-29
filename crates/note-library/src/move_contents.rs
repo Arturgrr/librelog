@@ -1,8 +1,6 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use sqlx::SqlitePool;
-
-use crate::transaction_utils::{js_iso8601_timestamp, rollback_row_count_mismatch};
+use sqlx::{Sqlite, SqlitePool, Transaction};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct MoveSessionContentsRequest {
@@ -17,7 +15,7 @@ pub async fn move_session_contents(
     pool: &SqlitePool,
     request: MoveSessionContentsRequest,
 ) -> Result<(), String> {
-    let now = js_iso8601_timestamp();
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let source_audio_id = format!("session-audio:{}", request.source_session_id);
     let target_audio_id = format!("session-audio:{}", request.target_session_id);
     let move_request = anlg_db_app::SessionAudioMove {
@@ -70,7 +68,7 @@ pub async fn move_session_contents(
         .await
         .map_err(|error| error.to_string())?;
         if updated != 1 {
-            return Err(rollback_row_count_mismatch(transaction, 5, updated, 1).await);
+            return Err(not_one_row(transaction, 5, updated).await);
         }
         let updated = anlg_db_app::rewrite_session_note_body(
             &mut transaction,
@@ -82,7 +80,7 @@ pub async fn move_session_contents(
         .await
         .map_err(|error| error.to_string())?;
         if updated != 1 {
-            return Err(rollback_row_count_mismatch(transaction, 6, updated, 1).await);
+            return Err(not_one_row(transaction, 6, updated).await);
         }
     }
 
@@ -90,4 +88,9 @@ pub async fn move_session_contents(
         .commit()
         .await
         .map_err(|error| error.to_string())
+}
+
+async fn not_one_row(transaction: Transaction<'_, Sqlite>, statement: usize, rows: u64) -> String {
+    let _ = transaction.rollback().await;
+    format!("transaction statement {statement} affected {rows} rows; expected 1")
 }

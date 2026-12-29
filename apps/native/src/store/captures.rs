@@ -159,6 +159,33 @@ pub async fn remove_meeting_capture(
         .map_err(anyhow::Error::msg)
 }
 
+/// The captures of a note in words, a line for each.
+pub async fn meeting_capture_lines(db: &Db, note: &str) -> anyhow::Result<String> {
+    let captures = captures::load_captures(db.pool(), note)
+        .await
+        .map_err(anyhow::Error::msg)?;
+    let lines = captures.iter().map(|capture| {
+        let time = chrono::DateTime::parse_from_rfc3339(&capture.captured_at)
+            .map(|time| {
+                time.with_timezone(&chrono::Local)
+                    .format("%H:%M")
+                    .to_string()
+            })
+            .unwrap_or_default();
+        let kind = serde_json::to_value(capture.kind).unwrap_or_default();
+        let kind = kind.as_str().unwrap_or_default();
+        let mut line = format!("- {time}: {kind} ({})", capture.attachment_id);
+        if let Some(said) = capture.summary.as_ref().or(capture.narration.as_ref()) {
+            for said in said.lines() {
+                line.push_str("\n  ");
+                line.push_str(said);
+            }
+        }
+        line
+    });
+    Ok(lines.collect::<Vec<_>>().join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

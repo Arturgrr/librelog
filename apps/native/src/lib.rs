@@ -1,4 +1,5 @@
 pub mod annotate;
+pub mod assistant;
 pub mod audio;
 pub mod capture;
 pub mod dictation;

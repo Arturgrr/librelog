@@ -119,11 +119,14 @@ pub fn serve_speech(
 }
 
 /// What a text model does with a question.
+#[derive(Clone)]
 pub enum Answer {
     Write(String),
     /// Writes this and then nothing more, without an end.
     Begin(String),
     Refuse(u16),
+    /// Asks for a tool by its name, with this input.
+    Call(&'static str, Value),
 }
 
 /// A server with a text model of one's own, that gives an `answer` to what it is
@@ -146,9 +149,14 @@ pub fn serve_model(answer: impl Fn(&str) -> Answer + Send + Sync + 'static) -> i
                     .flatten()
                     .filter_map(|message| message["content"].as_str())
                     .collect();
+                let mut call = None;
                 let (text, ends) = match answer(&asked.join("\n\n")) {
                     Answer::Write(text) => (text, true),
                     Answer::Begin(text) => (text, false),
+                    Answer::Call(name, input) => {
+                        call = Some((name, input.to_string()));
+                        (String::new(), true)
+                    }
                     Answer::Refuse(status) => {
                         let _ = write!(
                             stream,
@@ -165,9 +173,23 @@ pub fn serve_model(answer: impl Fn(&str) -> Answer + Send + Sync + 'static) -> i
                         json!({ "choices": [{ "index": 0, "delta": { "content": word } }] });
                     let _ = write!(stream, "data: {piece}\n\n");
                 }
+                if let Some((name, input)) = &call {
+                    let id = format!(
+                        "call-{}",
+                        request["messages"].as_array().map_or(0, Vec::len)
+                    );
+                    let function = json!({ "name": name, "arguments": input });
+                    let calls = json!([
+                        { "index": 0, "id": id, "type": "function", "function": function },
+                    ]);
+                    let piece =
+                        json!({ "choices": [{ "index": 0, "delta": { "tool_calls": calls } }] });
+                    let _ = write!(stream, "data: {piece}\n\n");
+                }
                 if ends {
+                    let why = if call.is_some() { "tool_calls" } else { "stop" };
                     let end = json!({
-                        "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }],
+                        "choices": [{ "index": 0, "delta": {}, "finish_reason": why }],
                     });
                     let _ = write!(stream, "data: {end}\n\ndata: [DONE]\n\n");
                 } else {

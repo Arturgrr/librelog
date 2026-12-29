@@ -1,11 +1,14 @@
 mod annotate;
 mod captures;
+mod chats;
 mod contacts;
 mod dictation;
 mod dictations;
+mod edits;
 mod files;
 pub mod folders;
 mod intelligence;
+mod reading;
 mod recordings;
 mod settings;
 mod speech;
@@ -39,8 +42,11 @@ use tokio::{
 
 pub use annotate::{AnnotateChoices, AnnotateKeys, AnnotateMicrophone, Kept};
 pub use captures::{
-    CaptureChoices, CaptureKeys, add_capture_folder, capture_folders, meeting_captures,
-    remove_capture_folder, remove_meeting_capture, save_capture_options,
+    CaptureChoices, CaptureKeys, add_capture_folder, capture_folders, meeting_capture_lines,
+    meeting_captures, remove_capture_folder, remove_meeting_capture, save_capture_options,
+};
+pub use chats::{
+    Chat, Chats, archive_chat, branch_chat, load_chats, load_messages, name_chat, save_message,
 };
 pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
@@ -57,14 +63,24 @@ pub use dictations::{
     recent_dictations, record_dictation, remove_dictation_folder, replace_dictation_text,
     restore_dictation,
 };
+pub use edits::{
+    Correction, EditOf, MoveRefusal, Moved, Proposal, SummaryEdit, TranscriptText, Undone,
+    apply_edit, correct_note, decline_edit, edit_summary, keep_summary_edit, move_contents,
+    propose_edit, shown_summary_edit, transcript_texts, undo_summary_edit, undoable_edits,
+};
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
     add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
     remove_note_folder, set_folder_instructions,
 };
 pub use intelligence::{
-    DictationWriters, ModelError, TextModel, Writers, greeting, has_text_model, http_client,
-    is_cleanup_only, is_local_server, load_writers, text_address, text_takes_no_key,
+    AssistantModel, DictationWriters, ModelError, TextModel, Writers, greeting,
+    has_assistant_model, has_text_model, http_client, is_cleanup_only, is_local_server,
+    load_assistant, load_writers, text_address, text_takes_no_key,
+};
+pub use reading::{
+    Material, NoteReading, SummaryText, folder_materials, locked_notes, memo_page, notes_in_folder,
+    read_lines, read_note, read_transcript, sensitive_notes,
 };
 pub use recordings::{
     delete_recording, list_missing_recordings, microphones, recorded_before, recording,

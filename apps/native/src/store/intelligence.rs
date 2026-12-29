@@ -173,6 +173,52 @@ pub async fn load_writers(db: &Db, keys: &Keys) -> Result<Writers, ModelError> {
     .context("look for the model")?
 }
 
+/// The model of the assistant: its own, or else the one chosen for everything.
+pub struct AssistantModel {
+    pub model: TextModel,
+    pub http: reqwest::Client,
+}
+
+fn assistant_choice(settings: &Settings) -> (String, String) {
+    let choice = |of: &str| {
+        let text = |what: &str| settings.text(&format!("{of}_{what}"));
+        Some((text("provider"), text("model")))
+            .filter(|(one, other)| !one.is_empty() && !other.is_empty() && !is_cleanup_only(other))
+    };
+    choice("assistant_llm")
+        .or_else(|| choice("current_llm"))
+        .unwrap_or_default()
+}
+
+pub async fn load_assistant(db: &Db, keys: &Keys) -> Result<AssistantModel, ModelError> {
+    let settings = Settings::load(db).await?;
+    let keys = keys.clone();
+    tokio::task::spawn_blocking(move || {
+        if settings.is_on("intelligence_disabled") {
+            return Err(ModelError::Off);
+        }
+        let choice = assistant_choice(&settings);
+        let main = (
+            settings.text("current_llm_provider"),
+            settings.text("current_llm_model"),
+        );
+        // The effort was chosen for the main model.
+        let effort = (choice == main)
+            .then(|| chosen(&settings.text("current_llm_reasoning_effort")))
+            .flatten();
+        let model = reach(&settings, &keys, &choice, effort)?;
+        let http = client(&settings, std::iter::once(&model))?;
+        Ok(AssistantModel { model, http })
+    })
+    .await
+    .context("look for the model")?
+}
+
+/// Whether the assistant has a model, without asking for its key.
+pub fn has_assistant_model(settings: &Settings) -> bool {
+    !settings.is_on("intelligence_disabled") && !assistant_choice(settings).1.is_empty()
+}
+
 /// The models that work on dictations: the one that cleans them up, which can be
 /// their own, and the chosen one, which does what the person asks for.
 #[derive(Clone, Default)]

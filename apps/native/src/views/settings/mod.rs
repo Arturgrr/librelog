@@ -22,6 +22,7 @@ use gpui::{
 pub use self::{
     computer::{Computer, Desktop, Found, ThisComputer},
     index::settings_link,
+    pages::dictionary::{with_more_terms, with_replacement},
 };
 use self::{
     form::{Field, Form},

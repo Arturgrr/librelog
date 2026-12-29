@@ -195,3 +195,12 @@ msgstr "The models that write summaries and clean up dictation."
 
 msgid "To stop a recording, press its shortcut again or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
 msgstr "To stop a recording, press its shortcut again or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
+
+msgid "Could not branch this chat."
+msgstr "Could not branch this chat."
+
+msgid "The AI model could not answer."
+msgstr "The AI model could not answer."
+
+msgid "This conversation is too long for this AI model. Choose one that reads more."
+msgstr "This conversation is too long for this AI model. Choose one that reads more."

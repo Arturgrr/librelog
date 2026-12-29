@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use crate::{
-    annotate,
+    annotate, assistant,
     audio::OutputOf,
     capture,
     dictation::{self, GlobalKeys, ThisComputer, hud},
@@ -88,6 +88,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     recorder::install(Arc::new(ActualAudio), keys.clone(), cx)?;
     transcriber::install(keys.clone(), cx)?;
     summarizer::install(keys.clone(), cx)?;
+    assistant::install(keys.clone(), cx)?;
     models::follow_meetings(keys, cx);
     providers::install(Arc::new(providers::Keychain), cx);
     Ok(())

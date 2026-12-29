@@ -44,7 +44,7 @@ pub async fn delete_recording(db: &Db, files: &FsSyncCore, note: &str) -> anyhow
 
 /// Keeps the recording in the list of the note's files, from where it is backed
 /// up and deleted.
-async fn list_recording(db: &Db, files: &FsSyncCore, note: &str) -> anyhow::Result<()> {
+pub(super) async fn list_recording(db: &Db, files: &FsSyncCore, note: &str) -> anyhow::Result<()> {
     let folder = files.resolve_session_dir(note)?;
     let recording = tokio::task::spawn_blocking(move || audio::metadata(&folder))
         .await??

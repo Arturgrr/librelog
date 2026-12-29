@@ -12,6 +12,7 @@ use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, po
 use super::{Shell, bind_keys};
 use crate::{
     annotate::{self, testing::FakeOutside},
+    assistant,
     audio::{
         Player, State,
         testing::{
@@ -85,6 +86,7 @@ pub(super) fn open(
         cx.set_global(Screen(screen));
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
+        assistant::install(keys.clone(), cx).unwrap();
         providers::install(Arc::new(providers::testing::FakeVault::default()), cx);
         models::follow_meetings(keys, cx);
     });
@@ -1230,9 +1232,7 @@ fn a_summary_can_be_stopped_and_tried_again_after_it_fails(cx: &mut TestAppConte
     let given = next.clone();
     let address = serve_model(move |question| match &*given.lock().unwrap() {
         _ if is_about_tasks(question) => Answer::Write(r#"{"items":[]}"#.into()),
-        Answer::Refuse(status) => Answer::Refuse(*status),
-        Answer::Begin(text) => Answer::Begin(text.clone()),
-        Answer::Write(text) => Answer::Write(text.clone()),
+        answer => answer.clone(),
     });
     choose_model(&store, &address.unwrap());
     let note = write_note(cx, &store, &shell, "First", "a");

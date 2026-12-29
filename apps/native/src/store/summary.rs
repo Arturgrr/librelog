@@ -252,13 +252,16 @@ pub async fn list_promised(db: &Db) -> anyhow::Result<Vec<PendingSummary>> {
 }
 
 /// What was said in a note's meeting.
-struct Said {
-    segments: Vec<Segment>,
+pub(super) struct Said {
+    pub segments: Vec<Segment>,
     words: usize,
 }
 
 impl Said {
-    async fn load(db: &Db, note: &str) -> anyhow::Result<(Self, Option<u64>, Option<u64>, String)> {
+    pub async fn load(
+        db: &Db,
+        note: &str,
+    ) -> anyhow::Result<(Self, Option<u64>, Option<u64>, String)> {
         let metadata: String = sqlx::query_scalar(
             "SELECT metadata_json FROM sessions WHERE id = ? AND deleted_at IS NULL",
         )
@@ -455,7 +458,7 @@ impl Memo {
     }
 }
 
-fn read_document(body: &str, format: &str) -> (Value, String) {
+pub(super) fn read_document(body: &str, format: &str) -> (Value, String) {
     if format == "markdown" {
         let document = anlg_tiptap::md_to_tiptap_json(body).unwrap_or_default();
         return (document, body.to_owned());
@@ -634,7 +637,7 @@ pub async fn prepare_summary(db: &Db, note: &str, wanted: &Ask) -> Result<Draft,
     let context = [
         memo.markdown.clone(),
         platforms(&about.source_apps),
-        chat(db, note).await?,
+        section("## Meeting chat", &chat_lines(db, note).await?),
         if settings.is_on("meeting_screen_descriptions_in_summary") {
             screens(db, note).await?
         } else {
@@ -854,7 +857,11 @@ fn summary_language(settings: &Settings, metadata: &Value, texts: &[String]) -> 
 }
 
 /// Who else was in the meeting, without the entries that are the person too.
-async fn people(db: &Db, note: &str, owner: &str) -> anyhow::Result<Vec<SessionParticipantRow>> {
+pub(super) async fn people(
+    db: &Db,
+    note: &str,
+    owner: &str,
+) -> anyhow::Result<Vec<SessionParticipantRow>> {
     let own: Option<(String, String)> =
         sqlx::query_as("SELECT email, metadata_json FROM humans WHERE id = ?")
             .bind(owner)
@@ -899,7 +906,8 @@ fn platforms(source_apps: &str) -> String {
 }
 
 /// What people wrote to each other while the meeting went on.
-async fn chat(db: &Db, note: &str) -> anyhow::Result<String> {
+/// What was written in the chat of the meeting, a line for each message.
+pub(super) async fn chat_lines(db: &Db, note: &str) -> anyhow::Result<Vec<String>> {
     let messages: Vec<String> = sqlx::query_scalar(
         "SELECT body FROM (
            SELECT id, body, created_at, sort_order FROM session_documents
@@ -911,7 +919,7 @@ async fn chat(db: &Db, note: &str) -> anyhow::Result<String> {
     .bind(MOST_CHAT)
     .fetch_all(db.pool())
     .await?;
-    let lines: Vec<String> = messages
+    Ok(messages
         .iter()
         .filter_map(|message| {
             let message: Value = serde_json::from_str(message).ok()?;
@@ -942,8 +950,7 @@ async fn chat(db: &Db, note: &str) -> anyhow::Result<String> {
             let text = message["text"].as_str()?.replace('\n', "\n  ");
             Some(format!("- {}\n  {text}", about.join(" · ")))
         })
-        .collect();
-    Ok(section("## Meeting chat", &lines))
+        .collect())
 }
 
 /// What a model saw in the screens that were shared.
