@@ -15,14 +15,14 @@ use gpui::{
 };
 
 use crate::{
-    annotate, assistant,
+    agents, annotate, assistant,
     audio::OutputOf,
     automations,
     bridge::{self, Current, CurrentLibrary, Guard, Problem},
     calls, capture,
     chime::Speaker,
     dictation::{self, GlobalKeys, ThisComputer, hud},
-    dock, finished,
+    dock, finished, hooks,
     hotkeys::{Hotkeys, RecordableKeys},
     identity::{self, APP_ID, NAME},
     importer,
@@ -203,6 +203,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     summarizer::install(keys.clone(), cx)?;
     assistant::install(keys.clone(), cx)?;
     automations::install(cx);
+    hooks::install(cx);
     voiceprints::install(Arc::new(voiceprints::Keychain), cx);
     importer::install(cx);
     models::follow_meetings(keys, cx);
@@ -227,6 +228,11 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     annotate::install(
         transcriber::keys_of_the_computer(),
         annotate::computer(&hotkeys, cx),
+        cx,
+    )?;
+    agents::install(
+        transcriber::keys_of_the_computer(),
+        Arc::new(agents::ThisComputer),
         cx,
     )?;
     #[cfg(any(target_os = "linux", target_os = "macos"))]

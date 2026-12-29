@@ -80,6 +80,7 @@ tauri-plugin-updater2 = { workspace = true }
 tauri-plugin-window-state = { workspace = true }
 tauri-plugin-windows = { workspace = true }
 
+anlg-agent-setup = { workspace = true }
 anlg-audio-actual = { workspace = true }
 anlg-audio-mock = { workspace = true, optional = true }
 anlg-db-app = { workspace = true }
@@ -140,7 +141,6 @@ gdk = "0.18"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
-windows-registry = "0.5.3"
 
 [dev-dependencies]
 tempfile = { workspace = true }

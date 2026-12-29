@@ -15,6 +15,7 @@ too_many_arguments = "allow"
 
 [dependencies]
 anlg-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
+anlg-agent-setup = { path = "../../crates/agent-setup", package = "agent-setup" }
 anlg-annotate-engine = { path = "../../crates/annotate-engine", package = "annotate-engine", default-features = false, features = ["async-io"] }
 anlg-annotate-runtime = { path = "../../crates/annotate-runtime", package = "annotate-runtime" }
 anlg-audio = { path = "../../crates/audio", package = "audio" }
@@ -42,6 +43,7 @@ anlg-known-voices = { path = "../../crates/known-voices", package = "known-voice
 anlg-language = { path = "../../crates/language", package = "language", features = ["dominant"] }
 anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 anlg-llm-client = { path = "../../crates/llm-client", package = "llm-client" }
+anlg-local-api = { path = "../../crates/local-api", package = "local-api" }
 anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
 anlg-local-llm = { path = "../../crates/local-llm", package = "local-llm" }
 anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "local-stt-engine" }

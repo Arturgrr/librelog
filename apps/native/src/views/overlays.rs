@@ -11,10 +11,13 @@ use super::{
     menu::{Menu, MenuItem},
 };
 use crate::{
+    agents::{Agents, agents, asker},
+    annotate::Request,
     calls::{Banner, calls},
+    i18n::tr,
     ui::{
         a11y::Accessible,
-        components::{TEXT, floating, text_button},
+        components::{TEXT, floating, icon_button, text_button},
         theme::{MEDIUM, theme},
     },
 };
@@ -382,6 +385,59 @@ fn render_banner(banner: Banner, window: &Window) -> Stateful<Div> {
         )
 }
 
+/// What a coding agent asks to be shown, until the person answers.
+fn render_request(request: &Request, window: &Window) -> Stateful<Div> {
+    let id = request.id.clone();
+    let answer = move |answer: fn(&mut Agents, String, &mut Context<Agents>), id: String| {
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            if let Some(agents) = agents(cx) {
+                agents.update(cx, |agents, cx| answer(agents, id.clone(), cx));
+            }
+        }
+    };
+    floating(window)
+        .id("annotation-request")
+        .debug_selector(|| "annotation-request".into())
+        .a11y_status(format!("{}. {}", asker(request), request.message), false)
+        .occlude()
+        .absolute()
+        .right_4()
+        .bottom(px(136.))
+        .w(px(360.))
+        .px_3()
+        .py_2()
+        .flex()
+        .items_center()
+        .gap_2()
+        .text_size(TEXT)
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .child(div().font_weight(MEDIUM).child(asker(request)))
+                .child(
+                    div()
+                        .text_color(theme(window).text_muted)
+                        .line_clamp(4)
+                        .child(SharedString::from(&request.message)),
+                ),
+        )
+        .child(
+            text_button("annotation-request-record", tr("Record"), window)
+                .flex_shrink_0()
+                .on_click(answer(|agents, _, cx| agents.show_it(cx), id.clone())),
+        )
+        .child(
+            icon_button(
+                "annotation-request-close",
+                tr("Close"),
+                "Cancel01Icon",
+                window,
+            )
+            .on_click(answer(Agents::decline, id)),
+        )
+}
+
 impl Render for Overlays {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layer = self
@@ -394,9 +450,19 @@ impl Render for Overlays {
             .map(|notice| self.render_notice(notice, window, cx));
         let banner = calls(cx).and_then(|calls| calls.read(cx).banner().cloned());
         let banner = banner.map(|banner| render_banner(banner, window));
+        let request = agents(cx).and_then(|agents| agents.read(cx).asked().cloned());
+        let request = request.map(|request| render_request(&request, window));
         let size = window.viewport_size();
         div()
             .absolute()
+            .children(request.map(|request| {
+                deferred(
+                    anchored()
+                        .position(Point::default())
+                        .child(div().w(size.width).h(size.height).relative().child(request)),
+                )
+                .with_priority(1)
+            }))
             .children(banner.map(|banner| {
                 deferred(
                     anchored()

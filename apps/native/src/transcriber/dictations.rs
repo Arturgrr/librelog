@@ -150,6 +150,23 @@ pub async fn hear_narration(
     }
 }
 
+/// The words of a file from elsewhere, with one model only. None when nothing was
+/// said.
+pub async fn hear_words(
+    here: &Here,
+    id: &str,
+    path: &str,
+    speech: &Speech,
+) -> Result<Vec<anlg_transcript::BatchTranscriptWord>, String> {
+    match hear_and_say((here, For::Notes), id, path, speech, |_| {}).await {
+        Ok((_, words)) => Ok(words),
+        Err(Failure::NoSpeech) => Ok(Vec::new()),
+        Err(failure) => Err(failure
+            .text()
+            .map_or_else(|| failure.to_string(), |text| text.to_string())),
+    }
+}
+
 async fn hear_and_say<'a>(
     here: (&Here, For),
     id: &str,

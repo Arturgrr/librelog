@@ -928,3 +928,46 @@ fn the_scratchpad_opens_and_goes_away(cx: &mut TestAppContext) {
     it.act("scratchpad");
     it.until("its end", |it| it.cx.windows().len() == windows);
 }
+
+#[gpui::test]
+fn another_program_gets_the_text_of_the_dictation_it_began(cx: &mut TestAppContext) {
+    use anlg_local_api::transcription_api::{
+        DictationControlAction as Action, DictationControlOutcome as Outcome,
+    };
+    let mut it = open(settings("hello there"), always(), cx);
+    let ask = |it: &mut Open, action, prints| {
+        it.dictation
+            .update(it.cx, |it, cx| it.control(action, prints, None, cx))
+    };
+    let super::Reply::Later { mut text, .. } = ask(&mut it, Action::Start, true) else {
+        panic!("it did not begin");
+    };
+    assert!(matches!(
+        ask(&mut it, Action::Start, true),
+        super::Reply::Now(Outcome::Failed { code, .. }) if code == "busy"
+    ));
+    it.until("the microphone", |it| {
+        it.status().phase == DictationPhase::Recording
+    });
+    std::thread::sleep(Duration::from_millis(900));
+    assert!(matches!(
+        ask(&mut it, Action::Stop, false),
+        super::Reply::Now(Outcome::Done { changed: true, .. })
+    ));
+    it.until_done();
+    let Some(Outcome::Printed { text, raw_text, .. }) = text.try_recv().unwrap() else {
+        panic!("it has no text");
+    };
+    assert_eq!((&*text, &*raw_text), ("hello there", "hello there"));
+    assert!(it.typed().is_empty());
+    assert!(!it.history()[0].inserted);
+
+    // Nobody waits any more.
+    let super::Reply::Later { dictation, .. } = ask(&mut it, Action::Start, true) else {
+        panic!("it did not begin");
+    };
+    it.dictation
+        .update(it.cx, |it, cx| it.abandon(dictation, cx));
+    it.until_done();
+    assert_eq!(it.status().outcome, DictationOutcome::Cancelled);
+}

@@ -9,23 +9,23 @@ const SKILL_DIR_NAME: &str = "librelog";
 const SKILL_FILES: &[(&str, &str)] = &[
     (
         "SKILL.md",
-        include_str!("../../../../skills/librelog/SKILL.md"),
+        include_str!("../../../skills/librelog/SKILL.md"),
     ),
     (
         "references/cli.md",
-        include_str!("../../../../skills/librelog/references/cli.md"),
+        include_str!("../../../skills/librelog/references/cli.md"),
     ),
     (
         "references/errors.md",
-        include_str!("../../../../skills/librelog/references/errors.md"),
+        include_str!("../../../skills/librelog/references/errors.md"),
     ),
     (
         "references/mcp.md",
-        include_str!("../../../../skills/librelog/references/mcp.md"),
+        include_str!("../../../skills/librelog/references/mcp.md"),
     ),
     (
         "references/setup.md",
-        include_str!("../../../../skills/librelog/references/setup.md"),
+        include_str!("../../../skills/librelog/references/setup.md"),
     ),
 ];
 

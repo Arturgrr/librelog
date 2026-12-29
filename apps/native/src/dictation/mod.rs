@@ -7,6 +7,7 @@ mod answer;
 mod audio_model;
 mod changes;
 mod cleanup_only;
+mod control;
 mod desktop;
 mod draft;
 pub mod hud;
@@ -51,7 +52,9 @@ use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedSt
 use tokio::{runtime::Runtime, task::AbortHandle};
 
 pub use actions::{Deed, To};
+pub use control::{Reply, failed};
 pub use desktop::{Desktop, Insertion, ThisComputer, copy_picture};
+pub use refine::{Processed, process};
 pub use shortcuts::{GlobalKeys, Hold, Keyboard};
 pub use wake::WakeState;
 
@@ -71,7 +74,7 @@ use actions::Last;
 use anlg_known_voices::Voices;
 use answer::{Answer, Question};
 use draft::{Draft, Edit, Over};
-use job::{Desk, Job, Request, run_hook, watch_correction};
+use job::{Desk, Elsewhere, Job, Request, run_hook, watch_correction};
 
 /// The settings and the keys are looked at again this long after a change.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -198,6 +201,12 @@ pub struct Dictation {
     /// Waits for the phrase that starts a dictation.
     waking: Option<(WakeWord, AbortHandle)>,
     wake_state: WakeState,
+    /// Who waits for the text of a dictation, by its id.
+    prints: control::Prints,
+    /// Whether the last command changed anything.
+    changed: bool,
+    /// Why the shortcuts or the last dictation don't work, once they were tried.
+    ready: Option<Result<(), String>>,
     /// Waits to see how the person corrects the last text.
     correction: Option<AbortHandle>,
     _messages: Task<()>,
@@ -304,6 +313,9 @@ pub fn install(
             waking: None,
             wake_state: WakeState::default(),
             correction: None,
+            prints: control::Prints::default(),
+            changed: false,
+            ready: None,
             _messages: cx.spawn(async move |this, cx| {
                 while let Some(message) = heard.next().await {
                     if this.update(cx, |this, cx| this.take(message, cx)).is_err() {
@@ -476,9 +488,13 @@ impl Dictation {
                 self.mute(muted, cx);
             }
             Message::Shortcut(event) => self.act(event, cx),
-            Message::Held(None) => tracing::info!("the shortcuts of dictation are set"),
+            Message::Held(None) => {
+                tracing::info!("the shortcuts of dictation are set");
+                self.ready = Some(Ok(()));
+            }
             Message::Held(Some(problem)) => {
                 tracing::warn!(problem, "the shortcuts of dictation are not available");
+                self.ready = Some(Err(problem.clone()));
                 cx.emit(Dictated::Failed(words::in_language(&problem)));
             }
             Message::Heard(id, update) => self.heard(&id, update, cx),
@@ -680,29 +696,37 @@ impl Dictation {
         let Some(choices) = self.choices.clone().filter(|choices| choices.on) else {
             return;
         };
-        let press = Press {
-            id: uuid::Uuid::new_v4().to_string(),
-            created_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-            kind,
-            hands_free: matches!(mode, ShortcutMode::Tap | ShortcutMode::DoubleTap),
-            by_shortcut,
-        };
+        let hands_free = matches!(mode, ShortcutMode::Tap | ShortcutMode::DoubleTap);
+        let press = new_press(kind, hands_free, by_shortcut);
+        self.begin(press.clone(), mode, Elsewhere::default(), choices);
+        let id = press.id.clone();
+        self.send(Event::Press { press }, cx);
+        self.forget_unless_begun(&id);
+    }
+
+    /// Looks at the app in front before anything else can come there.
+    fn begin(
+        &mut self,
+        press: Press,
+        mode: ShortcutMode,
+        elsewhere: Elsewhere,
+        choices: Arc<DictationChoices>,
+    ) {
         let request = Request {
             mode,
             held: None,
             send: false,
         };
+        let _runtime = self.runtime.enter();
         let id = press.id.clone();
-        // Looks at the app in front before anything else can come there.
-        let job = {
-            let _runtime = self.runtime.enter();
-            Arc::new(Job::new(&self.desk, press.clone(), request, choices))
-        };
-        self.jobs.insert(id.clone(), job);
-        self.send(Event::Press { press }, cx);
-        // One that ends another, or that is one too many, is no dictation.
-        if self.status.capture.as_ref() != Some(&id) && !self.status.jobs.contains(&id) {
-            self.jobs.remove(&id);
+        let job = Job::new(&self.desk, press, request, elsewhere, choices);
+        self.jobs.insert(id, Arc::new(job));
+    }
+
+    /// One that ends another, or that is one too many, is no dictation.
+    fn forget_unless_begun(&mut self, id: &String) {
+        if self.status.capture.as_ref() != Some(id) && !self.status.jobs.contains(id) {
+            self.jobs.remove(id);
         }
     }
 
@@ -892,7 +916,8 @@ impl Dictation {
                 });
                 self.pause_insertions(cx);
             }
-            Effect::CaptureDropped { .. } | Effect::Answer { .. } => {}
+            Effect::CaptureDropped { capture } => self.prints.dropped(&capture),
+            Effect::Answer { changed, .. } => self.changed = changed,
             Effect::TooManyPending => cx.emit(Dictated::Failed(tr(
                 "Too many dictations are waiting to be transcribed. Try again when one finishes.",
             ))),
@@ -986,6 +1011,8 @@ impl Dictation {
 
     fn finish(&mut self, done: core::FinishedDictation, cx: &mut Context<Self>) {
         let id = done.id.clone();
+        let state = self.control_state();
+        self.prints.finished(&done, state);
         let Some(job) = self.jobs.get(&id).cloned() else {
             self.desk.tell(Message::Core(Event::Finished {
                 job: id,
@@ -1003,7 +1030,7 @@ impl Dictation {
         }
         let cue = if done.cancelled {
             Some(DictationCue::Cancel)
-        } else if done.inserted {
+        } else if done.inserted && !job.elsewhere.prints {
             // The microphone of the next one would hear it.
             let late = self
                 .stopped_at
@@ -1012,7 +1039,7 @@ impl Dictation {
         } else {
             done.error.is_some().then_some(DictationCue::Error)
         };
-        if done.inserted {
+        if done.inserted && !job.elsewhere.prints {
             self.last.text = done.final_text.clone();
             self.learn(&job, &done.final_text);
             let heard = &done.raw_text;
@@ -1147,6 +1174,16 @@ impl Dictation {
                 }),
             },
         }
+    }
+}
+
+fn new_press(kind: DictationKind, hands_free: bool, by_shortcut: bool) -> Press {
+    Press {
+        id: uuid::Uuid::new_v4().to_string(),
+        created_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        kind,
+        hands_free,
+        by_shortcut,
     }
 }
 

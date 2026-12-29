@@ -38,20 +38,20 @@ Only one copy of it opens a folder. Opening it again brings the window of the on
 - The indicator of dictation doesn't show on Wayland desktops without layer shell, such as GNOME, where dictation itself works.
 - The history of dictations has no player speed.
 - Closing the window while recording finishes the file first. A recording that a crash cut keeps what was written, and is listed on the next start.
-- An automation can't be tried before it is turned on. Webhooks and scripts are not told what happens to a note.
+- An automation can't be tried before it is turned on.
 - A folder's page has its notes, tasks and context, and not its materials, captures or dictations. Folder icons don't show.
 - Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and Apple Intelligence can't write summaries yet.
 - The chat has no voice: dictating a question, talking with it and hearing its answers. It takes no files, its answers can't be selected in part, and there is no window of its own for a quick question. A changed summary says so above it, with a way back, and doesn't mark what changed. A change to a note is reviewed in the chat, not in a tab. The width of the panel isn't remembered. It never reads, lists or changes a locked note, open or not.
 - The Mac's own contacts aren't searched. The summary the AI writes of a contact leaves locked notes out.
 - A note has its type beside its folders, and not in a panel with its date and who was there.
-- Coding agents can't read or change the notes through this app, which has no MCP server or local API of its own, and their screen isn't there.
+- Coding agents read and change the notes through the app's own local API and MCP server, on ports 47820 and 47821 unless the settings say otherwise, but the screen that runs an agent in a terminal isn't there, nor what opens it: its section in the settings, **Open in Coding Agent** in the menu of a note, and the shortcut that speaks a task. The terminal itself is still in `plugins/agent/src/terminal.rs`, which doesn't need Tauri.
 - The palette of commands has no chat, help, diagnostics, floating bar or live chapters, and its shortcut needs Ctrl or ⌘ while something is being written. The tabs that the current app had pinned aren't opened.
 - The insights use the time zone of the computer.
 - Opening the app again passes on links and not files, as in the current app. On Wayland the window that comes forward may only ask for attention.
 - The list isn't closed by dragging its edge, and the menus of macOS have no zoom.
 - An update on a Mac needs the app to be in a folder the person can change: it says so instead of asking for an administrator.
 - The settings only have what the native app does. A page or a row of the current app that is missing is of something that isn't there yet: the time zone, the size of the interface, cleaning up after the migration from the files of older versions, and everything of dictation listed above. The Dictionary has no import or export of files, nor packs, and a dictation can't be tried with a level of the microphone.
-- Mostrar doesn't take requests from coding agents. On native Wayland, the ink and the capsule don't show.
+- On native Wayland, the ink and the capsule don't show.
 - A captured video opens in the system's player: there is no video editor nor a player inside the app. The editor of the current app only exists on macOS, and both need a decoder that can seek (AVFoundation there, GStreamer on Linux), which GPUI doesn't bring. An animated GIF plays.
 - What the current app remembered of the screen stays in its own folder: this app begins an empty screen memory.
 - The model pages can't pull a model for Ollama, test the speed of one, or compare them in a table.
@@ -70,7 +70,7 @@ The first setup and **Settings → General** offer to bring a copy of the curren
 
 `scripts/native-bundles.sh` builds and checks them:
 
-- **deb and RPM**, with the app and `librelog-llama-server` in `/usr/lib/librelog-native`, because the current app's packages own `/usr/bin/librelog-llama-server`.
+- **deb and RPM**, with the app, `librelog-llama-server` and `librelog-cli` in `/usr/lib/librelog-native`, because the current app's packages own those names in `/usr/bin`. The command that the app installs for a person is `librelog-native-cli`.
 - **AppImage**, which starts with the runtime of the current app's AppImage, so nothing new is downloaded to build it. It brings none of the system's libraries: what the app links is on any desktop.
 - **macOS**: the `.app`, a `.dmg`, and the `.app.tar.gz` that updates it, with the usage texts, entitlements and icon of the current app.
 

@@ -15,8 +15,8 @@
 #                                           screen (Linux)
 #   native-bundles.sh assets                prints the files a release uploads
 #
-# The built-in models take the server of `cargo xtask prepare-llama-server`;
-# WITHOUT_LLAMA_SERVER=1 packs the app without it. WITHOUT_VULKAN=1 keeps speech
+# The server of the built-in models and the command-line tool come from
+# `cargo xtask prepare-binaries`; WITHOUT_SIDECARS=1 packs the app without them. WITHOUT_VULKAN=1 keeps speech
 # models on the processor, for a computer without the Vulkan SDK. Neither is for
 # a release.
 #
@@ -47,6 +47,7 @@ PROGRAM=librelog-native
 SCHEME=librelog-native
 unset LIBRELOG_NATIVE_REPLACES
 SERVER=librelog-llama-server
+CLI=librelog-cli
 
 VERSION="$(jq -r .version "$ROOT/apps/desktop/package.json")"
 PACKAGE_VERSION="$(node "$ROOT/scripts/release.mjs" linux-package-version "$VERSION")"
@@ -59,8 +60,8 @@ LINUX_FILE="$BUNDLE_DIR/librelog-native-preview-$VERSION-linux-x86_64"
 MACOS_FILE="$BUNDLE_DIR/librelog-native-preview-$VERSION-macos-aarch64"
 MACOS_APP="$BUNDLE_DIR/macos/$NAME.app"
 
-# Beside each other, because the app looks for its server there. A folder of
-# its own, because the current app's packages own /usr/bin/librelog-llama-server.
+# Beside each other, because the app looks for its sidecars there. A folder of
+# its own, because the current app's packages own those names in /usr/bin.
 LIB="/usr/lib/$PROGRAM"
 DESKTOP_FILE="/usr/share/applications/$ID.desktop"
 ICON="/usr/share/icons/hicolor/512x512/apps/$ID.png"
@@ -89,15 +90,16 @@ build() {
   (cd "$APP" && cargo build --release --locked "${features[@]+"${features[@]}"}")
 }
 
-server() {
-  local triple="$1" to="$2"
-  local from="$SRC_TAURI/binaries/$SERVER-$triple"
-  if [[ "${WITHOUT_LLAMA_SERVER:-}" == 1 ]]; then
-    echo "Packing without $SERVER."
+sidecars() {
+  local triple="$1" to="$2" from
+  if [[ "${WITHOUT_SIDECARS:-}" == 1 ]]; then
+    echo "Packing without $SERVER and $CLI."
     return
   fi
-  [[ -f "$from" ]] || fail "$from is missing: run cargo xtask prepare-llama-server"
-  install -m 0755 "$from" "$to/$SERVER"
+  for from in "$SRC_TAURI/binaries/$SERVER" "$SRC_TAURI/resources/cli/$CLI"; do
+    [[ -f "$from-$triple" ]] || fail "$from-$triple is missing: run cargo xtask prepare-binaries"
+    install -m 0755 "$from-$triple" "$to/$(basename "$from")"
+  done
 }
 
 licenses() {
@@ -124,7 +126,7 @@ stage() {
   local program="$STAGE$LIB/$PROGRAM"
   install -m 0755 "$TARGET_DIR/release/$PROGRAM" "$program"
   ln -s "../lib/$PROGRAM/$PROGRAM" "$STAGE/usr/bin/$PROGRAM"
-  server x86_64-unknown-linux-gnu "$STAGE$LIB"
+  sidecars x86_64-unknown-linux-gnu "$STAGE$LIB"
 
   # A library that no package of the system brings goes with the app, such as an
   # ONNX Runtime that was linked from a folder.
@@ -317,7 +319,7 @@ macos() {
   rm -rf "$BUNDLE_DIR/macos"
   mkdir -p "$contents/MacOS" "$contents/Resources/mlx-swift_Cmlx.bundle"
   install -m 0755 "$TARGET_DIR/release/$PROGRAM" "$contents/MacOS/$PROGRAM"
-  server aarch64-apple-darwin "$contents/MacOS"
+  sidecars aarch64-apple-darwin "$contents/MacOS"
   install -m 0644 "$SRC_TAURI/resources/graphite/AppIcon.icns" "$contents/Resources/AppIcon.icns"
   # crates/transcribe-soniqo's build leaves it there.
   install -m 0644 "$SRC_TAURI/resources/mlx.metallib" \
@@ -349,9 +351,12 @@ EOF
   plutil -lint "$plist"
 
   # What is inside is signed first.
-  if [[ -f "$contents/MacOS/$SERVER" ]]; then
-    codesign --force --options runtime --sign "$identity" "$contents/MacOS/$SERVER"
-  fi
+  local sidecar
+  for sidecar in "$contents/MacOS/$SERVER" "$contents/MacOS/$CLI"; do
+    if [[ -f "$sidecar" ]]; then
+      codesign --force --options runtime --sign "$identity" "$sidecar"
+    fi
+  done
   codesign --force --options runtime --sign "$identity" \
     --entitlements "$SRC_TAURI/Entitlements.plist" "$MACOS_APP"
 
@@ -385,15 +390,18 @@ verify() {
     codesign --verify --deep --strict --verbose=2 "$MACOS_APP"
     [[ "$(plutil -extract CFBundleIdentifier raw "$MACOS_APP/Contents/Info.plist")" == "$ID" ]] ||
       fail "$MACOS_APP is not $ID"
-    [[ -f "$MACOS_APP/Contents/MacOS/$SERVER" || "${WITHOUT_LLAMA_SERVER:-}" == 1 ]] ||
-      fail "$MACOS_APP lacks $SERVER"
+    local sidecar
+    for sidecar in "$SERVER" "$CLI"; do
+      [[ -f "$MACOS_APP/Contents/MacOS/$sidecar" || "${WITHOUT_SIDECARS:-}" == 1 ]] ||
+        fail "$MACOS_APP lacks $sidecar"
+    done
     updates_verify "$MACOS_FILE.app.tar.gz"
     return
   fi
 
   local expected=("$LIB/$PROGRAM" "/usr/bin/$PROGRAM" "$DESKTOP_FILE" "$ICON" "/usr/share/doc/$PROGRAM/LICENSE")
-  if [[ "${WITHOUT_LLAMA_SERVER:-}" != 1 ]]; then
-    expected+=("$LIB/$SERVER")
+  if [[ "${WITHOUT_SIDECARS:-}" != 1 ]]; then
+    expected+=("$LIB/$SERVER" "$LIB/$CLI")
   fi
   local files deb="$LINUX_FILE.deb" rpm="$LINUX_FILE.rpm"
   [[ "$(dpkg-deb --field "$deb" Package)" == "$PROGRAM" ]] || fail "$deb is not $PROGRAM"

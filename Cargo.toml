@@ -92,6 +92,7 @@ anlg-aec = { path = "crates/aec", package = "aec" }
 anlg-afconvert = { path = "crates/afconvert", package = "afconvert" }
 anlg-agent-access = { path = "crates/agent-access", package = "agent-access" }
 anlg-agent-core = { path = "crates/agent-core", package = "agent-core" }
+anlg-agent-setup = { path = "crates/agent-setup", package = "agent-setup" }
 anlg-ai-task-runtime = { path = "crates/ai-task-runtime", package = "ai-task-runtime" }
 anlg-annotate-core = { path = "crates/annotate-core", package = "annotate-core" }
 anlg-annotate-engine = { path = "crates/annotate-engine", package = "annotate-engine" }
@@ -158,6 +159,7 @@ anlg-language = { path = "crates/language", package = "language" }
 anlg-listener-core = { path = "crates/listener-core", package = "listener-core" }
 anlg-listener2-core = { path = "crates/listener2-core", package = "listener2-core" }
 anlg-llm-client = { path = "crates/llm-client", package = "llm-client" }
+anlg-local-api = { path = "crates/local-api", package = "local-api" }
 anlg-local-auth = { path = "crates/local-auth", package = "local-auth" }
 anlg-local-llm = { path = "crates/local-llm", package = "local-llm" }
 anlg-local-model = { path = "crates/local-model", package = "local-model" }

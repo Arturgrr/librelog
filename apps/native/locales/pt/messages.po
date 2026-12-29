@@ -330,3 +330,24 @@ msgstr "atualização versão automática atualizar"
 
 msgid "upgrade version automatic restart countdown update"
 msgstr "atualização versão reinício automático contagem atualizar"
+
+msgid "command line terminal cli install tool agent"
+msgstr "linha de comando terminal cli instalar ferramenta agente"
+
+msgid "mcp config claude desktop codex cursor agent bundle"
+msgstr "mcp configuração claude desktop codex cursor agente pacote"
+
+msgid "skill claude code codex cursor opencode install teach"
+msgstr "skill habilidade claude code codex cursor opencode instalar ensinar"
+
+msgid "agent permission access folders read write mcp"
+msgstr "agente permissão acesso pastas ler escrever mcp"
+
+msgid "api openai endpoint token port server transcription developer"
+msgstr "api openai endpoint token porta servidor transcrição desenvolvedor"
+
+msgid "webhook http url event meeting integration zapier n8n"
+msgstr "webhook http url evento reunião integração zapier n8n"
+
+msgid "hook script shell command automation"
+msgstr "hook script shell comando automação"

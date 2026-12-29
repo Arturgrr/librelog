@@ -70,6 +70,11 @@ struct Vault(providers::testing::FakeVault);
 
 impl gpui::Global for Vault {}
 
+/// What the agents find on the made up computer.
+pub(super) struct OnAgents(pub(super) crate::agents::testing::FakeOutside);
+
+impl gpui::Global for OnAgents {}
+
 pub(crate) fn open(
     cx: &mut TestAppContext,
 ) -> (
@@ -117,6 +122,9 @@ pub(crate) fn open(
         summarizer::install(keys.clone(), cx).unwrap();
         assistant::install(keys.clone(), cx).unwrap();
         crate::automations::install(cx);
+        let agents = crate::agents::testing::FakeOutside::default();
+        cx.set_global(OnAgents(agents.clone()));
+        crate::agents::install(keys.clone(), Arc::new(agents), cx).unwrap();
         meaning::testing::put_model(store.profile());
         meaning::install(meaning::testing::engine("", ""), cx);
         let vault = providers::testing::FakeVault::default();

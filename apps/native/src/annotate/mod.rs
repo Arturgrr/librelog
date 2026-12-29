@@ -30,7 +30,7 @@ use anlg_annotate_engine::{self as engine, Listed, TranscriptInput, VideoImport,
 use anlg_annotate_runtime::{
     self as core, Effect, Event, Failure, Finalized, LastDestinations, Options, Step, Transcript,
 };
-pub use anlg_annotate_runtime::{Phase, Place};
+pub use anlg_annotate_runtime::{Phase, Place, Refusal, Request, RequestState};
 use anlg_audio_actual::ActualAudio;
 use anlg_db_core::Db;
 use anlg_global_shortcuts::AnnotateShortcutEvent;
@@ -67,6 +67,15 @@ pub enum Annotated {
     Made {
         id: String,
         meeting: Option<String>,
+    },
+    /// Another program asks the person to show something.
+    Asked(Request),
+    /// The person needs not be asked any more.
+    NotAsked(String),
+    /// Where what a program asked for stands.
+    Reported {
+        request: String,
+        state: RequestState,
     },
 }
 
@@ -268,6 +277,25 @@ impl Annotate {
     /// Records, or ends what records. Nothing happens while it is off.
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         self.ask(Event::Toggle, cx);
+    }
+
+    /// Starts recording, as the button of a request does.
+    pub fn record(&mut self, cx: &mut Context<Self>) {
+        self.ask(Event::Start, cx);
+    }
+
+    /// Another program asks the person for one, which only they can begin.
+    pub fn request(&mut self, request: Request, cx: &mut Context<Self>) {
+        self.send(Event::Asked(request), cx);
+    }
+
+    pub fn decline(&mut self, request: String, cx: &mut Context<Self>) {
+        self.send(Event::Declined { request }, cx);
+    }
+
+    /// What programs ask through is off, so nobody waits any more.
+    pub fn end_requests(&mut self, cx: &mut Context<Self>) {
+        self.send(Event::ApiTurnedOff, cx);
     }
 
     /// Makes an annotation of a ready video, with the clicks kept with it.
@@ -617,8 +645,9 @@ impl Annotate {
                 });
             }
             Effect::Notify(notice) => cx.emit(Annotated::Notice(words::notice(notice))),
-            // Nothing asks this app for annotations yet.
-            Effect::ShowRequest(_) | Effect::HideRequest { .. } | Effect::Report { .. } => {}
+            Effect::ShowRequest(request) => cx.emit(Annotated::Asked(request)),
+            Effect::HideRequest { request } => cx.emit(Annotated::NotAsked(request)),
+            Effect::Report { request, state } => cx.emit(Annotated::Reported { request, state }),
         }
     }
 

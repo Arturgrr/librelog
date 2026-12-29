@@ -56,6 +56,8 @@ mod automations;
 mod chat;
 #[path = "screens/filing.rs"]
 mod filing;
+#[path = "screens/integrations.rs"]
+mod integrations;
 #[path = "screens/life.rs"]
 mod life;
 #[path = "screens/screen_memory.rs"]
@@ -160,6 +162,8 @@ fn main() {
         meaning::install(meaning::testing::engine("", ""), cx);
         assistant::install(keys.clone(), cx).unwrap();
         librelog_native::automations::install(cx);
+        let agents = Arc::new(integrations::computer());
+        librelog_native::agents::install(keys.clone(), agents, cx).unwrap();
         importer::install(cx);
         voiceprints::install(
             Arc::new(librelog_native::providers::testing::FakeVault::default()),
@@ -207,6 +211,7 @@ fn main() {
             Ok("filing") => Some(filing::pages as Part),
             Ok("automations") => Some(automations::pages as Part),
             Ok("memory") => Some(screen_memory::pages as Part),
+            Ok("integrations") => Some(integrations::pages as Part),
             _ => None,
         };
         if let Some(part) = part {
@@ -411,6 +416,7 @@ fn main() {
         chat::pages(&mut cx, window, appearance, out);
         filing::pages(&mut cx, window, appearance, out);
         automations::pages(&mut cx, window, appearance, out);
+        integrations::pages(&mut cx, window, appearance, out);
     }
 }
 

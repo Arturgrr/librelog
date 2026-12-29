@@ -69,10 +69,10 @@ pub fn follow(window: &Window, cx: &mut App) {
 mod system {
     use gpui::Window;
     use objc2_app_kit::{NSView, NSWindowSharingType};
-    use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
     pub fn hide(window: &Window, hidden: bool) {
-        let Ok(handle) = window.window_handle() else {
+        let Ok(handle) = HasWindowHandle::window_handle(window) else {
             return;
         };
         let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
@@ -96,7 +96,7 @@ mod system {
     use std::ffi::c_void;
 
     use gpui::Window;
-    use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
     const NONE: u32 = 0;
     const EXCLUDE_FROM_CAPTURE: u32 = 0x11;
@@ -107,7 +107,7 @@ mod system {
     }
 
     pub fn hide(window: &Window, hidden: bool) {
-        let Ok(handle) = window.window_handle() else {
+        let Ok(handle) = HasWindowHandle::window_handle(window) else {
             return;
         };
         let RawWindowHandle::Win32(handle) = handle.as_raw() else {

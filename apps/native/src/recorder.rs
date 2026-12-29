@@ -81,7 +81,8 @@ enum Event {
     /// The live transcription goes on, or what holds it back.
     Live(Result<(), Hindrance>),
     Saved(i64),
-    Level(u16),
+    /// Of the microphone and of the computer.
+    Level(u16, u16),
     Paused(bool),
     /// With the microphone that is heard.
     Ready(Option<String>),
@@ -235,7 +236,7 @@ impl ListenerRuntime for Link {
         match event {
             SessionDataEvent::AudioAmplitude { mic, speaker, .. } => {
                 self.observe(TranscriptionHealthEvent::Level { mic, speaker });
-                self.send(Event::Level(mic.max(speaker)));
+                self.send(Event::Level(mic, speaker));
             }
             SessionDataEvent::MicIsolated { value, .. } => {
                 self.isolated.store(value, Ordering::Relaxed);
@@ -428,6 +429,7 @@ pub struct Recorder {
     call_muted: bool,
     /// How loud it was last, from 0 to 1.
     loudest: f32,
+    sides: (f32, f32),
     /// When it started, in milliseconds since 1970.
     began: u64,
     /// How much of the note's recording was there before, in milliseconds.
@@ -510,6 +512,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
         muted: false,
         call_muted: false,
         loudest: 0.,
+        sides: (0., 0.),
         began: 0,
         offset: 0,
         incomplete: false,
@@ -616,6 +619,7 @@ impl Recorder {
         self.muted = false;
         self.call_muted = false;
         self.loudest = 0.;
+        self.sides = (0., 0.);
         self.began = chrono::Utc::now().timestamp_millis().max(0) as u64;
         self.incomplete = false;
         self.stop_wanted = false;
@@ -774,6 +778,11 @@ impl Recorder {
         self.loudest
     }
 
+    /// How loud the microphone and the computer were last, from 0 to 1.
+    pub fn sides(&self) -> (f32, f32) {
+        self.sides
+    }
+
     fn source(&self) -> Option<ActorRef<SourceMsg>> {
         let name = SourceActor::name(self.note.as_ref()?);
         Some(ractor::registry::where_is(name)?.into())
@@ -818,7 +827,10 @@ impl Recorder {
 
     fn heard(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
-            Event::Level(level) => {
+            Event::Level(mic, speaker) => {
+                let part = |level: u16| f32::from(level.min(1000)) / 1000.;
+                self.sides = (part(mic), part(speaker));
+                let level = mic.max(speaker);
                 self.loudest = f32::from(level.min(1000)) / 1000.;
                 let level = (level.min(1000) as f32 / 1000. * f32::from(LEVELS)).ceil() as u8;
                 if self.phase == Phase::Recording && !self.paused && level != self.level {

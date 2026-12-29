@@ -29,6 +29,7 @@ pub use self::{
     index::settings_link,
     pages::dictionary::{learn_spelling, with_more_terms, with_replacement},
     pages::general::{choose_main_language, languages},
+    pages::integrations::describe as describe_agent_change,
 };
 use self::{
     form::Field,
@@ -71,6 +72,7 @@ pub enum Page {
     Annotate,
     Assistant,
     Dictionary,
+    Integrations,
     Privacy,
     Diagnostics,
 }
@@ -113,6 +115,14 @@ const NAV: &[(Name, Pages)] = &[
         ],
     ),
     (
+        || tr("Integrations"),
+        &[(
+            Page::Integrations,
+            || tr("Agents and integrations"),
+            "Plug01Icon",
+        )],
+    ),
+    (
         || tr("System"),
         &[
             (
@@ -149,6 +159,7 @@ fn content(page: Page, form: &mut Form) -> Content {
         Page::Annotate => pages::annotate::page(form),
         Page::Assistant => pages::assistant::page(form),
         Page::Dictionary => pages::dictionary::page(form),
+        Page::Integrations => pages::integrations::page(form),
         Page::Privacy => pages::privacy::page(form),
         Page::Diagnostics => pages::diagnostics::page(form),
     }

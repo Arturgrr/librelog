@@ -33,7 +33,7 @@ use crate::{
     voiceprints,
 };
 
-pub use dictations::{Again, hear_dictation, hear_narration};
+pub use dictations::{Again, hear_dictation, hear_narration, hear_words};
 
 /// The room for what a provider says went wrong.
 const LONGEST_REASON: usize = 240;

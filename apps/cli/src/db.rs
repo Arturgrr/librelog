@@ -61,6 +61,7 @@ fn resolve_default_path_for_command(data_dir: &Path, command_name: Option<&OsStr
     // database as stable.
     let folder = match command_name {
         Some("librelog-dev") => "com.arturgrr.librelog.dev",
+        Some("librelog-native") => "com.arturgrr.librelog.native",
         Some("librelog-staging") => "com.arturgrr.librelog.staging",
         _ => "librelog",
     };
@@ -90,6 +91,10 @@ mod tests {
         assert_eq!(
             resolve_default_path_for_command(dir.path(), Some(OsStr::new("librelog-dev"))),
             dir.path().join("com.arturgrr.librelog.dev/app.db")
+        );
+        assert_eq!(
+            resolve_default_path_for_command(dir.path(), Some(OsStr::new("librelog-native"))),
+            dir.path().join("com.arturgrr.librelog.native/app.db")
         );
         assert_eq!(
             resolve_default_path_for_command(dir.path(), Some(OsStr::new("librelog-staging"))),

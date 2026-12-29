@@ -394,7 +394,7 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers rpm squashfs-tools xvfb
       - uses: $/.github/actions/llama_server_cache
       - uses: $/.github/actions/pnpm_install
-      - run: cargo xtask prepare-llama-server
+      - run: cargo xtask prepare-binaries
       - run: scripts/native-bundles.sh build
       # The AppImage starts with the runtime of the current app's.
       - env:
@@ -447,7 +447,7 @@ jobs:
       - uses: $/.github/actions/llama_server_cache
       - run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
       - uses: $/.github/actions/pnpm_install
-      - run: cargo xtask prepare-llama-server
+      - run: cargo xtask prepare-binaries
       - run: scripts/native-bundles.sh build
       - env:
           MACOS_SIGNING_CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}

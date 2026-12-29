@@ -103,6 +103,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent-setup"
+version = "0.1.0"
+dependencies = [
+ "dirs 7.0.0",
+ "portable",
+ "serde",
+ "specta",
+ "tempfile",
+ "tracing",
+ "windows 0.62.2",
+ "windows-registry 0.5.3",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3167,6 +3181,7 @@ dependencies = [
 name = "desktop"
 version = "0.0.0"
 dependencies = [
+ "agent-setup",
  "app-intents-macos",
  "audio-actual",
  "audio-mock",
@@ -3255,7 +3270,6 @@ dependencies = [
  "tracing",
  "vergen-gix",
  "windows 0.62.2",
- "windows-registry 0.5.3",
 ]
 
 [[package]]
@@ -7642,6 +7656,35 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "tokio",
+]
+
+[[package]]
+name = "local-api"
+version = "0.1.0"
+dependencies = [
+ "agent-access",
+ "audio-utils",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "db-app",
+ "db-core",
+ "futures-util",
+ "hmac 0.13.0",
+ "meeting-files",
+ "reqwest 0.13.2",
+ "rodio",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "specta",
+ "sqlx",
+ "tauri-specta",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -14447,25 +14490,16 @@ version = "0.1.0"
 dependencies = [
  "agent-access",
  "ai-task-runtime",
- "audio-utils",
  "automation-runtime",
- "axum",
- "base64 0.22.1",
- "bytes",
  "chrome-native-host",
  "chrono",
  "db-app",
- "db-core",
  "dirs 7.0.0",
- "futures-util",
- "hmac 0.13.0",
+ "local-api",
  "meeting-files",
  "portable",
- "reqwest 0.13.2",
- "rodio",
  "serde",
  "serde_json",
- "sha2 0.11.0",
  "specta",
  "specta-typescript",
  "sqlx",

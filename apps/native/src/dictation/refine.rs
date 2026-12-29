@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use anlg_db_core::Db;
 use anlg_dictation_core::{
     ExtraContext, ModelCall, ModelReply, OutputRules, RefineKind, RefineOutcome, RefinePlan,
     RefineReason, RefineRequest, Replacement, StyleRules, TextPolicy, VoicePrompt,
@@ -15,7 +16,7 @@ use super::{Trouble, cleanup_only, desktop::Desktop};
 use crate::{
     i18n::{self, tr},
     models::Here,
-    store::{DictationWriters, Refining, TextModel},
+    store::{DictationChoices, DictationWriters, Keys, Refining, TextModel},
 };
 
 /// A translation can be somewhat longer than what was said, but not this much.
@@ -183,6 +184,79 @@ async fn ask(
     };
     let deadline = Duration::from_millis(call.deadline_ms.into());
     reply((here, writers), model, request, deadline, stop).await
+}
+
+/// A text that another program had processed, and why it is as it was heard when
+/// it is.
+pub struct Processed {
+    pub text: String,
+    pub outcome: &'static str,
+    pub reason: Option<String>,
+}
+
+/// Does with a text what is done with what is dictated, with a model only for the
+/// `cleanup`.
+pub async fn process(
+    here: &Here,
+    db: &Db,
+    keys: &Keys,
+    text: &str,
+    cleanup: bool,
+    stop: &CancellationToken,
+) -> anyhow::Result<Processed> {
+    let choices = DictationChoices::load(db, keys).await?;
+    let writers = if cleanup {
+        DictationWriters::load(db, keys).await?
+    } else {
+        DictationWriters::default()
+    };
+    let refined = refine(
+        here,
+        &writers,
+        Refining {
+            cleanup,
+            voice_edit: false,
+            context: false,
+            rewrites: false,
+            ..choices.refining.clone()
+        },
+        Moment {
+            operation: uuid::Uuid::new_v4().to_string(),
+            text: text.to_owned(),
+            terms: anlg_dictation_core::rank_terms(&choices.terms),
+            field: None,
+            extra: None,
+            prompt: None,
+        },
+        stop,
+    )
+    .await;
+    let as_heard = |reason: Option<RefineReason>| {
+        let reason = reason.filter(|reason| cleanup || *reason != RefineReason::CleanupOff);
+        let reason = serde_json::to_value(reason).ok()?;
+        reason.as_str().map(str::to_owned)
+    };
+    Ok(match refined {
+        Ok(refined) => Processed {
+            outcome: if refined.raw.is_some() {
+                "raw"
+            } else {
+                "cleaned"
+            },
+            reason: as_heard(refined.raw),
+            text: refined.text,
+        },
+        Err(Trouble::NothingHeard) => Processed {
+            text: String::new(),
+            outcome: "empty",
+            reason: None,
+        },
+        Err(_) => Processed {
+            text: text.to_owned(),
+            outcome: "raw",
+            reason: as_heard(Some(RefineReason::Failed)),
+        },
+    })
 }
 
 /// Cleans up a long text one part after the other, in the way that these models
