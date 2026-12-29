@@ -94,6 +94,7 @@ pub(crate) fn open(
         let yes: Ask = Rc::new(|_, reply| reply(true));
         cx.set_global(Locks::new(Some(yes)));
         cx.set_global(silent());
+        crate::video::testing::FakeMovies::default().install(cx);
         let keys: store::Keys = Arc::new(|_| Ok(None));
         let computer = FakeComputer::default();
         models::install(computer.found(), cx).unwrap();

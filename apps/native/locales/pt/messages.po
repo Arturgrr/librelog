@@ -351,3 +351,12 @@ msgstr "webhook http url evento reunião integração zapier n8n"
 
 msgid "hook script shell command automation"
 msgstr "hook script shell comando automação"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "The video can't be played here, so it opened in your video player."
+msgstr "Não dá para reproduzir o vídeo aqui, então ele abriu no seu reprodutor de vídeo."
+
+msgid "This computer can't decode the video, so it opened in your video player. To play videos here, install GStreamer and its H.264 decoder."
+msgstr "Este computador não consegue decodificar o vídeo, então ele abriu no seu reprodutor de vídeo. Para reproduzir vídeos aqui, instale o GStreamer e seu decodificador H.264."

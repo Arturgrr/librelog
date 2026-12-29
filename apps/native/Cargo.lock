@@ -6321,6 +6321,7 @@ dependencies = [
  "update-files",
  "url",
  "uuid",
+ "video-player",
  "x11rb",
 ]
 
@@ -7745,6 +7746,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-core-image 0.3.2",
+ "objc2-core-media",
  "objc2-core-video",
  "objc2-foundation 0.3.2",
  "objc2-image-io",
@@ -13841,6 +13843,21 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "video-player"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "libloading",
+ "objc2 0.6.5",
+ "objc2-av-foundation",
+ "objc2-core-foundation",
+ "objc2-core-media",
+ "objc2-core-video",
+ "objc2-foundation 0.3.2",
+ "tracing",
+]
 
 [[package]]
 name = "visibility"

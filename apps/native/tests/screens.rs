@@ -40,6 +40,7 @@ use librelog_native::{
     summarizer::{self, summarizer},
     transcriber::{self, transcriber},
     ui::{assets::Assets, theme::Appearance},
+    video::testing::{FakeMovies, filmed},
     views::{
         Shell,
         capture_editor::{EditorWindow, Source},
@@ -155,6 +156,7 @@ fn main() {
         .unwrap();
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         capture::install(|_, messages| screen.listen(messages), cx).unwrap();
+        FakeMovies::drawn(filmed(out.join("tasks-dark.png")), Duration::from_secs(84)).install(cx);
         screen_memory::install(cx);
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
@@ -709,6 +711,12 @@ fn captures(
     ] {
         click(cx, window, 340., y);
         picture(cx, name);
+        if name == "capture-video" {
+            click(cx, window, 850., 330.);
+            std::thread::sleep(Duration::from_millis(500));
+            hover(cx, window, 852., 332.);
+            picture(cx, "capture-video-playing");
+        }
     }
     click(cx, window, 340., 205.);
     settle(cx);

@@ -3,8 +3,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    App, Bounds, Div, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Role, SharedString, Stateful, Window, canvas, div, prelude::*, px,
+    App, Bounds, Div, ElementId, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Role, SharedString, Stateful, Window, canvas, div, prelude::*, px,
 };
 
 use super::{
@@ -141,6 +141,20 @@ pub fn slider(
     window: &Window,
 ) -> Stateful<Div> {
     let colors = theme(window);
+    let tones = (colors.layer_4, colors.bg_contrast);
+    toned_slider(id, label, value, scale, state, changed, tones)
+}
+
+/// A slider in the colors of its line and of the part before its knob.
+pub fn toned_slider(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    value: f64,
+    scale: Scale,
+    state: SliderState,
+    changed: impl Fn(f64, &mut Window, &mut App) + 'static,
+    (line, filled): (Hsla, Hsla),
+) -> Stateful<Div> {
     let id = id.into();
     let share = scale.share(value);
     let changed = Rc::new(changed);
@@ -202,13 +216,13 @@ pub fn slider(
                 .h(px(4.))
                 .w_full()
                 .rounded(radius::FULL)
-                .bg(colors.layer_4)
+                .bg(line)
                 .child(
                     div()
                         .h_full()
                         .w(gpui::relative(share))
                         .rounded(radius::FULL)
-                        .bg(colors.bg_contrast),
+                        .bg(filled),
                 ),
         )
         .child(
@@ -219,7 +233,7 @@ pub fn slider(
                         .left(gpui::relative(share))
                         .size(px(KNOB))
                         .rounded(radius::FULL)
-                        .bg(colors.bg_contrast),
+                        .bg(filled),
                 ),
             ),
         )
