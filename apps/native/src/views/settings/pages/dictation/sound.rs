@@ -15,6 +15,7 @@ use crate::{
         computer::ThisComputer,
         form::{FieldLook, Form, chosen, set},
         index,
+        level::level,
         pages::{
             known_voices,
             notes::{microphone, microphones},
@@ -29,6 +30,7 @@ const COLORS: [&str; 7] = [
 pub fn sound(form: &mut Form) -> Rows {
     let mut mic = vec![microphone(form, "dictation-microphone")];
     mic.extend(input_channel(form));
+    mic.extend(level(form));
     if !LINUX {
         mic.push(form.toggle(
             "avoid-bluetooth-microphone",

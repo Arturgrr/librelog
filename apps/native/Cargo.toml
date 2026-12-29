@@ -77,12 +77,14 @@ anlg-transcript = { path = "../../crates/transcript", package = "transcript" }
 anlg-transcription-core = { path = "../../crates/transcription-core", package = "transcription-core" }
 anlg-tray = { path = "../../crates/tray", package = "tray", default-features = false, features = ["own"] }
 anlg-update-files = { path = "../../crates/update-files", package = "update-files" }
+anlg-voiceprint = { path = "../../crates/voiceprint", package = "voiceprint" }
 anyhow = "1"
 arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["unstable-locales"] }
 dirs = "6"
 emojis = "0.7"
+encoding_rs = "0.8"
 futures = "0.3"
 global-hotkey = "0.8"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6" }

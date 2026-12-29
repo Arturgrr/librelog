@@ -6,6 +6,7 @@ mod computer;
 mod form;
 mod index;
 mod keys;
+mod level;
 mod pages;
 mod recorder;
 mod restore;

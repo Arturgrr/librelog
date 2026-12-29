@@ -60,6 +60,9 @@ pub struct Kept {
     pub layouts: dictation::presets::Layouts,
     pub scripts: dictation::scripts::Checked,
     pub voices: known_voices::Listed,
+    pub dictionary: dictionary::Kept,
+    pub attempt: dictionary::Attempt,
+    pub level: Option<Entity<super::level::Level>>,
     pub choices: HashMap<&'static str, Entity<ModelChoice>>,
 }
 

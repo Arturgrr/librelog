@@ -107,8 +107,12 @@ pub use intelligence::{
     is_local_server, load_assistant, load_recap_writer, load_writers, recaps_stay_here,
     text_address, text_takes_no_key,
 };
-pub use learning::{learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms};
-pub use meetings::{MOST_MEETINGS, MeetingReading, Recorded, meetings_since, read_meeting};
+pub use learning::{
+    dismissed_terms, learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms,
+};
+pub use meetings::{
+    MOST_MEETINGS, MeetingReading, Recorded, last_transcripts, meetings_since, read_meeting,
+};
 pub use mentions::{file_by_tag, folder_of_tag, suggest_mentions, suggest_tags};
 pub use met::{MeetingText, Met, load_met, meeting_text, save_contact_summary};
 pub use note_types::{

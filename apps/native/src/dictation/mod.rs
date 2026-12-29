@@ -6,6 +6,7 @@ mod actions;
 mod answer;
 mod audio_model;
 mod changes;
+mod check;
 mod cleanup_only;
 mod control;
 mod desktop;
@@ -54,6 +55,7 @@ use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedSt
 use tokio::{runtime::Runtime, sync::Notify, task::AbortHandle};
 
 pub use actions::{Deed, To};
+pub use check::{Gauge, Gauged, Tried};
 pub use control::{Reply, failed};
 pub use desktop::{Desktop, Insertion, ThisComputer, copy_picture, copy_text};
 pub use ear::{Aim, Ear, Hears, Listening, Model, Tell, Words};

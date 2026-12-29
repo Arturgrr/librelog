@@ -209,6 +209,10 @@ fn main() {
         if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "life") {
             continue;
         }
+        if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "settings") {
+            settings(&mut cx, window, picture);
+            continue;
+        }
         let part = match std::env::var("LIBRELOG_SCREENS_ONLY").as_deref() {
             Ok("chat") => Some(chat::pages as Part),
             Ok("filing") => Some(filing::pages as Part),
@@ -515,11 +519,7 @@ fn settings(
         ("dictation-live", Page::Dictation, Some("live-typing")),
         ("dictation-wake", Page::Dictation, Some("wake-word")),
         ("dictation-voice", Page::Dictation, Some("stop-on-silence")),
-        (
-            "dictation-sound",
-            Page::Dictation,
-            Some("dictation-microphone"),
-        ),
+        ("dictation-sound", Page::Dictation, Some("noise-reduction")),
         (
             "dictation-sounds",
             Page::Dictation,
@@ -557,6 +557,12 @@ fn settings(
         ("captures", Page::Captures, None),
         ("annotate", Page::Annotate, None),
         ("dictionary", Page::Dictionary, None),
+        (
+            "dictionary-rest",
+            Page::Dictionary,
+            Some("dictionary-strength"),
+        ),
+        ("dictation-try", Page::Dictation, Some("show-what-changed")),
         ("privacy", Page::Privacy, None),
     ];
     for (name, page, row) in places {

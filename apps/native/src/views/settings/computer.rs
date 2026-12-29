@@ -6,6 +6,7 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 use anlg_audio::{AudioProvider, SpeakerSourceOption, sound_check};
 use anlg_dictation_sounds::SoundSet;
 use anlg_meeting_detect::detect::{InstalledApp, list_installed_apps};
+use anlg_voiceprint::own_voice::OwnVoiceGate;
 use futures::{FutureExt as _, StreamExt as _, future::BoxFuture};
 use gpui::{Context, Global, Task};
 
@@ -16,6 +17,9 @@ use crate::store::Store;
 const PAUSE: Duration = Duration::from_secs(3);
 const RATE: u32 = 16_000;
 const LISTEN: Duration = Duration::from_secs(3);
+/// The person talks, and then someone else.
+const LISTEN_TO_TWO: Duration = Duration::from_secs(8);
+const BETWEEN: Duration = Duration::from_millis(600);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
@@ -35,6 +39,15 @@ pub trait Computer: Send + Sync {
     /// The loudest moment of the microphone in the next seconds, in dBFS.
     fn hear(&self, _microphone: Option<String>) -> BoxFuture<'static, anyhow::Result<f32>> {
         std::future::ready(Ok(0.)).boxed()
+    }
+    /// Records for a moment and plays it, then what `gate` leaves of it. Says
+    /// whether it knew the voice and how many seconds it silenced.
+    fn try_voice(
+        &self,
+        _microphone: Option<String>,
+        _gate: OwnVoiceGate,
+    ) -> BoxFuture<'static, anyhow::Result<(bool, f32)>> {
+        std::future::ready(Ok((true, 0.))).boxed()
     }
     /// Every app, open or not.
     fn installed(&self) -> BoxFuture<'static, Vec<InstalledApp>>;
@@ -79,15 +92,30 @@ impl Computer for Desktop {
     fn hear(&self, microphone: Option<String>) -> BoxFuture<'static, anyhow::Result<f32>> {
         let audio = self.0.clone();
         async move {
-            let chunk = anlg_audio_utils::chunk_size_for_stt(RATE);
-            let mut stream = audio.open_mic_capture(microphone, RATE, chunk)?;
-            let end = tokio::time::Instant::now() + LISTEN;
-            let mut samples = Vec::new();
-            while let Ok(Some(Ok(frame))) = tokio::time::timeout_at(end, stream.next()).await {
-                samples.extend_from_slice(&frame.raw_mic);
-            }
-            anyhow::ensure!(!samples.is_empty(), "the microphone delivered no sound");
+            let samples = record(audio.as_ref(), microphone, LISTEN).await?;
             Ok(sound_check::loudest_dbfs(&samples, RATE))
+        }
+        .boxed()
+    }
+
+    fn try_voice(
+        &self,
+        microphone: Option<String>,
+        mut gate: OwnVoiceGate,
+    ) -> BoxFuture<'static, anyhow::Result<(bool, f32)>> {
+        let audio = self.0.clone();
+        async move {
+            let samples = record(audio.as_ref(), microphone, LISTEN_TO_TWO).await?;
+            let filter = tokio::task::spawn_blocking(move || {
+                let mut kept = gate.process(&samples);
+                kept.extend(gate.flush());
+                (samples, kept, gate)
+            });
+            let (samples, kept, gate) = filter.await?;
+            play(audio.as_ref(), samples).await;
+            tokio::time::sleep(BETWEEN).await;
+            play(audio.as_ref(), kept).await;
+            Ok((gate.owner_heard(), gate.silenced_seconds()))
         }
         .boxed()
     }
@@ -99,6 +127,30 @@ impl Computer for Desktop {
         }
         .boxed()
     }
+}
+
+async fn record(
+    audio: &dyn AudioProvider,
+    microphone: Option<String>,
+    time: Duration,
+) -> anyhow::Result<Vec<f32>> {
+    let chunk = anlg_audio_utils::chunk_size_for_stt(RATE);
+    let mut stream = audio.open_mic_capture(microphone, RATE, chunk)?;
+    let end = tokio::time::Instant::now() + time;
+    let mut samples = Vec::new();
+    while let Ok(Some(Ok(frame))) = tokio::time::timeout_at(end, stream.next()).await {
+        samples.extend_from_slice(&frame.raw_mic);
+    }
+    anyhow::ensure!(!samples.is_empty(), "the microphone delivered no sound");
+    Ok(samples)
+}
+
+/// It stops when this is dropped.
+async fn play(audio: &dyn AudioProvider, samples: Vec<f32>) {
+    let time = Duration::from_secs_f64(samples.len() as f64 / f64::from(RATE));
+    let playing = audio.play_samples(samples, RATE);
+    tokio::time::sleep(time).await;
+    drop(playing);
 }
 
 /// Asked while a page that needs it is open.

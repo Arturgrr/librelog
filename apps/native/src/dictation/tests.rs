@@ -21,8 +21,8 @@ use gpui::{Entity, TestAppContext};
 use serde_json::{Value, json};
 
 use super::{
-    Aim, Deed, Dictated, Dictation, Hears, Hold, Listening, Model as Hearing, VoiceCommand,
-    WakeState, dictation, install, testing::FakeDesktop,
+    Aim, Deed, Dictated, Dictation, Gauged, Hears, Hold, Listening, Model as Hearing, Trouble,
+    VoiceCommand, WakeState, dictation, install, testing::FakeDesktop,
 };
 use crate::{
     audio::testing::{Answer, FakeSound, serve_model, serve_speech},
@@ -640,7 +640,10 @@ fn the_last_dictation_is_pasted_repeated_and_undone(cx: &mut TestAppContext) {
     assert_eq!(it.typed()[3], typed);
 
     it.act("undo");
-    it.until("the undoing", |it| !it.desktop.computer().undone.is_empty());
+    it.until("the undoing", |it| {
+        let busy = it.dictation.read_with(it.cx, |it, _| it.last.busy);
+        !busy && !it.desktop.computer().undone.is_empty()
+    });
     assert_eq!(it.desktop.computer().undone, [typed]);
     it.act("undo");
     it.until("that it is all undone", |it| {
@@ -1070,4 +1073,42 @@ fn another_part_of_the_app_hears_the_person_with_dictation_off(cx: &mut TestAppC
     ear.cancel();
     let gone = futures::executor::block_on(ear.take(Hearing::Dictation));
     assert!(gone.is_err());
+}
+
+#[gpui::test]
+fn the_settings_try_the_microphone_and_a_text(cx: &mut TestAppContext) {
+    let settings = with_model(settings("unused"), |_| {
+        Answer::Write("Let's meet on Wednesday.".into())
+    });
+    let mut it = open(settings, always(), cx);
+    it.until("the settings", |it| !it.desktop.computer().held.is_empty());
+    let (said, levels) = mpsc::channel();
+    let gauge = it.dictation.read_with(it.cx, |dictation, _| {
+        dictation.gauge(move |gauged| {
+            let _ = said.send(gauged);
+        })
+    });
+    let level = levels.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert!(
+        matches!(level, Gauged::Level(peak) if peak > 0.),
+        "{level:?}"
+    );
+    drop(gauge);
+    // It lets go of all it had, so nothing more is said.
+    let end = Instant::now() + Duration::from_secs(20);
+    while levels.recv_timeout(Duration::from_secs(5)).is_ok() {
+        assert!(Instant::now() < end, "the level is still read");
+    }
+
+    let tried = it.dictation.read_with(it.cx, |dictation, _| {
+        dictation.clean_up("um let's meet on Tuesday, no, Wednesday".into())
+    });
+    let tried = futures::executor::block_on(tried).unwrap();
+    assert_eq!(tried.text, "Let's meet on Wednesday.");
+    assert_eq!(tried.raw, None);
+    let nothing = it
+        .dictation
+        .read_with(it.cx, |dictation, _| dictation.clean_up(" ".into()));
+    let nothing = futures::executor::block_on(nothing);
+    assert!(matches!(nothing, Err(Trouble::NothingHeard)));
 }

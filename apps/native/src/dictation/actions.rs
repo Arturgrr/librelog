@@ -61,7 +61,7 @@ pub(super) struct Last {
     pub heard: String,
     pub text: String,
     /// An action is under way, and another one has to wait.
-    busy: bool,
+    pub(super) busy: bool,
     /// The preset to use once the dictation or the meeting is over.
     waiting: Option<usize>,
 }

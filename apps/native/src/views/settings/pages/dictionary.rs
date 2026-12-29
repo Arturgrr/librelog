@@ -1,7 +1,13 @@
-use std::collections::HashSet;
+mod attempt;
+mod csv;
+mod files;
+mod heard;
+mod packs;
+
+use std::{collections::HashSet, rc::Rc};
 
 use anlg_meeting_import::ImportedVocabulary;
-use gpui::{AnyElement, App, Context, Global, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, App, Context, Entity, Global, SharedString, div, prelude::*, px};
 use serde_json::{Value, json};
 
 use super::super::{
@@ -11,7 +17,8 @@ use super::super::{
 };
 use crate::{
     dictation::{dictation, is_installed},
-    i18n::{fill, tr, tr_in},
+    i18n::{fill, plural, tr, tr_in},
+    library::Live,
     store::{Settings, Store, settle_suggestion, suggested_terms},
     ui::{
         a11y::Accessible,
@@ -21,6 +28,13 @@ use crate::{
     },
 };
 
+#[cfg(test)]
+pub use self::attempt::{Teach, attempt, open_lesson};
+pub use self::{
+    attempt::{Attempt, try_cleanup},
+    files::Of,
+};
+
 const LONGEST_TERM: usize = 64;
 const MOST_TERMS: usize = 500;
 const MOST_SPELLINGS: usize = 16;
@@ -28,6 +42,15 @@ const MOST_REPLACEMENTS: usize = 100;
 const MOST_TAUGHT_WORDS: usize = 6;
 const LONGEST_PHRASE: usize = 100;
 const LONGEST_TEXT: usize = 2_000;
+
+/// What the page keeps while it is open.
+#[derive(Default)]
+pub struct Kept {
+    files: files::Files,
+    pasted: packs::Pasted,
+    uses: Option<Entity<Live<heard::Uses>>>,
+    meetings: heard::Meetings,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 struct Term {
@@ -46,6 +69,7 @@ pub fn page(form: &mut Form) -> Content {
     let suggested = suggestions(form);
     let mut body = vec![
         terms_list(form),
+        packs::packs(form),
         strength(form),
         fuzzy(form),
         form.switch(
@@ -54,11 +78,10 @@ pub fn page(form: &mut Form) -> Content {
             "personalization_dictionary_meetings",
             Some(tr("Meetings always hear these terms. This also spells each term exactly as written here, misheard spellings and close matches included, in the transcript saved after a meeting, a re-transcription or an imported recording, and in the meeting's summary.")),
         ),
-        replacements_list(form),
     ];
-    if let Some(suggested) = suggested {
-        body.insert(4, suggested);
-    }
+    body.extend(suggested);
+    body.push(heard::of_meetings(form));
+    body.push(replacements_list(form));
     Content::new(tr("Dictionary"), body)
 }
 
@@ -634,9 +657,10 @@ fn terms_list(form: &mut Form) -> AnyElement {
             .child(tr("No match"))
             .into_any_element()
     } else {
+        let uses = heard::uses(form);
         let rows: Vec<_> = shown
             .into_iter()
-            .map(|entry| term_row(form, entry))
+            .map(|entry| term_row(form, entry, &uses))
             .collect();
         div()
             .id("terms")
@@ -647,7 +671,20 @@ fn terms_list(form: &mut Form) -> AnyElement {
             .children(rows)
             .into_any_element()
     };
-    let view = div().flex().flex_col().gap_4().child(add).child(content);
+    let more = div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .children(heard::notice(form, &list))
+        .child(files::actions(form, Of::Terms, list.len()))
+        .child(packs::many(form));
+    let view = div()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .child(add)
+        .child(content)
+        .child(more);
     form.found("dictionary-terms", view)
 }
 
@@ -676,7 +713,7 @@ fn line(form: &Form) -> gpui::Div {
         .hover(|view| view.bg(theme(form.window).overlay_hover))
 }
 
-fn term_row(form: &mut Form, entry: &Term) -> AnyElement {
+fn term_row(form: &mut Form, entry: &Term, uses: &Rc<heard::Uses>) -> AnyElement {
     let term = entry.term.clone();
     if form.view.kept.word.as_ref() == Some(&term) {
         let (typed, misheard) = (
@@ -780,6 +817,16 @@ fn term_row(form: &mut Form, entry: &Term) -> AnyElement {
                 .child(entry.misheard.join(", ")),
         )
         .children(now)
+        .children(uses.get(&entry.term.to_lowercase()).map(|uses| {
+            div()
+                .flex_none()
+                .text_size(TEXT_XS)
+                .text_color(theme(form.window).text_muted)
+                .child(plural(
+                    tr("{uses, plural, one {# use} other {# uses}}"),
+                    *uses,
+                ))
+        }))
         .children(teach)
         .child(edit)
         .child(remove)
@@ -965,7 +1012,8 @@ fn replacements_list(form: &mut Form) -> AnyElement {
     );
     let mut rows = vec![add];
     rows.extend(list.iter().map(|entry| replacement_row(form, &list, entry)));
-    let list = div().flex().flex_col().gap_2().children(rows);
+    let files = files::actions(form, Of::Replacements, list.len());
+    let list = div().flex().flex_col().gap_2().children(rows).child(files);
     let text = format!(
         "{} {}",
         tr(

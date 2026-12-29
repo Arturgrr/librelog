@@ -141,6 +141,11 @@ pub fn suggested_terms(settings: &Settings) -> Vec<String> {
     terms
 }
 
+/// What the person took or did not want, not to be offered again.
+pub fn dismissed_terms(settings: &Settings) -> Vec<String> {
+    Suggestions::of(settings).dismissed
+}
+
 /// Does not offer a term again.
 pub async fn settle_suggestion(db: &Db, term: &str) -> anyhow::Result<()> {
     let _turn = LEARNING.lock().await;

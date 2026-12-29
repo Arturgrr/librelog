@@ -6240,6 +6240,7 @@ dependencies = [
  "dirs 6.0.0",
  "embedding",
  "emojis",
+ "encoding_rs",
  "export-core",
  "file",
  "fs-sync-core",
@@ -6323,6 +6324,7 @@ dependencies = [
  "update-files",
  "url",
  "uuid",
+ "voiceprint",
  "x11rb",
 ]
 

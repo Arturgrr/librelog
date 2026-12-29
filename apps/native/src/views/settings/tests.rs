@@ -620,3 +620,90 @@ fn the_screen_memory_and_the_replay_have_their_parts_of_the_captures(cx: &mut Te
         it.go_to(row);
     }
 }
+
+#[gpui::test]
+fn a_file_is_shown_before_it_changes_the_dictionary(cx: &mut TestAppContext) {
+    let mut it = opened(cx);
+    let file = it._folder.path().join("words.csv");
+    std::fs::write(&file, "Term,Sounds like\nKubernetes,cooper netties\nx,\n").unwrap();
+    it.go(Page::Dictionary, None);
+    let read = |it: &mut Opened, file: std::path::PathBuf| {
+        let view = it.view.clone();
+        it.cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.look_at_file(file, super::pages::dictionary::Of::Terms, cx);
+            });
+        });
+    };
+    read(&mut it, file.clone());
+    until(it.cx, "what it adds", |cx| {
+        cx.debug_bounds("import-preview").map(|_| ())
+    });
+    let key = "personalization_dictionary_terms";
+    assert_eq!(stored(&it.store, key), None);
+    it.click("import-file");
+    it.wait_for(key, json!(r#"["Kubernetes"]"#));
+    it.wait_for(
+        "personalization_dictionary_sounds_like",
+        json!(r#"[{"term":"Kubernetes","soundsLike":["cooper netties"]}]"#),
+    );
+    // What is there already isn't offered again.
+    read(&mut it, file);
+    until(it.cx, "that nothing is new", |cx| {
+        cx.debug_bounds("dictionary-file-said").map(|_| ())
+    });
+    assert!(it.cx.debug_bounds("import-preview").is_none());
+}
+
+#[gpui::test]
+fn a_dictation_is_tried_as_text_and_taught(cx: &mut TestAppContext) {
+    let mut it = opened(cx);
+    it.store
+        .block_on(|db| async move { set_setting(&db, "dictation_cleanup", true.into()).await })
+        .unwrap();
+    it.go_to("clean-up-with-ai");
+    until(it.cx, "where to type", |cx| {
+        cx.debug_bounds("field-try-cleanup").map(|_| ())
+    });
+    let type_in = |it: &mut Opened, id: &'static str, text: &str| {
+        let (view, text) = (it.view.clone(), text.to_owned());
+        it.cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.type_in(id, text, window, cx));
+        });
+        it.cx.run_until_parked();
+    };
+    type_in(&mut it, "try-cleanup", "hello acme");
+    let view = it.view.clone();
+    it.cx.update(|_, cx| {
+        view.update(cx, super::pages::dictionary::attempt);
+    });
+    until(it.cx, "what would be typed", |cx| {
+        cx.debug_bounds("teach-fix").map(|_| ())
+    });
+    let press = |it: &mut Opened, teach| {
+        let view = it.view.clone();
+        it.cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                super::pages::dictionary::open_lesson(view, teach, cx)
+            });
+        });
+        it.cx.run_until_parked();
+    };
+    press(&mut it, super::pages::dictionary::Teach::Fix);
+    until(it.cx, "the replacement", |cx| {
+        cx.debug_bounds("field-fix-text").map(|_| ())
+    });
+    type_in(&mut it, "fix-text", "Hello, ACME!");
+    it.cx.simulate_keystrokes("enter");
+    it.wait_for(
+        "personalization_dictionary_replacements",
+        json!(r#"[{"from":"hello acme","to":"Hello, ACME!"}]"#),
+    );
+    press(&mut it, super::pages::dictionary::Teach::Term);
+    until(it.cx, "the term", |cx| {
+        cx.debug_bounds("field-fix-term").map(|_| ())
+    });
+    type_in(&mut it, "fix-term", "ACME");
+    it.cx.simulate_keystrokes("enter");
+    it.wait_for("personalization_dictionary_terms", json!(r#"["ACME"]"#));
+}
