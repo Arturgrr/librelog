@@ -971,3 +971,29 @@ fn another_program_gets_the_text_of_the_dictation_it_began(cx: &mut TestAppConte
     it.until_done();
     assert_eq!(it.status().outcome, DictationOutcome::Cancelled);
 }
+
+#[gpui::test]
+fn a_spoken_task_waits_for_the_person(cx: &mut TestAppContext) {
+    use crate::coding_agent::{self, coding_agents};
+    let mut it = open(settings("fix the tests"), always(), cx);
+    it.cx.update(coding_agent::toggle);
+    it.until("the microphone", |it| {
+        it.status().phase == DictationPhase::Recording
+    });
+    std::thread::sleep(Duration::from_millis(900));
+    it.cx.update(coding_agent::toggle);
+    it.until_done();
+    it.cx.run_until_parked();
+    let (task, running) = it.cx.update(|cx| {
+        let agents = coding_agents(cx).read(cx);
+        (agents.draft.task.clone(), agents.running.len())
+    });
+    assert_eq!((&*task, running), ("fix the tests", 0));
+    assert!(it.typed().is_empty());
+
+    // The next press speaks another one.
+    it.cx.update(coding_agent::toggle);
+    it.until("the microphone", |it| {
+        it.status().phase == DictationPhase::Recording
+    });
+}

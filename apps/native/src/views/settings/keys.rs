@@ -31,6 +31,7 @@ pub enum Group {
     Dictation,
     Captures,
     Annotate,
+    Assistant,
 }
 
 /// One of the shortcuts that can be changed.
@@ -357,6 +358,18 @@ pub const SHORTCUTS: &[Shortcut] = &[
             }
         },
     },
+    Shortcut {
+        key: "coding_task_shortcut",
+        id: "coding-task-shortcut",
+        group: Group::Assistant,
+        kind: Kind::Action,
+        switch: None,
+        description: || {
+            tr(
+                "Press it, say what the coding agent should do and press it again. You check the text before it runs. Needs dictation on.",
+            )
+        },
+    },
 ];
 
 impl Shortcut {
@@ -383,6 +396,8 @@ impl Shortcut {
                 _ => Some("capture_enabled"),
             },
             Group::Annotate => Some("annotate_enabled"),
+            // The voice chat asks for dictation itself.
+            Group::Assistant => (self.key == "coding_task_shortcut").then_some("dictation_enabled"),
         }
     }
 }

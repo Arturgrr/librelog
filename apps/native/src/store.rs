@@ -252,6 +252,8 @@ impl Page {
 #[derive(Clone, Debug, PartialEq)]
 pub struct NoteText {
     pub title: String,
+    /// Kept from agents.
+    pub sensitive: bool,
     pub pages: Option<Vec<Page>>,
 }
 
@@ -677,14 +679,20 @@ pub async fn load_people_of_notes(db: &Db) -> anyhow::Result<HashMap<String, Str
 /// The texts of a note, the person's own first. A locked one has them only when
 /// it was `revealed`.
 pub async fn load_note(db: &Db, note_id: &str, revealed: bool) -> anyhow::Result<NoteText> {
-    let (title, locked): (String, i64) =
-        sqlx::query_as("SELECT title, locked FROM sessions WHERE id = ? AND deleted_at IS NULL")
-            .bind(note_id)
-            .fetch_optional(db.pool())
-            .await?
-            .context("the note is gone")?;
+    let (title, locked, sensitive): (String, i64, i64) = sqlx::query_as(
+        "SELECT title, locked, sensitive FROM sessions WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(note_id)
+    .fetch_optional(db.pool())
+    .await?
+    .context("the note is gone")?;
+    let sensitive = sensitive != 0;
     if locked != 0 && !revealed {
-        return Ok(NoteText { title, pages: None });
+        return Ok(NoteText {
+            title,
+            sensitive,
+            pages: None,
+        });
     }
     let mut pages: Vec<Page> = sqlx::query(
         "SELECT id, kind, title, body, body_format FROM session_documents
@@ -727,6 +735,7 @@ pub async fn load_note(db: &Db, note_id: &str, revealed: bool) -> anyhow::Result
     }
     Ok(NoteText {
         title,
+        sensitive,
         pages: Some(pages),
     })
 }

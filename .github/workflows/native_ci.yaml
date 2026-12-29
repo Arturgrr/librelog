@@ -16,6 +16,7 @@ on:
       - packages/design-system/src/tokens.css
       - crates/aec/**
       - crates/agent-core/**
+      - crates/agent-terminal/**
       - crates/annotate-*/**
       - crates/apple-foundation/**
       - crates/audio*/**
@@ -74,6 +75,7 @@ on:
       - packages/design-system/src/tokens.css
       - crates/aec/**
       - crates/agent-core/**
+      - crates/agent-terminal/**
       - crates/annotate-*/**
       - crates/apple-foundation/**
       - crates/audio*/**

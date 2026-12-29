@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::AgentPluginExt;
-use crate::terminal::{CodingAgent, InstalledAgent, OpenTerminal, TerminalEvent, Terminals};
+use anlg_agent_terminal::{CodingAgent, InstalledAgent, OpenTerminal, TerminalEvent, Terminals};
 
 #[tauri::command]
 #[specta::specta]

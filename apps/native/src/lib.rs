@@ -8,6 +8,7 @@ pub mod bridge;
 pub mod calls;
 pub mod capture;
 pub mod chime;
+pub mod coding_agent;
 pub mod dictation;
 pub mod dock;
 pub mod editor;

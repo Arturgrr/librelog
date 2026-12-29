@@ -17,7 +17,8 @@ const OPENCODE_ASKS: &str =
 /// Characters that mean something to cmd.exe, which runs npm's `.cmd` files.
 const CMD_SPECIAL: &[char] = &['"', '%', '&', '|', '<', '>', '^', '!', '\r', '\n'];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum CodingAgent {
     ClaudeCode,
@@ -25,14 +26,16 @@ pub enum CodingAgent {
     Opencode,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledAgent {
     pub agent: CodingAgent,
     pub path: String,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct OpenTerminal {
     /// Names the terminal in the other commands.
@@ -47,7 +50,8 @@ pub struct OpenTerminal {
     pub rows: u16,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TerminalEvent {
     /// What the agent printed, in Base64: a read may end in the middle of a character.
@@ -60,7 +64,7 @@ pub enum TerminalEvent {
 }
 
 impl CodingAgent {
-    const ALL: [Self; 3] = [Self::ClaudeCode, Self::Codex, Self::Opencode];
+    pub const ALL: [Self; 3] = [Self::ClaudeCode, Self::Codex, Self::Opencode];
 
     fn command(self) -> &'static str {
         match self {
@@ -261,7 +265,8 @@ impl Terminals {
         self.open_program(&program, request, files, events)
     }
 
-    fn open_program(
+    /// The same with a program that is already known.
+    pub fn open_program(
         &self,
         program: &Path,
         request: OpenTerminal,

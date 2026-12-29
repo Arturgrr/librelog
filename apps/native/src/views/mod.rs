@@ -7,6 +7,7 @@ mod capture_page;
 mod captures;
 pub mod changelog;
 mod chat;
+mod coding_agent;
 mod contact_page;
 mod contacts;
 mod dialog;

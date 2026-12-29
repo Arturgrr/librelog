@@ -54,6 +54,8 @@ mod ai;
 mod automations;
 #[path = "screens/chat.rs"]
 mod chat;
+#[path = "screens/coding.rs"]
+mod coding;
 #[path = "screens/filing.rs"]
 mod filing;
 #[path = "screens/integrations.rs"]
@@ -214,6 +216,7 @@ fn main() {
             Ok("automations") => Some(automations::pages as Part),
             Ok("memory") => Some(screen_memory::pages as Part),
             Ok("models") => Some(models::pages as Part),
+            Ok("coding") => Some(coding::pages as Part),
             Ok("integrations") => Some(integrations::pages as Part),
             _ => None,
         };

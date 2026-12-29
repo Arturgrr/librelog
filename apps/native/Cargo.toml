@@ -17,6 +17,7 @@ too_many_arguments = "allow"
 anlg-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
 anlg-agent-core = { path = "../../crates/agent-core", package = "agent-core" }
 anlg-agent-setup = { path = "../../crates/agent-setup", package = "agent-setup" }
+anlg-agent-terminal = { path = "../../crates/agent-terminal", package = "agent-terminal" }
 anlg-annotate-engine = { path = "../../crates/annotate-engine", package = "annotate-engine", default-features = false, features = ["async-io"] }
 anlg-annotate-runtime = { path = "../../crates/annotate-runtime", package = "annotate-runtime" }
 anlg-apple-foundation = { path = "../../crates/apple-foundation", package = "apple-foundation" }
@@ -78,6 +79,7 @@ anlg-transcript = { path = "../../crates/transcript", package = "transcript" }
 anlg-transcription-core = { path = "../../crates/transcription-core", package = "transcription-core" }
 anlg-tray = { path = "../../crates/tray", package = "tray", default-features = false, features = ["own"] }
 anlg-update-files = { path = "../../crates/update-files", package = "update-files" }
+alacritty_terminal = { version = "0.26", default-features = false }
 anyhow = "1"
 arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
 base64 = "0.22"

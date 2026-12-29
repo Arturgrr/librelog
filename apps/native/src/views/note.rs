@@ -97,8 +97,9 @@ pub struct NoteView {
     id: String,
     library: Entity<Library>,
     state: State,
-    title: Entity<TextInput>,
+    pub(super) title: Entity<TextInput>,
     stored_title: String,
+    pub(super) sensitive: bool,
     pages: Vec<OpenPage>,
     files: Rc<NoteFiles>,
     active: usize,
@@ -217,6 +218,7 @@ impl NoteView {
             state: State::Loading,
             title,
             stored_title: String::new(),
+            sensitive: false,
             pages: Vec::new(),
             files: Rc::default(),
             active: 0,
@@ -378,6 +380,7 @@ impl NoteView {
             }
             self.stored_title = note.title;
         }
+        self.sensitive = note.sensitive;
         let Some(pages) = note.pages else {
             if self.pages.iter().any(|open| open.dirty) {
                 // Locked elsewhere while writing: the text is stored first, and

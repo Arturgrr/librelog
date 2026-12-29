@@ -44,7 +44,7 @@ Only one copy of it opens a folder. Opening it again brings the window of the on
 - The chat has no voice: dictating a question, talking with it and hearing its answers. It takes no files, its answers can't be selected in part, and there is no window of its own for a quick question. A changed summary says so above it, with a way back, and doesn't mark what changed. A change to a note is reviewed in the chat, not in a tab. The width of the panel isn't remembered. It never reads, lists or changes a locked note, open or not.
 - The Mac's own contacts aren't searched. The summary the AI writes of a contact leaves locked notes out.
 - A note has its type beside its folders, and not in a panel with its date and who was there.
-- Coding agents read and change the notes through the app's own local API and MCP server, on ports 47820 and 47821 unless the settings say otherwise, but the screen that runs an agent in a terminal isn't there, nor what opens it: its section in the settings, **Open in Coding Agent** in the menu of a note, and the shortcut that speaks a task. The terminal itself is still in `plugins/agent/src/terminal.rs`, which doesn't need Tauri.
+- The terminal of a coding agent opens no links and doesn't report its text to screen readers as it changes, only when it is asked for.
 - The palette of commands has no chat, help, diagnostics, floating bar or live chapters, and its shortcut needs Ctrl or ⌘ while something is being written. The tabs that the current app had pinned aren't opened.
 - The insights use the time zone of the computer.
 - Opening the app again passes on links and not files, as in the current app. On Wayland the window that comes forward may only ask for attention.

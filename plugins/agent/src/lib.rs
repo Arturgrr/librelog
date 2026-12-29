@@ -3,7 +3,6 @@ use tauri::Wry;
 mod commands;
 mod error;
 mod ext;
-mod terminal;
 
 pub use anlg_agent_core::*;
 pub use error::{Error, Result};
@@ -62,13 +61,13 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             if let Ok(folder) = commands::context_folder(app) {
                 let _ = std::fs::remove_dir_all(folder);
             }
-            app.manage(terminal::Terminals::default());
+            app.manage(anlg_agent_terminal::Terminals::default());
             Ok(())
         })
         .on_event(|app, event| {
             use tauri::Manager;
             if let tauri::RunEvent::Exit = event {
-                app.state::<terminal::Terminals>().close_all();
+                app.state::<anlg_agent_terminal::Terminals>().close_all();
             }
         })
         .build()

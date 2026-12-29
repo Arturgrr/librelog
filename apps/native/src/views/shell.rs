@@ -17,6 +17,7 @@ use super::{
     captures::CapturesView,
     changelog::{self, Changelog},
     chat::{ChatEvent, ChatView, Looking, Mode, undo_edit},
+    coding_agent::{self, CodingAgentPage},
     contacts::{ContactsEvent, ContactsView},
     dialog::Dialog,
     dictations::{DictationsEvent, DictationsView},
@@ -90,6 +91,7 @@ actions!(
 );
 
 pub fn bind_keys(cx: &mut App) {
+    coding_agent::bind_keys(cx);
     let keys = if cfg!(target_os = "macos") {
         [
             "cmd-k",
@@ -127,6 +129,7 @@ enum Screen {
     Folder(String),
     Contacts,
     Automations,
+    CodingAgent,
     Memory,
     Templates,
     Insights,
@@ -210,6 +213,7 @@ pub struct Shell {
     insights: Entity<InsightsPage>,
     automations: Entity<AutomationsView>,
     screen_memory: Entity<ScreenMemoryPage>,
+    coding_agent: Entity<CodingAgentPage>,
     settings: Entity<SettingsView>,
     chat: Entity<ChatView>,
     /// The first setup, over everything else.
@@ -254,6 +258,7 @@ impl Shell {
         let insights = cx.new(|_| InsightsPage::new(overlays.clone()));
         let automated = cx.new(|cx| AutomationsView::new(library.clone(), overlays.clone(), cx));
         let screen_memory = cx.new(ScreenMemoryPage::new);
+        let coding_agent = cx.new(|cx| CodingAgentPage::new(overlays.clone(), cx));
         let settings = cx.new(|cx| SettingsView::new(overlays.clone(), cx));
         let shell = cx.weak_entity();
         let looking = move |cx: &App| {
@@ -490,6 +495,7 @@ impl Shell {
             insights,
             automations: automated,
             screen_memory,
+            coding_agent,
             settings,
             chat,
             setup: None,
@@ -991,6 +997,10 @@ impl Shell {
             Screen::Memory => page.enter(cx),
             _ => page.leave(cx),
         });
+        self.coding_agent.update(cx, |page, cx| match screen {
+            Screen::CodingAgent => page.enter(cx),
+            _ => page.leave(cx),
+        });
         self.changelog = None;
         if screen == Screen::Captures {
             self.captures.update(cx, |captures, cx| captures.load(cx));
@@ -1021,6 +1031,10 @@ impl Shell {
             },
         };
         view_state::set_last_screen(screen, cx);
+    }
+
+    pub(crate) fn show_coding_agent(&mut self, cx: &mut Context<Self>) {
+        self.show(Screen::CodingAgent, cx);
     }
 
     fn open_settings(&mut self, place: Place, cx: &mut Context<Self>) {
@@ -1818,6 +1832,7 @@ impl Render for Shell {
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
             (Screen::Trash, _) => self.trash.clone().into_any_element(),
             (Screen::Memory, _) => self.screen_memory.clone().into_any_element(),
+            (Screen::CodingAgent, _) => self.coding_agent.clone().into_any_element(),
             (Screen::Dictations, _) => self.dictations.clone().into_any_element(),
             (Screen::Captures, _) => self.captures.clone().into_any_element(),
             (Screen::Contacts, _) => self.contacts.clone().into_any_element(),

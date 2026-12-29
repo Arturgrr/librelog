@@ -11,6 +11,7 @@ use super::{
     transcribe_options::{Source, TranscribeOptions, upload_transcript},
 };
 use crate::{
+    coding_agent::{self, Draft},
     i18n::tr,
     recorder::recorder,
     store::{self, Store},
@@ -98,6 +99,14 @@ impl NoteView {
                 |view, window, cx| view.assign_speakers(window, cx),
             ));
         }
+        let code = item("CodeIcon", tr("Open in Coding Agent…"), |view, _, cx| {
+            let title = view.title.read(cx).buffer.text.clone();
+            let draft = Draft {
+                note: Some((view.id().to_owned(), title.into())),
+                ..Draft::default()
+            };
+            coding_agent::prepare(draft, cx);
+        });
         let export = item("FileDownloadIcon", tr("Export"), |view, window, cx| {
             view.ask_export(window, cx);
         });
@@ -106,6 +115,10 @@ impl NoteView {
         } else {
             export.apart()
         });
+        // An agent is given no sensitive note.
+        if !self.sensitive {
+            items.push(code);
+        }
         let position = self.more_anchor.below();
         self.overlays.update(cx, |overlays, cx| {
             overlays.open_menu(items, position, window, cx);

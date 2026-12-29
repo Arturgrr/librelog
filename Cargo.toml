@@ -93,6 +93,7 @@ anlg-afconvert = { path = "crates/afconvert", package = "afconvert" }
 anlg-agent-access = { path = "crates/agent-access", package = "agent-access" }
 anlg-agent-core = { path = "crates/agent-core", package = "agent-core" }
 anlg-agent-setup = { path = "crates/agent-setup", package = "agent-setup" }
+anlg-agent-terminal = { path = "crates/agent-terminal", package = "agent-terminal" }
 anlg-ai-task-runtime = { path = "crates/ai-task-runtime", package = "ai-task-runtime" }
 anlg-annotate-core = { path = "crates/annotate-core", package = "annotate-core" }
 anlg-annotate-engine = { path = "crates/annotate-engine", package = "annotate-engine" }

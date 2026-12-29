@@ -4,8 +4,11 @@
 use gpui::{App, SharedString};
 
 use super::{Page, open_part, open_settings};
-use crate::i18n::tr;
 pub use crate::views::palette::plain as fold;
+use crate::{
+    coding_agent::{self, Draft},
+    i18n::tr,
+};
 
 pub struct Entry {
     pub id: &'static str,
@@ -1160,6 +1163,13 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("show annotate pen draw shortcut"),
     },
     Entry {
+        id: "coding-task-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Speak a task"),
+        keywords: || tr("coding agent claude code codex opencode voice terminal shortcut"),
+    },
+    Entry {
         id: "enable-replay",
         page: Page::Captures,
         part: Some("replay"),
@@ -1370,6 +1380,13 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("api openai endpoint token port server transcription developer"),
     },
     Entry {
+        id: "coding-agent",
+        page: Page::Integrations,
+        part: Some("agents"),
+        title: || tr("Coding agent"),
+        keywords: || tr("coding agent claude code codex opencode voice terminal shortcut"),
+    },
+    Entry {
         id: "webhooks",
         page: Page::Integrations,
         part: Some("webhooks"),
@@ -1432,6 +1449,7 @@ pub fn settings_link(page: &str, setting: Option<&str>, cx: &mut App) {
             .map_or(named, |(_, new)| *new)
     });
     let (page, first_row) = match page {
+        "coding-agent" => return coding_agent::prepare(Draft::default(), cx),
         "appearance" => (Page::Appearance, None),
         "notifications" => (Page::Notifications, None),
         "shortcuts" => (Page::Shortcuts, None),

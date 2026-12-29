@@ -21,6 +21,7 @@ use crate::{
     bridge::{self, Current, CurrentLibrary, Guard, Problem},
     calls, capture,
     chime::Speaker,
+    coding_agent,
     dictation::{self, GlobalKeys, ThisComputer, hud},
     dock, finished, hooks,
     hotkeys::{Hotkeys, RecordableKeys},
@@ -227,6 +228,9 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         cx,
     )?;
     cx.set_global(RecordableKeys(hotkeys.clone()));
+    let files = cx.global::<Store>().profile().join("coding-agents");
+    coding_agent::install(Arc::new(coding_agent::ThisComputer::new(files)), cx);
+    coding_agent::install_spoken(&hotkeys, cx);
     annotate::install(
         transcriber::keys_of_the_computer(),
         annotate::computer(&hotkeys, cx),

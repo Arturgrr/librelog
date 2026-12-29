@@ -4,6 +4,7 @@ mod access;
 mod agents;
 mod api;
 mod cli;
+mod coding;
 mod history;
 mod hooks;
 #[cfg(test)]
@@ -85,6 +86,7 @@ pub fn page(form: &mut Form) -> Content {
                     cli::section(form),
                     Some(agents::section(form)),
                     agents::http(form),
+                    Some(coding::section(form)),
                 ])
                 .flatten()
                 .collect()
