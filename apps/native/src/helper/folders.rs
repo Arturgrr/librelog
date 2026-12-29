@@ -50,7 +50,7 @@ pub async fn suggest(
             "summary": summary,
         })
         .to_string(),
-        most_tokens: 256,
+        most_tokens: Some(256),
         within: Duration::from_secs(30),
         again: 1,
     };

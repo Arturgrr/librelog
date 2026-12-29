@@ -19,6 +19,7 @@ use gpui::{
     SharedString, Subscription, Task, Window, div, point, prelude::*, px,
 };
 
+pub(super) use self::form::select;
 pub use self::{
     computer::{Computer, Desktop, Found, ThisComputer},
     index::settings_link,

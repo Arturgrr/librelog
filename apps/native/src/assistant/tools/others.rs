@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::{Outcome, Question, Toolbox, error, failed};
 use crate::{
     assistant::{drafts::EventDraft, skills::Skill},
+    automations::knowledge::normal,
     store::{Settings, set_settings},
     views::settings,
 };
@@ -181,11 +182,6 @@ fn same_value(one: &Value, other: &Value) -> bool {
 struct Topic {
     title: String,
     facts: Vec<Value>,
-}
-
-fn normal(text: &str) -> String {
-    let words: Vec<_> = text.split_whitespace().collect();
-    words.join(" ").to_lowercase()
 }
 
 impl Toolbox {

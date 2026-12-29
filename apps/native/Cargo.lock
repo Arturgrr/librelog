@@ -1010,6 +1010,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "automation-runtime"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "specta",
+]
+
+[[package]]
 name = "autotools"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5365,6 +5374,7 @@ dependencies = [
  "audio",
  "audio-actual",
  "audio-utils",
+ "automation-runtime",
  "base64 0.22.1",
  "capture-editor",
  "capture-engine",
@@ -5400,6 +5410,7 @@ dependencies = [
  "managed-policy",
  "markdown",
  "markup5ever_rcdom",
+ "meeting-files",
  "meeting-runtime",
  "meeting-transcripts",
  "mime_guess",
@@ -5423,6 +5434,7 @@ dependencies = [
  "settings-core",
  "sqlx",
  "storage",
+ "strsim",
  "summary",
  "sys-locale",
  "tempfile",
@@ -5969,6 +5981,23 @@ version = "0.0.2"
 dependencies = [
  "markdown",
  "regex",
+]
+
+[[package]]
+name = "meeting-files"
+version = "0.1.0"
+dependencies = [
+ "agent-access",
+ "db-change",
+ "same-file",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "specta",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

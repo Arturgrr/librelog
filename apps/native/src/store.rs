@@ -8,6 +8,7 @@ mod edits;
 mod files;
 pub mod folders;
 mod intelligence;
+mod meetings;
 mod met;
 mod note_types;
 mod pictures;
@@ -21,6 +22,7 @@ mod templates;
 mod transcript;
 mod transcription;
 mod trash;
+mod workflows;
 
 use std::{
     collections::{BTreeSet, HashMap},
@@ -49,7 +51,8 @@ pub use captures::{
     meeting_captures, remove_capture_folder, remove_meeting_capture, save_capture_options,
 };
 pub use chats::{
-    Chat, Chats, archive_chat, branch_chat, load_chats, load_messages, name_chat, save_message,
+    Chat, Chats, archive_chat, branch_chat, delete_chat, load_chats, load_messages, name_chat,
+    save_message,
 };
 pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
@@ -73,14 +76,15 @@ pub use edits::{
 };
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
-    add_note_folder, create_folder, delete_folder, filed, folder_instructions, move_folder,
-    move_note, remove_note_folder, set_folder_instructions,
+    add_note_folder, create_folder, delete_folder, filed, folder_instructions, just_filed,
+    move_folder, move_note, remove_note_folder, set_folder_instructions,
 };
 pub use intelligence::{
     AssistantModel, DictationWriters, ModelError, TextModel, Writers, greeting,
     has_assistant_model, has_text_model, http_client, is_cleanup_only, is_local_server,
     load_assistant, load_writers, text_address, text_takes_no_key,
 };
+pub use meetings::{MOST_MEETINGS, MeetingReading, Recorded, meetings_since, read_meeting};
 pub use met::{MeetingText, Met, load_met, meeting_text, save_contact_summary};
 pub use note_types::{
     NoteType, NoteTypes, create_note_type, delete_note_type, load_note_types, rename_note_type,
@@ -117,13 +121,19 @@ pub use templates::{
     load_templates, remove_template_folder, save_format, save_template, set_default_template,
     template_file_name, toggle_favorite,
 };
-pub use transcript::{Speaker, Spoken, Transcript, Turn, load_transcript};
+pub use transcript::{Speaker, Spoken, Transcript, Turn, just_named, load_transcript};
 pub use transcription::{
     Capture, Saved, has_transcript, live_transcript, save_transcription, settle_live,
     text_is_complete,
 };
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
+};
+
+pub use workflows::{
+    Action, Conditions, Period, Step, Trigger, Workflow, change_workflows, delete_workflow,
+    exports_something, has_ran, is_filed_in, is_time, mark_ran, save_workflow, type_of_note,
+    workflows,
 };
 
 pub const EMPTY_NOTE: &str = r#"{"type":"doc","content":[{"type":"paragraph"}]}"#;
@@ -461,6 +471,16 @@ pub fn is_under(path: &str, folder: &str) -> bool {
 
 pub async fn create_note(db: &Db, folder: &str) -> anyhow::Result<String> {
     write_note(db, folder, "", EMPTY_NOTE).await
+}
+
+/// Makes a note with a title and what is written in it, in Markdown.
+pub async fn create_written_note(
+    db: &Db,
+    folder: &str,
+    title: &str,
+    text: &str,
+) -> anyhow::Result<String> {
+    write_note(db, folder, title, &text_page(text)).await
 }
 
 async fn write_note(db: &Db, folder: &str, title: &str, body: &str) -> anyhow::Result<String> {

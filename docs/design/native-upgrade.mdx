@@ -18,7 +18,7 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 3. **Meetings.** Recording, the live transcript, the player and the summary. Recording into a note, the live transcript, transcribing the recording when nothing was written live or something was missed, the transcript of a past meeting, its player and the summary, written after the meeting or when asked, are done.
 4. **Dictation, Mostrar and captures.** Done: dictation with its history and the indicator on the screen; Mostrar, with the ink, the capsule and the clicks; screenshots and recordings with their cards, the area selector, the image editor, the list of captures and the ones attached to a meeting.
 5. **Settings.** The screen is there, with its search, the shortcuts, the providers and models of transcription and intelligence, their keys, the models that run on the computer, and the pages of General, Appearance, AI notes, Dictation, Captures, Mostrar, Dictionary and Privacy. The first setup is not there yet.
-6. **AI.** The chat is there, over the note or beside it, with its tools, saved prompts and skills, and its page in the settings. The search and the chat find notes by what is in them and by meaning. Automations and insights are not there yet.
+6. **AI.** The chat is there, over the note or beside it, with its tools, saved prompts and skills, and its page in the settings. The search and the chat find notes by what is in them and by meaning. Automations run and are edited, with the digests, the profile for AI agents and the knowledge base. Insights are not there yet.
 7. **Packaging and [the bridge](#the-bridge).**
 
 ### What is left out so far
@@ -33,7 +33,7 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 - The indicator of dictation doesn't show on Wayland desktops without layer shell, such as GNOME, where dictation itself works.
 - The history of dictations can transcribe one again only as the settings say. It has no statistics, import, player speed or cleaning up again.
 - Closing the window while recording finishes the file first. A recording that a crash cut keeps what was written, and is listed on the next start.
-- Moving or renaming a folder doesn't update the automations that use it, nor the folder where watched recordings go.
+- An automation can't be tried before it is turned on. The one that waits for every speaker to be named answers to names given in the current app, as voices can't be named here yet. Webhooks and scripts are not told what happens to a note.
 - A folder's page has its notes, tasks and context, and not its materials, captures or dictations. Folder icons don't show.
 - The model and the language can't be changed for one summary. Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and Apple Intelligence can't write them yet. The built-in models need `llama-server`, which is not packed with the app yet.
 - The chat has no voice: dictating a question, talking with it and hearing its answers. It takes no files, its answers can't be selected in part, and there is no window of its own for a quick question. A changed summary says so above it, with a way back, and doesn't mark what changed. A change to a note is reviewed in the chat, not in a tab. The width of the panel isn't remembered. It never reads, lists or changes a locked note, open or not.

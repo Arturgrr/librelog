@@ -18,8 +18,8 @@ use anlg_dictation_sounds::SoundSet;
 use futures::{FutureExt as _, future::BoxFuture};
 use gpui::{
     AnyWindowHandle, App, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Task, WindowHandle, point, px,
-    size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, ScrollDelta, ScrollEvent, Task,
+    WindowHandle, point, px, size,
 };
 use librelog_native::{
     annotate::{self, testing::FakeOutside},
@@ -47,6 +47,8 @@ use librelog_native::{
 
 #[path = "screens/ai.rs"]
 mod ai;
+#[path = "screens/automations.rs"]
+mod automations;
 #[path = "screens/chat.rs"]
 mod chat;
 #[path = "screens/filing.rs"]
@@ -149,6 +151,7 @@ fn main() {
         meaning::testing::put_model(cx.global::<Store>().profile());
         meaning::install(meaning::testing::engine("", ""), cx);
         assistant::install(keys, cx).unwrap();
+        librelog_native::automations::install(cx);
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
@@ -182,6 +185,7 @@ fn main() {
         let part = match std::env::var("LIBRELOG_SCREENS_ONLY").as_deref() {
             Ok("chat") => Some(chat::pages as Part),
             Ok("filing") => Some(filing::pages as Part),
+            Ok("automations") => Some(automations::pages as Part),
             _ => None,
         };
         if let Some(part) = part {
@@ -346,6 +350,7 @@ fn main() {
         ai::pages(&mut cx, appearance, out);
         chat::pages(&mut cx, window, appearance, out);
         filing::pages(&mut cx, window, appearance, out);
+        automations::pages(&mut cx, window, appearance, out);
     }
 }
 
@@ -918,6 +923,18 @@ fn capture(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, path
     cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
     cx.capture_screenshot(window).unwrap().save(path).unwrap();
+}
+
+fn scroll(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32, by: f32) {
+    let event = PlatformInput::Scroll(ScrollEvent {
+        position: point(px(x), px(y)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(by))),
+        ..Default::default()
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_event(event, cx);
+    })
+    .unwrap();
 }
 
 fn click(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, x: f32, y: f32) {

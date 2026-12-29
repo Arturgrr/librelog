@@ -431,7 +431,7 @@ impl ChatView {
 
     pub(super) fn render_composer(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = theme(window);
-        let panel = self.mode == Mode::Panel;
+        let panel = self.mode() == Mode::Panel;
         let topic = self.topic();
         let status = assistant(cx).read(cx).talk(topic).status;
         let busy = matches!(status, Status::Submitted | Status::Streaming);
@@ -483,7 +483,9 @@ impl ChatView {
                     .text_color(colors.text_muted)
                     .child(text)
             }))
-            .when(!self.help, |view| view.child(self.render_scope(window, cx)))
+            .when(topic != super::Topic::Help, |view| {
+                view.child(self.render_scope(window, cx))
+            })
             .child(if panel {
                 field
                     .px_2()

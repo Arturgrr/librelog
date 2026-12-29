@@ -86,6 +86,7 @@ pub struct ChatView {
     overlays: Entity<Overlays>,
     looking: Rc<dyn Fn(&App) -> Looking>,
     mode: Mode,
+    docked: bool,
     help: bool,
     composer: Composer,
     /// Who can be named in a question.
@@ -132,7 +133,7 @@ impl ChatView {
                 }
                 AssistantEvent::Proposed { .. } => {
                     this.follows = true;
-                    if this.mode == Mode::Closed {
+                    if this.mode() == Mode::Closed {
                         this.go(Mode::Floating, cx);
                     }
                 }
@@ -149,6 +150,7 @@ impl ChatView {
             overlays,
             looking: Rc::new(looking),
             mode: Mode::Closed,
+            docked: false,
             help: false,
             composer,
             contacts,
@@ -167,7 +169,18 @@ impl ChatView {
     }
 
     pub fn mode(&self) -> Mode {
-        self.mode
+        if self.docked { Mode::Panel } else { self.mode }
+    }
+
+    /// Beside the automations it is always there, and talks about them.
+    pub fn dock(&mut self, docked: bool, cx: &mut Context<Self>) {
+        if self.docked != docked {
+            self.docked = docked;
+            self.follows = true;
+            self.follow_draft(cx);
+            self.look_for_undoable(cx);
+            cx.notify();
+        }
     }
 
     pub fn is_writing(&self, window: &Window, cx: &App) -> bool {
@@ -175,7 +188,9 @@ impl ChatView {
     }
 
     fn topic(&self) -> Topic {
-        if self.help {
+        if self.docked {
+            Topic::Automations
+        } else if self.help {
             Topic::Help
         } else {
             Topic::General
@@ -198,7 +213,11 @@ impl ChatView {
     }
 
     pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let next = match self.mode {
+        if self.docked {
+            self.composer.focus(window, cx);
+            return;
+        }
+        let next = match self.mode() {
             Mode::Closed => Mode::Floating,
             _ => Mode::Closed,
         };
@@ -214,7 +233,7 @@ impl ChatView {
             ..QuestionScope::default()
         };
         assistant(cx).update(cx, |assistant, cx| assistant.set_scope(scope, cx));
-        if self.mode == Mode::Closed {
+        if self.mode() == Mode::Closed {
             self.show(Mode::Floating, window, cx);
         } else {
             self.composer.focus(window, cx);
@@ -253,7 +272,7 @@ impl ChatView {
 
     /// Finds which of the changes in this conversation can be undone.
     fn look_for_undoable(&mut self, cx: &mut Context<Self>) {
-        if self.mode == Mode::Closed {
+        if self.mode() == Mode::Closed {
             return;
         }
         let assistant = assistant(cx);
@@ -303,7 +322,7 @@ impl ChatView {
 
     fn render_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = theme(window);
-        let panel = self.mode == Mode::Panel;
+        let panel = self.mode() == Mode::Panel;
         let action = |id: &'static str, label: SharedString, name| {
             icon_button(id, label.clone(), name, window)
                 .when(!panel, |view| view.size_8())
@@ -532,7 +551,7 @@ impl ChatView {
     }
 
     fn render_body(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let panel = self.mode == Mode::Panel;
+        let panel = self.mode() == Mode::Panel;
         let has_model = has_assistant_model(&preferences(cx).read(cx).settings());
         let entity = assistant(cx);
         let talk = entity.read(cx).talk(self.topic());
@@ -543,7 +562,7 @@ impl ChatView {
             self.render_talk(window, cx)
         } else if !has_model {
             vec![self.render_not_set_up(window, cx).into_any_element()]
-        } else if self.help {
+        } else if self.topic() == Topic::Help {
             Vec::new()
         } else {
             vec![self.render_suggestions(window, cx).into_any_element()]
@@ -846,7 +865,7 @@ fn day_and_time(time: DateTime<Utc>) -> SharedString {
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
-        if self.mode == Mode::Closed {
+        if self.mode() == Mode::Closed {
             return div().into_any_element();
         }
         let has_model = has_assistant_model(&preferences(cx).read(cx).settings());
@@ -861,11 +880,13 @@ impl Render for ChatView {
             .on_drop(cx.listener(|this, drag: &NoteDrag, window, cx| {
                 this.name_note(&drag.id, window, cx);
             }))
-            .child(self.render_toolbar(window, cx))
+            .when(!self.docked, |view| {
+                view.child(self.render_toolbar(window, cx))
+            })
             .child(self.render_body(window, cx))
             .children(has_model.then(|| self.render_queue(window, cx)).flatten())
             .children(has_model.then(|| self.render_composer(window, cx)));
-        if self.mode == Mode::Panel {
+        if self.mode() == Mode::Panel {
             return content
                 .size_full()
                 .rounded(radius::LG)

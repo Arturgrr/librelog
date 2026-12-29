@@ -8,7 +8,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{Brief, Helper};
+use super::{Brief, Helper, cut_at_word as cut};
 use crate::{
     store::{self, Met},
     summarizer::Failure,
@@ -126,7 +126,7 @@ pub async fn write(helper: &Helper, person: &str) -> Result<(), Failure> {
         if text.is_empty() || room == 0 {
             continue;
         }
-        let text = cut(&text, LONGEST_MEETING.min(room));
+        let text = cut(&text, LONGEST_MEETING.min(room), "...");
         length = (length + text.chars().count()).min(LONGEST);
         let title = match meeting.title.trim() {
             "" => "Untitled",
@@ -150,7 +150,7 @@ pub async fn write(helper: &Helper, person: &str) -> Result<(), Failure> {
         system: SYSTEM.into(),
         question: question.to_string(),
         // Models that reason spend it before they write.
-        most_tokens: 4_096,
+        most_tokens: Some(4_096),
         within: Duration::from_secs(45),
         again: 2,
     };
@@ -229,15 +229,6 @@ fn clean(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn cut(text: &str, most: usize) -> String {
-    let Some((end, _)) = text.char_indices().nth(most) else {
-        return text.to_owned();
-    };
-    let start = &text[..end];
-    let word = start.rfind(' ').filter(|at| at * 10 > end * 6);
-    format!("{}...", start[..word.unwrap_or(end)].trim())
-}
-
 /// One line each, without bullets, once.
 fn tidy(facts: Vec<String>) -> Vec<String> {
     static BULLET: LazyLock<Regex> =
@@ -314,6 +305,6 @@ mod tests {
         let facts = tidy(facts.map(String::from).into());
         assert_eq!(facts, ["Likes tea", "Lives in Recife"]);
         assert_eq!(clean("# A\n- **b** [c](d) ![e](f)\n1. g"), "A b c g");
-        assert_eq!(cut("one two three", 9), "one two...");
+        assert_eq!(cut("one two three", 9, "..."), "one two...");
     }
 }

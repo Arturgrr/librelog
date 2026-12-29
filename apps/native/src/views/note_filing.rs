@@ -18,7 +18,7 @@ use crate::{
     },
 };
 
-const NEW: &str = "new:";
+pub const NEW: &str = "new:";
 
 /// The type and the subtype of a note.
 pub struct NoteTypeView {
@@ -152,7 +152,7 @@ impl NoteTypeView {
 }
 
 /// The types with a name like that, the one that can be made of it, and none.
-fn choices(types: &NoteTypes, parent: &str, chosen: &str, query: &str) -> Vec<Choice> {
+pub fn choices(types: &NoteTypes, parent: &str, chosen: &str, query: &str) -> Vec<Choice> {
     let wanted = query.to_lowercase();
     let mut choices: Vec<_> = types
         .under(parent)

@@ -20,11 +20,12 @@ use crate::{
 
 const LONGEST: usize = 64 * 1024;
 
-/// What the model is asked, which it answers with a JSON object.
+/// What the model is asked.
 pub struct Brief {
     pub system: String,
     pub question: String,
-    pub most_tokens: u32,
+    /// None for what the model gives.
+    pub most_tokens: Option<u32>,
     pub within: Duration,
     /// How often it is asked again when it could not answer.
     pub again: u32,
@@ -46,13 +47,35 @@ impl Helper {
         }
     }
 
+    /// What it answers with a JSON object, which the question has to ask for.
     pub async fn answer<T: DeserializeOwned>(&self, brief: &Brief) -> Result<T, Failure> {
+        let (http, model) = self.model().await?;
+        answer(&http, &model, brief).await
+    }
+
+    pub async fn text(&self, brief: &Brief) -> Result<String, Failure> {
+        let (http, model) = self.model().await?;
+        ask(&http, &model, brief, |text| Some(text.trim().to_owned())).await
+    }
+
+    async fn model(&self) -> Result<(reqwest::Client, TextModel), Failure> {
         let writers = store::load_writers(&self.db, &self.keys)
             .await
             .map_err(Failure::Setup)?;
         let model = self.here.reach(&writers.model).await?;
-        answer(&writers.http, &model, brief).await
+        Ok((writers.http, model))
     }
+}
+
+/// `text` when it is not longer than `most`, or else its start with `end` after
+/// it, cut between words when there is a place for it near.
+pub fn cut_at_word(text: &str, most: usize, end: &str) -> String {
+    let Some((most, _)) = text.char_indices().nth(most) else {
+        return text.to_owned();
+    };
+    let start = &text[..most];
+    let word = start.rfind(' ').filter(|at| at * 10 > most * 6);
+    format!("{}{end}", start[..word.unwrap_or(most)].trim())
 }
 
 pub async fn answer<T: DeserializeOwned>(
@@ -60,12 +83,28 @@ pub async fn answer<T: DeserializeOwned>(
     model: &TextModel,
     brief: &Brief,
 ) -> Result<T, Failure> {
+    ask(http, model, brief, |text| {
+        let object = text.get(text.find('{')?..=text.rfind('}')?)?;
+        serde_json::from_str(object).ok()
+    })
+    .await
+}
+
+async fn ask<T>(
+    http: &reqwest::Client,
+    model: &TextModel,
+    brief: &Brief,
+    understand: impl Fn(&str) -> Option<T>,
+) -> Result<T, Failure> {
     let mut left = brief.again;
     loop {
         // A model that has to be read from the disk takes longer to begin.
         let within = brief.within * if model.slow_to_start { 4 } else { 1 };
         let failure = match tokio::time::timeout(within, read(http, model, brief)).await {
-            Ok(Ok(answer)) => return Ok(answer),
+            Ok(Ok(text)) => match understand(&text) {
+                Some(answer) => return Ok(answer),
+                None => Failure::Other(anyhow::anyhow!("the answer is not what was asked for")),
+            },
             Ok(Err(failure)) => failure,
             Err(_) => Failure::Silent,
         };
@@ -76,15 +115,11 @@ pub async fn answer<T: DeserializeOwned>(
     }
 }
 
-async fn read<T: DeserializeOwned>(
-    http: &reqwest::Client,
-    model: &TextModel,
-    brief: &Brief,
-) -> Result<T, Failure> {
+async fn read(http: &reqwest::Client, model: &TextModel, brief: &Brief) -> Result<String, Failure> {
     let request = Request {
         system: brief.system.clone(),
         prompt: brief.question.clone(),
-        max_tokens: Some(brief.most_tokens),
+        max_tokens: brief.most_tokens,
         ..Request::default()
     };
     let mut events = pin!(anlg_llm_client::ask(http, &model.model, request));
@@ -100,10 +135,5 @@ async fn read<T: DeserializeOwned>(
     if text.trim().is_empty() {
         return Err(Error::Empty.into());
     }
-    let object = text
-        .find('{')
-        .zip(text.rfind('}'))
-        .and_then(|(from, to)| text.get(from..=to))
-        .and_then(|object| serde_json::from_str(object).ok());
-    object.ok_or_else(|| Failure::Other(anyhow::anyhow!("the answer is not what was asked for")))
+    Ok(text)
 }

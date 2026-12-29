@@ -15,6 +15,7 @@ use anlg_transcript::{
 use serde_json::Value;
 
 use super::setting;
+use crate::i18n::language;
 
 const HIDE_HESITATIONS: &str = "transcript_hide_fillers";
 
@@ -94,6 +95,38 @@ pub async fn load_transcript(
             .chain(rendered.plain)
             .collect(),
     })
+}
+
+/// The notes with a transcript changed since `since` where the person said who
+/// speaks, and nobody is left without a name.
+pub async fn just_named(db: &Db, since: &str) -> anyhow::Result<Vec<String>> {
+    let notes: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT sessions.id, sessions.metadata_json
+         FROM transcripts JOIN sessions ON sessions.id = transcripts.session_id
+         WHERE transcripts.deleted_at IS NULL AND sessions.deleted_at IS NULL
+           AND transcripts.updated_at >= ?
+           AND transcripts.speaker_hints_json LIKE '%user_speaker_assignment%'",
+    )
+    .bind(since)
+    .fetch_all(db.pool())
+    .await?;
+    let mut named = Vec::new();
+    for (note, metadata) in notes {
+        let rows = anlg_db_app::list_session_transcripts(db.pool(), &note).await?;
+        let mut owner = rows.iter().map(|row| row.owner_user_id.as_str());
+        let owner = owner.find(|id| !id.trim().is_empty());
+        let rendered = render(db, &note, &metadata, &rows, language()).await?;
+        let has_name = |segment: &RenderedTranscriptSegment| {
+            let guess = segment.provisional_speaker.as_ref();
+            segment.key.speaker_human_id.is_some()
+                || segment.key.channel == ChannelProfile::DirectMic
+                    && guess.is_some_and(|it| owner.is_some() && it.human_id.as_deref() == owner)
+        };
+        if !rendered.segments.is_empty() && rendered.segments.iter().all(has_name) {
+            named.push(note);
+        }
+    }
+    Ok(named)
 }
 
 /// The transcripts of a note put together.

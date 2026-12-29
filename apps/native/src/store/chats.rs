@@ -179,6 +179,25 @@ pub async fn name_chat(db: &Db, chat: &str, from: &str, title: &str) -> anyhow::
     Ok(())
 }
 
+pub async fn delete_chat(db: &Db, chat: &str) -> anyhow::Result<()> {
+    let now = now();
+    let mut write = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    for change in [
+        "UPDATE chat_groups SET deleted_at = ?1, updated_at = ?1
+         WHERE id = ?2 AND deleted_at IS NULL",
+        "UPDATE chat_messages SET deleted_at = ?1, updated_at = ?1
+         WHERE chat_group_id = ?2 AND deleted_at IS NULL",
+    ] {
+        sqlx::query(change)
+            .bind(&now)
+            .bind(chat)
+            .execute(&mut *write)
+            .await?;
+    }
+    write.commit().await?;
+    Ok(())
+}
+
 pub async fn archive_chat(db: &Db, chat: &str, archived: bool) -> anyhow::Result<()> {
     let now = now();
     sqlx::query(

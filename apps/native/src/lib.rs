@@ -1,6 +1,7 @@
 pub mod annotate;
 pub mod assistant;
 pub mod audio;
+pub mod automations;
 pub mod capture;
 pub mod dictation;
 pub mod editor;

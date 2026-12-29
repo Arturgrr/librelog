@@ -31,6 +31,7 @@ use anyhow::Context as _;
 use chrono::{DateTime, Local};
 use serde_json::{Value, json};
 
+use super::workflows::workflow_template;
 use super::{
     EMPTY_NOTE, is_under,
     pictures::{Picture, pictures_in, pictures_in_text},
@@ -783,10 +784,13 @@ impl Place {
         let template = match &wanted.template {
             Some(template) => template.clone(),
             None if !memo.template.is_empty() => memo.template.clone(),
-            None => match folder_template(db, note).await? {
-                Some(template) => template,
-                None => settings.text("selected_template_id"),
-            },
+            None => {
+                let mut found = workflow_template(db, settings, note).await?;
+                if found.is_none() {
+                    found = folder_template(db, note).await?;
+                }
+                found.unwrap_or_else(|| settings.text("selected_template_id"))
+            }
         };
         let main = (brief || wanted.after_meeting.is_some())
             .then(|| main_summary(&there, title, &template))

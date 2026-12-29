@@ -1,3 +1,4 @@
+mod automations;
 mod captures;
 mod chat;
 mod dictations;
@@ -90,6 +91,7 @@ pub(super) fn open(
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
         assistant::install(keys.clone(), cx).unwrap();
+        crate::automations::install(cx);
         meaning::testing::put_model(store.profile());
         meaning::install(meaning::testing::engine("", ""), cx);
         providers::install(Arc::new(providers::testing::FakeVault::default()), cx);

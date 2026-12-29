@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use super::{
+    automations::{AutomationsView, AutomationsViewEvent},
     captures::CapturesView,
     chat::{ChatEvent, ChatView, Looking, Mode, undo_edit},
     contacts::{ContactsEvent, ContactsView},
@@ -29,6 +30,7 @@ use super::{
 use crate::{
     annotate::{self, Annotated, act_name, annotate},
     assistant::{Around, assistant},
+    automations::{AutomationsEvent, automations},
     capture::{self, CaptureNews, captures},
     dictation::{Dictated, dictation},
     i18n::{fill, tr},
@@ -88,18 +90,20 @@ enum Screen {
     Captures,
     Folder(String),
     Contacts,
+    Automations,
     Templates,
     Trash,
     Settings,
 }
 
 /// The screens that the app can open at, by the name that is kept.
-const OPENING: [(&str, Screen); 6] = [
+const OPENING: [(&str, Screen); 7] = [
     ("tasks", Screen::Tasks),
     ("notes", Screen::Notes),
     ("dictations", Screen::Dictations),
     ("contacts", Screen::Contacts),
     ("templates", Screen::Templates),
+    ("automations", Screen::Automations),
     ("trash", Screen::Trash),
 ];
 
@@ -133,6 +137,7 @@ pub struct Shell {
     captures: Entity<CapturesView>,
     contacts: Entity<ContactsView>,
     templates: Entity<TemplatesView>,
+    automations: Entity<AutomationsView>,
     settings: Entity<SettingsView>,
     chat: Entity<ChatView>,
     folder: Option<(Entity<FolderPage>, Subscription)>,
@@ -169,6 +174,7 @@ impl Shell {
             cx.new(|cx| CapturesView::new(library.clone(), overlays.clone(), window, cx));
         let contacts = cx.new(|cx| ContactsView::new(library.clone(), overlays.clone(), cx));
         let templates = cx.new(|cx| TemplatesView::new(library.clone(), overlays.clone(), cx));
+        let automated = cx.new(|cx| AutomationsView::new(library.clone(), overlays.clone(), cx));
         let settings = cx.new(|cx| SettingsView::new(overlays.clone(), cx));
         let shell = cx.weak_entity();
         let looking = move |cx: &App| {
@@ -218,6 +224,16 @@ impl Shell {
                 this.open_note(id.clone(), false, window, cx);
             }),
             cx.subscribe_in(&chat, window, Self::follow_chat),
+            cx.subscribe_in(&automated, window, |this, _, event, window, cx| {
+                let AutomationsViewEvent::OpenNote { note, ms } = event;
+                this.open_moment(note.clone(), *ms, window, cx);
+            }),
+            cx.subscribe(&automations(cx), |this, _, event, cx| {
+                this.overlays.update(cx, |overlays, cx| match event {
+                    AutomationsEvent::Said(text) => overlays.say(text.clone(), None, cx),
+                    AutomationsEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
+                });
+            }),
             cx.subscribe(&settings, |this, _, event, cx| {
                 let SettingsEvent::OpenTemplates = event;
                 this.show(Screen::Templates, cx);
@@ -321,14 +337,17 @@ impl Shell {
                 let template = this
                     .templates
                     .update(cx, |templates, cx| templates.save(cx));
+                let automation = this
+                    .automations
+                    .update(cx, |automations, cx| automations.save(cx));
                 this.settings
                     .update(cx, |settings, cx| settings.store_fields(cx));
                 let preferences = preferences(cx).update(cx, |it, cx| it.stored(cx));
                 async move {
                     preferences.await;
                     futures::future::join_all(writes).await;
-                    futures::future::join_all(context.into_iter().chain(contact).chain(template))
-                        .await;
+                    let pages = context.into_iter().chain(contact).chain(template);
+                    futures::future::join_all(pages.chain(automation)).await;
                 }
             }),
         ];
@@ -339,6 +358,10 @@ impl Shell {
         });
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let screen = first_screen(cx);
+        if screen == Screen::Automations {
+            chat.update(cx, |chat, cx| chat.dock(true, cx));
+        }
         Self {
             library,
             overlays,
@@ -349,10 +372,11 @@ impl Shell {
             captures: screenshots,
             contacts,
             templates,
+            automations: automated,
             settings,
             chat,
             folder: None,
-            screen: first_screen(cx),
+            screen,
             recent: Vec::new(),
             note: None,
             note_events: None,
@@ -477,13 +501,7 @@ impl Shell {
     ) {
         match event {
             ChatEvent::OpenNote { note, ms } => {
-                if !matches!(self.screen, Screen::Notes | Screen::Folder(_)) {
-                    self.show(Screen::Notes, cx);
-                }
-                self.open_note(note.clone(), false, window, cx);
-                if let (Some(ms), Some(note)) = (*ms, &self.note) {
-                    note.update(cx, |note, cx| note.show_moment(ms, cx));
-                }
+                self.open_moment(note.clone(), *ms, window, cx);
             }
             ChatEvent::OpenAiSettings => self.open_settings(Place::page(Page::Intelligence), cx),
             ChatEvent::Settle { call, agreed } => {
@@ -507,6 +525,22 @@ impl Shell {
                 }
                 cx.notify();
             }
+        }
+    }
+
+    fn open_moment(
+        &mut self,
+        note: String,
+        ms: Option<i64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(self.screen, Screen::Notes | Screen::Folder(_)) {
+            self.show(Screen::Notes, cx);
+        }
+        self.open_note(note, false, window, cx);
+        if let (Some(ms), Some(note)) = (ms, &self.note) {
+            note.update(cx, |note, cx| note.show_moment(ms, cx));
         }
     }
 
@@ -635,6 +669,9 @@ impl Shell {
             Screen::Templates => self
                 .templates
                 .update(cx, |templates, cx| templates.save(cx)),
+            Screen::Automations => self
+                .automations
+                .update(cx, |automations, cx| automations.save(cx)),
             _ => None,
         };
         if let Some(save) = save {
@@ -647,6 +684,8 @@ impl Shell {
             self.settings.update(cx, SettingsView::leave);
         }
         self.reading = false;
+        let docked = screen == Screen::Automations;
+        self.chat.update(cx, |chat, cx| chat.dock(docked, cx));
         self.screen = screen;
         self.remember_screen(cx);
         cx.notify();
@@ -943,6 +982,9 @@ impl Shell {
                     "FileTextIcon",
                     |shell, _, cx| shell.show(Screen::Templates, cx),
                 ),
+                offer(tr("Automations"), none(), "ZapIcon", |shell, _, cx| {
+                    shell.show(Screen::Automations, cx);
+                }),
                 offer(tr("Trash"), none(), "TrashIcon", |shell, _, cx| {
                     shell.show(Screen::Trash, cx);
                 }),
@@ -1288,6 +1330,17 @@ impl Shell {
                         None,
                         window,
                         cx.listener(|this, _, _, cx| this.show(Screen::Templates, cx)),
+                    ))
+                    .child(nav_row(
+                        row(
+                            "nav-automations",
+                            tr("Automations"),
+                            "ZapIcon",
+                            self.screen == Screen::Automations,
+                        ),
+                        None,
+                        window,
+                        cx.listener(|this, _, _, cx| this.show(Screen::Automations, cx)),
                     )),
             )
             .child(nav_row(
@@ -1451,6 +1504,7 @@ impl Render for Shell {
             (Screen::Captures, _) => self.captures.clone().into_any_element(),
             (Screen::Contacts, _) => self.contacts.clone().into_any_element(),
             (Screen::Templates, _) => self.templates.clone().into_any_element(),
+            (Screen::Automations, _) => self.automations.clone().into_any_element(),
             (Screen::Settings, _) => self.settings.clone().into_any_element(),
             (Screen::Folder(path), _) if !self.reading => {
                 self.folder_page(&path, window, cx).into_any_element()
@@ -1506,7 +1560,8 @@ impl Render for Shell {
                     .when(
                         !matches!(
                             self.screen,
-                            Screen::Captures
+                            Screen::Automations
+                                | Screen::Captures
                                 | Screen::Contacts
                                 | Screen::Dictations
                                 | Screen::Templates

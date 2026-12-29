@@ -1,3 +1,4 @@
+mod automations;
 mod calendar;
 pub mod capture_editor;
 mod capture_page;

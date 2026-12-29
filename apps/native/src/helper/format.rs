@@ -39,7 +39,7 @@ pub async fn infer(helper: &Helper, examples: Vec<String>) -> Result<Option<Stri
     let brief = Brief {
         system: SYSTEM.into(),
         question: json!({ "examples": examples }).to_string(),
-        most_tokens: 1_000,
+        most_tokens: Some(1_000),
         within: Duration::from_secs(45),
         again: 2,
     };

@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Div, Entity, SharedString, Subscription, Task, Window, canvas, div,
-    prelude::*, px,
+    AnyElement, App, Context, Div, Entity, SharedString, Stateful, Subscription, Task, Window,
+    canvas, div, prelude::*, px,
 };
 use serde_json::Value;
 
@@ -27,6 +27,7 @@ use crate::{
     },
     views::{
         menu::MenuItem,
+        overlays::{Anchor, Overlays},
         picker::{Choice, Mark, Picker},
     },
 };
@@ -37,6 +38,7 @@ const CONTROL: f32 = 192.;
 const PAUSE: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// Stores what was typed, or says why it can't be.
+type Pick = Rc<dyn Fn(&str, &mut App)>;
 type Save = Rc<dyn Fn(&str, &mut App) -> Result<(), SharedString>>;
 
 pub fn set(key: &'static str, value: impl Into<Value>, cx: &mut App) {
@@ -392,40 +394,19 @@ impl Form<'_, '_> {
         let id = id.into();
         let anchor = self.view.anchors.entry(id.clone()).or_default().clone();
         let overlays = self.view.overlays.clone();
-        let (value, pick) = (value.to_owned(), Rc::new(pick));
-        let name = SharedString::from(format!("select-{id}"));
-        select_button(name, label.clone(), shown, false, self.window)
-            .child(anchor.track())
-            .on_click(move |_, window, cx| {
-                let (options, value, pick) = (options.clone(), value.clone(), pick.clone());
-                let at = anchor.below();
-                let label = label.clone();
-                overlays.update(cx, |overlays, cx| {
-                    if options.len() <= SHORT_LIST {
-                        let items = options
-                            .into_iter()
-                            .map(|(option, name)| {
-                                let pick = pick.clone();
-                                let is_chosen = option == value;
-                                MenuItem::choice(name, is_chosen, move |_, cx| pick(&option, cx))
-                            })
-                            .collect();
-                        overlays.open_menu(items, at, window, cx);
-                        return;
-                    }
-                    let picker = cx.new(|cx| {
-                        Picker::new(
-                            label,
-                            tr("No results found."),
-                            move |query, _| matching(&options, &value, query),
-                            move |key, _, cx| pick(key, cx),
-                            cx,
-                        )
-                    });
-                    overlays.open_at(at, picker, window, cx);
-                });
-            })
-            .into_any_element()
+        let pick = Rc::new(pick);
+        select(
+            id,
+            label,
+            shown,
+            value,
+            options,
+            pick,
+            &anchor,
+            &overlays,
+            self.window,
+        )
+        .into_any_element()
     }
 
     /// A row that chooses one of a few texts for `key`.
@@ -836,6 +817,54 @@ fn cut(text: &str, longest: usize) -> &str {
     text.char_indices()
         .nth(longest)
         .map_or(text, |(end, _)| &text[..end])
+}
+
+/// A closed list: a menu when it is short, and one with a search otherwise.
+#[allow(clippy::too_many_arguments)]
+pub fn select(
+    id: SharedString,
+    label: SharedString,
+    shown: SharedString,
+    value: &str,
+    options: Vec<(String, SharedString)>,
+    pick: Pick,
+    anchor: &Anchor,
+    overlays: &Entity<Overlays>,
+    window: &Window,
+) -> Stateful<Div> {
+    let (value, anchor, overlays) = (value.to_owned(), anchor.clone(), overlays.clone());
+    let name = SharedString::from(format!("select-{id}"));
+    select_button(name, label.clone(), shown, false, window)
+        .child(anchor.track())
+        .on_click(move |_, window, cx| {
+            let (options, value, pick) = (options.clone(), value.clone(), pick.clone());
+            let at = anchor.below();
+            let label = label.clone();
+            overlays.update(cx, |overlays, cx| {
+                if options.len() <= SHORT_LIST {
+                    let items = options
+                        .into_iter()
+                        .map(|(option, name)| {
+                            let pick = pick.clone();
+                            let is_chosen = option == value;
+                            MenuItem::choice(name, is_chosen, move |_, cx| pick(&option, cx))
+                        })
+                        .collect();
+                    overlays.open_menu(items, at, window, cx);
+                    return;
+                }
+                let picker = cx.new(|cx| {
+                    Picker::new(
+                        label,
+                        tr("No results found."),
+                        move |query, _| matching(&options, &value, query),
+                        move |key, _, cx| pick(key, cx),
+                        cx,
+                    )
+                });
+                overlays.open_at(at, picker, window, cx);
+            });
+        })
 }
 
 fn matching(options: &[(String, SharedString)], value: &str, query: &str) -> Vec<Choice> {
