@@ -201,43 +201,53 @@ function signedAsset(assets, matches, description) {
 // deb installs look up linux-x86_64-rpm or -deb first, fall back to
 // linux-x86_64 and so learn that a version is out, but the app sends them to
 // the release page instead of installing (plugins/updater2).
-export function updaterManifest({
-  version,
-  notes,
-  pubDate,
-  repository,
-  tag,
-  assets,
-}) {
-  const entry = ({ name, signature }) => ({
+export function updaterManifest(release) {
+  const mac = feedEntry(
+    release,
+    (name) => name.endsWith("_aarch64.app.tar.gz"),
+    "aarch64 updater archive",
+  );
+  const appImage = feedEntry(
+    release,
+    (name) => name.endsWith("_amd64.AppImage"),
+    "x86_64 AppImage",
+  );
+  return feed(release, {
+    "darwin-aarch64": mac,
+    "darwin-aarch64-app": mac,
+    "linux-x86_64": appImage,
+    "linux-x86_64-appimage": appImage,
+  });
+}
+
+// latest-native.json, the feed of the native app's preview, whose packages
+// scripts/native-bundles.sh names.
+export function nativeUpdaterManifest(release) {
+  const prefix = `librelog-native-preview-${release.version}`;
+  return feed(release, {
+    "darwin-aarch64": feedEntry(
+      release,
+      (name) => name === `${prefix}-macos-aarch64.app.tar.gz`,
+      "preview's macOS archive",
+    ),
+    "linux-x86_64": feedEntry(
+      release,
+      (name) => name === `${prefix}-linux-x86_64.AppImage`,
+      "preview's AppImage",
+    ),
+  });
+}
+
+function feedEntry({ repository, tag, assets }, matches, description) {
+  const { name, signature } = signedAsset(assets, matches, description);
+  return {
     signature,
     url: `https://github.com/${repository}/releases/download/${tag}/${encodeURIComponent(name)}`,
-  });
-  const mac = entry(
-    signedAsset(
-      assets,
-      (name) => name.endsWith("_aarch64.app.tar.gz"),
-      "aarch64 updater archive",
-    ),
-  );
-  const appImage = entry(
-    signedAsset(
-      assets,
-      (name) => name.endsWith("_amd64.AppImage"),
-      "x86_64 AppImage",
-    ),
-  );
-  return {
-    version,
-    notes,
-    pub_date: pubDate,
-    platforms: {
-      "darwin-aarch64": mac,
-      "darwin-aarch64-app": mac,
-      "linux-x86_64": appImage,
-      "linux-x86_64-appimage": appImage,
-    },
   };
+}
+
+function feed({ version, notes, pubDate }, platforms) {
+  return { version, notes, pub_date: pubDate, platforms };
 }
 
 function minisignLines(base64, kind) {
@@ -349,7 +359,8 @@ function main([command, ...args]) {
       );
       return;
     }
-    case "updater-manifest": {
+    case "updater-manifest":
+    case "native-updater-manifest": {
       const [version, directory] = args;
       const assets = readdirSync(directory).map((name) => ({
         name,
@@ -357,7 +368,11 @@ function main([command, ...args]) {
           ? readFileSync(join(directory, name), "utf8")
           : undefined,
       }));
-      const manifest = updaterManifest({
+      const build =
+        command === "updater-manifest"
+          ? updaterManifest
+          : nativeUpdaterManifest;
+      const manifest = build({
         version,
         notes: `See https://github.com/${env.GITHUB_REPOSITORY}/releases/tag/${TAG_PREFIX}${version}`,
         pubDate: new Date().toISOString(),
@@ -386,7 +401,7 @@ function main([command, ...args]) {
     }
     default:
       throw new Error(
-        "Usage: release.mjs version | notes <version> | updater-manifest <version> <dir> | linux-package-version <version> | verify-updater-signature <file> <sig> <tauri.conf.json>",
+        "Usage: release.mjs version | notes <version> | updater-manifest <version> <dir> | native-updater-manifest <version> <dir> | linux-package-version <version> | verify-updater-signature <file> <sig> <tauri.conf.json>",
       );
   }
 }

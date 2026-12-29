@@ -9,6 +9,10 @@ on:
         description: "Version in apps/desktop/package.json, for example 0.1.0-beta.1"
         required: true
         type: string
+      native_preview:
+        description: "Also build the preview of the native app"
+        default: false
+        type: boolean
   push:
     branches:
       - main
@@ -357,6 +361,147 @@ jobs:
           gh api -X PATCH "$release" -f tag_name="desktop_v$VERSION" \
             -f target_commitish="$GITHUB_SHA" -F draft=false -F prerelease=false \
             -f make_latest=true > /dev/null
+
+  # The preview of the native app (apps/native), as extra files of the release,
+  # with a feed of its own. Off unless the repository variable NATIVE_PREVIEW is
+  # "true" or a manual run asks for it. It starts when the release is out, so
+  # nothing here delays or changes the current app.
+  native-linux:
+    name: Build the native preview (Linux)
+    needs: [draft, publish]
+    if: vars.NATIVE_PREVIEW == 'true' || inputs.native_preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    environment: release
+    permissions:
+      contents: write # upload release assets
+    env:
+      # Cargo's own git client takes 20 minutes to fetch GPUI's repository.
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/install_desktop_deps
+        with:
+          target: linux
+      - run: |
+          sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+            dbus-daemon desktop-file-utils libfontconfig-dev libfreetype-dev libwayland-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers rpm squashfs-tools xvfb
+      - uses: $/.github/actions/llama_server_cache
+      - uses: $/.github/actions/pnpm_install
+      - run: cargo xtask prepare-llama-server
+      - run: scripts/native-bundles.sh build
+      # The AppImage starts with the runtime of the current app's.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+        run: |
+          [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]] || { echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set"; exit 1; }
+          current="Librelog_${VERSION}_amd64.AppImage"
+          gh release download "desktop_v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$current" --pattern "$current.sig" --dir "$RUNNER_TEMP"
+          node scripts/release.mjs verify-updater-signature "$RUNNER_TEMP/$current" \
+            "$RUNNER_TEMP/$current.sig" apps/desktop/src-tauri/tauri.conf.json
+          scripts/native-bundles.sh linux
+          scripts/native-bundles.sh appimage "$RUNNER_TEMP/$current"
+      - env:
+          REQUIRE_SIGNATURE: "1"
+        run: scripts/native-bundles.sh verify
+      - run: scripts/native-bundles.sh smoke
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          files="$(scripts/native-bundles.sh assets)"
+          mapfile -t files <<<"$files"
+          gh release upload "desktop_v$VERSION" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+
+  native-macos:
+    name: Build the native preview (macOS)
+    needs: [draft, publish]
+    if: vars.NATIVE_PREVIEW == 'true' || inputs.native_preview
+    runs-on: ${{ fromJSON(vars.MACOS_RUNS_ON || '"macos-26"') }}
+    timeout-minutes: 180
+    environment: release
+    permissions:
+      contents: write # upload release assets
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/install_desktop_deps
+      - uses: $/.github/actions/llama_server_cache
+      - run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      - uses: $/.github/actions/pnpm_install
+      - run: cargo xtask prepare-llama-server
+      - run: scripts/native-bundles.sh build
+      - env:
+          MACOS_SIGNING_CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+          MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: scripts/macos-signing-keychain.sh import
+      # CFBundleVersion must be numeric, so it takes the run number.
+      - env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]] || { echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set"; exit 1; }
+          BUNDLE_VERSION="$GITHUB_RUN_NUMBER" scripts/native-bundles.sh macos
+      - env:
+          REQUIRE_SIGNATURE: "1"
+        run: scripts/native-bundles.sh verify
+      - if: always()
+        run: scripts/macos-signing-keychain.sh cleanup
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          files=()
+          while read -r file; do files+=("$file"); done <<<"$(scripts/native-bundles.sh assets)"
+          gh release upload "desktop_v$VERSION" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+
+  # Only when both systems built does a preview that is installed learn of it.
+  native-publish:
+    name: Publish the native preview's feed
+    needs: [draft, native-linux, native-macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # upload release assets
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          assets="$RUNNER_TEMP/assets"
+          mkdir -p "$assets"
+          gh release download "desktop_v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern "librelog-native-preview-*" --dir "$assets"
+          sums=librelog-native-preview-SHA256SUMS.txt
+          rm -f "$assets/$sums"
+          node scripts/release.mjs native-updater-manifest "$VERSION" "$assets" \
+            > "$RUNNER_TEMP/latest-native.json"
+          (cd "$assets" && sha256sum -- * > "$RUNNER_TEMP/$sums")
+          gh release upload "desktop_v$VERSION" "$RUNNER_TEMP/latest-native.json" \
+            "$RUNNER_TEMP/$sums" --clobber --repo "$GITHUB_REPOSITORY"
 
   prune-caches:
     name: Delete replaced caches

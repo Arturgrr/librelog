@@ -135,8 +135,9 @@ objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder",
 [features]
 default = ["gguf"]
 # transcribe.cpp, for the speech models that are files, on the CPU and on macOS
-# on the GPU too. A release for Linux or Windows adds
-# `anlg-local-stt-engine/gguf-vulkan`, which building takes the Vulkan SDK.
+# on the GPU too. A release for Linux adds
+# `anlg-local-stt-engine/gguf-vulkan` (scripts/native-bundles.sh), and building
+# that takes the Vulkan SDK.
 gguf = ["anlg-local-stt-engine/gguf"]
 # What the picture and flow tests need from the crate.
 test-support = ["dep:tungstenite"]
@@ -155,3 +156,56 @@ tungstenite = { version = "0.29", default-features = false, features = ["handsha
 [profile.dev.package."*"]
 opt-level = 1
 debug = false
+
+# As in the workspace of the current app.
+[profile.release]
+lto = "off"
+strip = "symbols"
+
+[profile.release.package.aec]
+codegen-units = 1
+
+[profile.release.package.audio-norm]
+codegen-units = 1
+
+[profile.release.package.audio-sync]
+codegen-units = 1
+
+[profile.release.package.audio-utils]
+codegen-units = 1
+
+[profile.release.package.embedding]
+codegen-units = 1
+
+[profile.release.package.pyannote-local]
+codegen-units = 1
+
+[profile.release.package.realfft]
+codegen-units = 1
+
+[profile.release.package.resampler]
+codegen-units = 1
+
+[profile.release.package.rubato]
+codegen-units = 1
+
+[profile.release.package.rustfft]
+codegen-units = 1
+
+[profile.release.package.symphonia-bundle-mp3]
+codegen-units = 1
+
+[profile.release.package.symphonia-codec-aac]
+codegen-units = 1
+
+[profile.release.package.symphonia-core]
+codegen-units = 1
+
+[profile.release.package.vad]
+codegen-units = 1
+
+[profile.release.package.vad-masking]
+codegen-units = 1
+
+[profile.release.package.voiceprint]
+codegen-units = 1

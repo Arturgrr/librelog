@@ -3,13 +3,15 @@ title: "Design: upgrading to a native app"
 description: "How the Tauri app could hand over to a native one as an ordinary update, with nothing lost and a way back, and the first piece of it: view state kept outside the webview."
 ---
 
-Status: **the native app has started and no release ships it.** `apps/native` has its first four stages and [most of the fifth](#the-native-app). Of the switch itself, one piece is built, [the view state outside the webview](#view-state-outside-the-webview). Everything under [The bridge](#the-bridge) is a plan, and it waits for a native app that does what this one does.
+Status: **the native app can be packed as a preview, and no release ships it yet.** `apps/native` has its first four stages and [most of the rest](#the-native-app). [The preview](#the-preview) installs beside the current app and its release jobs are off. Of the switch itself, [the view state outside the webview](#view-state-outside-the-webview) and [the check of the profile](#checking-the-profile) are built, and it waits for a native app that does what this one does.
 
 ## The native app
 
 `apps/native` is a GPUI app with a Cargo workspace of its own. It uses `crates/db-app`, `crates/db-core`, `crates/tiptap`, `crates/template-app` and `crates/note-library`, the folder, trash and contact rules it shares with the current app, takes its colors from `packages/design-system/src/tokens.css` and its text from the current app's translations, so a change there reaches both. The editor comes from Anarlog 2.0 (MIT).
 
-Until it can replace the current app it keeps its own id and data folder, `com.arturgrr.librelog.native`. `--profile <folder>` opens a copy of another profile, and refuses the folders the current app uses.
+Until it can replace the current app it is [a preview](#the-preview) with an id and a data folder of its own, `com.arturgrr.librelog.native`. `--profile <folder>` opens a copy of another profile, and refuses the folders the current app uses.
+
+Only one copy of it opens a folder. Opening it again brings the window of the one that runs, with the links it was opened with (`librelog-native://`). Its version is the one of `apps/desktop/package.json`, read when it is built.
 
 ### Stages
 
@@ -19,13 +21,13 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 4. **Dictation, Mostrar and captures.** Done: dictation with its history and the indicator on the screen; Mostrar, with the ink, the capsule and the clicks; screenshots and recordings with their cards, the area selector, the image editor, the list of captures and the ones attached to a meeting.
 5. **Settings.** The screen is there, with its search, the shortcuts, the providers and models of transcription and intelligence, their keys, the models that run on the computer, and the pages of General, Appearance, AI notes, Dictation, Captures, Mostrar, Notifications, Dictionary and Privacy. The first setup, the insights and the palette of commands are there too.
 6. **AI.** The chat is there, over the note or beside it, with its tools, the ones of the person's MCP servers, saved prompts and skills, and its page in the settings. The search and the chat find notes by what is in them and by meaning. Automations run and are edited, with the digests, the profile for AI agents and the knowledge base.
-7. **Packaging and [the bridge](#the-bridge).**
+7. **Packaging and [the bridge](#the-bridge).** The [preview's packages](#the-preview), its updates, the check of the profile and bringing a copy of the current app's library are done. The switch isn't.
 
 ### What is left out so far
 
 - The first setup is there, with a still picture behind it instead of the video. It doesn't say how to sign in with a subscription, nor takes the screenshot shortcuts of macOS over.
 - Meetings start and end by themselves as in the current app, and what it tells about shows in the app's own cards on every system. The floating bar of a meeting, the browser extension of Google Meet, and throwing away recordings that started by themselves and have nothing in them are not there yet.
-- The app keeps running in the menu bar or the tray after its window is closed, as the settings say. Its menu has no dictation presets, wake word, paste last dictation, screen memory nor updates, and adding to the Dictionary doesn't take the selected text. Opening the app again while it runs without a window starts a second one: it isn't yet limited to one copy. On Linux the title of what records is in the tooltip, not beside the icon.
+- The app keeps running in the menu bar or the tray after its window is closed, as the settings say. Its menu has no dictation presets, wake word, paste last dictation nor screen memory, and adding to the Dictionary doesn't take the selected text. On Linux the title of what records is in the tooltip, not beside the icon.
 - A search in a note doesn't find what is inside a closed toggle, and a note dragged from the list doesn't become a mention of it. Mentions show no icon or picture, and are found by title or name.
 - An audio or video file dropped where a note already has a recording becomes a new note, instead of taking the place of the recording. A picture that is only a link on the web shows as a card.
 - On Linux, where the current app can't ask for the password either, locked notes are listed and can't be opened, and the app can't be locked. Locking hides the main window; the editor of a picture that is open in a window of its own stays.
@@ -39,20 +41,52 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 - Closing the window while recording finishes the file first. A recording that a crash cut keeps what was written, and is listed on the next start.
 - An automation can't be tried before it is turned on. Webhooks and scripts are not told what happens to a note.
 - A folder's page has its notes, tasks and context, and not its materials, captures or dictations. Folder icons don't show.
-- Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and Apple Intelligence can't write summaries yet. The built-in models need `llama-server`, which is not packed with the app yet.
+- Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and Apple Intelligence can't write summaries yet.
 - The chat has no voice: dictating a question, talking with it and hearing its answers. It takes no files, its answers can't be selected in part, and there is no window of its own for a quick question. A changed summary says so above it, with a way back, and doesn't mark what changed. A change to a note is reviewed in the chat, not in a tab. The width of the panel isn't remembered. It never reads, lists or changes a locked note, open or not.
 - The Mac's own contacts aren't searched. The summary the AI writes of a contact leaves locked notes out.
-- The emojis picked last aren't remembered. A note has its type beside its folders, and not in a panel with its date and who was there.
+- A note has its type beside its folders, and not in a panel with its date and who was there.
 - Coding agents can't read or change the notes through this app, which has no MCP server or local API of its own, and their screen isn't there.
 - The palette of commands has no chat, help, diagnostics, floating bar or live chapters, and its shortcut needs Ctrl or ⌘ while something is being written. The tabs that the current app had pinned aren't opened.
 - The insights use the time zone of the computer.
-- The page of what's new opens by itself after an update only once the packages set the version of the app.
-- The settings only have what the native app does. A page or a row of the current app that is missing is of something that isn't there yet: screen memory and the replay, updates, the time zone, the size of the interface, cleaning up after the migration from the files of older versions, and everything of dictation listed above. The Dictionary has no import or export of files, nor packs, and a dictation can't be tried with a level of the microphone.
+- Opening the app again passes on links and not files, as in the current app. On Wayland the window that comes forward may only ask for attention.
+- The list isn't closed by dragging its edge, and the menus of macOS have no zoom.
+- An update on a Mac needs the app to be in a folder the person can change: it says so instead of asking for an administrator.
+- The settings only have what the native app does. A page or a row of the current app that is missing is of something that isn't there yet: screen memory and the replay, the time zone, the size of the interface, cleaning up after the migration from the files of older versions, and everything of dictation listed above. The Dictionary has no import or export of files, nor packs, and a dictation can't be tried with a level of the microphone.
 - Mostrar doesn't take requests from coding agents. On native Wayland, the ink and the capsule don't show.
 - A captured video opens in the system's player: there is no video editor nor a player inside the app. An animated GIF plays. Taking over the screenshot shortcuts of macOS is not there yet.
 - The model pages can't pull a model for Ollama, test the speed of one, or compare them in a table.
 - While a shortcut is recorded, the left and the right key of a modifier look the same: the side is chosen in the menu of the shortcut. Pressing a modifier twice is only offered on a Mac, from a menu.
 - Outside dialogs, Tab doesn't move between buttons.
+
+## The preview
+
+It is **Librelog Native**, with its own id (`com.arturgrr.librelog.native`), data folder, link scheme, packages and updates, so it installs beside the current app and touches nothing of it. `apps/native/src/identity.rs` has all of that. Building with `LIBRELOG_NATIVE_REPLACES=1` makes the app that takes the place of the current one: with its id, its data folder, its scheme and `latest.json`. It is off everywhere, and `scripts/native-bundles.sh` packs only the preview.
+
+### Bringing the library
+
+The first setup and **Settings → General** offer to bring a copy of the current app's library while there is one on the computer. It reads the database as it is at one moment, open in the current app or not, and adds the notes, their recordings and files, the settings and [how the window was left](#view-state-outside-the-webview) to the preview's folder. What the preview already has stays, and the original is only read. It checks the free space before it starts, shows how far it is, and can be repeated. Notes in the trash stay out, and so do the recordings of dictations and the captures that aren't in a note.
+
+### Packages
+
+`scripts/native-bundles.sh` builds and checks them:
+
+- **deb and RPM**, with the app and `librelog-llama-server` in `/usr/lib/librelog-native`, because the current app's packages own `/usr/bin/librelog-llama-server`.
+- **AppImage**, which starts with the runtime of the current app's AppImage, so nothing new is downloaded to build it. It brings none of the system's libraries: what the app links is on any desktop.
+- **macOS**: the `.app`, a `.dmg`, and the `.app.tar.gz` that updates it, with the usage texts, entitlements and icon of the current app.
+
+On Linux the speech models use the graphics card through Vulkan. There is no package for Windows.
+
+In `release.yaml`, `native-linux`, `native-macos` and `native-publish` add them to a release that is already out, so they can't delay or change the current app. They run only when the repository variable `NATIVE_PREVIEW` is `true` or a manual run asks for them. The files are named `librelog-native-preview-*`, which the current app's manifest doesn't match, and have a list of hashes of their own.
+
+### Updates
+
+The preview reads `latest-native.json`, never `latest.json`, and a release without it is no news. `crates/update-files`, which the updater of the current app uses too, downloads the file, checks it against the same key and puts it in the place of the app. The signature is checked again when it is installed.
+
+- The AppImage and the `.app` update themselves: the next time the app opens, or with **Restart**, or after a countdown when **Restart by itself to update** is on. A recording, a dictation or a summary being written holds the restart back.
+- A deb or an RPM only tells that there is a new version and opens its page.
+- **Diagnostics and recovery** has **Go back to** for the version that was replaced, while its database still opens.
+
+A build for development never looks by itself.
 
 ## View state outside the webview
 
@@ -103,19 +137,22 @@ The native app would arrive as the next version, through the updater people alre
 
 ### Checking the profile
 
-Before it changes anything, the native app reads the profile and starts only when all of it holds:
+Built, in `apps/native/src/bridge/check.rs`, and used only by the build that takes the place of the current app. Before it changes anything, the native app reads the profile and starts only when all of it holds:
 
 1. The database opens, and its compatibility floor is one this build supports. No migration runs before the check ends.
 2. `settings.json` and `store.json` parse, and `webview-state.json` is of a version it knows, or missing.
 3. The keychain gives back an entry the settings say exists.
 4. No recording waits to be recovered and no other copy has the database open.
 
-If something fails, it says what, changes nothing, and offers the way back. It writes a copy of the database and the three files before its first write.
+If something fails, it says what, changes nothing, and offers to try again or to open the page with the other versions. It writes a copy of the database and the three files to `before-native`, inside the data folder, before its first write; the recordings and a copy like that are only looked at the first time. The migrations run first on the copy, so one that fails leaves the profile as it was.
+
+The tests make profiles up in the shapes the current app leaves. Copies of real ones, from each supported version and platform, still have to go through it.
 
 ### The way back
 
 - The last webview version stays on its own release, whose `latest.json` the updater can already be pointed at, as **Go back to** does for some installs.
 - Migrations stay additive while going back is offered: none with `-- breaking`, so the webview version opens the database the native one used.
+- The native app keeps the updater's record of the version it replaced, so **Go back to** brings the webview version.
 - The native app keeps `webview-state.json` up to date. The webview version still has its own localStorage and prefers it, so after going back, the window looks as it did before the upgrade.
 
 ### Order
@@ -123,10 +160,11 @@ If something fails, it says what, changes nothing, and offers the way back. It w
 1. View state outside the webview. Done.
 2. [A Rust core under the React app](/design/gpui-runtime-split), until a native window needs no logic of its own.
 3. [The native app](#the-native-app) as a separate download, with an id and a data folder of its own, until it does what this one does.
-4. The profile check, tested on copies of profiles from each supported version and platform.
+4. The profile check. Built, and still to be tested on copies of real profiles from each supported version and platform.
 5. The switch on Nightly first, then on stable, with the way back tested on every platform before each.
 
 ### Open questions
 
+- The packages of the app that takes the place of the current one: the names and the executable of today's, and what `librelog-cli` and the browser's native host become.
 - Nightly has its own settings folder but shares stable's database, so a native Nightly has to keep to the additive migrations too.
 - Whether macOS keeps the microphone, accessibility and screen recording permissions across the swap, which depends on the signature and has to be tried on real devices.

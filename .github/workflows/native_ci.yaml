@@ -1,7 +1,8 @@
-# The native app (apps/native) is a workspace of its own that no release ships
-# yet. It keeps no cache: a cold build is a few minutes, and what the desktop
-# jobs store already fills most of GitHub's 10 GB. macOS runs on pull requests
-# that change the app itself, not on pushes or for the crates it shares.
+# The native app (apps/native) is a workspace of its own, which release.yaml
+# ships as a preview when asked to. It keeps no cache: a cold build is a few
+# minutes, and what the desktop jobs store already fills most of GitHub's 10 GB.
+# macOS runs on pull requests that change the app itself, not on pushes or for
+# the crates it shares.
 on:
   workflow_dispatch:
   push:
@@ -16,6 +17,7 @@ on:
       - crates/aec/**
       - crates/annotate-*/**
       - crates/audio*/**
+      - crates/backup/**
       - crates/capture-*/**
       - crates/db-app/**
       - crates/db-change/**
@@ -56,6 +58,7 @@ on:
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcri*/**
+      - crates/update-files/**
       - crates/voiceprint/**
       - crates/wayland-input/**
       - crates/whisper-local-model/**
@@ -70,6 +73,7 @@ on:
       - crates/aec/**
       - crates/annotate-*/**
       - crates/audio*/**
+      - crates/backup/**
       - crates/capture-*/**
       - crates/db-app/**
       - crates/db-change/**
@@ -110,6 +114,7 @@ on:
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcri*/**
+      - crates/update-files/**
       - crates/voiceprint/**
       - crates/wayland-input/**
       - crates/whisper-local-model/**
