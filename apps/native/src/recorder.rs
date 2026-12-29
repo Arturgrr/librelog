@@ -405,6 +405,10 @@ pub struct Recorder {
     level: u8,
     paused: bool,
     muted: bool,
+    /// The call app muted it, which it doesn't say here.
+    call_muted: bool,
+    /// How loud it was last, from 0 to 1.
+    loudest: f32,
     /// When it started, in milliseconds since 1970.
     began: u64,
     /// How much of the note's recording was there before, in milliseconds.
@@ -483,6 +487,8 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
         level: 0,
         paused: false,
         muted: false,
+        call_muted: false,
+        loudest: 0.,
         began: 0,
         offset: 0,
         incomplete: false,
@@ -585,6 +591,8 @@ impl Recorder {
         self.level = 0;
         self.paused = false;
         self.muted = false;
+        self.call_muted = false;
+        self.loudest = 0.;
         self.began = chrono::Utc::now().timestamp_millis().max(0) as u64;
         self.incomplete = false;
         self.stop_wanted = false;
@@ -720,6 +728,19 @@ impl Recorder {
         }
     }
 
+    /// The person muted themselves in the app of the call.
+    pub fn mute_with_call(&mut self, muted: bool) {
+        if self.phase == Phase::Recording && self.call_muted != muted {
+            self.call_muted = muted;
+            self.send_mute();
+        }
+    }
+
+    /// How loud the louder side was last, from 0 to 1 over 60 dB.
+    pub fn loudest(&self) -> f32 {
+        self.loudest
+    }
+
     fn send_mute(&self) {
         let source = self
             .note
@@ -727,7 +748,7 @@ impl Recorder {
             .and_then(|note| ractor::registry::where_is(SourceActor::name(note)));
         if let Some(source) = source {
             let source: ActorRef<SourceMsg> = source.into();
-            let _ = source.cast(SourceMsg::SetMicMute(self.muted));
+            let _ = source.cast(SourceMsg::SetMicMute(self.muted || self.call_muted));
         }
     }
 
@@ -765,6 +786,7 @@ impl Recorder {
     fn heard(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Level(level) => {
+                self.loudest = f32::from(level.min(1000)) / 1000.;
                 let level = (level.min(1000) as f32 / 1000. * f32::from(LEVELS)).ceil() as u8;
                 if self.phase == Phase::Recording && !self.paused && level != self.level {
                     self.level = level;
@@ -773,7 +795,7 @@ impl Recorder {
             }
             Event::Paused(paused) => self.set_paused(paused, cx),
             // A source that started again doesn't know of it.
-            Event::Ready if self.muted => self.send_mute(),
+            Event::Ready if self.muted || self.call_muted => self.send_mute(),
             Event::Ready => {}
             Event::Trouble(code) => {
                 self.incomplete |= code.starts_with("audio_storage_");

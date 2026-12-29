@@ -5342,12 +5342,14 @@ dependencies = [
  "local-stt-engine",
  "managed-policy",
  "markup5ever_rcdom",
+ "meeting-detect",
  "meeting-runtime",
  "meeting-transcripts",
  "mime_guess",
  "model-downloader",
  "note-library",
  "note-summaries",
+ "notification-interface",
  "owhisper-interface",
  "permissions",
  "pii",
@@ -5885,6 +5887,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "meeting-detect"
+version = "0.1.0"
+dependencies = [
+ "detect",
+ "notification-interface",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "meeting-runtime"
 version = "0.1.0"
 dependencies = [
@@ -6277,6 +6291,14 @@ dependencies = [
  "summary",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "notification-interface"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "specta",
 ]
 
 [[package]]

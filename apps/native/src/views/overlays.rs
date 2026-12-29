@@ -10,10 +10,13 @@ use super::{
     NewNote, Search, ToggleSidebar,
     menu::{Menu, MenuItem},
 };
-use crate::ui::{
-    a11y::Accessible,
-    components::{TEXT, floating, text_button},
-    theme::{MEDIUM, theme},
+use crate::{
+    calls::{Banner, calls},
+    ui::{
+        a11y::Accessible,
+        components::{TEXT, floating, text_button},
+        theme::{MEDIUM, theme},
+    },
 };
 
 const NOTICE_TIME: Duration = Duration::from_secs(5);
@@ -303,6 +306,45 @@ pub async fn succeeded(work: tokio::task::JoinHandle<anyhow::Result<()>>) -> boo
     }
 }
 
+/// Over the place of the notices, for as long as a recording waits for it.
+fn render_banner(banner: Banner, window: &Window) -> Stateful<Div> {
+    floating(window)
+        .id("banner")
+        .debug_selector(|| "banner".into())
+        .a11y_status(format!("{}. {}", banner.title, banner.text), false)
+        .occlude()
+        .absolute()
+        .right_4()
+        .bottom(px(72.))
+        .w(px(360.))
+        .px_3()
+        .py_2()
+        .flex()
+        .items_center()
+        .gap_3()
+        .text_size(TEXT)
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .child(div().font_weight(MEDIUM).child(banner.title))
+                .child(
+                    div()
+                        .text_color(theme(window).text_muted)
+                        .child(banner.text),
+                ),
+        )
+        .child(
+            text_button("banner-action", banner.action, window)
+                .flex_shrink_0()
+                .on_click(|_, _, cx| {
+                    if let Some(calls) = calls(cx) {
+                        calls.update(cx, |calls, cx| calls.press_banner(cx));
+                    }
+                }),
+        )
+}
+
 impl Render for Overlays {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layer = self
@@ -313,9 +355,19 @@ impl Render for Overlays {
             .notice
             .as_ref()
             .map(|notice| self.render_notice(notice, window, cx));
+        let banner = calls(cx).and_then(|calls| calls.read(cx).banner().cloned());
+        let banner = banner.map(|banner| render_banner(banner, window));
         let size = window.viewport_size();
         div()
             .absolute()
+            .children(banner.map(|banner| {
+                deferred(
+                    anchored()
+                        .position(Point::default())
+                        .child(div().w(size.width).h(size.height).relative().child(banner)),
+                )
+                .with_priority(1)
+            }))
             .children(notice.map(|notice| {
                 deferred(
                     anchored()

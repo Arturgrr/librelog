@@ -241,10 +241,45 @@ const MARKS: &[(&str, &[u8])] = marks![
     "zoom_scribe.svg",
 ];
 
-const PICTURES: &[(&str, &[u8])] = &[(
-    "pictures/onboarding.jpg",
-    include_bytes!("../../assets/pictures/onboarding.jpg"),
-)];
+const PICTURES: &[(&str, &[u8])] = &[
+    (
+        "pictures/app.png",
+        include_bytes!("../../assets/pictures/app.png"),
+    ),
+    (
+        "pictures/onboarding.jpg",
+        include_bytes!("../../assets/pictures/onboarding.jpg"),
+    ),
+];
+
+macro_rules! call_apps {
+    ($($name:literal),* $(,)?) => {
+        &[$((
+            concat!("notification-icons/", $name),
+            include_bytes!(concat!(
+                "../../../desktop/src-tauri/resources/notification-icons/",
+                $name
+            ))
+            .as_slice(),
+        )),*]
+    };
+}
+
+/// The apps that calls are made with, as the current app shows them.
+const CALL_APPS: &[(&str, &[u8])] = call_apps![
+    "discord.png",
+    "kakaotalk.png",
+    "line.png",
+    "messenger.png",
+    "microsoft-teams.svg",
+    "phone.png",
+    "signal.png",
+    "slack.svg",
+    "telegram.png",
+    "webex.svg",
+    "whatsapp.png",
+    "zoom.svg",
+];
 
 pub struct Assets;
 
@@ -254,6 +289,7 @@ impl AssetSource for Assets {
             .iter()
             .chain(MARKS)
             .chain(PICTURES)
+            .chain(CALL_APPS)
             .find(|(name, _)| *name == path)
             .map(|(_, bytes)| Cow::Borrowed(*bytes)))
     }

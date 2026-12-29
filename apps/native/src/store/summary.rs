@@ -1071,7 +1071,11 @@ impl Previous {
 
 /// Whether the note still waits for a title.
 pub async fn is_untitled(db: &Db, note: &str) -> anyhow::Result<bool> {
-    Ok(load_about(db, note).await?.title.trim().is_empty())
+    Ok(title_of(db, note).await?.trim().is_empty())
+}
+
+pub async fn title_of(db: &Db, note: &str) -> anyhow::Result<String> {
+    Ok(load_about(db, note).await?.title)
 }
 
 /// Writes the summary into the note, with a title when the note has none, and

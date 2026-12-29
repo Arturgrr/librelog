@@ -28,10 +28,12 @@ use super::{
 };
 use crate::{
     annotate::{self, Annotated, act_name, annotate},
+    calls::{CallsEvent, calls},
     capture::{self, CaptureNews, captures},
     dictation::{Dictated, dictation},
     i18n::{fill, tr},
     library::Library,
+    main_window,
     models::{ModelsEvent, models},
     preferences::{NotStored, preferences},
     recorder::{Phase, RecorderEvent, recorder},
@@ -172,7 +174,7 @@ impl Shell {
                 tracing::error!(%error, "could not clean the dictations");
             }
         });
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.observe(&library, |_, _, cx| cx.notify()),
             cx.subscribe_in(&notes, window, |this, _, event, window, cx| match event {
                 NotesEvent::Open(id) => this.open_note(id.clone(), false, window, cx),
@@ -199,11 +201,6 @@ impl Shell {
             }),
             cx.subscribe(&settings, |this, _, event, cx| match event {
                 SettingsEvent::OpenTemplates => this.show(Screen::Templates, cx),
-            }),
-            cx.observe_global_in::<AskedSetup>(window, |this, window, cx| {
-                if std::mem::take(&mut cx.global_mut::<AskedSetup>().0) {
-                    this.set_up(true, window, cx);
-                }
             }),
             cx.observe_global_in::<AskedPlace>(window, |this, window, cx| {
                 if let Some(place) = AskedPlace::take(cx) {
@@ -315,6 +312,16 @@ impl Shell {
                 }
             }),
         ];
+        if let Some(calls) = calls(cx) {
+            subscriptions.push(cx.observe(&calls, |this: &mut Self, _, cx| {
+                this.overlays.update(cx, |_, cx| cx.notify());
+            }));
+            subscriptions.push(cx.subscribe(&calls, |this, _, event, cx| {
+                let CallsEvent::Say(text) = event;
+                this.overlays
+                    .update(cx, |overlays, cx| overlays.say(text.clone(), None, cx));
+            }));
+        }
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |this, cx| this.may_close(window, cx))
@@ -646,6 +653,22 @@ impl Shell {
         cx.notify();
     }
 
+    /// Opens a note that something else asks for.
+    pub fn show_note(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.screen, Screen::Notes) {
+            self.show(Screen::Notes, cx);
+        }
+        self.open_note(id, false, window, cx);
+    }
+
+    /// The note the person sees.
+    pub fn note_in_sight(&self, cx: &App) -> Option<String> {
+        let shows =
+            matches!(self.screen, Screen::Notes | Screen::Folder(_)) && self.setup.is_none();
+        let note = self.note.as_ref().filter(|_| shows)?;
+        Some(note.read(cx).id().to_owned())
+    }
+
     /// Records a meeting in a new note.
     fn record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if recorder(cx).read(cx).phase() == Phase::Idle {
@@ -655,7 +678,12 @@ impl Shell {
         }
     }
 
-    fn new_note(&mut self, recording: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn new_note(
+        &mut self,
+        recording: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.creating {
             return;
         }
@@ -1212,14 +1240,8 @@ impl Shell {
     }
 }
 
-/// Set when something asks for the first setup again.
-#[derive(Default)]
-pub struct AskedSetup(bool);
-
-impl gpui::Global for AskedSetup {}
-
 pub fn set_up_again(cx: &mut App) {
-    cx.set_global(AskedSetup(true));
+    main_window::show(|shell, window, cx| shell.set_up(true, window, cx), cx);
 }
 
 /// Whether something can be captured or annotated on this computer.

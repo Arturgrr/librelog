@@ -1,8 +1,8 @@
 use std::time::Duration;
 
-use tauri_plugin_detect::env::test_support::TestEnv;
-use tauri_plugin_detect::handler::handle_detect_event;
-use tauri_plugin_detect::{DetectEvent, ProcessorState};
+use meeting_detect::env::test_support::TestEnv;
+use meeting_detect::handler::handle_detect_event;
+use meeting_detect::{DetectEvent, ProcessorState};
 
 fn zoom() -> anlg_detect::InstalledApp {
     anlg_detect::InstalledApp {

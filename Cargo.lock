@@ -7924,6 +7924,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "meeting-detect"
+version = "0.1.0"
+dependencies = [
+ "detect",
+ "meeting-detect",
+ "notification-interface",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "meeting-import"
 version = "0.1.0"
 dependencies = [
@@ -14049,7 +14062,7 @@ version = "0.1.0"
 dependencies = [
  "detect",
  "image",
- "notification-interface",
+ "meeting-detect",
  "screen-ocr",
  "serde",
  "serde_json",
@@ -14057,15 +14070,10 @@ dependencies = [
  "specta-typescript",
  "tauri",
  "tauri-plugin",
- "tauri-plugin-detect",
  "tauri-plugin-settings",
  "tauri-plugin-windows",
  "tauri-specta",
  "thiserror 2.0.18",
- "tokio",
- "tokio-util",
- "tracing",
- "uuid",
 ]
 
 [[package]]

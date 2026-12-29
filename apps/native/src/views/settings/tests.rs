@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use anlg_dictation_sounds::SoundSet;
+use anlg_meeting_detect::detect::InstalledApp;
 use futures::{FutureExt as _, future::BoxFuture};
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use serde_json::Value;
@@ -44,6 +45,15 @@ impl Computer for FakeComputer {
 
     fn preview(&self, set: SoundSet, _: f32) {
         self.note(format!("{set:?}"));
+    }
+
+    fn installed(&self) -> BoxFuture<'static, Vec<InstalledApp>> {
+        let app = |id: &str, name: &str| InstalledApp {
+            id: id.into(),
+            name: name.into(),
+        };
+        let apps = vec![app("obs", "OBS Studio"), app("zoom", "Zoom")];
+        std::future::ready(apps).boxed()
     }
 }
 

@@ -13,7 +13,7 @@ type InspectFn = dyn Fn() -> Inspections + Send + Sync;
 // and it never runs several walks against the same app at once. Callers wait for the
 // real result: a timeout would read as "no meeting" to auto-stop, and would drop
 // side effects (a sent chat message, a sampler update) that already happened.
-pub(crate) struct AxWorker {
+pub struct AxWorker {
     jobs: mpsc::Sender<Job>,
     inspect: Arc<InspectFn>,
     pending_inspection: Arc<Mutex<Option<Vec<oneshot::Sender<Inspections>>>>>,
@@ -46,7 +46,7 @@ impl AxWorker {
         }
     }
 
-    pub(crate) async fn run<T: Send + 'static>(
+    pub async fn run<T: Send + 'static>(
         &self,
         f: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, String> {
@@ -62,7 +62,7 @@ impl AxWorker {
     }
 
     /// Concurrent callers that arrive before a queued walk starts share its result.
-    pub(crate) async fn inspect(&self) -> Result<Inspections, String> {
+    pub async fn inspect(&self) -> Result<Inspections, String> {
         let (tx, rx) = oneshot::channel();
         let queue_walk = {
             let mut pending = lock(&self.pending_inspection);
@@ -121,7 +121,7 @@ mod tests {
     use std::time::Duration;
 
     #[tokio::test(flavor = "current_thread")]
-    async fn inspection_command_keeps_runtime_responsive_and_coalesces_queued_walks() {
+    async fn inspecting_keeps_runtime_responsive_and_coalesces_queued_walks() {
         let walks = Arc::new(AtomicUsize::new(0));
         let (release_tx, release_rx) = mpsc::channel::<()>();
         let release_rx = Mutex::new(release_rx);
@@ -139,19 +139,16 @@ mod tests {
                 Vec::new()
             }
         }));
-        let app = tauri::test::mock_builder()
-            .manage(worker)
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
+        let worker = Arc::new(worker);
 
         let spawn_inspect = || {
-            let handle = app.handle().clone();
-            tokio::spawn(crate::commands::inspect_meeting_accessibility(handle))
+            let worker = worker.clone();
+            tokio::spawn(async move { worker.inspect().await })
         };
         let hung = spawn_inspect();
         tokio::time::timeout(Duration::from_secs(2), started_rx)
             .await
-            .expect("the command must dispatch to the injected AX worker")
+            .expect("the walk must start on the worker")
             .unwrap();
         let queued = [spawn_inspect(), spawn_inspect()];
         tokio::task::yield_now().await;

@@ -8,13 +8,14 @@ use super::super::{
     index,
 };
 use crate::{
+    calls::RECORDED,
     i18n::{fill, tr},
     library::Live,
     models::For,
     providers::Writes,
     store::load_templates,
     ui::{
-        components::{TEXT, TEXT_XS, icon_button, text_button, title_or_untitled},
+        components::{TEXT, TEXT_XS, checkbox, icon_button, text_button, title_or_untitled},
         theme::theme,
     },
 };
@@ -24,11 +25,13 @@ pub fn page(form: &mut Form) -> Content {
         ("models", tr("Models and summary")),
         ("folders", tr("Folders")),
         ("recording", tr("Recording")),
+        ("start-and-stop", tr("Start and stop")),
         ("voices", tr("Voices")),
     ];
     let body = match form.view.part {
         Some("folders") => folders(form),
         Some("recording") => recording(form),
+        Some("start-and-stop") => start_and_stop(form),
         Some("voices") => voices(form),
         _ => summary(form),
     };
@@ -152,6 +155,103 @@ fn recording(form: &mut Form) -> Vec<AnyElement> {
         ),
     ];
     vec![form.section(tr("Audio"), None, audio)]
+}
+
+fn start_and_stop(form: &mut Form) -> Vec<AnyElement> {
+    let after = |unit: SharedString, name: &str, many: u32| fill(unit, name, &many.to_string());
+    let start = vec![
+        always_record(form),
+        form.toggle(
+            "forgot-to-record",
+            "forgot_to_record_autostart",
+            Some(tr("When a call starts while a note that was never recorded is open, start recording it after 5 seconds, with a button to cancel.")),
+        ),
+    ];
+    let mut silence = vec![(0., tr("Never"))];
+    silence.extend([10, 20, 30].map(|it| {
+        (
+            it.into(),
+            after(tr("After {minutes} minutes"), "minutes", it),
+        )
+    }));
+    silence.push((60., tr("After 1 hour")));
+    let mut length = vec![(0., tr("At 12 hours")), (1., tr("After 1 hour"))];
+    length.extend(
+        [2, 3, 4, 6, 8].map(|it| (it.into(), after(tr("After {option} hours"), "option", it))),
+    );
+    let stop = vec![
+        form.toggle(
+            "stop-when-meeting-ends",
+            "auto_stop_meetings",
+            Some(tr("Stop listening when your call ends. Recordings you started yourself ask first.")),
+        ),
+        form.number_choice(
+            "meeting-silence-stop",
+            "meeting_silence_stop_minutes",
+            Some(tr("Stop recording when nothing has been heard on your microphone or your computer's audio for this long. You get a minute to keep recording first.")),
+            silence,
+        ),
+        form.number_choice(
+            "meeting-max-duration",
+            "meeting_max_duration_hours",
+            Some(tr("Stop recording a meeting that has run this long. You get a minute to keep recording first. Every recording stops at 12 hours.")),
+            length,
+        ),
+    ];
+    vec![
+        form.section(tr("Start"), None, start),
+        form.section(tr("Stop"), None, stop),
+    ]
+}
+
+fn always_record(form: &mut Form) -> AnyElement {
+    let key = "auto_record_meeting_apps";
+    let row = form.row(
+        "always-record-apps",
+        Some(tr("Start recording as soon as a call starts in these apps, instead of asking. Calls in a browser need Accessibility to be recognized.")),
+        div(),
+    );
+    let chosen = strings(form, key);
+    let boxes = RECORDED.iter().map(|&(app, name)| {
+        let on = chosen.iter().any(|it| it == app);
+        let mut others = chosen.clone();
+        others.retain(|it| it != app);
+        div()
+            .id(SharedString::from(format!("label-{app}")))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .text_size(TEXT_XS)
+            .cursor_pointer()
+            .child(checkbox(
+                SharedString::from(format!("record-{app}")),
+                name.into(),
+                on,
+                form.window,
+            ))
+            .child(name)
+            .on_click(move |_, _, cx| {
+                let mut apps = others.clone();
+                if !on {
+                    apps.push(app.to_owned());
+                }
+                set(key, json!(apps).to_string(), cx);
+            })
+    });
+    let boxes = div()
+        .flex()
+        .flex_wrap()
+        .gap_x_4()
+        .gap_y_2()
+        .children(boxes)
+        .into_any_element();
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(row)
+        .child(boxes)
+        .into_any_element()
 }
 
 fn voices(form: &mut Form) -> Vec<AnyElement> {

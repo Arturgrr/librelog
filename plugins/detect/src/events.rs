@@ -25,3 +25,23 @@ common_event_derives! {
         SleepStateChanged { value: bool },
     }
 }
+
+impl From<anlg_meeting_detect::DetectEvent> for DetectEvent {
+    fn from(event: anlg_meeting_detect::DetectEvent) -> Self {
+        use anlg_meeting_detect::DetectEvent as Event;
+        match event {
+            Event::MicDetected {
+                key,
+                apps,
+                duration_secs,
+            } => Self::MicDetected {
+                key,
+                apps,
+                duration_secs,
+            },
+            Event::MicStopped { apps } => Self::MicStopped { apps },
+            Event::MicMuteStateChanged { value } => Self::MicMuteStateChanged { value },
+            Event::SleepStateChanged { value } => Self::SleepStateChanged { value },
+        }
+    }
+}

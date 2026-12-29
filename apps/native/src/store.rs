@@ -8,6 +8,7 @@ pub mod folders;
 mod intelligence;
 mod recordings;
 mod settings;
+mod source_apps;
 mod speech;
 mod summary;
 mod tasks;
@@ -71,6 +72,7 @@ pub use recordings::{
     settle_recording,
 };
 pub use settings::{SETTINGS_TABLES, Settings, forget_provider, is_managed_row, set_settings};
+pub use source_apps::{SourceApp, add_source_apps};
 pub use speech::{
     Keys, LiveModel, LiveSpeech, Speech, SpeechError, SpeechModel, load_annotate_speech,
     load_dictation_speech, load_live_speech, load_speech, local_annotate_speech, local_speech,
@@ -80,7 +82,7 @@ pub use speech::{
 pub use summary::{
     Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,
     is_untitled, keep_summary, list_promised, load_summary_states, prepare_summary, save_summary,
-    summary_template, text_page,
+    summary_template, text_page, title_of,
 };
 pub use tasks::{
     Place, Task, TaskEdit, add_task, delete_task, move_task, remove_task_folder, set_task_done,

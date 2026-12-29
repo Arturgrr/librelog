@@ -39,11 +39,13 @@ anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
 anlg-local-llm = { path = "../../crates/local-llm", package = "local-llm" }
 anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "local-stt-engine" }
 anlg-managed-policy = { path = "../../crates/managed-policy", package = "managed-policy" }
+anlg-meeting-detect = { path = "../../crates/meeting-detect", package = "meeting-detect", default-features = false, features = ["async-io", "sleep", "zoom"] }
 anlg-meeting-runtime = { path = "../../crates/meeting-runtime", package = "meeting-runtime" }
 anlg-meeting-transcripts = { path = "../../crates/meeting-transcripts", package = "meeting-transcripts" }
 anlg-model-downloader = { path = "../../crates/model-downloader", package = "model-downloader" }
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }
 anlg-note-summaries = { path = "../../crates/note-summaries", package = "note-summaries" }
+anlg-notification-interface = { path = "../../crates/notification-interface", package = "notification-interface" }
 anlg-permissions = { path = "../../crates/permissions", package = "permissions" }
 anlg-pii = { path = "../../crates/pii", package = "pii" }
 anlg-recording-environment = { path = "../../crates/recording-environment", package = "recording-environment", default-features = false, features = ["async-io"] }

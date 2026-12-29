@@ -35,6 +35,7 @@ use super::{
 };
 use crate::{
     i18n::tr,
+    notices::notices,
     preferences::preferences,
     ui::{
         a11y::Accessible,
@@ -51,6 +52,7 @@ const LIT_FOR: Duration = Duration::from_secs(2);
 pub enum Page {
     General,
     Appearance,
+    Notifications,
     Shortcuts,
     Transcription,
     Intelligence,
@@ -73,6 +75,7 @@ const NAV: &[(Name, Pages)] = &[
         &[
             (Page::General, || tr("General"), "Settings02Icon"),
             (Page::Appearance, || tr("Appearance"), "Sun01Icon"),
+            (Page::Notifications, || tr("Notifications"), "BellIcon"),
             (Page::Shortcuts, || tr("Shortcuts"), "KeyboardIcon"),
         ],
     ),
@@ -113,6 +116,7 @@ fn content(page: Page, form: &mut Form) -> Content {
     match page {
         Page::General => pages::general::page(form),
         Page::Appearance => pages::appearance::page(form),
+        Page::Notifications => pages::notifications::page(form),
         Page::Shortcuts => pages::shortcuts::page(form),
         Page::Transcription | Page::Intelligence | Page::OtherModels => {
             let models = form.models(page);
@@ -313,6 +317,9 @@ impl SettingsView {
     fn turn_to(&mut self, page: Page, part: Option<&'static str>, cx: &mut Context<Self>) {
         if (self.page, self.part) != (page, part) {
             self.leave(cx);
+            if [self.page, page].contains(&Page::Notifications) {
+                notices(cx).update(cx, |notices, cx| notices.clear(cx));
+            }
             self.page = page;
             self.part = part;
             self.scroll.set_offset(point(px(0.), px(0.)));

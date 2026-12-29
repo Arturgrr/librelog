@@ -2,64 +2,24 @@ use std::sync::{Arc, Mutex};
 
 use tauri::Manager;
 
-mod ax_worker;
 mod commands;
-mod dnd;
+mod env;
 mod error;
 mod events;
 mod ext;
+mod handler;
 mod manifest;
-mod mic_usage_tracker;
-mod timer_registry;
 mod window_text;
 
-#[cfg(feature = "test-support")]
-pub mod env;
-#[cfg(not(feature = "test-support"))]
-mod env;
-
-#[cfg(feature = "test-support")]
-pub mod handler;
-#[cfg(not(feature = "test-support"))]
-mod handler;
-
-#[cfg(feature = "test-support")]
-pub mod policy;
-#[cfg(not(feature = "test-support"))]
-mod policy;
-
-pub use dnd::*;
+use anlg_meeting_detect::{AxWorker, ProcessorState};
 pub use error::*;
 pub use events::*;
 pub use ext::*;
-pub use mic_usage_tracker::MicUsageTracker;
-pub use policy::*;
 
 const PLUGIN_NAME: &str = "detect";
 
 pub(crate) type DetectorState = Mutex<anlg_detect::Detector>;
 pub(crate) type ScreenShareSamplerState = Arc<Mutex<anlg_detect::ScreenShareSampler>>;
-
-#[cfg(feature = "test-support")]
-pub type ProcessorState = Arc<Mutex<Processor>>;
-#[cfg(not(feature = "test-support"))]
-pub(crate) type ProcessorState = Arc<Mutex<Processor>>;
-
-pub struct Processor {
-    pub policy: policy::MicNotificationPolicy,
-    pub mic_usage_tracker: mic_usage_tracker::MicUsageTracker,
-    pub mic_active_threshold_secs: u64,
-}
-
-impl Default for Processor {
-    fn default() -> Self {
-        Self {
-            policy: Default::default(),
-            mic_usage_tracker: Default::default(),
-            mic_active_threshold_secs: mic_usage_tracker::DEFAULT_MIC_ACTIVE_THRESHOLD_SECS,
-        }
-    }
-}
 
 fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
     tauri_specta::Builder::<R>::new()
@@ -96,7 +56,7 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             app.manage(DetectorState::default());
             app.manage(ProcessorState::default());
             app.manage(ScreenShareSamplerState::default());
-            app.manage(ax_worker::AxWorker::default());
+            app.manage(AxWorker::default());
             anlg_detect::set_window_text_reader(Box::new(window_text::ScreenReader));
 
             let app_handle = app.app_handle().clone();

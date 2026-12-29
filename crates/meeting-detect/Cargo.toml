@@ -1,0 +1,27 @@
+[package]
+name = "meeting-detect"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[features]
+default = ["sleep", "tokio", "zoom"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = ["anlg-detect/async-io"]
+sleep = ["anlg-detect/sleep"]
+test-support = []
+tokio = ["anlg-detect/tokio"]
+zoom = ["anlg-detect/zoom"]
+
+[dev-dependencies]
+meeting-detect = { path = ".", default-features = false, features = ["test-support"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+
+[dependencies]
+anlg-detect = { path = "../detect", package = "detect", default-features = false, features = ["list", "mic"] }
+anlg-notification-interface = { workspace = true }
+
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }

@@ -1,10 +1,11 @@
 //! What the pages ask the computer: its microphones, its speakers and the apps
 //! that are open.
 
-use std::{sync::Arc, time::Duration};
+use std::{rc::Rc, sync::Arc, time::Duration};
 
 use anlg_audio::AudioProvider;
 use anlg_dictation_sounds::SoundSet;
+use anlg_meeting_detect::detect::{InstalledApp, list_installed_apps};
 use futures::{FutureExt as _, future::BoxFuture};
 use gpui::{Context, Global, Task};
 
@@ -27,6 +28,8 @@ pub trait Computer: Send + Sync {
     /// `microphone` is the chosen one.
     fn look(&self, microphone: Option<String>) -> BoxFuture<'static, Found>;
     fn preview(&self, set: SoundSet, volume: f32);
+    /// Every app, open or not.
+    fn installed(&self) -> BoxFuture<'static, Vec<InstalledApp>>;
 }
 
 pub struct ThisComputer(pub Arc<dyn Computer>);
@@ -63,6 +66,14 @@ impl Computer for Desktop {
     fn preview(&self, set: SoundSet, volume: f32) {
         anlg_dictation_sounds::preview(set, volume);
     }
+
+    fn installed(&self) -> BoxFuture<'static, Vec<InstalledApp>> {
+        async {
+            let apps = tokio::task::spawn_blocking(list_installed_apps);
+            apps.await.unwrap_or_default()
+        }
+        .boxed()
+    }
 }
 
 /// Asked while a page that needs it is open.
@@ -70,9 +81,31 @@ impl Computer for Desktop {
 pub struct Looking {
     pub found: Option<Found>,
     task: Option<Task<()>>,
+    installed: Rc<Vec<InstalledApp>>,
+    list: Option<Task<()>>,
 }
 
 impl SettingsView {
+    /// Empty until the computer answers.
+    pub fn installed_apps(&mut self, cx: &mut Context<Self>) -> Rc<Vec<InstalledApp>> {
+        if self.kept.computer.list.is_none()
+            && let Some(computer) = cx.try_global::<ThisComputer>()
+        {
+            let computer = computer.0.clone();
+            let list = cx
+                .global::<Store>()
+                .spawn(|_| async move { computer.installed().await });
+            self.kept.computer.list = Some(cx.spawn(async move |this, cx| {
+                let found = list.await.unwrap_or_default();
+                let _ = this.update(cx, |this, cx| {
+                    this.kept.computer.installed = Rc::new(found);
+                    cx.notify();
+                });
+            }));
+        }
+        self.kept.computer.installed.clone()
+    }
+
     /// Nothing until the computer answers.
     pub fn look_around(&mut self, cx: &mut Context<Self>) -> Option<Found> {
         if self.kept.computer.task.is_none() {

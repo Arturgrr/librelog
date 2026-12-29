@@ -198,3 +198,9 @@ msgstr "Para parar uma gravação, aperte o atalho dela de novo ou pare o compar
 
 msgid "Run a model on this computer or use an API key. It’s the same list as Settings › Intelligence."
 msgstr "Rode um modelo neste computador ou use uma chave de API. É a mesma lista de Ajustes › Inteligência."
+
+msgid "{seconds} sec"
+msgstr "{seconds} s"
+
+msgid "{minutes} min"
+msgstr "{minutes} min"

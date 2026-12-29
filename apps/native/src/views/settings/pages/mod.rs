@@ -5,6 +5,7 @@ pub mod dictation;
 pub mod dictionary;
 pub mod general;
 pub mod notes;
+pub mod notifications;
 pub mod privacy;
 pub mod setup;
 pub mod shortcuts;

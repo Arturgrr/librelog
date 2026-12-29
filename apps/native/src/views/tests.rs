@@ -1,3 +1,4 @@
+mod calls;
 mod captures;
 mod dictations;
 
@@ -20,6 +21,7 @@ use crate::{
     },
     dictation::{self, testing::FakeDesktop},
     lock::{Ask, Locks},
+    main_window,
     models::{
         self, For, Model,
         testing::{FakeComputer, SPEECH, TEXT, heard_here},
@@ -42,6 +44,11 @@ const NEW_NOTE: &str = if cfg!(target_os = "macos") {
 struct Screen(crate::capture::testing::FakeOutside);
 
 impl gpui::Global for Screen {}
+
+/// The made up apps of its calls.
+struct OnCalls(crate::calls::testing::FakeOutside);
+
+impl gpui::Global for OnCalls {}
 
 pub(super) fn open(
     cx: &mut TestAppContext,
@@ -87,8 +94,15 @@ pub(super) fn open(
         summarizer::install(keys.clone(), cx).unwrap();
         providers::install(Arc::new(providers::testing::FakeVault::default()), cx);
         models::follow_meetings(keys, cx);
+        let computer = crate::calls::testing::FakeOutside::default();
+        crate::calls::install(Arc::new(computer.clone()), cx).unwrap();
+        cx.set_global(OnCalls(computer));
     });
     let (shell, cx) = cx.add_window_view(Shell::new);
+    cx.update(|window, cx| {
+        let main = window.window_handle().downcast().expect("it is the shell");
+        main_window::follow(main, cx);
+    });
     (folder, store, shell, cx)
 }
 

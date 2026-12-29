@@ -88,6 +88,85 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("clock time format"),
     },
     Entry {
+        id: "disable-notifications",
+        page: Page::Notifications,
+        part: None,
+        title: || tr("Disable all notifications"),
+        keywords: || tr("notifications mute silence"),
+    },
+    Entry {
+        id: "summary-notification",
+        page: Page::Notifications,
+        part: None,
+        title: || tr("Summary complete"),
+        keywords: || tr("notification summary ready"),
+    },
+    Entry {
+        id: "completion-sound",
+        page: Page::Notifications,
+        part: None,
+        title: || tr("Completion sound"),
+        keywords: || tr("sound chime notification"),
+    },
+    Entry {
+        id: "microphone-detection",
+        page: Page::Notifications,
+        part: None,
+        title: || tr("Microphone detection"),
+        keywords: || tr("detect meeting microphone automatic"),
+    },
+    #[cfg(not(target_os = "macos"))]
+    Entry {
+        id: "camera-detection",
+        page: Page::Notifications,
+        part: None,
+        title: || tr("Camera detection"),
+        keywords: || tr("detect meeting camera webcam video call record"),
+    },
+    #[cfg(target_os = "macos")]
+    Entry {
+        id: "do-not-disturb",
+        page: Page::Notifications,
+        part: None,
+        title: || tr("Respect Do-Not-Disturb mode"),
+        keywords: || tr("focus do not disturb quiet"),
+    },
+    Entry {
+        id: "always-record-apps",
+        page: Page::Notes,
+        part: Some("start-and-stop"),
+        title: || tr("Always record calls from"),
+        keywords: || tr("automatic recording start zoom meet teams slack"),
+    },
+    Entry {
+        id: "forgot-to-record",
+        page: Page::Notes,
+        part: Some("start-and-stop"),
+        title: || tr("Record when you forgot to"),
+        keywords: || tr("forgot record automatically countdown cancel microphone call"),
+    },
+    Entry {
+        id: "stop-when-meeting-ends",
+        page: Page::Notes,
+        part: Some("start-and-stop"),
+        title: || tr("Stop when meeting ends"),
+        keywords: || tr("stop recording call ends automatic"),
+    },
+    Entry {
+        id: "meeting-silence-stop",
+        page: Page::Notes,
+        part: Some("start-and-stop"),
+        title: || tr("Stop after silence"),
+        keywords: || tr("forgotten silence stop recording automatic quiet"),
+    },
+    Entry {
+        id: "meeting-max-duration",
+        page: Page::Notes,
+        part: Some("start-and-stop"),
+        title: || tr("Stop after"),
+        keywords: || tr("maximum length duration limit hours stop recording"),
+    },
+    Entry {
         id: "enable-dictation",
         page: Page::Dictation,
         part: Some("general"),
@@ -830,6 +909,7 @@ pub fn settings_link(page: &str, setting: Option<&str>, cx: &mut App) {
     });
     let (page, first_row) = match page {
         "appearance" => (Page::Appearance, None),
+        "notifications" => (Page::Notifications, None),
         "shortcuts" => (Page::Shortcuts, None),
         "notes" | "meetings" => (Page::Notes, None),
         "dictation" => (Page::Dictation, None),

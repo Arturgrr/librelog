@@ -7,19 +7,21 @@ use std::{
 use anlg_audio_actual::ActualAudio;
 use anyhow::{Context as _, bail};
 use gpui::{
-    App, AppContext as _, Bounds, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions,
-    point, px, size,
+    App, AppContext as _, Bounds, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowHandle,
+    WindowOptions, point, px, size,
 };
 
 use crate::{
     annotate,
     audio::OutputOf,
-    capture,
+    calls, capture,
+    chime::Speaker,
     dictation::{self, GlobalKeys, ThisComputer, hud},
+    finished,
     hotkeys::{Hotkeys, RecordableKeys},
     i18n::tr,
     lock::Locks,
-    models,
+    main_window, models, notices,
     permissions::{self, ThisSystem},
     preferences, providers, recorder, startup,
     store::Store,
@@ -122,10 +124,33 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(settings::ThisComputer(Arc::new(settings::Desktop(
         Arc::new(ActualAudio),
     ))));
+    cx.set_global(Speaker::of_the_computer());
+    notices::install(Box::new(notices::Corner::default()), cx);
+    calls::install(Arc::new(calls::ThisComputer::default()), cx)?;
+    finished::install(cx);
     permissions::install(Arc::new(ThisSystem(Arc::new(ActualAudio))), cx);
     permissions::translate_help();
     cx.set_global(Music::on_the_computer());
     startup::refresh();
+    let mut menu = Menu::new("Librelog");
+    menu.items
+        .push(MenuItem::action(tr("Settings"), OpenSettings));
+    menu.items.push(MenuItem::action(tr("Quit Librelog"), Quit));
+    cx.set_menus(vec![menu]);
+    main_window::install(open_window, cx);
+    let main = main_window::open(cx)?.context("the window has no way to open")?;
+    // The indicator of dictation is a window too, and does not keep the app open.
+    cx.on_window_closed(move |cx, closed| {
+        if closed == main.window_id() {
+            cx.quit();
+        }
+    })
+    .detach();
+    cx.activate(true);
+    Ok(())
+}
+
+fn open_window(cx: &mut App) -> anyhow::Result<WindowHandle<Shell>> {
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -138,13 +163,8 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         app_id: Some(APP_ID.into()),
         ..Default::default()
     };
-    let mut menu = Menu::new("Librelog");
-    menu.items
-        .push(MenuItem::action(tr("Settings"), OpenSettings));
-    menu.items.push(MenuItem::action(tr("Quit Librelog"), Quit));
-    cx.set_menus(vec![menu]);
     let set_up = onboarding::is_needed(cx);
-    let main = cx.open_window(options, |window, cx| {
+    cx.open_window(options, |window, cx| {
         cx.new(|cx| {
             let mut shell = Shell::new(window, cx);
             if set_up {
@@ -152,16 +172,7 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
             }
             shell
         })
-    })?;
-    // The indicator of dictation is a window too, and does not keep the app open.
-    cx.on_window_closed(move |cx, closed| {
-        if closed == main.window_id() {
-            cx.quit();
-        }
     })
-    .detach();
-    cx.activate(true);
-    Ok(())
 }
 
 #[cfg(test)]

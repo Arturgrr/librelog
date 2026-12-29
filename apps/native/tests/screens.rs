@@ -14,6 +14,7 @@ use std::{
 
 use anlg_dictation_engine::hud::{HudAppearance, HudEvent, HudPosition};
 use anlg_dictation_sounds::SoundSet;
+use anlg_meeting_detect::detect::InstalledApp;
 use futures::{FutureExt as _, future::BoxFuture};
 use gpui::{
     AnyWindowHandle, App, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
@@ -169,6 +170,9 @@ fn main() {
             );
         };
         life::draw(&mut cx, window, picture);
+        life::cards(&mut cx, |name| {
+            out.join(format!("{name}-{}.png", appearance.name()))
+        });
         if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "life") {
             continue;
         }
@@ -335,6 +339,15 @@ fn main() {
 struct Desk;
 
 impl Computer for Desk {
+    fn installed(&self) -> BoxFuture<'static, Vec<InstalledApp>> {
+        let app = |id: &str, name: &str| InstalledApp {
+            id: id.into(),
+            name: name.into(),
+        };
+        let apps = vec![app("obs", "OBS Studio"), app("zoom", "Zoom")];
+        std::future::ready(apps).boxed()
+    }
+
     fn look(&self, _: Option<String>) -> BoxFuture<'static, Found> {
         async {
             Found {

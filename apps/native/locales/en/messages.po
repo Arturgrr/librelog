@@ -198,3 +198,9 @@ msgstr "To stop a recording, press its shortcut again or stop sharing from your 
 
 msgid "Run a model on this computer or use an API key. It’s the same list as Settings › Intelligence."
 msgstr "Run a model on this computer or use an API key. It’s the same list as Settings › Intelligence."
+
+msgid "{seconds} sec"
+msgstr "{seconds} sec"
+
+msgid "{minutes} min"
+msgstr "{minutes} min"

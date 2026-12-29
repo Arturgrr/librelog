@@ -21,6 +21,14 @@ pub fn meetings(form: &mut Form) -> Vec<AnyElement> {
             "auto_summary",
             Some(tr("As soon as the recording ends and is transcribed.")),
         ),
+        form.switch(
+            "setup-notify",
+            tr("Tell me when a meeting starts"),
+            "notification_detect",
+            Some(tr(
+                "When a call app uses the microphone. Nothing is recorded until you click.",
+            )),
+        ),
         form.note(tr("You can change this later in Settings › AI notes.")),
     ]
 }

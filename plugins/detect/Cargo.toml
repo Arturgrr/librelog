@@ -10,23 +10,19 @@ description = ""
 
 [features]
 default = ["zoom", "sleep"]
-zoom = ["anlg-detect/zoom"]
+zoom = ["anlg-detect/zoom", "anlg-meeting-detect/zoom"]
 language = ["anlg-detect/language"]
-sleep = ["anlg-detect/sleep"]
-test-support = []
+sleep = ["anlg-detect/sleep", "anlg-meeting-detect/sleep"]
 
 [build-dependencies]
 tauri-plugin = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
-anlg-detect = { workspace = true, features = ["mic"] }
 specta-typescript = { workspace = true }
-tauri-plugin-detect = { path = ".", features = ["test-support"] }
-tokio = { workspace = true, features = ["test-util"] }
 
 [dependencies]
 anlg-detect = { workspace = true, features = ["mic", "list", "language", "sleep", "screen"] }
-anlg-notification-interface = { workspace = true }
+anlg-meeting-detect = { workspace = true, features = ["tokio"] }
 anlg-screen-ocr = { workspace = true, features = ["window"] }
 
 tauri = { workspace = true, features = ["specta", "test"] }
@@ -39,11 +35,6 @@ tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-uuid = { workspace = true, features = ["v4"] }
-
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time"] }
-tokio-util = { workspace = true }
-tracing = { workspace = true }
 
 [target."cfg(target_os = \"linux\")".dependencies]
 image = { workspace = true }
