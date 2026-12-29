@@ -2,26 +2,36 @@
 //! What happens next is decided by `anlg_dictation_runtime`; this carries it
 //! out, each dictation in a [`Job`] of its own.
 
+mod actions;
+mod answer;
+mod audio_model;
+mod changes;
 mod cleanup_only;
 mod desktop;
+mod draft;
 pub mod hud;
 mod job;
+mod live;
 mod refine;
+mod scripts;
 mod shortcuts;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 #[cfg(test)]
 mod tests;
+mod wake;
+mod windows;
 pub(crate) mod words;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::Path,
     sync::{Arc, Mutex, atomic::AtomicBool, atomic::Ordering},
     time::{Duration, Instant},
 };
 
 use anlg_audio::AudioProvider;
+use anlg_dictation_core::{StopPhrase, voice_command::VoiceCommand};
 use anlg_dictation_engine::{
     hud::{HudEvent, HudPosition},
     insertion, lid,
@@ -35,12 +45,15 @@ use anlg_dictation_runtime::{
 };
 use anlg_dictation_sounds::DictationCue;
 use anlg_global_shortcuts::{ShortcutEvent, ShortcutMode};
+use anlg_hooks::user::HookTrigger;
 use futures::{StreamExt as _, channel::mpsc};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
-use tokio::runtime::Runtime;
+use tokio::{runtime::Runtime, task::AbortHandle};
 
+pub use actions::{Deed, To};
 pub use desktop::{Desktop, Insertion, ThisComputer, copy_picture};
 pub use shortcuts::{GlobalKeys, Hold, Keyboard};
+pub use wake::WakeState;
 
 use crate::{
     annotate,
@@ -50,10 +63,15 @@ use crate::{
     recorder::{Phase, recorder},
     store::{
         self, DictationChoices, DictationKeys, Keys, MicrophoneRules, SETTINGS_TABLES, SoundRules,
-        Store,
+        Store, WakeWord,
     },
+    voiceprints,
 };
-use job::{Desk, Job, Request};
+use actions::Last;
+use anlg_known_voices::Voices;
+use answer::{Answer, Question};
+use draft::{Draft, Edit, Over};
+use job::{Desk, Job, Request, run_hook, watch_correction};
 
 /// The settings and the keys are looked at again this long after a change.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -65,6 +83,11 @@ const DONE_AFTER_STOP: Duration = Duration::from_secs(2);
 pub enum Dictated {
     Say(SharedString),
     Failed(SharedString),
+    /// What the model heard when a term of the Dictionary was said.
+    Taught {
+        term: String,
+        text: String,
+    },
 }
 
 /// What the parts that work on their own tell the one that decides.
@@ -76,12 +99,33 @@ pub enum Message {
     Heard(String, RecordingUpdate),
     Show(HudEvent),
     Say(SharedString),
+    Failed(SharedString),
     /// The text went somewhere else than an app.
     WentTo(SharedString),
     /// The key that sends waits, for the person to be able to stop it.
     Sending(bool),
     Choices(Arc<DictationChoices>),
     Stopped(Instant),
+    /// What was heard, before anything is done with it.
+    Said(String),
+    /// What was typed and can be undone.
+    Typed(Option<(String, Instant)>),
+    /// An action is over, with how the indicator ends.
+    Acted(Option<HudEvent>),
+    /// A preset waits for its turn, or none does.
+    Waits(Option<usize>),
+    Command(VoiceCommand),
+    Wakes(WakeState),
+    /// The phrase that starts a dictation was said, or the one that ends it.
+    Woke(bool),
+    /// What the model heard for a term of the Dictionary.
+    Taught(String, String),
+    Ask(Box<Question>),
+    Draft(Box<Edit>),
+    /// Another instruction for the draft that is open.
+    Change(String),
+    /// It was in another language than the chosen one.
+    Spoke(String),
 }
 
 /// Why a step of a dictation did not give anything.
@@ -147,6 +191,15 @@ pub struct Dictation {
     hint: Option<SharedString>,
     shows: bool,
     muted: Task<()>,
+    last: Last,
+    /// The languages that were offered since the app started.
+    offered: HashSet<String>,
+    draft: Option<Entity<Draft>>,
+    /// Waits for the phrase that starts a dictation.
+    waking: Option<(WakeWord, AbortHandle)>,
+    wake_state: WakeState,
+    /// Waits to see how the person corrects the last text.
+    correction: Option<AbortHandle>,
     _messages: Task<()>,
 }
 
@@ -155,6 +208,10 @@ impl EventEmitter<Dictated> for Dictation {}
 struct Dictating(Entity<Dictation>);
 
 impl Global for Dictating {}
+
+pub fn is_installed(cx: &App) -> bool {
+    cx.has_global::<Dictating>()
+}
 
 pub fn dictation(cx: &App) -> Entity<Dictation> {
     cx.global::<Dictating>().0.clone()
@@ -189,6 +246,8 @@ pub fn install(
         here: models::here(cx),
         meeting: AtomicBool::new(false),
         silent_microphone: Mutex::new(None),
+        teaching: Mutex::new(None),
+        has_draft: AtomicBool::new(false),
     });
     let keyboard = keyboard(runtime.handle(), messages);
     let mut core = core::Runtime::default();
@@ -198,6 +257,7 @@ pub fn install(
         cx.observe(&recorder(cx), |this: &mut Dictation, recorder, cx| {
             let meets = recorder.read(cx).phase() != Phase::Idle;
             this.desk.meeting.store(meets, Ordering::Relaxed);
+            this.stop_waiting(cx);
         })
         .detach();
         cx.on_app_quit(|this: &mut Dictation, _| {
@@ -238,6 +298,12 @@ pub fn install(
             hint: None,
             shows: false,
             muted: Task::ready(()),
+            last: Last::default(),
+            offered: HashSet::new(),
+            draft: None,
+            waking: None,
+            wake_state: WakeState::default(),
+            correction: None,
             _messages: cx.spawn(async move |this, cx| {
                 while let Some(message) = heard.next().await {
                     if this.update(cx, |this, cx| this.take(message, cx)).is_err() {
@@ -298,7 +364,8 @@ impl Dictation {
         }
         insertion::set_options(choices.insertion.clone());
         set_vad_tuning(choices.detector.0, choices.detector.1);
-        self.set_microphone(&choices);
+        self.wait_for_phrase(&choices);
+        self.set_microphone(&choices, voiceprints::voices(cx));
         if self.sounds.as_ref() != Some(&choices.sounds) {
             self.sounds = Some(choices.sounds.clone());
             let sounds = choices.sounds.clone();
@@ -307,9 +374,11 @@ impl Dictation {
         self.choices = Some(choices);
     }
 
-    fn set_microphone(&mut self, choices: &Arc<DictationChoices>) {
+    fn set_microphone(&mut self, choices: &Arc<DictationChoices>, voices: Option<Voices>) {
         let rules = if choices.on {
-            choices.microphone.clone()
+            let mut rules = choices.microphone.clone();
+            rules.stays_open |= self.wake_state.listens();
+            rules
         } else {
             MicrophoneRules::default()
         };
@@ -326,12 +395,16 @@ impl Dictation {
             } else {
                 None
             };
+            let only_mine = match voices.filter(|_| rules.only_mine) {
+                Some(voices) => voiceprints::know_mine(&voices, &desk.db).await,
+                None => false,
+            };
             let done = tokio::task::spawn_blocking(move || {
                 desk.recorder.set_microphone_options(
                     Some(rules.open_after),
                     rules.voice_isolation,
                     rules.noise_reduction,
-                    false,
+                    only_mine,
                 )?;
                 desk.recorder.set_warm_microphone(
                     desk.audio.clone(),
@@ -346,6 +419,53 @@ impl Dictation {
         });
     }
 
+    fn wait_for_phrase(&mut self, choices: &DictationChoices) {
+        let wake = choices.wake.clone().filter(|_| choices.on);
+        if self.waking.as_ref().map(|(wake, _)| wake) == wake.as_ref() {
+            return;
+        }
+        if let Some((_, before)) = self.waking.take() {
+            before.abort();
+            self.wake_state = WakeState::Off;
+        }
+        if let Some(wake) = wake {
+            self.wake_state = WakeState::Starting;
+            let work = self
+                .runtime
+                .spawn(wake::wait(self.desk.clone(), wake.clone()));
+            self.waking = Some((wake, work.abort_handle()));
+        }
+    }
+
+    /// How it goes with the phrase that starts a dictation.
+    pub fn wake_state(&self) -> &WakeState {
+        &self.wake_state
+    }
+
+    fn woke(&mut self, starts: bool, cx: &mut Context<Self>) {
+        let Some((wake, _)) = &self.waking else {
+            return;
+        };
+        match (starts, self.status.capture.clone()) {
+            (true, None) => self.press(DictationKind::Dictation, ShortcutMode::Tap, false, cx),
+            (false, Some(capture)) => {
+                let phrase = StopPhrase {
+                    phrase: wake.phrases.stop.clone(),
+                    languages: wake.phrases.languages.clone(),
+                    heard: true,
+                };
+                self.send(
+                    Event::EndHeard {
+                        capture,
+                        phrase: Some(phrase),
+                    },
+                    cx,
+                );
+            }
+            _ => {}
+        }
+    }
+
     fn take(&mut self, message: Message, cx: &mut Context<Self>) {
         match message {
             Message::Core(event) => self.send(event, cx),
@@ -355,7 +475,7 @@ impl Dictation {
             Message::Shortcut(anlg_global_shortcuts::Event::Mute { muted }) => {
                 self.mute(muted, cx);
             }
-            Message::Shortcut(_) => {}
+            Message::Shortcut(event) => self.act(event, cx),
             Message::Held(None) => tracing::info!("the shortcuts of dictation are set"),
             Message::Held(Some(problem)) => {
                 tracing::warn!(problem, "the shortcuts of dictation are not available");
@@ -374,6 +494,7 @@ impl Dictation {
                 self.show(event, cx);
             }
             Message::Say(text) => cx.emit(Dictated::Say(text)),
+            Message::Failed(text) => cx.emit(Dictated::Failed(text)),
             Message::WentTo(label) => {
                 // The indicator is the next one's while it records.
                 if self.status.capture.is_some() {
@@ -393,7 +514,95 @@ impl Dictation {
             }
             Message::Choices(choices) => self.choose(choices, cx),
             Message::Stopped(at) => self.stopped_at = Some(at),
+            Message::Said(text) => self.last.heard = text,
+            Message::Typed(typed) => self.last.typed = typed,
+            Message::Acted(shown) => self.acted(shown, cx),
+            Message::Waits(at) => self.waits(at, cx),
+            Message::Wakes(state) => {
+                // One that was stopped may still tell something.
+                if self.waking.is_some() && self.wake_state != state {
+                    self.wake_state = state;
+                    if let Some(choices) = self.choices.clone() {
+                        self.set_microphone(&choices, voiceprints::voices(cx));
+                    }
+                    cx.notify();
+                }
+            }
+            Message::Woke(starts) => self.woke(starts, cx),
+            Message::Taught(term, text) => {
+                cx.emit(Dictated::Taught { term, text });
+                cx.notify();
+            }
+            Message::Command(command) => self.command(command, cx),
+            Message::Ask(question) => self.ask(*question, cx),
+            Message::Draft(edit) => self.open_draft(*edit, cx),
+            Message::Change(instruction) => {
+                if let Some(draft) = &self.draft {
+                    draft.update(cx, |draft, cx| draft.change(&instruction, cx));
+                }
+            }
+            Message::Spoke(language) => self.offer_language(language, cx),
         }
+    }
+
+    fn ask(&mut self, question: Question, cx: &mut Context<Self>) {
+        let (desk, runtime) = (self.desk.clone(), self.runtime.handle().clone());
+        let answer = cx.new(|cx| Answer::new(desk, &runtime, question, cx));
+        cx.defer(move |cx| windows::show_answer(answer, cx));
+    }
+
+    /// Opens each of its windows, for the pictures.
+    #[cfg(feature = "test-support")]
+    pub fn open_windows(&mut self, cx: &mut Context<Self>) {
+        let answer = cx.new(|_| {
+            Answer::given(
+                "O que quer dizer este erro?",
+                "O arquivo **não existe** nesse caminho.\n\n- Confira o nome\n- Rode `ls` na pasta",
+            )
+        });
+        cx.defer(move |cx| windows::show_answer(answer, cx));
+        let choices = self.choices.clone().expect("dictation is on");
+        self.open_draft(
+            Edit {
+                draft: "Você poderia me mandar o texto até sexta, por favor?".into(),
+                instruction: "deixa mais educado".into(),
+                field: Some(Arc::new(insertion::field::DictationField {
+                    selection: Some("me manda o texto até sexta".into()),
+                    ..Default::default()
+                })),
+                refining: choices.refining_in(None, None),
+                writers: choices.writers.clone(),
+                exclusions: None,
+                return_to: None,
+            },
+            cx,
+        );
+        cx.defer(windows::toggle_scratchpad);
+        self.offered.clear();
+        self.offer_language("en".into(), cx);
+        let db = self.desk.db.clone();
+        cx.defer(move |cx| windows::pick(db, None, cx));
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn windows(cx: &mut App) -> Vec<(&'static str, gpui::AnyWindowHandle)> {
+        windows::all(cx)
+    }
+
+    fn open_draft(&mut self, edit: Edit, cx: &mut Context<Self>) {
+        let (desk, runtime) = (self.desk.clone(), self.runtime.handle().clone());
+        let draft = cx.new(|_| Draft::new(desk, runtime, edit));
+        cx.subscribe(&draft, |this, over, _: &Over, cx| {
+            if this.draft.as_ref() == Some(&over) {
+                this.draft = None;
+                this.desk.has_draft.store(false, Ordering::Relaxed);
+                cx.defer(windows::close_draft);
+            }
+        })
+        .detach();
+        self.draft = Some(draft.clone());
+        self.desk.has_draft.store(true, Ordering::Relaxed);
+        cx.defer(move |cx| windows::show_draft(draft, cx));
     }
 
     fn show(&self, event: HudEvent, cx: &mut Context<Self>) {
@@ -551,6 +760,9 @@ impl Dictation {
         if self.live.as_ref().is_none_or(|live| live.press.id != id) || job.abort.is_cancelled() {
             return;
         }
+        if let (Some(live), RecordingUpdate::Transcript { text, partial }) = (&job.live, &update) {
+            live.type_words(text, partial);
+        }
         let end = |phrase| Event::EndHeard {
             capture: id.to_owned(),
             phrase,
@@ -656,7 +868,13 @@ impl Dictation {
                 if let Some(job) = self.jobs.get(&capture).cloned() {
                     job.abort.cancel();
                     let desk = self.desk.clone();
-                    self.after(async move { job.cancel_recording(&desk).await }, then);
+                    self.after(
+                        async move {
+                            job.stop_typing().await;
+                            job.cancel_recording(&desk).await
+                        },
+                        then,
+                    );
                 } else {
                     self.desk.tell(Message::Core(then));
                 }
@@ -722,7 +940,7 @@ impl Dictation {
                     })
                 });
             }
-            Effect::Finish { dictation } => self.finish(dictation),
+            Effect::Finish { dictation } => self.finish(dictation, cx),
             Effect::Discard { job, file_path } => {
                 let desk = self.desk.clone();
                 self.after(
@@ -759,13 +977,14 @@ impl Dictation {
     }
 
     /// What is typed while another dictation takes note of what is copied would
-    /// count as copied.
+    /// count as copied, and would come between the words that are typed live.
     fn pause_insertions(&mut self, cx: &mut Context<Self>) {
-        let paused = self.live.as_ref().is_some_and(|job| job.watches_copies);
+        let alone = |job: &Arc<Job>| job.watches_copies || job.live.is_some();
+        let paused = self.live.as_ref().is_some_and(alone);
         self.send(Event::InsertionsPaused { paused }, cx);
     }
 
-    fn finish(&mut self, done: core::FinishedDictation) {
+    fn finish(&mut self, done: core::FinishedDictation, cx: &mut Context<Self>) {
         let id = done.id.clone();
         let Some(job) = self.jobs.get(&id).cloned() else {
             self.desk.tell(Message::Core(Event::Finished {
@@ -793,8 +1012,29 @@ impl Dictation {
         } else {
             done.error.is_some().then_some(DictationCue::Error)
         };
+        if done.inserted {
+            self.last.text = done.final_text.clone();
+            self.learn(&job, &done.final_text);
+            let heard = &done.raw_text;
+            if job.choices.tells_changes
+                && job.was_typed()
+                && let Some(text) = changes::told(heard, &done.final_text)
+            {
+                windows::tell(tr("What cleanup changed"), text, cx);
+            }
+        }
+        if done.error.is_none() && !done.cancelled && !done.final_text.is_empty() {
+            let (db, job, text) = (self.desk.db.clone(), job.clone(), done.final_text.clone());
+            self.runtime.spawn(async move {
+                if !job.failed_edit() {
+                    let app = job.app_name().await;
+                    run_hook(db, HookTrigger::AfterDictation, app, Some(text)).await;
+                }
+            });
+        }
         let desk = self.desk.clone();
         self.runtime.spawn(async move {
+            job.stop_typing().await;
             if let Some(cue) = cue {
                 let (desk, choices) = (desk.clone(), job.choices.clone());
                 tokio::spawn(async move { desk.play(&choices, cue).await });
@@ -816,6 +1056,29 @@ impl Dictation {
                 claimed_audio,
             }));
         });
+    }
+
+    /// Counts the terms that it used, and looks later at how it is corrected.
+    fn learn(&mut self, job: &Arc<Job>, text: &str) {
+        if !job.choices.learns {
+            return;
+        }
+        let (desk, job, text) = (self.desk.clone(), job.clone(), text.to_owned());
+        self.runtime.spawn({
+            let (db, text) = (desk.db.clone(), text.clone());
+            async move {
+                if let Err(error) = store::learn_used_terms(&db, &text).await {
+                    tracing::warn!(%error, "the terms of a dictation were not counted");
+                }
+            }
+        });
+        // The next one may go in the same field.
+        if job.was_typed() {
+            let watch = self.runtime.spawn(watch_correction(desk, job, text));
+            if let Some(before) = self.correction.replace(watch.abort_handle()) {
+                before.abort();
+            }
+        }
     }
 
     fn set_status(&mut self, next: DictationStatus, cx: &mut Context<Self>) {
@@ -853,6 +1116,7 @@ impl Dictation {
         }
         self.jobs
             .retain(|id, _| next.capture.as_ref() == Some(id) || next.jobs.contains(id));
+        self.stop_waiting(cx);
         cx.notify();
     }
 

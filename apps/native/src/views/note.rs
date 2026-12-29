@@ -3,33 +3,41 @@ use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 use futures::lock::Mutex;
 use gpui::{
     App, AppContext as _, Context, DefiniteLength, ElementId, Entity, EventEmitter, Focusable,
-    Pixels, Point, Render, SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
-    relative,
+    MouseButton, MouseDownEvent, Pixels, Point, Render, SharedString, Stateful, Subscription, Task,
+    Window, div, prelude::*, px, relative,
 };
 use tokio::task::JoinHandle;
 
 use super::{
     chat::undo_edit,
+    find::{Find, FindBar, FindEvent, Query, Replace},
     lock_screen,
     meeting::{MeetingEvent, MeetingView},
+    meeting_audio::MeetingAudio,
     meeting_captures::MeetingCaptures,
     note_filing::{NoteTypeView, SuggestedFolders},
     overlays::{Anchor, Overlays},
     record,
     summary::{SummaryEvent, SummaryView},
+    transcribe_options::add_recording,
 };
 use crate::{
-    editor::{EditorEvent, EditorPane},
+    editor::{EditorEvent, EditorPane, Mention, Suggest},
     i18n::{language, tr},
+    importer::{importer, is_recording},
     library::{Library, LibraryEvent},
     lock::{self, Locks},
     preferences::preferences,
     recorder::recorder,
-    store::{self, Ask, NewFile, NoteFiles, NoteText, Page, PageKind, Store, Transcript},
+    store::{
+        self, Ask, Contact, ContactKind, NewFile, NoteFiles, NoteText, Page, PageKind,
+        SpeechChoice, Store, Transcript,
+    },
     summarizer::summarizer,
+    transcriber::transcriber,
     ui::{
-        a11y::Accessible,
-        components::{TEXT, TEXT_XS, empty_state, icon, primary_button},
+        a11y::{Accessible, toggled},
+        components::{TEXT, TEXT_XS, empty_state, icon, icon_button, primary_button},
         input::{InputEvent, TextInput},
         theme::{MEDIUM, radius, theme},
     },
@@ -79,6 +87,9 @@ pub enum NoteViewEvent {
     ChooseFolders(Point<Pixels>),
     /// A file could not be added.
     FileFailed,
+    OpenNote(String),
+    OpenContact(Contact),
+    OpenFolder(String),
 }
 
 /// An open note: its title, what the person wrote, and the summaries.
@@ -96,11 +107,13 @@ pub struct NoteView {
     summary: Entity<SummaryView>,
     /// What is on screen.
     spot: Spot,
+    find: Option<(Entity<FindBar>, Subscription)>,
     summary_anchor: Anchor,
+    audio: Entity<MeetingAudio>,
     recording: bool,
     /// And what is said in it is being written.
     heard: bool,
-    overlays: Entity<Overlays>,
+    pub(super) overlays: Entity<Overlays>,
     fresh: bool,
     failed: bool,
     summarizing: bool,
@@ -109,6 +122,7 @@ pub struct NoteView {
     suggested: Entity<SuggestedFolders>,
     /// A time of the meeting to show once it is loaded.
     moment: Option<i64>,
+    pub(super) more_anchor: Anchor,
     /// One write or reload of this note at a time.
     turn: Arc<Mutex<()>>,
     save_timer: Task<()>,
@@ -118,6 +132,21 @@ pub struct NoteView {
 }
 
 impl EventEmitter<NoteViewEvent> for NoteView {}
+
+fn open_mention(mention: &Mention, cx: &mut Context<NoteView>) {
+    let id = mention.id.clone();
+    let contact = |kind| {
+        let id = id.clone();
+        NoteViewEvent::OpenContact(Contact { kind, id })
+    };
+    cx.emit(match mention.kind.as_str() {
+        "session" => NoteViewEvent::OpenNote(id),
+        "human" => contact(ContactKind::Human),
+        "organization" => contact(ContactKind::Organization),
+        "folder" => NoteViewEvent::OpenFolder(id),
+        _ => return,
+    });
+}
 
 impl NoteView {
     /// `fresh` is for a note that was just made: the title takes the focus.
@@ -136,10 +165,11 @@ impl NoteView {
                 .label(tr("Session title"))
         });
         title.update(cx, |title, _| title.set_editor_keys(true));
+        let audio = cx.new(|_| MeetingAudio::new(id.clone(), overlays.clone()));
         let summary = cx.new(|cx| SummaryView::new(id.clone(), overlays.clone(), window, cx));
         let subscriptions = [
             cx.subscribe(&summary, |this, _, event, cx| match event {
-                SummaryEvent::Write(ask) => this.write_summary(ask.clone(), cx),
+                SummaryEvent::Write(ask) => this.write_summary((**ask).clone(), cx),
                 SummaryEvent::Undo(edit) => this.undo_edit(edit.clone(), cx),
             }),
             cx.observe_in(&summary, window, |this, _, window, cx| {
@@ -155,7 +185,10 @@ impl NoteView {
                     this.reload(window, cx);
                     this.reload_summary(cx);
                 }
-                LibraryEvent::SettingsChanged => this.reload_summary(cx),
+                LibraryEvent::SettingsChanged => {
+                    this.reload_meeting(cx);
+                    this.reload_summary(cx);
+                }
                 LibraryEvent::TranscriptsChanged => {
                     this.reload_meeting(cx);
                     this.reload_summary(cx);
@@ -190,7 +223,9 @@ impl NoteView {
             meeting: None,
             summary,
             spot: Spot::Page,
+            find: None,
             summary_anchor: Anchor::default(),
+            audio,
             recording,
             heard,
             overlays,
@@ -199,6 +234,7 @@ impl NoteView {
             summarizing: false,
             folders_anchor: Anchor::default(),
             moment: None,
+            more_anchor: Anchor::default(),
             turn: Arc::default(),
             save_timer: Task::ready(()),
             load: Task::ready(()),
@@ -241,9 +277,32 @@ impl NoteView {
         self.pages.get(self.active)?.pane.read(cx).body()
     }
 
+    pub(super) fn title_text(&self, cx: &App) -> String {
+        self.title.read(cx).buffer.text.clone()
+    }
+
+    /// The page with the summary: the one on screen, or the first.
+    pub(super) fn summary_page(&self) -> Option<String> {
+        let is_summary = |open: &&OpenPage| open.page.kind == PageKind::Summary;
+        self.pages
+            .get(self.active)
+            .filter(is_summary)
+            .or_else(|| self.pages.iter().find(is_summary))
+            .map(|open| open.page.id.clone())
+    }
+
+    pub(super) fn meeting_view(&self) -> Option<&Entity<MeetingView>> {
+        self.meeting.as_ref().map(|(meeting, _)| meeting)
+    }
+
     #[cfg(test)]
     pub(super) fn meeting(&self) -> Option<&Entity<MeetingView>> {
         self.meeting.as_ref().map(|(meeting, _)| meeting)
+    }
+
+    #[cfg(test)]
+    pub(super) fn find_bar(&self) -> Option<Entity<FindBar>> {
+        self.find.as_ref().map(|(bar, _)| bar.clone())
     }
 
     pub fn failed(&self) -> bool {
@@ -342,6 +401,23 @@ impl NoteView {
                 self.pages.push(open);
             } else if page.kind == PageKind::Note || page.has_text(&self.stored_title) {
                 let pane = cx.new(|cx| EditorPane::new(page.body.clone(), window, cx));
+                let id = self.id.clone();
+                let suggestions = Rc::new(move |asked: Suggest, cx: &mut App| {
+                    let id = id.clone();
+                    let find = cx.global::<Store>().spawn(move |db| async move {
+                        match asked {
+                            Suggest::Mentions(query) => {
+                                store::suggest_mentions(&db, &query, &id).await
+                            }
+                            Suggest::Tags(query) => store::suggest_tags(&db, &query).await,
+                        }
+                    });
+                    cx.spawn(async move |_| match find.await {
+                        Ok(Ok(found)) => found,
+                        _ => Vec::new(),
+                    })
+                });
+                pane.update(cx, |pane, _| pane.set_suggestions(suggestions));
                 if page.kind == PageKind::Note {
                     let (id, overlays) = (self.id.clone(), self.overlays.clone());
                     let captures = cx.new(|cx| MeetingCaptures::new(id, overlays, cx));
@@ -353,8 +429,13 @@ impl NoteView {
                             open.dirty |= open.pane == pane;
                         }
                         this.save_soon(cx);
+                        this.search(cx);
                     }
                     EditorEvent::OpenLink(url) => cx.open_url(url),
+                    EditorEvent::OpenMention(mention) => open_mention(mention, cx),
+                    EditorEvent::OpenSource { note, ms } => this.open_source(*note, *ms, cx),
+                    EditorEvent::Tagged(tag) => this.file_by_tag(tag.clone(), cx),
+                    EditorEvent::OpenTag(tag) => this.open_tag(tag.clone(), cx),
                     EditorEvent::AddFiles(files) => this.add_files(pane, files.clone(), cx),
                 });
                 self.pages.push(OpenPage {
@@ -421,7 +502,8 @@ impl NoteView {
             let _ = this.update(cx, |this, cx| {
                 // The file is being written.
                 let recording = recording.filter(|_| !this.recording);
-                if transcript.turns.is_empty() && recording.is_none() && !this.heard {
+                let empty = transcript.turns.is_empty() && transcript.versions.is_empty();
+                if empty && recording.is_none() && !this.heard {
                     this.meeting = None;
                     if this.spot == Spot::Meeting {
                         this.spot = Spot::Page;
@@ -521,6 +603,120 @@ impl NoteView {
         });
         meeting.update(cx, |meeting, cx| meeting.show(transcript, recording, cx));
         self.follow_moment(cx);
+        self.search(cx);
+    }
+
+    fn open_find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.state, State::Open) {
+            return;
+        }
+        if self.find.is_some() && !replace {
+            self.close_find(window, cx);
+            return;
+        }
+        if self.find.is_none() {
+            let bar = cx.new(FindBar::new);
+            let events = cx.subscribe_in(&bar, window, |this, _, event, window, cx| match event {
+                FindEvent::Changed => this.search(cx),
+                FindEvent::Replace { with, all } => this.replace_found(with, *all, cx),
+                FindEvent::Closed => this.close_find(window, cx),
+            });
+            window.focus(&bar.focus_handle(cx), cx);
+            self.find = Some((bar, events));
+        }
+        self.search(cx);
+        if let Some((bar, _)) = self.find.as_ref().filter(|_| replace) {
+            bar.update(cx, |bar, cx| bar.toggle_replace(window, cx));
+        }
+        cx.notify();
+    }
+
+    fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find = None;
+        if let Some((meeting, _)) = &self.meeting {
+            meeting.update(cx, |meeting, cx| meeting.find(Query::default(), 0, cx));
+        }
+        for open in &self.pages {
+            open.pane
+                .update(cx, |pane, cx| pane.find(Query::default(), 0, cx));
+        }
+        window.focus(&self.focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    /// The text on screen, when it isn't what was said or the summary being made.
+    fn shown_page(&self) -> Option<&OpenPage> {
+        let page = self.spot == Spot::Page && matches!(self.state, State::Open);
+        self.pages.get(self.active).filter(|_| page)
+    }
+
+    fn replace_found(&mut self, with: &str, all: bool, cx: &mut Context<Self>) {
+        if let Some(open) = self.shown_page() {
+            open.pane
+                .update(cx, |pane, cx| pane.replace_found(with, all, cx));
+        }
+    }
+
+    /// Goes to where a sentence of the summary comes from.
+    fn open_source(&mut self, note: bool, ms: Option<i64>, cx: &mut Context<Self>) {
+        if note {
+            let own = (self.pages.iter()).position(|open| open.page.kind == PageKind::Note);
+            (self.spot, self.active) = (Spot::Page, own.unwrap_or(self.active));
+        } else if let Some((meeting, _)) = &self.meeting {
+            self.spot = Spot::Meeting;
+            if let Some(ms) = ms {
+                meeting.update(cx, |meeting, cx| meeting.jump(ms, cx));
+            }
+        }
+        self.search(cx);
+        cx.notify();
+    }
+
+    fn file_by_tag(&self, tag: String, cx: &mut Context<Self>) {
+        let id = self.id.clone();
+        let work = cx
+            .global::<Store>()
+            .spawn(move |db| async move { store::file_by_tag(&db, &id, &tag).await });
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.watch(work, tr("Could not put the note in the folder."), cx);
+        });
+    }
+
+    fn open_tag(&self, tag: String, cx: &mut Context<Self>) {
+        let find = cx
+            .global::<Store>()
+            .spawn(move |db| async move { store::folder_of_tag(&db, &tag).await });
+        cx.spawn(async move |this, cx| {
+            let folder = find.await.ok().and_then(Result::ok).flatten();
+            let _ = this.update(cx, |this, cx| match folder {
+                Some(path) => cx.emit(NoteViewEvent::OpenFolder(path)),
+                None => this.overlays.update(cx, |overlays, cx| {
+                    overlays.say(tr("This folder no longer exists."), None, cx);
+                }),
+            });
+        })
+        .detach();
+    }
+
+    /// Looks again for what the bar says in what is on screen.
+    fn search(&mut self, cx: &mut Context<Self>) {
+        let Some((bar, _)) = &self.find else {
+            return;
+        };
+        let (query, at) = (bar.read(cx).query(cx), bar.read(cx).at());
+        let page = self.shown_page().map(|open| open.pane.clone());
+        let writes = page.is_some();
+        let total = match (&self.meeting, page) {
+            (_, Some(page)) => page.update(cx, |page, cx| page.find(query, at, cx)),
+            (Some((meeting, _)), None) if self.spot == Spot::Meeting => {
+                meeting.update(cx, |meeting, cx| meeting.find(query, at, cx))
+            }
+            _ => 0,
+        };
+        bar.update(cx, |bar, cx| {
+            bar.set_writes(writes, cx);
+            bar.found(total, cx);
+        });
     }
 
     fn show_files(&mut self, files: NoteFiles, cx: &mut Context<Self>) {
@@ -533,7 +729,36 @@ impl NoteView {
 
     /// Copies the files into the note's folder and shows them where the caret is
     /// then. The note stays alive until that is stored.
+    /// The one with sound becomes the recording of the note. A note that has one
+    /// already keeps it, and the new one becomes a note of its own.
+    fn take_recording(&self, files: Vec<NewFile>, cx: &mut Context<Self>) -> Vec<NewFile> {
+        let is_one = |file: &NewFile| matches!(file, NewFile::Stored(path) if is_recording(path));
+        if files.iter().filter(|file| is_one(file)).count() != 1 {
+            return files;
+        }
+        let (sound, rest): (Vec<_>, Vec<_>) = files.into_iter().partition(is_one);
+        let Some(NewFile::Stored(path)) = sound.into_iter().next() else {
+            return rest;
+        };
+        let busy = recorder(cx).read(cx).holds(&self.id)
+            || transcriber(cx).read(cx).progress(&self.id).is_some()
+            || self.meeting_view().is_some_and(|view| {
+                let view = view.read(cx);
+                view.has_recording() || !view.transcript().turns.is_empty()
+            });
+        if busy {
+            importer(cx).update(cx, |importer, cx| importer.import(vec![path], None, cx));
+        } else {
+            add_recording(self.id.clone(), path, SpeechChoice::default(), cx);
+        }
+        rest
+    }
+
     fn add_files(&self, pane: Entity<EditorPane>, files: Vec<NewFile>, cx: &mut Context<Self>) {
+        let files = self.take_recording(files, cx);
+        if files.is_empty() {
+            return;
+        }
         let store = cx.global::<Store>();
         let (disk, note) = (store.files(), self.id.clone());
         let work = store.spawn(move |db| async move {
@@ -584,6 +809,10 @@ impl NoteView {
     pub fn unsaved(&self, cx: &gpui::App) -> bool {
         self.pages.iter().any(|open| open.dirty)
             || self.title.read(cx).buffer.text != self.stored_title
+            || self
+                .meeting
+                .as_ref()
+                .is_some_and(|(meeting, _)| meeting.read(cx).unsaved(cx))
     }
 
     /// Writes what changed. Says whether everything is stored. The note stays
@@ -604,6 +833,13 @@ impl NoteView {
                         this.stored_title = title;
                     }
                 });
+            }
+            let corrected = this.update(cx, |this, cx| {
+                let (meeting, _) = this.meeting.as_ref()?;
+                Some(meeting.update(cx, |meeting, cx| meeting.store_edits(cx)))
+            });
+            if let Some(corrected) = corrected {
+                saved &= corrected.await;
             }
             let ids: Vec<String> = this.update(cx, |this, _| {
                 let dirty = this.pages.iter().filter(|open| open.dirty);
@@ -667,6 +903,9 @@ impl NoteView {
                 .global::<Store>()
                 .spawn(|_| async move { done(work.await).is_some() });
             writes.push(work);
+        }
+        if let Some((meeting, _)) = &self.meeting {
+            writes.extend(meeting.update(cx, |meeting, cx| meeting.last_writes(cx)));
         }
         for open in self.pages.iter_mut().filter(|open| open.dirty) {
             if let Some(body) = open.pane.read(cx).body() {
@@ -818,6 +1057,7 @@ impl NoteView {
                         }
                         this.active = index;
                         this.spot = Spot::Page;
+                        this.search(cx);
                         cx.notify();
                     }))
             })
@@ -827,24 +1067,56 @@ impl NoteView {
                 .debug_selector(|| "summary".into())
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.spot = Spot::Summary;
+                    this.search(cx);
                     window.focus(&this.focus_handle(cx), cx);
                     cx.notify();
                 }));
             tabs.push(summary);
         }
-        if self.meeting.is_some() {
-            let transcript = tab(
-                "transcript",
-                tr("Transcript"),
-                self.spot == Spot::Meeting,
-                window,
-            )
-            .debug_selector(|| "transcript".into())
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.spot = Spot::Meeting;
-                window.focus(&this.focus_handle(cx), cx);
-                cx.notify();
-            }));
+        if let Some((meeting, _)) = &self.meeting {
+            let (selected, meeting) = (self.spot == Spot::Meeting, meeting.read(cx));
+            let (edits, editing) = (selected && meeting.can_edit(cx), meeting.editing());
+            let transcript = tab("transcript", tr("Transcript"), selected, window)
+                .debug_selector(|| "transcript".into())
+                .when(edits, |view| {
+                    let sign = if editing {
+                        "CheckmarkCircle02Icon"
+                    } else {
+                        "PencilEdit01Icon"
+                    };
+                    view.aria_toggled(toggled(editing)).gap_1().child(icon(
+                        sign,
+                        px(14.),
+                        theme(window).icon_muted,
+                    ))
+                })
+                .when(selected, |view| {
+                    view.on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            if let Some((meeting, _)) = &this.meeting {
+                                meeting.update(cx, |meeting, cx| {
+                                    meeting.open_menu(event.position, window, cx);
+                                });
+                            }
+                        }),
+                    )
+                })
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if this.spot == Spot::Meeting {
+                        if let Some((meeting, _)) = &this.meeting {
+                            meeting.update(cx, |meeting, cx| meeting.toggle_editing(cx));
+                        }
+                        window.focus(&this.focus_handle(cx), cx);
+                        cx.notify();
+                        return;
+                    }
+                    this.spot = Spot::Meeting;
+                    this.search(cx);
+                    window.focus(&this.focus_handle(cx), cx);
+                    cx.notify();
+                }));
             tabs.push(transcript);
         }
         div()
@@ -979,7 +1251,13 @@ impl Render for NoteView {
             }
             State::Open => {}
         }
-        page.child(
+        page.on_action(cx.listener(|this, _: &Find, window, cx| {
+            this.open_find(false, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &Replace, window, cx| {
+            this.open_find(true, window, cx);
+        }))
+        .child(
             div()
                 .h_12()
                 .flex_shrink_0()
@@ -1013,8 +1291,22 @@ impl Render for NoteView {
                             .child(tr("Try again")),
                     )
                 })
-                .child(record::controls(&self.id, &self.overlays, window, cx)),
+                .child(self.audio.clone())
+                .child(record::controls(&self.id, &self.overlays, window, cx))
+                .child(
+                    icon_button("note-more", tr("More"), "MoreHorizontalIcon", window)
+                        .relative()
+                        .child(self.more_anchor.track())
+                        .on_click(cx.listener(|this, _, window, cx| this.open_more(window, cx))),
+                ),
         )
+        .children(self.find.as_ref().map(|(bar, _)| {
+            div()
+                .flex()
+                .justify_center()
+                .px_6()
+                .child(div().w_full().max_w(note_width(cx)).child(bar.clone()))
+        }))
         .child(
             div().flex().justify_center().px_6().pt_6().pb_4().child(
                 div()

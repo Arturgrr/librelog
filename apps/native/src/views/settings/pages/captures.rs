@@ -125,8 +125,9 @@ fn folder(form: &mut Form) -> AnyElement {
         text_button("capture-downloads", tr("Use Downloads"), form.window)
             .on_click(|_, _, cx| set("capture_folder", "", cx))
     });
-    let choose = text_button("capture-folder", tr("Choose…"), form.window)
-        .on_click(|_, _, cx| choose_folder(cx));
+    let choose = text_button("capture-folder", tr("Choose…"), form.window).on_click(|_, _, cx| {
+        choose_folder("capture_folder", tr("Choose a folder for captures"), cx)
+    });
     let buttons = div().flex().gap_2().children(usual).child(choose);
     form.named_row(
         "capture-folder",
@@ -144,12 +145,12 @@ pub fn shortened(path: &str, home: Option<&Path>) -> SharedString {
     }
 }
 
-fn choose_folder(cx: &mut App) {
+pub(super) fn choose_folder(key: &'static str, prompt: SharedString, cx: &mut App) {
     let picked = cx.prompt_for_paths(PathPromptOptions {
         files: false,
         directories: true,
         multiple: false,
-        prompt: Some(tr("Choose a folder for captures")),
+        prompt: Some(prompt),
     });
     cx.spawn(async move |cx| {
         let Ok(Ok(Some(paths))) = picked.await else {
@@ -159,8 +160,8 @@ fn choose_folder(cx: &mut App) {
             return;
         };
         cx.update(|cx| {
-            if chosen(cx).text("capture_folder") != path {
-                set("capture_folder", path, cx);
+            if chosen(cx).text(key) != path {
+                set(key, path, cx);
             }
         });
     })

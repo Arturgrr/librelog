@@ -59,7 +59,7 @@ impl Helper {
     }
 
     async fn model(&self) -> Result<(reqwest::Client, TextModel), Failure> {
-        let writers = store::load_writers(&self.db, &self.keys)
+        let writers = store::load_writers(&self.db, &self.keys, None)
             .await
             .map_err(Failure::Setup)?;
         let model = self.here.reach(&writers.model).await?;

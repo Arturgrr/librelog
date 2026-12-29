@@ -1,7 +1,10 @@
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -29,7 +32,12 @@ use crate::{
     i18n::{fill, tr},
     models::{self, For, Here},
     store::{self, Capture, Keys, LiveSpeech, Store},
+    voiceprints,
 };
+
+mod sound;
+
+pub use sound::{HoldsComputer, source_key};
 
 const TICK: Duration = Duration::from_millis(500);
 /// How long the recording waits for the live transcription's key, which the
@@ -56,6 +64,8 @@ pub enum RecorderEvent {
     Recorded { note: String, capture: Capture },
     /// And this one has all its text already.
     Transcribed { note: String, capture: Capture },
+    /// Something changed by itself and is fine.
+    News(SharedString),
     /// Something the person has to know.
     Trouble(SharedString),
 }
@@ -65,6 +75,7 @@ enum Event {
         note: String,
         failed: bool,
         live: Option<Live>,
+        isolated: bool,
     },
     Heard(Vec<FinalizedWord>, Vec<PartialWord>),
     /// The live transcription goes on, or what holds it back.
@@ -72,7 +83,8 @@ enum Event {
     Saved(i64),
     Level(u16),
     Paused(bool),
-    Ready,
+    /// With the microphone that is heard.
+    Ready(Option<String>),
     Trouble(String),
 }
 
@@ -127,6 +139,8 @@ struct Link {
     profile: PathBuf,
     events: mpsc::UnboundedSender<Event>,
     live: Mutex<Option<Live>>,
+    /// The microphone hears nobody but the person.
+    isolated: AtomicBool,
 }
 
 impl Link {
@@ -200,13 +214,14 @@ impl ListenerRuntime for Link {
                 note: session_id,
                 failed: error.is_some(),
                 live: self.with_live(Option::take),
+                isolated: self.isolated.swap(false, Ordering::Relaxed),
             }),
         }
     }
 
     fn emit_progress(&self, event: SessionProgressEvent) {
-        if matches!(event, SessionProgressEvent::AudioReady { .. }) {
-            self.send(Event::Ready);
+        if let SessionProgressEvent::AudioReady { device, .. } = event {
+            self.send(Event::Ready(device));
         }
     }
 
@@ -221,6 +236,9 @@ impl ListenerRuntime for Link {
             SessionDataEvent::AudioAmplitude { mic, speaker, .. } => {
                 self.observe(TranscriptionHealthEvent::Level { mic, speaker });
                 self.send(Event::Level(mic.max(speaker)));
+            }
+            SessionDataEvent::MicIsolated { value, .. } => {
+                self.isolated.store(value, Ordering::Relaxed);
             }
             SessionDataEvent::CapturePaused { value, .. } => {
                 self.observe(TranscriptionHealthEvent::Paused(value));
@@ -343,6 +361,7 @@ impl Engine {
         note: String,
         microphone: Option<String>,
         live: Option<&LiveSpeech>,
+        own_voice_only: bool,
     ) -> anyhow::Result<()> {
         let mut params = SessionParams {
             session_id: note,
@@ -361,7 +380,7 @@ impl Engine {
             speaker_assignments: Vec::new(),
             live_diarization: false,
             noise_cleanup: false,
-            own_voice_only: false,
+            own_voice_only,
             channel_languages: None,
         };
         if let Some(live) = live {
@@ -421,6 +440,7 @@ pub struct Recorder {
     unsaved: Vec<FinalizedWord>,
     guessed: Vec<PartialWord>,
     saved_through: i64,
+    sound: sound::Sound,
     /// Asked to stop while it was starting.
     stop_wanted: bool,
     waiting: Vec<oneshot::Sender<()>>,
@@ -456,6 +476,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
             profile: store.profile().to_owned(),
             events: sender,
             live: Mutex::default(),
+            isolated: AtomicBool::default(),
         }),
         audio,
         db: store.db(),
@@ -496,6 +517,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
         unsaved: Vec::new(),
         guessed: Vec::new(),
         saved_through: 0,
+        sound: sound::Sound::default(),
         stop_wanted: false,
         waiting: Vec::new(),
         ticks: Task::ready(()),
@@ -510,6 +532,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
             }
         }),
     });
+    recorder.update(cx, Recorder::follow_the_choices);
     cx.set_global(Recording(recorder));
     Ok(())
 }
@@ -597,6 +620,7 @@ impl Recorder {
         self.incomplete = false;
         self.stop_wanted = false;
         self.saved_through = 0;
+        self.take_the_computer(cx);
         cx.notify();
 
         let (engine, began) = (self.engine.clone(), self.began);
@@ -605,6 +629,7 @@ impl Recorder {
             .spawn(|db| async move { store::microphones(&db).await });
         let files = cx.global::<Store>().files();
         let locks = cx.global::<Store>().recording_locks();
+        let voices = voiceprints::voices(cx);
         let started = self.engine.runtime.spawn(async move {
             drop(locks.lock(&note).await);
             let id = note.clone();
@@ -617,13 +642,18 @@ impl Recorder {
             } else {
                 let connected =
                     tokio::task::spawn_blocking(move || audio.list_mic_devices()).await?;
-                order
-                    .into_iter()
-                    .find(|name| connected.contains(name))
-                    .or(chosen)
+                sound::first_connected(&order, &connected).or(chosen)
             };
             let live = engine.listen(&note, began).await;
-            engine.start(note, microphone, live.as_ref()).await?;
+            let only_mine = match &voices {
+                Some(voices) => {
+                    voiceprints::only_mine(voices, &engine.db, "meeting_own_voice_only").await
+                }
+                None => false,
+            };
+            engine
+                .start(note, microphone, live.as_ref(), only_mine)
+                .await?;
             anyhow::Ok((offset, live))
         });
         cx.spawn(async move |recorder, cx| {
@@ -645,6 +675,7 @@ impl Recorder {
                     recorder.phase = Phase::Recording;
                     recorder.since = (!recorder.paused).then(Instant::now);
                     recorder.tick(cx);
+                    recorder.watch_the_microphone(cx);
                     if recorder.stop_wanted {
                         recorder.stop(cx);
                     }
@@ -743,13 +774,13 @@ impl Recorder {
         self.loudest
     }
 
+    fn source(&self) -> Option<ActorRef<SourceMsg>> {
+        let name = SourceActor::name(self.note.as_ref()?);
+        Some(ractor::registry::where_is(name)?.into())
+    }
+
     fn send_mute(&self) {
-        let source = self
-            .note
-            .as_ref()
-            .and_then(|note| ractor::registry::where_is(SourceActor::name(note)));
-        if let Some(source) = source {
-            let source: ActorRef<SourceMsg> = source.into();
+        if let Some(source) = self.source() {
             let _ = source.cast(SourceMsg::SetMicMute(self.muted || self.call_muted));
         }
     }
@@ -797,8 +828,13 @@ impl Recorder {
             }
             Event::Paused(paused) => self.set_paused(paused, cx),
             // A source that started again doesn't know of it.
-            Event::Ready if self.muted || self.call_muted => self.send_mute(),
-            Event::Ready => {}
+            Event::Ready(device) => {
+                self.sound.microphone = device.or(self.sound.microphone.take());
+                if self.muted || self.call_muted {
+                    self.send_mute();
+                }
+            }
+            Event::Trouble(code) if self.heard_of_the_source(&code, cx) => {}
             Event::Trouble(code) => {
                 self.incomplete |= code.starts_with("audio_storage_");
                 if let Some(text) = trouble(&code) {
@@ -821,11 +857,23 @@ impl Recorder {
                 self.live = Some(state.err().map(|hindrance| hindrance.text()));
                 cx.notify();
             }
-            Event::Ended { note, failed, live } => self.ended(note, failed, live, cx),
+            Event::Ended {
+                note,
+                failed,
+                live,
+                isolated,
+            } => self.ended(note, failed, live, isolated, cx),
         }
     }
 
-    fn ended(&mut self, note: String, failed: bool, live: Option<Live>, cx: &mut Context<Self>) {
+    fn ended(
+        &mut self,
+        note: String,
+        failed: bool,
+        live: Option<Live>,
+        isolated: bool,
+        cx: &mut Context<Self>,
+    ) {
         if !self.holds(&note) {
             return;
         }
@@ -847,6 +895,7 @@ impl Recorder {
             offset: self.offset,
             live: None,
             had_transcript: false,
+            isolated,
         };
         let id = note.clone();
         let settled = store.spawn(move |db| async move {
@@ -900,6 +949,7 @@ impl Recorder {
     fn rest(&mut self, cx: &mut Context<Self>) {
         self.phase = Phase::Idle;
         self.note = None;
+        self.leave_the_computer(cx);
         self.live = None;
         self.unsaved.clear();
         self.guessed.clear();

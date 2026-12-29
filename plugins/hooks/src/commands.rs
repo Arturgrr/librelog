@@ -3,7 +3,7 @@ use anlg_hooks::{HookEvent, HookResult};
 use tauri::Manager;
 
 use crate::HooksPluginExt;
-use crate::user_hooks::{HookContext, HookTrigger};
+use anlg_hooks::user::{HookContext, HookTrigger};
 
 #[tauri::command]
 #[specta::specta]
@@ -30,5 +30,5 @@ pub(crate) async fn run_hook<R: tauri::Runtime>(
         .try_state::<tauri_plugin_db::ManagedState>()
         .map(|state| state.pool().clone())
         .ok_or_else(|| "database is not ready yet".to_string())?;
-    Ok(crate::user_hooks::run_hook(&pool, trigger, context).await)
+    Ok(anlg_hooks::user::run_hook(&pool, trigger, context).await)
 }

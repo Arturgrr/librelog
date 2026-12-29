@@ -83,11 +83,20 @@ pub struct Image {
     pub bytes: Vec<u8>,
 }
 
+/// A recording that the model hears. Only [`Protocol::Google`] and [`Protocol::OpenAiChat`] take
+/// one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Audio {
+    pub media_type: String,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Request {
     pub system: String,
     pub prompt: String,
     pub images: Vec<Image>,
+    pub audio: Option<Audio>,
     pub max_tokens: Option<u32>,
     pub temperature: Option<f64>,
     pub top_p: Option<f64>,

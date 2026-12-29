@@ -5,14 +5,21 @@ mod contacts;
 mod dictation;
 mod dictations;
 mod edits;
+mod export;
 mod files;
 pub mod folders;
+mod imports;
 mod insights;
 mod intelligence;
+mod learning;
 mod meetings;
+mod mentions;
 mod met;
 mod note_types;
+mod note_words;
+mod outside_dictations;
 mod pictures;
+mod presets;
 mod reading;
 mod recordings;
 mod settings;
@@ -23,6 +30,7 @@ mod summary;
 mod tasks;
 mod templates;
 mod transcript;
+mod transcript_edit;
 mod transcription;
 mod trash;
 mod workflows;
@@ -64,60 +72,69 @@ pub use contacts::{
 };
 pub(crate) use dictation::shortcuts_of;
 pub use dictation::{
-    Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext, Refining,
-    SoundRules,
+    Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext,
+    PROMPT_ACTION, Prompt, Refining, Script, SoundRules, WAKE_MODELS, WakeWord, dictation_prompts,
+    dictation_scripts, wake_model,
 };
 pub use dictations::{
     Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
     RecentDictation, add_dictation_folder, clear_dictations, delete_dictations, dictation_audio,
-    dictation_note, load_dictation, load_dictations, pin_dictation, purge_dictations,
-    recent_dictations, record_dictation, remove_dictation_folder, replace_dictation_text,
-    restore_dictation,
+    dictation_note, keep_dictation_text, load_dictation, load_dictations, pin_dictation,
+    purge_dictations, recent_dictations, record_dictation, remove_dictation_folder,
+    replace_dictation_text, restore_dictation,
 };
 pub use edits::{
     Correction, EditOf, MoveRefusal, Moved, Proposal, SummaryEdit, TranscriptText, Undone,
     apply_edit, correct_note, decline_edit, edit_summary, keep_summary_edit, move_contents,
     propose_edit, shown_summary_edit, transcript_texts, undo_summary_edit, undoable_edits,
 };
+pub use export::{Export, FileKind, export_note, file_name};
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
-    add_note_folder, create_folder, delete_folder, filed, folder_instructions, just_filed,
-    move_folder, move_note, remove_note_folder, set_folder_instructions,
+    add_note_folder, create_folder, delete_folder, filed, folder_instructions, folder_paths,
+    just_filed, move_folder, move_note, remove_note_folder, set_folder_instructions,
 };
+pub use imports::{Import, keep_importing, next_import, set_import, watched_folder};
 pub use insights::{SpokenHistory, load_conversations, load_spoken};
 pub use intelligence::{
-    AssistantModel, DictationWriters, ModelError, TextModel, Writers, greeting,
-    has_assistant_model, has_text_model, http_client, is_cleanup_only, is_local_server,
-    load_assistant, load_writers, text_address, text_takes_no_key,
+    AssistantModel, AudioWriter, DictationWriters, ModelError, TextModel, Writers, greeting,
+    has_assistant_model, has_text_model, hears_audio, http_client, is_cleanup_only,
+    is_local_server, load_assistant, load_writers, text_address, text_takes_no_key,
 };
+pub use learning::{learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms};
 pub use meetings::{MOST_MEETINGS, MeetingReading, Recorded, meetings_since, read_meeting};
+pub use mentions::{file_by_tag, folder_of_tag, suggest_mentions, suggest_tags};
 pub use met::{MeetingText, Met, load_met, meeting_text, save_contact_summary};
 pub use note_types::{
     NoteType, NoteTypes, create_note_type, delete_note_type, load_note_types, rename_note_type,
     same_name, set_note_type,
 };
+pub use outside_dictations::{
+    Blocked, DictationImport, import_dictations, preview_dictation_import,
+};
 pub use pictures::{Picture, pictures_in, pictures_in_text, read_pictures};
+pub use presets::{Preset, preset_in_use, presets, presets_of_layouts, use_preset};
 pub use reading::{
     Material, NoteReading, SummaryText, folder_materials, locked_notes, memo_page, notes_in_folder,
     read_lines, read_note, read_transcript, sensitive_notes,
 };
 pub use recordings::{
-    delete_recording, list_missing_recordings, microphones, recorded_before, recording,
-    settle_recording,
+    delete_recording, import_recording, list_missing_recordings, microphones, recorded_before,
+    recording, settle_recording,
 };
 pub use settings::{SETTINGS_TABLES, Settings, forget_provider, is_managed_row, set_settings};
 pub use source_apps::{SourceApp, add_source_apps};
 pub use speech::{
-    Keys, LiveModel, LiveSpeech, Speech, SpeechError, SpeechModel, load_annotate_speech,
-    load_dictation_speech, load_live_speech, load_speech, local_annotate_speech, local_speech,
-    only_recordings, reaches_speech, speech_address, speech_takes_no_key, spoken_codes,
-    unknown_languages,
+    Keys, LiveModel, LiveSpeech, Speech, SpeechChoice, SpeechError, SpeechModel, dictation_model,
+    load_annotate_speech, load_dictation_speech, load_live_speech, load_speech,
+    local_annotate_speech, local_speech, only_recordings, reaches_speech, speech_address,
+    speech_takes_no_key, spoken_codes, transcribes, unknown_languages,
 };
 pub use spreadsheet::{Sheet, spreadsheet};
 pub use summary::{
     Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,
     is_untitled, keep_summary, list_promised, load_summary_states, prepare_summary, save_summary,
-    summary_template, text_page, title_of,
+    set_summary_language, summary_template, text_page, title_of,
 };
 pub use tasks::{
     Place, Task, TaskEdit, add_task, delete_task, move_task, remove_task_folder, set_task_done,
@@ -129,10 +146,18 @@ pub use templates::{
     load_templates, remove_template_folder, save_format, save_template, set_default_template,
     template_file_name, toggle_favorite,
 };
-pub use transcript::{Speaker, Spoken, Transcript, Turn, just_named, load_transcript};
+pub use transcript::{
+    Chapter, Doubt, HIDE_HESITATIONS, Mark, SHOW_DOUBTS, Speaker, Spoken, Transcript,
+    TranscriptVersion, Turn, Voice, add_mark, clear_transcript, delete_version, just_named,
+    load_transcript, remove_mark, restore_version, speaker_label,
+};
+pub use transcript_edit::{
+    Candidate, Part, Person as Spoke, Reach, join_voices, load_candidates, name_voice,
+    rewrite_words, speaker_contact, split_turn,
+};
 pub use transcription::{
-    Capture, Saved, has_transcript, live_transcript, save_transcription, settle_live,
-    text_is_complete,
+    Capture, Saved, has_transcript, import_subtitles, live_transcript, save_transcription,
+    settle_live, text_is_complete,
 };
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
@@ -448,7 +473,7 @@ pub async fn load(db: &Db) -> anyhow::Result<Contents> {
     })
 }
 
-async fn owner(db: &Db) -> anyhow::Result<String> {
+pub async fn owner(db: &Db) -> anyhow::Result<String> {
     let id: Option<String> = sqlx::query_scalar(
         "SELECT user_id FROM (
            SELECT owner_user_id AS user_id, updated_at, 0 AS priority FROM sessions

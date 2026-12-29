@@ -4,8 +4,11 @@ mod captures;
 mod chat;
 mod dictations;
 mod filing;
+mod imports;
 mod life;
+mod transcripts;
 mod tray;
+mod writing;
 
 use std::{
     rc::Rc,
@@ -56,6 +59,11 @@ struct OnCalls(crate::calls::testing::FakeOutside);
 
 impl gpui::Global for OnCalls {}
 
+/// The made up keychain of a test.
+struct Vault(providers::testing::FakeVault);
+
+impl gpui::Global for Vault {}
+
 pub(super) fn open(
     cx: &mut TestAppContext,
 ) -> (
@@ -102,7 +110,11 @@ pub(super) fn open(
         crate::automations::install(cx);
         meaning::testing::put_model(store.profile());
         meaning::install(meaning::testing::engine("", ""), cx);
-        providers::install(Arc::new(providers::testing::FakeVault::default()), cx);
+        let vault = providers::testing::FakeVault::default();
+        cx.set_global(Vault(vault.clone()));
+        crate::voiceprints::install(Arc::new(vault.clone()), cx);
+        providers::install(Arc::new(vault), cx);
+        crate::importer::install(cx);
         models::follow_meetings(keys, cx);
         let computer = crate::calls::testing::FakeOutside::default();
         crate::calls::install(Arc::new(computer.clone()), cx).unwrap();
@@ -327,8 +339,19 @@ fn contents(store: &Store) -> store::Contents {
         .unwrap()
 }
 
+/// Where it is, once what was just stored doesn't move it anymore.
+fn settled(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<gpui::Pixels> {
+    let (mut last, mut still) = (None, 0);
+    until(cx, selector, |cx| {
+        let now = cx.debug_bounds(selector);
+        still = if last == now { still + 1 } else { 0 };
+        last = now;
+        now.filter(|_| still > 10)
+    })
+}
+
 fn center(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Point<gpui::Pixels> {
-    until(cx, selector, |cx| cx.debug_bounds(selector)).center()
+    settled(cx, selector).center()
 }
 
 fn right_click(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
@@ -758,7 +781,7 @@ fn a_meeting_is_read_and_heard_again(cx: &mut TestAppContext) {
 }
 
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    let at = until(cx, selector, |cx| cx.debug_bounds(selector)).center();
+    let at = center(cx, selector);
     cx.simulate_click(at, Modifiers::none());
 }
 
@@ -828,6 +851,50 @@ fn a_meeting_is_recorded_paused_and_stopped_from_another_note(cx: &mut TestAppCo
     assert_eq!(pieces.count(), 0);
     assert!(!is_listed(&store, &second));
     until(cx, "the player", |cx| cx.debug_bounds("transcript"));
+}
+
+#[gpui::test]
+fn a_recording_holds_the_computer_and_takes_the_sound_that_was_picked(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let held = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let told = held.clone();
+    cx.update(|_, cx| {
+        cx.set_global(crate::recorder::HoldsComputer(Arc::new(move |pause| {
+            told.lock()
+                .unwrap()
+                .push(if pause { "paused" } else { "awake" });
+            let told = told.clone();
+            Box::new(move || told.lock().unwrap().push("released"))
+        })));
+        crate::preferences::preferences(cx).update(cx, |preferences, cx| {
+            preferences.set(
+                [("meeting_pause_media", true)].map(|(k, v)| (k, v.into())),
+                cx,
+            );
+        });
+    });
+    let note = write_note(cx, &store, &shell, "First", "a");
+    let pick = |cx: &mut VisualTestContext, source: &str| {
+        cx.update(|_, cx| {
+            let recorder = crate::recorder::recorder(cx);
+            recorder.update(cx, |it, cx| {
+                it.choose_source(note.clone(), source.into(), cx)
+            });
+        });
+    };
+    let source = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| crate::recorder::recorder(cx).read(cx).source_of(&note, cx))
+    };
+    pick(cx, "app:call");
+    assert_eq!(source(cx), "app:call");
+    click(cx, "record");
+    wait_for_phase(cx, Phase::Recording);
+    assert_eq!(source(cx), "app:call");
+    assert_eq!(*held.lock().unwrap(), ["paused"]);
+    click(cx, "record-stop");
+    wait_for_phase(cx, Phase::Idle);
+    assert_eq!(*held.lock().unwrap(), ["paused", "released"]);
+    assert_eq!(source(cx), "");
 }
 
 #[gpui::test]
@@ -1203,15 +1270,22 @@ fn a_meeting_is_summarized_and_written_again_with_what_is_asked(cx: &mut TestApp
     let tab = until(cx, "the page", |cx| cx.debug_bounds("page-summary"));
     cx.simulate_click(tab.center(), Modifiers::default());
     menu(cx, "down down enter");
-    until(cx, "the question", |cx| cx.debug_bounds("dialog"));
+    until(cx, "the question", |cx| cx.debug_bounds("summary-options"));
     cx.simulate_input("in Spanish");
+    click(cx, "summary-language");
+    cx.simulate_input("Spanish");
     cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    click(cx, "summary-go");
     until(cx, "the new summary", |_| {
         summary_of(&store, &note)
             .contains("El lanzamiento")
             .then_some(())
     });
     assert!(!summary_of(&store, &note).contains("Ana sends"));
+    let of = note.clone();
+    let state = store.block_on(|db| async move { store::load_summary_states(&db, &of).await });
+    assert_eq!(state.unwrap().language, "es");
 }
 
 #[gpui::test]

@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+
+use anlg_meeting_import::ImportedVocabulary;
 use gpui::{AnyElement, App, Context, SharedString, div, prelude::*, px};
 use serde_json::{Value, json};
 
@@ -6,8 +9,9 @@ use super::super::{
     form::{FieldLook, Form, chosen, set, set_all},
 };
 use crate::{
+    dictation::{dictation, is_installed},
     i18n::{fill, tr, tr_in},
-    store::Settings,
+    store::{Settings, Store, settle_suggestion, suggested_terms},
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, icon, icon_button, text_button},
@@ -20,6 +24,7 @@ const LONGEST_TERM: usize = 64;
 const MOST_TERMS: usize = 500;
 const MOST_SPELLINGS: usize = 16;
 const MOST_REPLACEMENTS: usize = 100;
+const MOST_TAUGHT_WORDS: usize = 6;
 const LONGEST_PHRASE: usize = 100;
 const LONGEST_TEXT: usize = 2_000;
 
@@ -37,7 +42,8 @@ struct Replacement {
 }
 
 pub fn page(form: &mut Form) -> Content {
-    let body = vec![
+    let suggested = suggestions(form);
+    let mut body = vec![
         terms_list(form),
         strength(form),
         fuzzy(form),
@@ -49,6 +55,9 @@ pub fn page(form: &mut Form) -> Content {
         ),
         replacements_list(form),
     ];
+    if let Some(suggested) = suggested {
+        body.insert(4, suggested);
+    }
     Content::new(tr("Dictionary"), body)
 }
 
@@ -301,6 +310,182 @@ fn save_term(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
     stop_editing(view, cx);
 }
 
+/// What the speech model writes for a term, to keep as misheard: not the term
+/// itself, nor a whole sentence.
+fn taught_spelling(term: &str, heard: &str) -> Option<String> {
+    let spelling = heard.trim_matches(|letter: char| !letter.is_alphanumeric());
+    let short = spelling.split_whitespace().count() <= MOST_TAUGHT_WORDS
+        && spelling.chars().count() <= LONGEST_TERM;
+    (!spelling.is_empty() && !same(spelling, term.trim()) && short).then(|| spelling.to_owned())
+}
+
+/// Keeps what was heard when a term was said as a misheard spelling of it. Says
+/// how that went.
+pub fn learn_spelling(term: &str, heard: &str, cx: &mut App) -> Result<SharedString, SharedString> {
+    let mut list = terms(&chosen(cx));
+    let of_term = |text| fill(text, "0", term);
+    let Some(entry) = list.iter_mut().find(|entry| entry.term == term) else {
+        return Err(tr("Could not save the changes. Try again."));
+    };
+    let Some(spelling) = taught_spelling(term, heard) else {
+        return Ok(of_term(tr(
+            "Your speech model already writes {0} correctly",
+        )));
+    };
+    let both = |text| fill(fill(text, "spelling", &spelling), "0", term);
+    if entry.misheard.iter().any(|known| same(known, &spelling)) {
+        return Ok(both(tr("{spelling} is already a misheard spelling of {0}")));
+    }
+    let known = entry.misheard.clone();
+    let next = clean(term, known.iter().cloned().chain([spelling.clone()]));
+    if next.len() == known.len() {
+        return Err(of_term(tr("{0} can't hold another misheard spelling")));
+    }
+    entry.misheard = next;
+    store_terms(&list, cx);
+    Ok(both(tr("{spelling} will now be written as {0}")))
+}
+
+/// What another app was taught that the Dictionary lacks.
+#[derive(Debug, Default, PartialEq)]
+pub struct Taught {
+    pub terms: Vec<String>,
+    /// Each phrase with what is written for it.
+    pub replacements: Vec<(String, String)>,
+    pub already_here: usize,
+    pub skipped: usize,
+}
+
+/// The other app never changes what is already here, turned off or not. Of its
+/// own doubles, the first counts.
+fn lacks(terms: &[Term], replacements: &[Replacement], found: &ImportedVocabulary) -> Taught {
+    let mut taught = Taught::default();
+    let mut known: HashSet<String> = terms.iter().map(|it| it.term.to_lowercase()).collect();
+    let mut seen = HashSet::new();
+    for term in found.terms.iter().map(|term| tidy(term)) {
+        let key = term.to_lowercase();
+        if term.is_empty() || !seen.insert(key.clone()) {
+            continue;
+        }
+        let fits = (2..=LONGEST_TERM).contains(&term.chars().count());
+        if known.contains(&key) {
+            taught.already_here += 1;
+        } else if !fits || known.len() >= MOST_TERMS {
+            taught.skipped += 1;
+        } else {
+            known.insert(key);
+            taught.terms.push(term);
+        }
+    }
+    let key = |phrase: &str| tidy(phrase).to_lowercase();
+    let mut known: HashSet<String> = replacements.iter().map(|it| key(&it.from)).collect();
+    let mut seen = HashSet::new();
+    for entry in &found.replacements {
+        let (from, to) = (entry.shortcut.trim(), entry.phrase.trim());
+        if !seen.insert(key(from)) {
+            continue;
+        }
+        let fits = !from.is_empty()
+            && !to.is_empty()
+            && from.chars().count() <= LONGEST_PHRASE
+            && to.chars().count() <= LONGEST_TEXT;
+        if known.contains(&key(from)) {
+            taught.already_here += 1;
+        } else if !fits || known.len() >= MOST_REPLACEMENTS {
+            taught.skipped += 1;
+        } else {
+            known.insert(key(from));
+            taught.replacements.push((from.to_owned(), to.to_owned()));
+        }
+    }
+    taught
+}
+
+pub fn lacks_of(found: &ImportedVocabulary, cx: &App) -> Taught {
+    let settings = chosen(cx);
+    lacks(&terms(&settings), &replacements(&settings), found)
+}
+
+/// Adds what the Dictionary lacks, and says how much that was.
+pub fn learn_from(found: &ImportedVocabulary, cx: &mut App) -> usize {
+    let settings = chosen(cx);
+    let (mut terms, mut replacements) = (terms(&settings), replacements(&settings));
+    let taught = lacks(&terms, &replacements, found);
+    let count = taught.terms.len() + taught.replacements.len();
+    if !taught.terms.is_empty() {
+        terms.extend(taught.terms.into_iter().map(|term| Term {
+            term,
+            misheard: Vec::new(),
+            on: true,
+        }));
+        store_terms(&terms, cx);
+    }
+    if !taught.replacements.is_empty() {
+        let new = taught.replacements.into_iter();
+        replacements.extend(new.map(|(from, to)| Replacement { from, to }));
+        store_replacements(&replacements, cx);
+    }
+    count
+}
+
+fn settle(term: String, cx: &App) {
+    cx.global::<Store>().spawn(|db| async move {
+        if let Err(error) = settle_suggestion(&db, &term).await {
+            tracing::error!(%error, "a suggested term could not be settled");
+        }
+    });
+}
+
+/// The terms that the person's own corrections taught, until they are taken or not.
+fn suggestions(form: &mut Form) -> Option<AnyElement> {
+    let suggested = suggested_terms(&form.settings);
+    if suggested.is_empty() {
+        return None;
+    }
+    let rows = suggested
+        .into_iter()
+        .map(|term| {
+            let (added, dismissed) = (term.clone(), term.clone());
+            let add = text_button(
+                SharedString::from(format!("add-suggested-{term}")),
+                tr("Add"),
+                form.window,
+            )
+            .aria_label(fill(tr("Add {term}"), "term", &term))
+            .on_click(move |_, _, cx| {
+                let list = terms(&chosen(cx));
+                if term_problem(&list, &added, "", None).is_none() {
+                    store_terms(&with_terms(list, &added, ""), cx);
+                    settle(added.clone(), cx);
+                }
+            });
+            let dismiss = text_button(
+                SharedString::from(format!("dismiss-suggested-{term}")),
+                tr("Dismiss"),
+                form.window,
+            )
+            .aria_label(fill(tr("Dismiss {term}"), "term", &term))
+            .on_click(move |_, _, cx| settle(dismissed.clone(), cx));
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .text_size(TEXT)
+                .child(div().min_w_0().flex_1().child(term))
+                .child(add)
+                .child(dismiss)
+                .into_any_element()
+        })
+        .collect();
+    Some(form.section(
+        tr("Suggested from your corrections"),
+        Some(tr(
+            "Words you fixed after dictating. Add them so dictation spells them right next time.",
+        )),
+        rows,
+    ))
+}
+
 fn stop_editing(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
     view.kept.word = None;
     for id in [
@@ -525,6 +710,31 @@ fn term_row(form: &mut Form, entry: &Term) -> AnyElement {
             store_terms(&list, cx);
         },
     );
+    let teaching = is_installed(form.cx)
+        && dictation(form.cx).read(form.cx).teaching().as_ref() == Some(&term);
+    let taught = term.clone();
+    let teach = is_installed(form.cx).then(|| {
+        icon_button(
+            SharedString::from(format!("teach-{term}")),
+            fill(tr("Teach pronunciation: {term}"), "term", &term),
+            "Mic01Icon",
+            form.window,
+        )
+        .when(teaching, |view| view.bg(theme(form.window).layer_2))
+        .on_click(form.cx.listener(move |_, _, _, cx| {
+            let term = (!teaching).then(|| taught.clone());
+            dictation(cx).update(cx, |dictation, cx| dictation.teach(term, cx));
+            cx.notify();
+        }))
+    });
+    let now = teaching.then(|| {
+        div()
+            .id("teaching")
+            .flex_none()
+            .a11y_status(tr("Dictate the term now"), false)
+            .text_size(TEXT_XS)
+            .child(tr("Dictate the term now"))
+    });
     line(form)
         .child(turn)
         .child(
@@ -543,6 +753,8 @@ fn term_row(form: &mut Form, entry: &Term) -> AnyElement {
                 .text_color(theme(form.window).text_muted)
                 .child(entry.misheard.join(", ")),
         )
+        .children(now)
+        .children(teach)
         .child(edit)
         .child(remove)
         .into_any_element()
@@ -805,6 +1017,8 @@ fn replacement_row(form: &mut Form, list: &[Replacement], entry: &Replacement) -
 
 #[cfg(test)]
 mod tests {
+    use anlg_meeting_import::TextReplacement;
+
     use super::*;
 
     #[test]
@@ -821,6 +1035,48 @@ mod tests {
         assert!(term_problem(&list, "one, two", "three", None).is_some());
         assert!(term_problem(&list, &"a".repeat(65), "", None).is_some());
         assert!(term_problem(&list, "one", "three", None).is_none());
+    }
+
+    #[test]
+    fn what_is_heard_for_a_term_is_a_misheard_spelling() {
+        let heard = |heard| taught_spelling("Kubernetes", heard);
+        assert_eq!(heard("Cooper netties.").as_deref(), Some("Cooper netties"));
+        assert_eq!(heard("kubernetes!"), None);
+        assert_eq!(heard("well I would say that it is this"), None);
+        assert_eq!(heard("..."), None);
+    }
+
+    #[test]
+    fn another_app_adds_only_what_is_missing() {
+        let terms = with_terms(Vec::new(), "Kubernetes", "");
+        let replacements = [Replacement {
+            from: "my email".into(),
+            to: "me@example.com".into(),
+        }];
+        let one = |shortcut: &str, phrase: &str| TextReplacement {
+            shortcut: shortcut.into(),
+            phrase: phrase.into(),
+        };
+        let found = ImportedVocabulary {
+            terms: ["kubernetes", "Ana  Prado", "ana prado", "x"]
+                .map(str::to_owned)
+                .into(),
+            replacements: vec![
+                one("My Email", "other@example.com"),
+                one("omw", "on my way"),
+                one("omw", "again"),
+                one("empty", " "),
+            ],
+        };
+        assert_eq!(
+            lacks(&terms, &replacements, &found),
+            Taught {
+                terms: vec!["Ana Prado".into()],
+                replacements: vec![("omw".into(), "on my way".into())],
+                already_here: 2,
+                skipped: 2,
+            }
+        );
     }
 
     #[test]

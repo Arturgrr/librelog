@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 use anlg_db_core::Db;
 use anlg_dictation_core::{
     ClipboardPhrase, DictationStyle, FuzzySensitivity, OutputRules, RankRequest, Replacement,
-    SendPhrase, SpokenRules, SpokenSymbol, StopPhrase, SymbolTrigger, VocabularyEntry,
+    SendPhrase, SpokenRules, SpokenSymbol, StopPhrase, SymbolTrigger, VocabularyEntry, WakePhrases,
     chinese::{ChineseOutput, ChineseScript},
     context::ContextExclusions,
     modes::ModeRule,
@@ -14,24 +14,39 @@ use anlg_dictation_engine::{
     target_app::TargetApp,
 };
 use anlg_dictation_runtime::DictationKind;
-use anlg_global_shortcuts::{DictationShortcut, ShortcutMode};
+use anlg_global_shortcuts::{ActionShortcut, DictationShortcut, ShortcutMode};
 use anlg_recording_environment::{AudioBehavior, Config};
+use gpui::SharedString;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use unicode_normalization::{UnicodeNormalization as _, char::is_combining_mark};
 
+use crate::i18n::tr;
+
 use super::{
     intelligence::DictationWriters,
+    presets::{preset_in_use, presets},
     settings::Settings,
     speech::{
         Keys, LiveModel, Speech, SpeechError, chosen, dictation_language, dictation_model,
         dictation_speech, dictionary, heard_terms, leaves_language, live_dictation, ranked_terms,
-        replacements, speech_with,
+        replacements, speech_with, spoken_codes,
     },
 };
 
+/// The shortcuts that do one thing, by what they are called and their setting.
+const ACTIONS: &[(&str, &str)] = &[
+    ("paste-raw", "paste_raw"),
+    ("repeat", "repeat"),
+    ("undo", "undo"),
+    ("scratchpad", "scratchpad"),
+    #[cfg(not(windows))]
+    ("typed-text", "typed_text"),
+];
+pub const PROMPT_ACTION: &str = "prompt:";
 const MOST_PROMPTS: usize = 20;
 const MOST_MODES: usize = 20;
+const MOST_SCRIPTS: usize = 20;
 const LONGEST_PROMPT: usize = 4_000;
 /// The choice of no prompt for the apps of a mode.
 const NO_PROMPT: &str = "none";
@@ -46,6 +61,10 @@ pub struct DictationKeys {
     pub kinds: Vec<DictationKind>,
     pub cancel: Vec<String>,
     pub mute: Vec<String>,
+    pub paste_last: Option<String>,
+    pub preset: Option<String>,
+    /// What else they do, and the other keys of the two above.
+    pub actions: Vec<ActionShortcut>,
 }
 
 /// How the microphone is kept between dictations.
@@ -58,6 +77,8 @@ pub struct MicrophoneRules {
     pub open_after: Duration,
     pub voice_isolation: bool,
     pub noise_reduction: bool,
+    /// Leaves out what other people say near the microphone.
+    pub only_mine: bool,
     pub with_lid_closed: Option<String>,
     pub channels: HashMap<String, u16>,
 }
@@ -79,6 +100,28 @@ pub enum Destination {
     App,
     Clipboard,
     File(String),
+}
+
+/// The phrases that start and end a dictation, and the model that hears them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WakeWord {
+    pub model: String,
+    pub phrases: WakePhrases,
+}
+
+/// The small ones of the catalog, the one that makes the fewest mistakes first.
+pub const WAKE_MODELS: [&str; 4] = [
+    "gguf-whisper-base",
+    "gguf-whisper-tiny",
+    "gguf-whisper-base.en",
+    "gguf-whisper-tiny.en",
+];
+
+/// The one that is chosen to hear the phrases.
+pub fn wake_model(settings: &Settings) -> &'static str {
+    let chosen = settings.text("dictation_wake_model");
+    let known = WAKE_MODELS.iter().find(|model| **model == chosen);
+    known.unwrap_or(&WAKE_MODELS[0])
 }
 
 /// How the words of a dictation become its text.
@@ -145,11 +188,74 @@ pub struct Mode {
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
-struct Prompt {
+pub struct Prompt {
     #[serde(deserialize_with = "or_default")]
-    id: String,
+    pub id: String,
+    #[serde(deserialize_with = "or_default")]
+    name: String,
     #[serde(deserialize_with = "or_default")]
     prompt: String,
+    #[serde(deserialize_with = "or_default")]
+    shortcut: String,
+}
+
+impl Prompt {
+    pub fn text(&self) -> &str {
+        self.prompt.trim()
+    }
+
+    pub fn name(&self) -> SharedString {
+        match self.name.trim() {
+            "" => tr("Untitled prompt"),
+            name => name.to_owned().into(),
+        }
+    }
+}
+
+/// The person's own TypeScript over the text of each dictation.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Script {
+    #[serde(deserialize_with = "or_default")]
+    pub id: String,
+    #[serde(deserialize_with = "or_default")]
+    name: String,
+    #[serde(deserialize_with = "or_default")]
+    pub source: String,
+    #[serde(deserialize_with = "or_default")]
+    pub enabled: bool,
+    /// The source that may use the network, by its hash.
+    #[serde(deserialize_with = "or_default")]
+    pub approved: Option<String>,
+}
+
+impl Script {
+    pub fn name(&self) -> SharedString {
+        match self.name.trim() {
+            "" => tr("Untitled script"),
+            name => name.to_owned().into(),
+        }
+    }
+}
+
+pub fn dictation_scripts(settings: &Settings) -> Vec<Script> {
+    settings
+        .list("dictation_scripts")
+        .into_iter()
+        .filter_map(|script| serde_json::from_value::<Script>(script).ok())
+        .filter(|script| !script.id.is_empty())
+        .take(MOST_SCRIPTS)
+        .collect()
+}
+
+pub fn dictation_prompts(settings: &Settings) -> Vec<Prompt> {
+    settings
+        .list("dictation_cleanup_prompts")
+        .into_iter()
+        .filter_map(|prompt| serde_json::from_value::<Prompt>(prompt).ok())
+        .filter(|prompt| !prompt.id.is_empty() && prompt.id != NO_PROMPT)
+        .take(MOST_PROMPTS)
+        .collect()
 }
 
 /// Reads what is not as expected as if it was not there.
@@ -169,6 +275,11 @@ pub struct DictationChoices {
     pub microphone: MicrophoneRules,
     pub sounds: SoundRules,
     pub speech: Result<Speech, Arc<SpeechError>>,
+    pub wake: Option<WakeWord>,
+    /// The words are typed in the field while they are said.
+    pub types_live: bool,
+    /// Tells what was changed from what was heard.
+    pub tells_changes: bool,
     /// The model that writes while the person speaks.
     pub live: Option<LiveModel>,
     pub shows_live_words: bool,
@@ -186,8 +297,19 @@ pub struct DictationChoices {
     pub exclusions: Option<ContextExclusions>,
     pub modes: Vec<Mode>,
     pub modes_by_voice: bool,
-    prompts: Vec<Prompt>,
-    prompt: String,
+    pub prompts: Vec<Prompt>,
+    /// The one that is in use for every app.
+    pub prompt: String,
+    pub scripts: Vec<Script>,
+    /// Said first, it makes a command of what follows. Empty for the usual one.
+    pub command_word: Option<String>,
+    /// An edit by voice waits in a window until the person takes it.
+    pub previews_edits: bool,
+    /// A question for the assistant is answered in a window.
+    pub answers: bool,
+    /// Looks at how the person corrects what was typed.
+    pub learns: bool,
+    suggests_languages: bool,
     /// The Dictionary for the text, best first.
     pub terms: RankRequest,
     pub output: OutputRules,
@@ -274,6 +396,7 @@ impl DictationChoices {
                 ),
                 voice_isolation: cfg!(target_os = "macos") && on("dictation_voice_isolation"),
                 noise_reduction: !cfg!(target_os = "macos") && on("dictation_noise_reduction"),
+                only_mine: on("dictation_own_voice_only"),
                 with_lid_closed: some(settings.text("dictation_clamshell_microphone")),
                 channels: object(&settings, "microphone_input_channels")
                     .into_iter()
@@ -295,6 +418,22 @@ impl DictationChoices {
             },
             speech: speech.map_err(Arc::new),
             live,
+            wake: on("dictation_wake_word").then(|| WakeWord {
+                model: wake_model(&settings).into(),
+                phrases: WakePhrases {
+                    start: some(settings.text("dictation_wake_phrase").trim().into()),
+                    stop: some(settings.text("dictation_stop_phrase_text").trim().into()),
+                    languages: languages
+                        .iter()
+                        .filter(|it| *it != "auto")
+                        .cloned()
+                        .collect(),
+                },
+            }),
+            types_live: on("dictation_live_preview")
+                && (cfg!(target_os = "linux") && on("dictation_live_typing")
+                    || cfg!(target_os = "macos") && on("dictation_live_typing_canvas")),
+            tells_changes: on("dictation_show_changes") && !on("notification_disabled"),
             shows_live_words: on("dictation_live_preview"),
             live_words_faster: on("dictation_faster_live_text"),
             language,
@@ -318,14 +457,23 @@ impl DictationChoices {
                 .take(MOST_MODES)
                 .collect(),
             modes_by_voice: on("dictation_spoken_mode_switch"),
-            prompts: settings
-                .list("dictation_cleanup_prompts")
-                .into_iter()
-                .filter_map(|prompt| serde_json::from_value::<Prompt>(prompt).ok())
-                .filter(|prompt| !prompt.id.is_empty() && prompt.id != NO_PROMPT)
-                .take(MOST_PROMPTS)
-                .collect(),
+            prompts: dictation_prompts(&settings),
             prompt: settings.text("dictation_cleanup_prompt"),
+            scripts: dictation_scripts(&settings)
+                .into_iter()
+                .filter(|script| script.enabled)
+                .collect(),
+            command_word: on("dictation_voice_commands").then(|| {
+                settings
+                    .text("dictation_voice_command_word")
+                    .trim()
+                    .to_owned()
+            }),
+            previews_edits: on("dictation_voice_edit_preview"),
+            answers: on("dictation_answer_panel"),
+            learns: open && (on("dictation_learning") || on("dictation_learn_punctuation")),
+            suggests_languages: on("dictation_language_suggestions")
+                && !on("notification_disabled"),
             terms: ranked_terms(&settings),
             output: output_rules(&settings, &languages),
             stop_phrase: on("dictation_stop_phrase").then(|| StopPhrase {
@@ -440,6 +588,35 @@ impl DictationChoices {
             mode.change(&mut refining);
         }
         refining
+    }
+
+    /// The languages that the person may have spoken, when another one than they
+    /// chose is worth telling. The first one is the chosen one.
+    pub fn languages_to_tell(&self) -> Vec<String> {
+        let settings = &self.settings;
+        let pinned = settings.text("dictation_language");
+        if !self.suggests_languages
+            || preset_in_use(settings, &presets(settings)).is_some()
+            || pinned.is_empty() && self.finds_language()
+        {
+            return Vec::new();
+        }
+        let mut codes: Vec<String> = some(pinned)
+            .into_iter()
+            .chain(spoken_codes(settings))
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        codes.retain(|code| seen.insert(code.clone()));
+        codes
+    }
+
+    fn finds_language(&self) -> bool {
+        let (provider, model) = dictation_model(&self.settings);
+        leaves_language(&self.settings, &provider, &model)
+    }
+
+    pub fn languages_told(&self) -> Vec<String> {
+        strings(&self.settings, "dictation_language_dismissed")
     }
 
     /// The prompt that a dictation is rewritten with. A mode can choose its own
@@ -707,9 +884,47 @@ fn dictation_keys(settings: &Settings) -> DictationKeys {
             kinds.push(kind);
         }
     }
+    let paste_last = if settings.is_on("dictation_paste_last_enabled") {
+        shortcuts_of(settings, "dictation_paste_last_shortcut", false)
+    } else {
+        Vec::new()
+    };
+    let preset = if presets(settings).len() > 1 {
+        shortcuts_of(settings, "dictation_preset_shortcut", false)
+    } else {
+        Vec::new()
+    };
+    let others = |id: &str, keys: &[String]| -> Vec<_> {
+        let id = format!("alternative:{id}");
+        keys.iter()
+            .skip(1)
+            .map(|shortcut| ActionShortcut {
+                id: id.clone(),
+                shortcut: shortcut.clone(),
+            })
+            .collect()
+    };
+    let mut actions = [others("paste-last", &paste_last), others("preset", &preset)].concat();
+    for (id, name) in ACTIONS {
+        let keys = shortcuts_of(settings, &format!("dictation_{name}_shortcut"), false);
+        actions.extend(keys.into_iter().map(|shortcut| ActionShortcut {
+            id: (*id).to_owned(),
+            shortcut,
+        }));
+    }
+    let of_prompts = dictation_prompts(settings)
+        .into_iter()
+        .filter(|prompt| !prompt.shortcut.is_empty());
+    actions.extend(of_prompts.map(|prompt| ActionShortcut {
+        id: format!("{PROMPT_ACTION}{}", prompt.id),
+        shortcut: prompt.shortcut,
+    }));
     DictationKeys {
         shortcuts,
         kinds,
+        paste_last: paste_last.into_iter().next(),
+        preset: preset.into_iter().next(),
+        actions,
         cancel: shortcuts_of(settings, "dictation_cancel_shortcut", true),
         mute: if settings.is_on("dictation_mute_enabled") {
             shortcuts_of(settings, "dictation_mute_shortcut", true)

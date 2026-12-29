@@ -392,6 +392,15 @@ impl Models {
         known.unwrap_or_else(|| model.names().1).into()
     }
 
+    /// Whether a speech model can run on this computer.
+    pub fn offers(&self, model: &Model) -> bool {
+        let Model::Speech(model) = model else {
+            return false;
+        };
+        let known = &self.catalog.speech;
+        known.iter().any(|entry| entry.info.key == *model)
+    }
+
     pub fn is_here(&self, model: &Model) -> bool {
         match model {
             Model::Speech(model) => self
@@ -430,6 +439,18 @@ impl Models {
 
     /// Downloads a model, which `whose` uses as soon as it is here.
     pub fn download(&mut self, model: Model, whose: For, cx: &mut Context<Self>) {
+        if self.computer.is_none() || self.downloads.contains_key(&model) {
+            return;
+        }
+        match &model {
+            Model::Speech(model) => self.wanted_speech = Some((model.clone(), whose)),
+            Model::Text(model) => self.wanted_text = Some(*model),
+        }
+        self.fetch(model, cx);
+    }
+
+    /// Downloads a model without choosing it for anything.
+    pub fn fetch(&mut self, model: Model, cx: &mut Context<Self>) {
         let Some(computer) = &self.computer else {
             return;
         };
@@ -438,10 +459,6 @@ impl Models {
         }
         self.failures.remove(&model);
         self.downloads.insert(model.clone(), None);
-        match &model {
-            Model::Speech(model) => self.wanted_speech = Some((model.clone(), whose)),
-            Model::Text(model) => self.wanted_text = Some(*model),
-        }
         let begun = computer.download(model.clone());
         cx.spawn(async move |this, cx| {
             if let Err(why) = begun.await {
@@ -659,7 +676,7 @@ impl Models {
         };
         let db = cx.global::<Store>().db();
         runtime.spawn(async move {
-            if let Ok(writers) = store::load_writers(&db, &keys).await
+            if let Ok(writers) = store::load_writers(&db, &keys, None).await
                 && let Some(model) = writers.model.local
             {
                 here.warm_text(model);

@@ -14,7 +14,10 @@ use anyhow::Context as _;
 use owhisper_interface::KeywordBoost;
 use serde_json::Value;
 
-use super::settings::Settings;
+use super::{
+    note_words::{company_of, words_of},
+    settings::Settings,
+};
 use crate::models::LocalSpeech;
 
 /// Finds the key of a provider, saved as `stt:deepgram`. Slow: it can ask the
@@ -297,10 +300,27 @@ fn follow(
     Some((model, less))
 }
 
-pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, SpeechError> {
+/// What was chosen for one transcription only. What is left out is as the
+/// settings say.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpeechChoice {
+    /// The provider and the model.
+    pub model: Option<(String, String)>,
+    pub language: Option<String>,
+}
+
+pub async fn load_speech(
+    db: &Db,
+    keys: &Keys,
+    note: &str,
+    choice: &SpeechChoice,
+) -> Result<Speech, SpeechError> {
     let settings = Arc::new(Settings::load(db).await?);
-    let model = chosen_model(&settings, "current_stt");
-    recording_speech(db, keys, settings, model, note).await
+    let model = choice
+        .model
+        .clone()
+        .unwrap_or_else(|| chosen_model(&settings, "current_stt"));
+    recording_speech(db, keys, settings, model, note, choice.language.as_deref()).await
 }
 
 /// How the settings say that the narration of an annotation is transcribed: with
@@ -308,7 +328,7 @@ pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, Spe
 pub async fn load_annotate_speech(db: &Db, keys: &Keys) -> Result<Speech, SpeechError> {
     let settings = Arc::new(Settings::load(db).await?);
     let model = own_model(&settings, "annotate_stt");
-    let speech = recording_speech(db, keys, settings, model, "").await?;
+    let speech = recording_speech(db, keys, settings, model, "", None).await?;
     Ok(Speech {
         speakers: Some(1),
         ..speech
@@ -328,10 +348,14 @@ async fn recording_speech(
     settings: Arc<Settings>,
     model: (String, String),
     note: &str,
+    language: Option<&str>,
 ) -> Result<Speech, SpeechError> {
+    let language = language.and_then(|code| code.parse().ok());
+    let guesses = language.is_none();
+    let heard = language.map_or_else(|| languages(&settings), |language| vec![language]);
     let (keywords, keyword_boost, speakers) = keywords(db, &settings, note).await?;
     let (vocabulary, fuzzy) = spelling(&settings);
-    let (model, fallback) = find_models(&settings, keys, model, languages(&settings), true).await?;
+    let (model, fallback) = find_models(&settings, keys, model, heard, guesses).await?;
     Ok(Speech {
         model,
         fallback,
@@ -346,9 +370,15 @@ async fn recording_speech(
 
 /// How the settings say that a dictation is transcribed. The Dictionary is for
 /// the text it becomes, so it is left out.
-pub async fn load_dictation_speech(db: &Db, keys: &Keys) -> Result<Speech, SpeechError> {
+pub async fn load_dictation_speech(
+    db: &Db,
+    keys: &Keys,
+    choice: SpeechChoice,
+) -> Result<Speech, SpeechError> {
     let settings = Arc::new(Settings::load(db).await?);
-    dictation_speech(&settings, keys).await
+    let model = choice.model.unwrap_or_else(|| dictation_model(&settings));
+    let language = choice.language.or_else(|| dictation_language(&settings));
+    speech_with(&settings, keys, model, language).await
 }
 
 pub(super) async fn dictation_speech(
@@ -458,7 +488,7 @@ fn own_model(settings: &Settings, name: &str) -> (String, String) {
     }
 }
 
-pub(super) fn dictation_model(settings: &Settings) -> (String, String) {
+pub fn dictation_model(settings: &Settings) -> (String, String) {
     let used = own_model(settings, "dictation_stt");
     // The current app switches the model for the app in front, and says which
     // one to go back to.
@@ -552,9 +582,32 @@ async fn keywords(
         .rev()
         .filter(|_| strength != "off")
         .map(|entry| entry.term.clone());
-    let mut keywords = distinct(people.into_iter().chain(terms));
+    let said = words_of(&written(db, note).await?);
+    let mut keywords = distinct(people.into_iter().chain(terms).chain(said));
     keywords.truncate(MOST_KEYWORDS);
     Ok((keywords, chosen(&strength), speakers))
+}
+
+/// What the person wrote in the note, and its title.
+async fn written(db: &Db, note: &str) -> anyhow::Result<String> {
+    let row: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT sessions.title, session_documents.body FROM sessions
+         LEFT JOIN session_documents ON session_documents.id = sessions.id
+           AND session_documents.kind = 'note' AND session_documents.deleted_at IS NULL
+         WHERE sessions.id = ? AND sessions.deleted_at IS NULL",
+    )
+    .bind(note)
+    .fetch_optional(db.pool())
+    .await?;
+    let Some((title, body)) = row else {
+        return Ok(String::new());
+    };
+    let body = body.unwrap_or_default();
+    let text = match serde_json::from_str::<Value>(&body) {
+        Ok(document) => anlg_tiptap::tiptap_json_to_md(&document).unwrap_or_default(),
+        Err(_) => body,
+    };
+    Ok(format!("{text}\n{title}"))
 }
 
 /// The choice that a setting names, or the default one.
@@ -689,6 +742,29 @@ pub fn reaches_speech(provider: &str) -> bool {
     kind_of(provider).is_some()
 }
 
+/// Whether a model transcribes recordings in a language, or else in all the ones
+/// of the settings.
+pub fn transcribes(
+    settings: &Settings,
+    provider: &str,
+    model: &str,
+    language: Option<&str>,
+) -> bool {
+    let Some(language) = language.and_then(|code| code.parse::<Language>().ok()) else {
+        return unknown_languages(settings, provider, model, false).is_none();
+    };
+    is_supported_languages_batch(known_as(provider), Some(model), &[language]).unwrap_or(true)
+}
+
+fn known_as(provider: &str) -> &str {
+    match provider {
+        "custom" | "cloudflare_workers_ai" => "deepgram",
+        "litellm" => "openai_compatible",
+        "apple_speech" => "apple-speech",
+        provider => provider,
+    }
+}
+
 /// Which of the languages of the settings a model can't transcribe, live or a
 /// whole recording. None at all when it knows each but not all of them at once,
 /// and nothing when it is fine.
@@ -698,12 +774,7 @@ pub fn unknown_languages(
     model: &str,
     live: bool,
 ) -> Option<Vec<String>> {
-    let name = match provider {
-        "custom" | "cloudflare_workers_ai" => "deepgram",
-        "litellm" => "openai_compatible",
-        "apple_speech" => "apple-speech",
-        provider => provider,
-    };
+    let name = known_as(provider);
     let check = if live {
         is_supported_languages_live
     } else {
@@ -783,6 +854,9 @@ async fn people(db: &Db, note: &str) -> anyhow::Result<(Vec<String>, Option<u32>
             names.push(person.display_name.clone());
         }
         places.push(person.organization_name.clone());
+        if person.human_id != person.owner_user_id {
+            places.extend(company_of(&person.email));
+        }
     }
     voices.retain(|id| !id.is_empty());
     names.append(&mut places);
@@ -948,7 +1022,7 @@ mod tests {
             let note = create_note(&db, "").await.unwrap();
             let load = |keys| {
                 let (db, note) = (db.clone(), note.clone());
-                async move { load_speech(&db, &keys, &note).await }
+                async move { load_speech(&db, &keys, &note, &SpeechChoice::default()).await }
             };
             assert!(matches!(
                 load(deepgram_key()).await,
@@ -982,6 +1056,11 @@ mod tests {
                 ],
             )
             .await;
+            sqlx::query("UPDATE sessions SET title = 'Plano da Aurora' WHERE id = ?")
+                .bind(&note)
+                .execute(db.pool())
+                .await
+                .unwrap();
             // Without a key it is as if it was never chosen.
             assert!(matches!(load(no_keys()).await, Err(SpeechError::NotSetUp)));
 
@@ -997,7 +1076,7 @@ mod tests {
                 .collect();
             assert_eq!(languages, ["pt", "en"]);
             assert_eq!(speech.fallback.unwrap().address, "http://localhost:9/v1");
-            assert_eq!(speech.keywords, ["Ana Lima", "Librelog"]);
+            assert_eq!(speech.keywords, ["Ana Lima", "Librelog", "Aurora"]);
             assert_eq!(speech.keyword_boost, KeywordBoost::Strong);
             assert_eq!(speech.fuzzy, FuzzySensitivity::Low);
             assert_eq!(speech.vocabulary[0].sounds_like, ["livre log"]);

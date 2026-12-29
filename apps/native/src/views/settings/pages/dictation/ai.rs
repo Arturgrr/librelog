@@ -5,7 +5,9 @@ use super::lists::{LONGEST_PROMPT, Listed, MOST_LISTED, edit, items};
 use super::{MOST_LINES, Rows, open_apps, phrase, seconds};
 use crate::{
     i18n::{fill, tr, tr_in},
-    providers::Writes,
+    models::models,
+    providers::{Writes, providers},
+    store::hears_audio,
     ui::{
         components::text_button,
         theme::{MEDIUM, theme},
@@ -13,8 +15,8 @@ use crate::{
     views::{
         menu::MenuItem,
         settings::{
-            ai::Picks,
-            form::{FieldLook, Form, chosen, set},
+            ai::{Picks, text_offers},
+            form::{FieldLook, Form, chosen, set, set_all},
             index,
         },
     },
@@ -42,6 +44,7 @@ pub fn ai(form: &mut Form) -> Rows {
     )];
     if form.settings.is_on("dictation_cleanup") {
         rows.push(form.model("cleanup-model", Picks::Text(Writes::Cleanup)));
+        rows.push(audio_model(form));
         rows.extend(cleanup(form));
     }
     rows.push(form.toggle(
@@ -64,12 +67,41 @@ pub fn ai(form: &mut Form) -> Rows {
         ));
     }
     rows.push(assistant(form));
+    let name = form.settings.text("dictation_assistant_name");
+    let name = name.trim();
+    let about = if name.is_empty() {
+        tr(
+            "Give your assistant a name above, then ask it a question from any app; your AI model answers in a floating panel instead of typing.",
+        )
+    } else {
+        let text = tr(
+            "Ask \"Hey {assistantName}\" a question from any app, such as \"Hey {assistantName}, what does this error mean?\", and your AI model answers in a floating panel instead of typing. The selected text, and the clipboard when you let cleanup read it, are sent with the question.",
+        );
+        fill(text, "assistantName", name)
+    };
+    let on = form.settings.is_on("dictation_answer_panel");
+    rows.push(form.switch_row(
+        "answer-panel",
+        tr("Answer questions in a panel (experimental)"),
+        Some(about),
+        on,
+        on || !name.is_empty(),
+        |on, cx| set("dictation_answer_panel", on, cx),
+    ));
     rows.push(translate(form));
     rows.push(form.toggle(
         "edit-selection-by-voice",
         "dictation_voice_edit",
         Some(tr("Select text, then dictate an instruction such as \"make this shorter\" to rewrite it with your selected AI model. If the edit fails, the selection is left unchanged.")),
     ));
+    if form.settings.is_on("dictation_voice_edit") {
+        let preview = form.toggle(
+            "voice-edit-preview",
+            "dictation_voice_edit_preview",
+            Some(tr("Show the edited text in a floating panel first. Dictate or type more changes, then choose Insert to write it over your selection. Experimental.")),
+        );
+        rows.push(form.under(preview));
+    }
     rows.push(form.toggle(
         "use-screen",
         "dictation_context",
@@ -91,8 +123,54 @@ pub fn ai(form: &mut Form) -> Rows {
             Some(tr("When an app gives Librelog no text to read, such as a remote desktop or a canvas editor, takes a picture of its window and reads the text from it on this computer, under the same rules as above. The picture is never kept or sent.")),
         ));
     }
+    rows.push(form.toggle(
+        "learn-from-corrections",
+        "dictation_learning",
+        Some(tr("Gives the words you dictate most a better chance of being heard right, and suggests Dictionary words when you fix a dictated word in the field. What it learns stays on this computer.")),
+    ));
     rows.push(exclusions(form));
     vec![form.rows(rows), prompts(form)]
+}
+
+/// A model that hears the recording and writes the text by itself.
+fn audio_model(form: &mut Form) -> AnyElement {
+    let title = tr("Transcribe and clean in one step");
+    let chosen = (
+        form.settings.text("dictation_audio_model_provider"),
+        form.settings.text("dictation_audio_model"),
+    );
+    let known = providers(form.cx);
+    let offers = text_offers(known.read(form.cx), models(form.cx).read(form.cx), form.cx);
+    let key = |provider: &str, model: &str| format!("{provider}\n{model}");
+    let used = if chosen.0.is_empty() || chosen.1.is_empty() {
+        String::new()
+    } else {
+        key(&chosen.0, &chosen.1)
+    };
+    let mut options = vec![(String::new(), tr("Off"))];
+    options.extend(
+        offers
+            .into_iter()
+            .filter(|(provider, model, _)| {
+                hears_audio(provider, model) || key(provider, model) == used
+            })
+            .map(|(provider, model, label)| (key(&provider, &model), label)),
+    );
+    let control = form.select("audio-model", title.clone(), &used, options, |value, cx| {
+        let (provider, model) = value.split_once('\n').unwrap_or_default();
+        set_all(
+            [
+                ("dictation_audio_model_provider", provider.into()),
+                ("dictation_audio_model", model.into()),
+            ],
+            cx,
+        );
+    });
+    form.row(
+        "audio-model-dictation",
+        Some(tr("Experimental. An audio model from Gemini or OpenAI hears the recording and writes the cleaned text in one call, instead of speech-to-text followed by cleanup. If it fails or takes longer than 20 seconds, the dictation goes through speech-to-text as usual. Voice memos and edits by voice always use speech-to-text.")),
+        control,
+    )
 }
 
 fn cleanup(form: &mut Form) -> Rows {
@@ -178,7 +256,23 @@ fn cleanup(form: &mut Form) -> Rows {
         "By default, cleanup removes filler words and stutters, fixes grammar, punctuation and capitalization, writes numbers, dates, money, emails and links the way they're typed, spells your Dictionary words, and applies the corrections you say. It never answers, adds to or translates what you said. Your instructions come after these rules and win where they conflict; they also apply to edits by voice.",
     );
     let instructions = form.labelled_field(label, Some(about), field);
-    let rows = vec![wait, skip, more, clipboard, selection, recent, instructions];
+    let changes = form.toggle(
+        "show-what-changed",
+        "dictation_show_changes",
+        Some(tr(
+            "After each dictation, a notification lists the words cleanup changed.",
+        )),
+    );
+    let rows = vec![
+        wait,
+        skip,
+        more,
+        clipboard,
+        selection,
+        recent,
+        changes,
+        instructions,
+    ];
     let rows = form.rows(rows);
     vec![form.under(rows)]
 }

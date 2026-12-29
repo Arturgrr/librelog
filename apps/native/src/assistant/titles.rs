@@ -66,7 +66,7 @@ pub async fn generate_title(
     question: &str,
 ) -> anyhow::Result<()> {
     let question: String = one_line(question).chars().take(READ).collect();
-    let writers = store::load_writers(db, keys).await?;
+    let writers = store::load_writers(db, keys, None).await?;
     let model = here.reach(&writers.model).await?;
     let request = Request {
         system: SYSTEM.to_owned(),

@@ -55,6 +55,7 @@ fn open<'a>(settings: Vec<(&'static str, Value)>, cx: &'a mut TestAppContext) ->
     let captures = cx.update(|cx| {
         cx.set_global(store.clone());
         let keys: store::Keys = Arc::new(|_| Ok(None));
+        crate::preferences::install(cx).unwrap();
         recorder::install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
         annotate::install(keys, |_, messages| annotations.listen(messages), cx).unwrap();
         install(|_, messages| outside.listen(messages), cx).unwrap();

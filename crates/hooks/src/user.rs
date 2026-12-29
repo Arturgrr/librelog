@@ -3,8 +3,9 @@
 
 use std::time::Duration;
 
-use anlg_hooks::{HookResult, ShellCommand, run_shell_command};
 use sqlx::SqlitePool;
+
+use crate::{HookResult, ShellCommand, run_shell_command};
 
 pub const LAST_RUN_SETTING: &str = "external_hooks_last_run";
 const TIMEOUT_SETTING: &str = "hook_timeout_seconds";

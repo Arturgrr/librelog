@@ -2,11 +2,10 @@ mod commands;
 mod config;
 mod error;
 mod ext;
-mod user_hooks;
 
+pub use anlg_hooks::user::{HookContext, HookTrigger};
 pub use error::*;
 pub use ext::*;
-pub use user_hooks::{HookContext, HookTrigger};
 
 const PLUGIN_NAME: &str = "hooks";
 

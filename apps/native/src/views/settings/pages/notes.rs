@@ -1,4 +1,5 @@
-use gpui::{AnyElement, SharedString, div, prelude::*, px};
+use anlg_recording_environment::request_media_control;
+use gpui::{AnyElement, AppContext as _, SharedString, div, prelude::*, px};
 use serde_json::json;
 
 use super::super::{
@@ -8,17 +9,20 @@ use super::super::{
     index,
     keys::{Group, SHORTCUTS},
 };
+use super::{imports, known_voices, outside};
 use crate::{
     calls::RECORDED,
     i18n::{fill, tr},
     library::Live,
     models::For,
     providers::Writes,
+    recorder::HoldsComputer,
     store::load_templates,
     ui::{
         components::{TEXT, TEXT_XS, checkbox, icon_button, text_button, title_or_untitled},
         theme::theme,
     },
+    views::meeting_audio::source_choices,
 };
 
 pub fn page(form: &mut Form) -> Content {
@@ -162,9 +166,20 @@ fn folders(form: &mut Form) -> Vec<AnyElement> {
 }
 
 fn recording(form: &mut Form) -> Vec<AnyElement> {
-    let audio = vec![
-        microphone(form, "microphone"),
-        priority(form),
+    let own_voice = known_voices::own_voice(
+        form,
+        "meeting-own-voice-only",
+        "meeting_own_voice_only",
+        tr(
+            "Leaves people talking near you out of the transcript. The recording keeps them. Leave it off when several people share your microphone.",
+        ),
+    );
+    let mut audio = vec![microphone(form, "microphone"), priority(form), source(form)];
+    if cfg!(target_os = "macos") {
+        audio.push(system_audio(form));
+    }
+    audio.extend([
+        pause_media(form),
         form.toggle(
             "meeting-exclude-dictation",
             "meeting_exclude_dictation",
@@ -175,7 +190,8 @@ fn recording(form: &mut Form) -> Vec<AnyElement> {
             "meeting_noise_cleanup",
             Some(tr("Cuts steady noise, such as a fan or an air conditioner, from what the transcription hears. The recording keeps the original sound. Leave it off in a quiet room, where it can take away quiet words.")),
         ),
-    ];
+    ]);
+    audio.extend(own_voice);
     vec![
         form.section(tr("Audio"), None, audio),
         super::shortcuts::group(
@@ -287,15 +303,90 @@ fn always_record(form: &mut Form) -> AnyElement {
 }
 
 fn voices(form: &mut Form) -> Vec<AnyElement> {
-    let rows = vec![form.toggle(
+    let rows = vec![
+        form.toggle(
         "meeting-live-diarization",
         "meeting_live_diarization",
         Some(tr("While a meeting records with an on-device model, tell apart the people in the call, or around your microphone when there is no call, as they speak. Uses more of your computer, and stops on its own if it can't keep up.")),
-    )];
-    vec![form.section(tr("Who said what"), None, rows)]
+        ),
+        form.toggle(
+            "remember-speakers",
+            "remember_speakers",
+            Some(tr("Build voiceprints from meeting audio so speakers you name in a transcript are recognized in later meetings. Voiceprints never leave this device, and unnamed ones are deleted after 45 days.")),
+        ),
+    ];
+    let mut sections = vec![form.section(tr("Who said what"), None, rows)];
+    sections.extend(known_voices::list(form));
+    sections
+}
+
+fn source(form: &mut Form) -> AnyElement {
+    let value = form.settings.text("meeting_audio_source");
+    let found = form.view.look_around(form.cx).unwrap_or_default().sources;
+    let options = source_choices(&found, &value)
+        .into_iter()
+        .map(|(key, name, _)| (key, name))
+        .collect();
+    let id = "meeting-audio-source";
+    let control = form.select(id, index::title(id), &value, options, |source, cx| {
+        set("meeting_audio_source", source, cx);
+    });
+    form.row(
+        id,
+        Some(tr("What a meeting records from your computer besides your microphone. Pick one app or output to leave music and other sounds out. An app must be playing to be listed. You can also pick it for one meeting, next to Record.")),
+        control,
+    )
+}
+
+fn system_audio(form: &mut Form) -> AnyElement {
+    let value = form.settings.text("macos_system_audio");
+    let options = vec![
+        ("core-audio".to_owned(), tr("Core Audio")),
+        ("screen-capture-kit".to_owned(), "ScreenCaptureKit".into()),
+    ];
+    let id = "macos-system-audio";
+    let control = form.select(id, index::title(id), &value, options, |backend, cx| {
+        set("macos_system_audio", backend, cx);
+    });
+    form.row(
+        id,
+        Some(tr("How Librelog hears your Mac. If meetings come out without the other side's audio, try ScreenCaptureKit. It needs the Screen Recording permission, and one output device is always recorded through Core Audio.")),
+        control,
+    )
+}
+
+fn pause_media(form: &mut Form) -> AnyElement {
+    let about = if cfg!(target_os = "macos") {
+        tr(
+            "Pauses Music, Spotify, and VLC when a meeting starts recording, and resumes them when it stops.",
+        )
+    } else {
+        tr(
+            "Pauses apps and browser tabs that are playing when a meeting starts recording, and resumes them when it stops.",
+        )
+    };
+    let (id, key) = ("meeting-pause-media", "meeting_pause_media");
+    let on = form.settings.is_on(key);
+    form.switch_row(
+        id,
+        index::title(id),
+        Some(about),
+        on,
+        true,
+        move |on, cx| {
+            set(key, on, cx);
+            // macOS asks once for each player, and a meeting that starts can't wait.
+            if on && cx.has_global::<HoldsComputer>() {
+                cx.background_spawn(async { request_media_control() })
+                    .detach();
+            }
+        },
+    )
 }
 
 fn files(form: &mut Form) -> Vec<AnyElement> {
+    let (watched, import) = (imports::watched(form), imports::import(form));
+    let outside = outside::rows(form);
     let title = index::title("audio-retention");
     // Before the choice of how long, recordings were kept or not.
     let never_chosen = form.settings.chosen("audio_retention").is_none();
@@ -348,7 +439,12 @@ fn files(form: &mut Form) -> Vec<AnyElement> {
             ],
         ),
     ];
-    vec![form.section(tr("Storage"), None, rows)]
+    vec![
+        form.rows(watched),
+        form.rows(import),
+        form.rows(outside),
+        form.section(tr("Storage"), None, rows),
+    ]
 }
 
 /// The microphones that are connected, and the chosen one even when it isn't.

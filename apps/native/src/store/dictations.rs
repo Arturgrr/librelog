@@ -16,7 +16,7 @@ use super::{folders, now, paths, settings::Settings, sorted, write_note};
 
 /// Every change of the history waits for the one before: a kept recording that
 /// is not linked yet would be deleted as one that nothing needs.
-static WRITES: Mutex<()> = Mutex::const_new(());
+pub(super) static WRITES: Mutex<()> = Mutex::const_new(());
 
 const MOST_VERSIONS: usize = 5;
 const LONGEST_TITLE: usize = 60;
@@ -129,18 +129,18 @@ pub struct NewText {
     pub model: Option<String>,
 }
 
-struct Rules {
-    retention: String,
-    most: i64,
+pub(super) struct Rules {
+    pub(super) retention: String,
+    pub(super) most: i64,
     keep_audio: bool,
     audio_retention: String,
     audio_bytes: u64,
     excluded: Vec<String>,
-    privacy: bool,
+    pub(super) privacy: bool,
 }
 
 impl Rules {
-    async fn load(db: &Db) -> anyhow::Result<Self> {
+    pub(super) async fn load(db: &Db) -> anyhow::Result<Self> {
         let settings = Settings::load(db).await?;
         let known = |key, options: &[&str], other: &str| {
             let chosen = settings.text(key);
@@ -175,11 +175,11 @@ impl Rules {
         })
     }
 
-    fn off(&self) -> bool {
+    pub(super) fn off(&self) -> bool {
         self.retention == "off"
     }
 
-    fn excludes(&self, app: &TargetApp) -> bool {
+    pub(super) fn excludes(&self, app: &TargetApp) -> bool {
         [Some(&app.name), app.id.as_ref()]
             .into_iter()
             .flatten()
@@ -198,7 +198,7 @@ pub(super) async fn kept_since(
 }
 
 /// What is older than this goes. Nothing for what stays.
-fn cutoff(retention: &str, now: DateTime<Utc>) -> Option<String> {
+pub(super) fn cutoff(retention: &str, now: DateTime<Utc>) -> Option<String> {
     let days = match retention {
         "day" => 1,
         "week" => 7,
@@ -208,7 +208,7 @@ fn cutoff(retention: &str, now: DateTime<Utc>) -> Option<String> {
     Some(iso(now - Duration::days(days)))
 }
 
-fn iso(date: DateTime<Utc>) -> String {
+pub(super) fn iso(date: DateTime<Utc>) -> String {
     date.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
@@ -545,6 +545,18 @@ pub async fn replace_dictation_text(
         delete_audio(folder, vec![audio]).await;
     }
     Ok(())
+}
+
+/// Gives a dictation another final text. The one it had becomes a version.
+pub async fn keep_dictation_text(db: &Db, id: &str, text: String) -> anyhow::Result<()> {
+    let _turn = WRITES.lock().await;
+    change_text(db, id, |entry| {
+        entry.versions.insert(0, entry.text.clone());
+        entry.text.final_text = text;
+        entry.text.created_at = now();
+        Ok(())
+    })
+    .await
 }
 
 /// Swaps the text of a dictation with one of its versions.
@@ -1050,6 +1062,14 @@ mod tests {
             assert_eq!(entry.text, first.text);
             assert_eq!(entry.versions[0].final_text, "take 1");
             assert!(restore_dictation(&db, "one", &first.text).await.is_err());
+            let before = one().await.text;
+            keep_dictation_text(&db, "one", "better".into())
+                .await
+                .unwrap();
+            let entry = one().await;
+            assert_eq!(entry.versions[0], before);
+            assert_eq!(entry.text.final_text, "better");
+            assert_eq!(entry.text.raw_text, before.raw_text);
             for index in 2..=6 {
                 again(index).await;
             }

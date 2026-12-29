@@ -2,9 +2,11 @@ use std::{
     ffi::OsString,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use anlg_audio_actual::ActualAudio;
+use anlg_recording_environment::{AudioBehavior, Config};
 use anyhow::{Context as _, bail};
 use gpui::{
     App, AppContext as _, Bounds, Menu, MenuItem, QuitMode, TitlebarOptions, WindowBounds,
@@ -20,10 +22,13 @@ use crate::{
     dock, finished,
     hotkeys::{Hotkeys, RecordableKeys},
     i18n::tr,
+    importer,
     lock::Locks,
     main_window, meaning, meeting_shortcut, models, notices,
     permissions::{self, ThisSystem},
-    preferences, providers, recorder, retention, sharing, startup,
+    preferences, providers,
+    recorder::{self, HoldsComputer},
+    retention, sharing, startup,
     store::Store,
     summarizer, transcriber,
     tray::{self, Closing},
@@ -33,6 +38,7 @@ use crate::{
         onboarding::{self, Music},
         settings,
     },
+    voiceprints,
 };
 
 /// Its own folder: until this app has everything the current one has, they must
@@ -94,6 +100,21 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     preferences::follow_the_look(cx);
     cx.set_global(Locks::of_the_computer());
     cx.set_global(OutputOf::the_computer());
+    cx.set_global(HoldsComputer(Arc::new(|pause_media| {
+        // A browser can be the call itself.
+        let behavior = if pause_media {
+            AudioBehavior::PauseMedia { browsers: false }
+        } else {
+            AudioBehavior::Nothing
+        };
+        let config = Config {
+            behavior,
+            prevent_sleep: true,
+            speakers_only: false,
+        };
+        let session = anlg_recording_environment::begin(config, Duration::ZERO);
+        Box::new(|| session.end())
+    })));
     let keys = transcriber::keys_of_the_computer();
     models::install(models::this_computer, cx)?;
     recorder::install(Arc::new(ActualAudio), keys.clone(), cx)?;
@@ -101,6 +122,8 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     summarizer::install(keys.clone(), cx)?;
     assistant::install(keys.clone(), cx)?;
     automations::install(cx);
+    voiceprints::install(Arc::new(voiceprints::Keychain), cx);
+    importer::install(cx);
     models::follow_meetings(keys, cx);
     meaning::install(meaning::Engine::of_the_computer(), cx);
     providers::install(Arc::new(providers::Keychain), cx);

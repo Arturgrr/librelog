@@ -1,0 +1,167 @@
+use std::rc::Rc;
+
+use anlg_fs_sync_core::audio;
+use gpui::{Context, SharedString, Window, prelude::*};
+
+use super::{
+    export::{ExportDialog, folder},
+    meeting::MeetingView,
+    menu::MenuItem,
+    note::NoteView,
+    transcribe_options::{Source, TranscribeOptions, upload_transcript},
+};
+use crate::{
+    i18n::tr,
+    recorder::recorder,
+    store::{self, Store},
+    transcriber::transcriber,
+};
+
+impl NoteView {
+    /// What can be done with the whole note.
+    pub(super) fn open_more(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let idle = !recorder(cx).read(cx).holds(self.id())
+            && transcriber(cx).read(cx).progress(self.id()).is_none();
+        let item =
+            |icon, label: SharedString, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+                let view = cx.weak_entity();
+                MenuItem::new(icon, label, move |window, cx| {
+                    let _ = view.update(cx, |view, cx| run(view, window, cx));
+                })
+            };
+        let meeting =
+            |label, icon, run: fn(&mut MeetingView, &mut Window, &mut Context<MeetingView>)| {
+                let view = self.meeting_view().map(|view| view.downgrade());
+                MenuItem::new(icon, label, move |window, cx| {
+                    if let Some(view) = &view {
+                        let _ = view.update(cx, |view, cx| run(view, window, cx));
+                    }
+                })
+            };
+        let mut items = Vec::new();
+        let (recorded, voices) = self.meeting_view().map_or((false, false), |view| {
+            let view = view.read(cx);
+            (view.has_recording(), view.has_voices())
+        });
+        if recorded && idle {
+            items.push(item(
+                "RotateCcwIcon",
+                tr("Re-transcribe…"),
+                |view, window, cx| view.ask_how_to_transcribe(Source::Kept, window, cx),
+            ));
+        }
+        let written = self
+            .meeting_view()
+            .is_some_and(|view| !view.read(cx).transcript().turns.is_empty());
+        if !recorded && !written && idle {
+            items.push(item(
+                "AudioWaveformIcon",
+                tr("Upload audio…"),
+                |view, window, cx| view.ask_how_to_transcribe(Source::File, window, cx),
+            ));
+            items.push(item(
+                "FileTextIcon",
+                tr("Upload transcript"),
+                |view, _, cx| {
+                    upload_transcript(view.id().to_owned(), view.overlays.clone(), cx);
+                },
+            ));
+        }
+        if recorded {
+            let label = if cfg!(target_os = "macos") {
+                tr("Show Audio in Finder")
+            } else if cfg!(windows) {
+                tr("Show Audio in Explorer")
+            } else {
+                tr("Show Audio in Folder")
+            };
+            items.push(item("Folder01Icon", label, |view, _, cx| {
+                view.show_audio(cx)
+            }));
+            items.push(item(
+                "AudioWaveformIcon",
+                tr("Export Audio as One Track…"),
+                |view, _, cx| view.export_audio(cx),
+            ));
+        }
+        if voices && idle {
+            items.push(meeting(
+                tr("Assign speakers…"),
+                "UserGroupIcon",
+                |view, window, cx| view.assign_speakers(window, cx),
+            ));
+        }
+        let export = item("FileDownloadIcon", tr("Export"), |view, window, cx| {
+            view.ask_export(window, cx);
+        });
+        items.push(if items.is_empty() {
+            export
+        } else {
+            export.apart()
+        });
+        let position = self.more_anchor.below();
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_menu(items, position, window, cx);
+        });
+    }
+
+    fn ask_how_to_transcribe(
+        &mut self,
+        source: Source,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let note = self.id().to_owned();
+        let dialog = cx.new(|cx| TranscribeOptions::new(note, source, cx));
+        self.overlays
+            .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
+    }
+
+    fn ask_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let transcript = self
+            .meeting_view()
+            .map_or_else(Rc::default, |meeting| meeting.read(cx).transcript());
+        let (note, summary) = (self.id().to_owned(), self.summary_page());
+        // What was just written goes in the file.
+        self.save(cx).detach();
+        let dialog = cx.new(|cx| ExportDialog::new(note, summary, transcript, cx));
+        self.overlays
+            .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
+    }
+
+    fn show_audio(&self, cx: &mut Context<Self>) {
+        match store::recording(&cx.global::<Store>().files(), self.id()) {
+            Ok(Some(path)) => cx.reveal_path(&path),
+            _ => self.overlays.update(cx, |overlays, cx| {
+                overlays.say_failed(tr("Recording not found. It may have been deleted."), cx);
+            }),
+        }
+    }
+
+    /// The note keeps the two sides of the call apart, so the mix is a copy.
+    fn export_audio(&self, cx: &mut Context<Self>) {
+        let name = match self.title_text(cx).trim() {
+            "" => tr("Recording").to_string(),
+            title => store::file_name(title),
+        };
+        let chosen = cx.prompt_for_new_path(&folder(cx), Some(&format!("{name}.mp3")));
+        let store = cx.global::<Store>().clone();
+        let (files, note, overlays) = (store.files(), self.id().to_owned(), self.overlays.clone());
+        cx.spawn(async move |_, cx| {
+            let Ok(Ok(Some(target))) = chosen.await else {
+                return;
+            };
+            let work = store.spawn(move |_| async move {
+                let path = store::recording(&files, &note)?
+                    .ok_or_else(|| anyhow::anyhow!("there is no recording"))?;
+                tokio::task::spawn_blocking(move || audio::export_single_track(&path, &target))
+                    .await??;
+                anyhow::Ok(())
+            });
+            overlays.update(cx, |overlays, cx| {
+                overlays.watch(work, tr("The audio could not be exported"), cx);
+            });
+        })
+        .detach();
+    }
+}

@@ -24,7 +24,7 @@ pub(super) use self::form::select;
 pub use self::{
     computer::{Computer, Desktop, Found, ThisComputer},
     index::settings_link,
-    pages::dictionary::{with_more_terms, with_replacement},
+    pages::dictionary::{learn_spelling, with_more_terms, with_replacement},
     pages::general::{choose_main_language, languages},
 };
 use self::{
@@ -37,6 +37,7 @@ use super::{
     overlays::{Anchor, Overlays},
 };
 use crate::{
+    dictation::{dictation, is_installed},
     i18n::tr,
     main_window,
     notices::notices,
@@ -348,7 +349,7 @@ impl SettingsView {
                 .text_size(TEXT)
                 .label(tr("Search settings..."))
         });
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.observe(&preferences(cx), |_, _, cx| cx.notify()),
             cx.subscribe(&query, |_, _, event, cx| {
                 if matches!(event, InputEvent::Changed) {
@@ -361,6 +362,9 @@ impl SettingsView {
                 }
             }),
         ];
+        if is_installed(cx) {
+            subscriptions.push(cx.observe(&dictation(cx), |_, _, cx| cx.notify()));
+        }
         Self {
             overlays,
             query,

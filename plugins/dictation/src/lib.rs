@@ -4,11 +4,8 @@ mod error;
 mod ext;
 mod handler;
 mod keyboard_layout;
-mod language;
 mod orchestration;
-mod scripts;
 mod suggestion;
-mod voice_command;
 mod wake;
 
 use anlg_dictation_engine::{

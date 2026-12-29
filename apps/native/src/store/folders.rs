@@ -270,6 +270,13 @@ pub async fn remove_note_folder(db: &Db, note_id: &str, path: &str) -> anyhow::R
     Ok(())
 }
 
+pub async fn folder_paths(db: &Db) -> anyhow::Result<Vec<String>> {
+    let paths = sqlx::query_scalar(
+        "SELECT path FROM folders WHERE deleted_at IS NULL ORDER BY path COLLATE NOCASE",
+    );
+    Ok(paths.fetch_all(db.pool()).await?)
+}
+
 pub async fn folder_instructions(db: &Db, path: &str) -> anyhow::Result<String> {
     let instructions = sqlx::query_scalar(
         "SELECT instructions FROM folders WHERE path = ? AND deleted_at IS NULL",

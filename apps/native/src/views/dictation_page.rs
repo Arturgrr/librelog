@@ -3,7 +3,7 @@ use std::rc::Rc;
 use chrono::{DateTime, Local};
 use gpui::{
     AnyElement, App, ClipboardItem, Context, Div, Entity, EventEmitter, Render, SharedString,
-    Stateful, Subscription, WeakEntity, Window, div, prelude::*, px,
+    Stateful, Subscription, Task, WeakEntity, Window, div, prelude::*, px,
 };
 
 use super::{
@@ -14,13 +14,17 @@ use super::{
     overlays::{Anchor, Overlays},
     page::{Page, page_title},
     picker::{FolderChoices, Picker, folder_choices},
+    settings::ai::select_button,
     task_list::folder_chip,
     template_page::add_chip,
+    transcribe_options::{Source, TranscribeOptions},
 };
 use crate::{
+    dictation::{dictation, is_installed},
     i18n::{day, fill, time_text, tr},
     library::{Library, Live},
-    store::{self, Dictation, DictationVersion, Dictations, Store},
+    preferences::preferences,
+    store::{self, Dictation, DictationVersion, Dictations, Prompt, SpeechChoice, Store},
     transcriber::{Again, TranscriberEvent, transcriber},
     ui::{
         a11y::Accessible,
@@ -75,6 +79,23 @@ fn texts(entry: &Dictation) -> Vec<Text> {
         .collect()
 }
 
+/// Cleaning up the words once more, and what that gave.
+#[derive(Default)]
+struct Cleaning {
+    /// One of the person's prompts to write it with.
+    prompt: Option<String>,
+    working: Option<Task<()>>,
+    done: Option<Cleaned>,
+    wrong: Option<SharedString>,
+}
+
+struct Cleaned {
+    text: String,
+    /// Why no model did it.
+    note: Option<SharedString>,
+    diff: Diff,
+}
+
 /// One dictation, with all that can be done with it again.
 pub struct DictationPage {
     id: String,
@@ -94,6 +115,8 @@ pub struct DictationPage {
     recovering: bool,
     folder_anchor: Anchor,
     compare_anchors: [Anchor; 2],
+    cleaning: Cleaning,
+    prompt_anchor: Anchor,
     _subscriptions: [Subscription; 3],
 }
 
@@ -143,6 +166,8 @@ impl DictationPage {
             recovering: false,
             folder_anchor: Anchor::default(),
             compare_anchors: Default::default(),
+            cleaning: Cleaning::default(),
+            prompt_anchor: Anchor::default(),
             _subscriptions: subscriptions,
         };
         page.follow(cx);
@@ -320,8 +345,202 @@ impl DictationPage {
         self.recovering = self.entry.as_ref().is_some_and(|entry| entry.failed());
         let id = self.id.clone();
         transcriber(cx).update(cx, |transcriber, cx| {
-            transcriber.transcribe_dictation(id, cx);
+            transcriber.transcribe_dictation(id, SpeechChoice::default(), cx);
         });
+    }
+
+    fn ask_how_to_transcribe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.id.clone();
+        let dialog = cx.new(|cx| TranscribeOptions::new(id, Source::Dictation, cx));
+        self.overlays
+            .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
+    }
+
+    fn prompts(cx: &App) -> Vec<Prompt> {
+        let mut prompts = store::dictation_prompts(&preferences(cx).read(cx).settings());
+        prompts.retain(|prompt| !prompt.text().is_empty());
+        prompts
+    }
+
+    fn choose_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.weak_entity();
+        let item = |label: SharedString, id: Option<String>, chosen: bool| {
+            let page = page.clone();
+            MenuItem::choice(label, chosen, move |_, cx| {
+                let _ = page.update(cx, |page, cx| {
+                    page.cleaning.prompt = id.clone();
+                    cx.notify();
+                });
+            })
+        };
+        let chosen = &self.cleaning.prompt;
+        let mut items = vec![item(tr("Cleanup"), None, chosen.is_none())];
+        items.extend(Self::prompts(cx).into_iter().map(|prompt| {
+            let is_chosen = chosen.as_ref() == Some(&prompt.id);
+            item(prompt.name(), Some(prompt.id), is_chosen)
+        }));
+        let position = self.prompt_anchor.below();
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_menu(items, position, window, cx);
+        });
+    }
+
+    fn clean_again(&mut self, cx: &mut Context<Self>) {
+        let Some(entry) = self.entry.clone() else {
+            return;
+        };
+        let prompt = Self::prompts(cx)
+            .into_iter()
+            .find(|prompt| Some(&prompt.id) == self.cleaning.prompt.as_ref())
+            .map(|prompt| prompt.text().to_owned());
+        let heard = entry.text.raw_text.clone();
+        let work = dictation(cx).update(cx, |it, cx| it.clean_again(heard, prompt, cx));
+        (self.cleaning.done, self.cleaning.wrong) = (None, None);
+        self.cleaning.working = Some(cx.spawn(async move |this, cx| {
+            let done = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.cleaning.working = None;
+                match done {
+                    Ok((text, note)) => {
+                        let diff = Diff::new(&entry.text.final_text, &text);
+                        this.cleaning.done = Some(Cleaned { text, note, diff });
+                    }
+                    Err(wrong) => this.cleaning.wrong = Some(wrong),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn keep(&self, text: String, cx: &mut Context<Self>) {
+        let id = self.id.clone();
+        self.write(
+            move |db| async move { store::keep_dictation_text(&db, &id, text).await },
+            tr("Could not save the changes. Try again."),
+            cx,
+        );
+    }
+
+    fn render_cleaning(
+        &self,
+        entry: &Dictation,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        if entry.text.raw_text.trim().is_empty() || !is_installed(cx) {
+            return None;
+        }
+        let colors = theme(window);
+        let prompts = Self::prompts(cx);
+        let prompt = prompts
+            .iter()
+            .find(|prompt| Some(&prompt.id) == self.cleaning.prompt.as_ref());
+        let choice = (!prompts.is_empty()).then(|| {
+            let value = prompt.map_or_else(|| tr("Cleanup"), Prompt::name);
+            div().w(px(192.)).child(
+                select_button("dictation-process", tr("Process with"), value, window)
+                    .child(self.prompt_anchor.track())
+                    .on_click(cx.listener(|this, _, window, cx| this.choose_prompt(window, cx))),
+            )
+        });
+        let label = if prompt.is_some() {
+            tr("Rewrite again")
+        } else {
+            tr("Clean up again")
+        };
+        let go = if self.cleaning.working.is_some() {
+            div()
+                .id("dictation-cleaning")
+                .a11y_status(tr("Working…"), false)
+                .text_size(TEXT)
+                .text_color(colors.text_muted)
+                .child(tr("Working…"))
+                .into_any_element()
+        } else {
+            button("dictation-clean", label, "RotateCcwIcon", window)
+                .debug_selector(|| "dictation-clean".into())
+                .on_click(cx.listener(|this, _, _, cx| this.clean_again(cx)))
+                .into_any_element()
+        };
+        let line = |id: &'static str, text: SharedString| {
+            div()
+                .id(id)
+                .a11y_status(text.clone(), true)
+                .text_size(TEXT_XS)
+                .text_color(colors.danger)
+                .child(text)
+        };
+        let done = self.cleaning.done.as_ref().map(|done| {
+            let is_kept = done.text == entry.text.final_text;
+            let (copied, kept) = (done.text.clone(), done.text.clone());
+            let keep = if is_kept {
+                div()
+                    .text_size(TEXT_XS)
+                    .text_color(colors.text_muted)
+                    .child(tr("Kept as final text"))
+                    .into_any_element()
+            } else {
+                button(
+                    "dictation-keep",
+                    tr("Keep as final text"),
+                    "CheckIcon",
+                    window,
+                )
+                .debug_selector(|| "dictation-keep".into())
+                .on_click(cx.listener(move |this, _, _, cx| this.keep(kept.clone(), cx)))
+                .into_any_element()
+            };
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .children(done.note.clone().map(|note| line("cleaning-note", note)))
+                .child(render_diff(&done.diff, window))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            button(
+                                "dictation-copy-result",
+                                tr("Copy result"),
+                                "CopyIcon",
+                                window,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.copy(copied.clone(), cx);
+                                },
+                            )),
+                        )
+                        .child(keep),
+                )
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .children(choice)
+                        .child(go),
+                )
+                .children(
+                    self.cleaning
+                        .wrong
+                        .clone()
+                        .map(|text| line("cleaning-wrong", text)),
+                )
+                .children(done),
+        )
     }
 
     fn file_in(&self, path: String, inside: bool, cx: &mut Context<Self>) {
@@ -585,9 +804,25 @@ impl DictationPage {
             ),
             again => view
                 .child(
-                    button("dictation-again", label, "RotateCcwIcon", window)
-                        .debug_selector(|| "dictation-again".into())
-                        .on_click(cx.listener(|this, _, _, cx| this.transcribe(cx))),
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(
+                            button("dictation-again", label, "RotateCcwIcon", window)
+                                .debug_selector(|| "dictation-again".into())
+                                .on_click(cx.listener(|this, _, _, cx| this.transcribe(cx))),
+                        )
+                        .child(
+                            icon_button(
+                                "dictation-again-with",
+                                tr("Model to transcribe with"),
+                                "Settings02Icon",
+                                window,
+                            )
+                            .on_click(cx.listener(
+                                |this, _, window, cx| this.ask_how_to_transcribe(window, cx),
+                            )),
+                        ),
                 )
                 .children(again.and_then(|again| {
                     match again {
@@ -789,7 +1024,7 @@ pub fn date_of(date: &str) -> Option<DateTime<Local>> {
         .map(|date| date.with_timezone(&Local))
 }
 
-fn written_date(text: &str) -> String {
+pub(crate) fn written_date(text: &str) -> String {
     match date_of(text) {
         Some(date) => format!(
             "{} {}",
@@ -861,6 +1096,11 @@ impl Render for DictationPage {
         } else {
             self.render_compare(&entry, window, cx)
         };
+        let cleaning = if failed {
+            None
+        } else {
+            self.render_cleaning(&entry, window, cx)
+        };
         let again = (!failed && self.audio.is_some())
             .then(|| self.render_again(tr("Transcribe again"), window, cx));
         let shows_folders = self.history.read(cx).value().shows_folders;
@@ -872,6 +1112,7 @@ impl Render for DictationPage {
             .children(audio)
             .child(actions)
             .children(compare)
+            .children(cleaning)
             .children(again)
             .children(self.render_versions(&entry, window, cx))
     }

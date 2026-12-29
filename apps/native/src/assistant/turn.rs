@@ -426,6 +426,7 @@ impl Job {
                         text
                     },
                     images: Vec::new(),
+                    audio: None,
                 });
                 continue;
             }

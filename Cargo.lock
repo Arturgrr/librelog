@@ -3349,6 +3349,7 @@ dependencies = [
  "dictation-ui-macos",
  "futures-util",
  "hound",
+ "language",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",
@@ -3369,6 +3370,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+ "vad",
  "voiceprint",
  "wayland-input",
  "windows 0.62.2",
@@ -5984,15 +5986,21 @@ dependencies = [
 name = "hooks"
 version = "0.1.0"
 dependencies = [
+ "db-app",
+ "db-core",
  "futures-util",
  "libc",
+ "managed-policy",
  "serde",
  "serde_json",
+ "settings-core",
  "shellexpand",
  "specta",
+ "sqlx",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -7075,6 +7083,27 @@ source = "git+https://github.com/thewh1teagle/pyannote-rs?rev=e23bd29#e23bd29229
 dependencies = [
  "bindgen 0.69.5",
  "cmake",
+]
+
+[[package]]
+name = "known-voices"
+version = "0.1.0"
+dependencies = [
+ "audio-utils",
+ "base64 0.22.1",
+ "chrono",
+ "db-app",
+ "db-core",
+ "embedding",
+ "rodio",
+ "serde",
+ "serde_json",
+ "specta",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+ "voiceprint",
 ]
 
 [[package]]
@@ -11836,6 +11865,7 @@ dependencies = [
 name = "script-transform"
 version = "0.1.0"
 dependencies = [
+ "managed-policy",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
@@ -14181,7 +14211,6 @@ dependencies = [
  "dictation-runtime",
  "dictation-ui-macos",
  "futures-util",
- "language",
  "managed-policy",
  "recording-environment",
  "reqwest 0.13.2",
@@ -14198,7 +14227,6 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
- "vad",
  "windows 0.62.2",
  "x11rb",
  "zbus",
@@ -14310,16 +14338,12 @@ dependencies = [
 name = "tauri-plugin-hooks"
 version = "0.1.0"
 dependencies = [
- "db-app",
- "db-core",
  "hooks",
  "managed-policy",
  "serde",
  "serde_json",
- "settings-core",
  "specta",
  "specta-typescript",
- "sqlx",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",
@@ -14327,7 +14351,6 @@ dependencies = [
  "tauri-specta",
  "thiserror 2.0.18",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -14957,13 +14980,13 @@ dependencies = [
  "audio",
  "audio-retention",
  "audio-utils",
- "base64 0.22.1",
  "chrono",
  "db-app",
  "db-core",
  "dictation-core",
  "embedding",
  "futures-util",
+ "known-voices",
  "language",
  "managed-policy",
  "meeting-runtime",
@@ -14972,7 +14995,6 @@ dependencies = [
  "owhisper-interface",
  "ractor",
  "recording-environment",
- "rodio",
  "serde",
  "serde_json",
  "specta",

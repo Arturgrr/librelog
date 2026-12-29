@@ -13,6 +13,8 @@ mod dictation_page;
 mod dictations;
 mod diff;
 mod examples;
+mod export;
+pub mod find;
 mod folder_page;
 mod folders;
 mod format_page;
@@ -21,12 +23,14 @@ mod insights;
 mod list_column;
 mod lock_screen;
 mod meeting;
+mod meeting_audio;
 mod meeting_captures;
 mod menu;
 mod model_names;
 mod new_task;
 mod note;
 mod note_filing;
+mod note_menu;
 mod note_types;
 mod notes;
 pub mod onboarding;
@@ -40,15 +44,21 @@ mod record;
 pub(crate) mod saver;
 pub mod settings;
 mod shell;
+mod speaker_picker;
 mod summary;
+mod summary_options;
 mod task_list;
 mod tasks;
 mod template_page;
 mod templates;
 #[cfg(test)]
 mod tests;
+mod transcribe_options;
 mod trash;
 
+pub(crate) use dictation_page::written_date;
+pub(crate) use diff::{Diff, render_diff};
+pub use palette::plain;
 pub use shell::{
     Left, NewNote, OpenSettings, Quit, Search, Shell, ToggleChat, ToggleSidebar, bind_keys,
     set_up_again,

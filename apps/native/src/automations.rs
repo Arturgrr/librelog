@@ -92,7 +92,7 @@ pub fn install(cx: &mut App) {
                 RecorderEvent::Transcribed { note, .. } => {
                     this.trigger(AutomationTrigger::MeetingCompleted, note.clone(), cx);
                 }
-                RecorderEvent::Trouble(_) => {}
+                RecorderEvent::Trouble(_) | RecorderEvent::News(_) => {}
             },
         )
         .detach();

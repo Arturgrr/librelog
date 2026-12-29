@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     ops::Range,
 };
 
@@ -8,21 +8,56 @@ use anlg_db_core::Db;
 use anlg_dictation_core::is_hesitation;
 use anlg_transcript::{
     ChannelProfile, RenderTranscriptHuman, RenderTranscriptInput, RenderTranscriptRequest,
-    RenderedTranscriptSegment, SegmentKey, SpeakerContext, materialize_live_transcript,
-    normalize_legacy_batch_channels, normalize_stored_transcript, parse_stored_speaker_hints,
-    render_input_from_stored, render_transcript_segments,
+    RenderedTranscriptSegment, SegmentKey, SegmentWord, SpeakerContext,
+    materialize_live_transcript, normalize_legacy_batch_channels, normalize_stored_transcript,
+    parse_stored_speaker_hints, render_input_from_stored, render_transcript_segments,
 };
+use gpui::SharedString;
 use serde_json::Value;
 
-use super::setting;
-use crate::i18n::language;
+use super::{setting, transcript_edit::Part};
+use crate::i18n::{fill, language, tr};
 
-const HIDE_HESITATIONS: &str = "transcript_hide_fillers";
+pub const HIDE_HESITATIONS: &str = "transcript_hide_fillers";
+pub const SHOW_DOUBTS: &str = "transcript_show_confidence";
+
+const LONGEST_SAMPLE: usize = 120;
 
 /// What was said in a meeting, with times that count from its start.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Transcript {
     pub turns: Vec<Turn>,
+    pub chapters: Vec<Chapter>,
+    pub marks: Vec<Mark>,
+    pub versions: Vec<TranscriptVersion>,
+    pub hides_hesitations: bool,
+    pub shows_doubts: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chapter {
+    pub title: String,
+    pub summary: String,
+    pub start: i64,
+}
+
+/// A part that the person marked, with what they said about it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub id: String,
+    pub start: i64,
+    pub end: i64,
+    pub text: String,
+    pub comment: String,
+}
+
+/// A transcript the note had before.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TranscriptVersion {
+    pub id: String,
+    pub reason: String,
+    pub model: String,
+    pub created_at: String,
 }
 
 /// What one person said without another one between.
@@ -33,6 +68,13 @@ pub struct Turn {
     pub text: String,
     pub words: Vec<Spoken>,
     pub sentences: Vec<Spoken>,
+    /// Where its words are stored, also the ones that are hidden. Absent for a
+    /// text that came without times.
+    pub part: Option<Part>,
+    /// The text with the hidden words, which is the one that is corrected.
+    pub whole: String,
+    /// Where each of the part's words starts in that text.
+    pub starts: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,17 +83,143 @@ pub struct Speaker {
     pub label: String,
     /// What tells this voice from the others, in degrees of a color wheel.
     pub hue: f32,
+    pub is_self: bool,
+    /// Who it seems to be, which nobody confirmed.
+    guess: Option<String>,
 }
 
 /// A part of a turn's text and when it was said, in milliseconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spoken {
+    pub id: String,
     pub range: Range<usize>,
     pub start: i64,
     pub end: i64,
+    pub doubt: Option<Doubt>,
+    /// Whether the time is of the word, and not made up for it.
+    pub timed: bool,
+}
+
+/// How unsure the model was of a word.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Doubt {
+    Some,
+    Much,
+}
+
+/// Everything that one voice said in one of the note's transcripts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Voice {
+    pub part: Part,
+    pub label: String,
+    pub is_self: bool,
+    pub words: usize,
+    pub sample: String,
+    /// When the sample starts.
+    pub start: Option<i64>,
+}
+
+impl Transcript {
+    /// Who spoke, the ones who said the most first.
+    pub fn voices(&self) -> Vec<Voice> {
+        let mut voices: Vec<(Voice, Option<&str>)> = Vec::new();
+        for turn in &self.turns {
+            let (Some(speaker), Some(part)) = (&turn.speaker, &turn.part) else {
+                continue;
+            };
+            let guess = speaker.guess.as_deref();
+            let known = voices.iter().position(|(voice, of)| {
+                voice.part.transcript == part.transcript
+                    && voice.part.key == part.key
+                    && *of == guess
+            });
+            let index = known.unwrap_or_else(|| {
+                let voice = Voice {
+                    part: Part {
+                        words: Vec::new(),
+                        ..part.clone()
+                    },
+                    label: speaker.label.clone(),
+                    is_self: speaker.is_self,
+                    words: 0,
+                    sample: String::new(),
+                    start: turn.words.first().map(|word| word.start),
+                };
+                voices.push((voice, guess));
+                voices.len() - 1
+            });
+            let voice = &mut voices[index].0;
+            voice.part.words.extend(part.words.iter().cloned());
+            voice.words += part.words.len();
+            if voice.sample.len() <= LONGEST_SAMPLE {
+                voice.sample.push_str(&turn.whole);
+                voice.sample.push(' ');
+            }
+        }
+        let mut voices: Vec<Voice> = voices.into_iter().map(|(voice, _)| voice).collect();
+        for voice in &mut voices {
+            voice.sample = shortened(voice.sample.trim());
+        }
+        voices.sort_by_key(|voice| std::cmp::Reverse(voice.words));
+        voices
+    }
+}
+
+impl Speaker {
+    /// The transcript calls the voices without a name in English.
+    pub fn name(&self) -> SharedString {
+        speaker_label(&self.label)
+    }
+}
+
+pub fn speaker_label(label: &str) -> SharedString {
+    if label == "You" {
+        return tr("You");
+    }
+    match label.strip_prefix("Speaker ") {
+        Some(number) if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) => {
+            fill(tr("Speaker {speakerNumber}"), "speakerNumber", number)
+        }
+        _ => label.to_owned().into(),
+    }
+}
+
+fn shortened(text: &str) -> String {
+    let mut chars = text.char_indices();
+    let Some((end, _)) = chars.nth(LONGEST_SAMPLE) else {
+        return text.to_owned();
+    };
+    let cut = text[..end].rfind(' ').filter(|cut| *cut > 0).unwrap_or(end);
+    text[..cut].to_owned()
 }
 
 impl Turn {
+    /// Its words from one that is shown to another, with the hidden ones between.
+    pub fn part_of(&self, words: std::ops::RangeInclusive<usize>) -> Option<Part> {
+        let part = self.part.as_ref()?;
+        let place = |shown: usize| {
+            let id = &self.words.get(shown)?.id;
+            part.words.iter().position(|word| word == id)
+        };
+        let (from, to) = (place(*words.start())?, place(*words.end())?);
+        Some(Part {
+            words: part.words.get(from..=to)?.to_vec(),
+            ..part.clone()
+        })
+    }
+
+    /// Where a word that is shown starts in the whole text.
+    pub fn whole_start(&self, shown: usize) -> Option<usize> {
+        let id = &self.words.get(shown)?.id;
+        let index = self
+            .part
+            .as_ref()?
+            .words
+            .iter()
+            .position(|word| word == id)?;
+        self.starts.get(index).copied()
+    }
+
     pub fn sentence_at(&self, time: i64) -> Option<&Spoken> {
         self.sentences
             .iter()
@@ -77,24 +245,143 @@ pub async fn load_transcript(
     let Some((_, metadata)) = found.filter(|(locked, _)| *locked == 0 || revealed) else {
         return Ok(Transcript::default());
     };
+    let hides_hesitations = is_on(db, HIDE_HESITATIONS, true).await?;
+    let shows_doubts = is_on(db, SHOW_DOUBTS, false).await?;
+    let mut transcript = Transcript {
+        versions: versions(db, note).await?,
+        hides_hesitations,
+        shows_doubts,
+        ..Transcript::default()
+    };
     let rows = anlg_db_app::list_session_transcripts(db.pool(), note).await?;
     if rows.is_empty() {
-        return Ok(Transcript::default());
+        return Ok(transcript);
     }
-    let hide_hesitations = setting(db, HIDE_HESITATIONS)
-        .await?
-        .and_then(|value| value.as_bool())
-        .unwrap_or(true);
     let rendered = render(db, note, &metadata, &rows, language).await?;
-    let hidden = hide_hesitations.then_some(rendered.languages.as_slice());
-    Ok(Transcript {
-        turns: rendered
-            .segments
-            .iter()
-            .map(|segment| turn(segment, hidden))
-            .chain(rendered.plain)
-            .collect(),
-    })
+    let looks = Looks {
+        homes: rendered.homes,
+        owner: rendered.owner,
+        hesitations: hides_hesitations.then_some(rendered.languages),
+        shows_doubts,
+    };
+    transcript.turns = rendered
+        .segments
+        .iter()
+        .flat_map(|segment| turns(segment, &looks))
+        .chain(rendered.plain)
+        .collect();
+    transcript.chapters = chapters(db, note).await?;
+    transcript.marks = marks(db, note).await?;
+    Ok(transcript)
+}
+
+async fn is_on(db: &Db, key: &str, default: bool) -> anyhow::Result<bool> {
+    let value = setting(db, key).await?;
+    Ok(value.and_then(|value| value.as_bool()).unwrap_or(default))
+}
+
+async fn chapters(db: &Db, note: &str) -> anyhow::Result<Vec<Chapter>> {
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT chapters_json FROM sessions WHERE id = ?")
+            .bind(note)
+            .fetch_optional(db.pool())
+            .await?;
+    let chapters = anlg_agent_access::parse_chapters(&stored.unwrap_or_default());
+    Ok(chapters
+        .into_iter()
+        .map(|chapter| Chapter {
+            title: chapter.title,
+            summary: chapter.summary,
+            start: chapter.start_ms as i64,
+        })
+        .collect())
+}
+
+async fn marks(db: &Db, note: &str) -> anyhow::Result<Vec<Mark>> {
+    let rows: Vec<(String, i64, i64, String, String)> = sqlx::query_as(
+        "SELECT id, start_ms, end_ms, text, comment FROM transcript_highlights
+         WHERE session_id = ? ORDER BY start_ms, created_at, id",
+    )
+    .bind(note)
+    .fetch_all(db.pool())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, start, end, text, comment)| Mark {
+            id,
+            start,
+            end,
+            text,
+            comment,
+        })
+        .collect())
+}
+
+/// Marks a part of a transcript.
+pub async fn add_mark(db: &Db, note: &str, mark: Mark) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO transcript_highlights (id, session_id, start_ms, end_ms, text, comment)
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(note)
+    .bind(mark.start)
+    .bind(mark.end.max(mark.start))
+    .bind(mark.text)
+    .bind(mark.comment.trim())
+    .execute(db.pool())
+    .await?;
+    Ok(())
+}
+
+pub async fn remove_mark(db: &Db, id: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM transcript_highlights WHERE id = ?")
+        .bind(id)
+        .execute(db.pool())
+        .await?;
+    Ok(())
+}
+
+async fn versions(db: &Db, note: &str) -> anyhow::Result<Vec<TranscriptVersion>> {
+    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT id, reason, CASE model WHEN '' THEN provider ELSE model END, created_at
+         FROM transcript_versions WHERE session_id = ? ORDER BY created_at DESC, rowid DESC",
+    )
+    .bind(note)
+    .fetch_all(db.pool())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, reason, model, created_at)| TranscriptVersion {
+            id,
+            reason,
+            model,
+            created_at,
+        })
+        .collect())
+}
+
+/// Makes an earlier transcript the one of the note. The one it takes the place
+/// of becomes a version.
+pub async fn restore_version(db: &Db, id: &str) -> anyhow::Result<()> {
+    anlg_meeting_transcripts::restore_transcript_version(db.pool(), id)
+        .await
+        .map_err(anyhow::Error::msg)
+}
+
+pub async fn delete_version(db: &Db, id: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM transcript_versions WHERE id = ?")
+        .bind(id)
+        .execute(db.pool())
+        .await?;
+    Ok(())
+}
+
+/// Takes the transcript out of a note, which keeps it as a version.
+pub async fn clear_transcript(db: &Db, note: &str) -> anyhow::Result<()> {
+    anlg_meeting_transcripts::clear_session_transcript(db.pool(), note)
+        .await
+        .map_err(anyhow::Error::msg)
 }
 
 /// The notes with a transcript changed since `since` where the person said who
@@ -135,6 +422,15 @@ pub(super) struct Rendered {
     /// The ones that came without times.
     pub plain: Vec<Turn>,
     languages: Vec<String>,
+    homes: HashMap<String, Home>,
+    owner: Option<String>,
+}
+
+/// Where a word comes from.
+struct Home {
+    transcript: String,
+    doubt: Option<Doubt>,
+    timed: bool,
 }
 
 pub(super) async fn render(
@@ -152,8 +448,9 @@ pub(super) async fn render(
     let mut inputs = Vec::new();
     let mut plain = Vec::new();
     let mut languages = HashSet::new();
+    let mut homes = HashMap::new();
     for row in rows {
-        match timed(db, row).await? {
+        match timed(db, row, &mut homes).await? {
             Some(input) => {
                 languages.insert(match row.language.trim() {
                     "" => language.to_owned(),
@@ -186,11 +483,13 @@ pub(super) async fn render(
         humans: names(db, &inputs, &participants).await?,
         transcripts: inputs,
         participant_human_ids: participants,
-        self_human_id: owner,
+        self_human_id: owner.clone(),
     });
     Ok(Rendered {
         segments,
         plain,
+        homes,
+        owner,
         languages: languages.into_iter().collect(),
     })
 }
@@ -199,6 +498,7 @@ pub(super) async fn render(
 async fn timed(
     db: &Db,
     row: &SessionTranscriptRow,
+    homes: &mut HashMap<String, Home>,
 ) -> anyhow::Result<Option<RenderTranscriptInput>> {
     let stored: Vec<Value> = serde_json::from_str(&row.words_json).unwrap_or_default();
     let count = stored.len();
@@ -226,11 +526,55 @@ async fn timed(
         .collect();
     let (mut words, mut hints) = materialize_live_transcript(words, hints, &pending);
     normalize_legacy_batch_channels(&row.source, &row.provider, &mut words, &mut hints);
+    homes.extend(words.iter().map(|word| {
+        let metadata = metadata(word.metadata.as_ref());
+        let home = Home {
+            transcript: row.id.clone(),
+            doubt: doubt(&metadata),
+            timed: is_timed(&metadata),
+        };
+        (word.id.clone(), home)
+    }));
     Ok(render_input_from_stored(
         Some(row.started_at_ms),
         &words,
         &hints,
     ))
+}
+
+fn metadata(stored: Option<&Value>) -> Value {
+    match stored {
+        Some(Value::String(text)) => serde_json::from_str(text).unwrap_or_default(),
+        Some(value) => value.clone(),
+        None => Value::Null,
+    }
+}
+
+/// Many providers always say 0 or 1, which tells nothing.
+fn doubt(metadata: &Value) -> Option<Doubt> {
+    let sure = metadata["confidence"].as_f64()?;
+    match sure {
+        _ if sure <= 0. || sure >= 1. => None,
+        _ if sure < 0.5 => Some(Doubt::Much),
+        _ if sure < 0.75 => Some(Doubt::Some),
+        _ => None,
+    }
+}
+
+fn is_timed(metadata: &Value) -> bool {
+    let known = |source: &Value| {
+        let source = source.as_str()?;
+        [
+            "provider_word",
+            "provider_segment_interpolated",
+            "synthetic_text",
+        ]
+        .contains(&source)
+        .then(|| source != "synthetic_text")
+    };
+    known(&metadata["timing"]["source"])
+        .or_else(|| known(&metadata["timing_source"]))
+        .unwrap_or(true)
 }
 
 fn untimed(words: &str) -> Option<Turn> {
@@ -243,9 +587,12 @@ fn untimed(words: &str) -> Option<Turn> {
         .join(" ");
     (!text.trim().is_empty()).then(|| Turn {
         speaker: None,
+        whole: text.clone(),
         text,
         words: Vec::new(),
         sentences: Vec::new(),
+        part: None,
+        starts: Vec::new(),
     })
 }
 
@@ -296,15 +643,42 @@ async fn names(
         .collect())
 }
 
-fn turn(segment: &RenderedTranscriptSegment, hide_hesitations: Option<&[String]>) -> Turn {
-    let mut kept: Vec<_> = segment
+/// How the turns of a note are shown.
+struct Looks {
+    homes: HashMap<String, Home>,
+    owner: Option<String>,
+    /// The languages whose hesitations are hidden.
+    hesitations: Option<Vec<String>>,
+    shows_doubts: bool,
+}
+
+/// One turn, or one for each transcript that its words are of.
+fn turns(segment: &RenderedTranscriptSegment, looks: &Looks) -> Vec<Turn> {
+    let home = |word: &SegmentWord| {
+        let home = looks.homes.get(word.id.as_deref()?)?;
+        Some(home.transcript.as_str())
+    };
+    segment
         .words
+        .chunk_by(|one, next| home(one) == home(next))
+        .map(|words| turn(segment, words, home(&words[0]), looks))
+        .collect()
+}
+
+fn turn(
+    segment: &RenderedTranscriptSegment,
+    all: &[SegmentWord],
+    transcript: Option<&str>,
+    looks: &Looks,
+) -> Turn {
+    let hidden = looks.hesitations.as_deref();
+    let mut kept: Vec<_> = all
         .iter()
-        .filter(|word| !hide_hesitations.is_some_and(|tags| is_hesitation(&word.text, tags)))
+        .filter(|word| !hidden.is_some_and(|tags| is_hesitation(&word.text, tags)))
         .collect();
     // A turn that is only hesitations keeps them, so that it doesn't vanish.
     if kept.is_empty() {
-        kept = segment.words.iter().collect();
+        kept = all.iter().collect();
     }
     let mut text = String::new();
     let mut words = Vec::new();
@@ -320,10 +694,17 @@ fn turn(segment: &RenderedTranscriptSegment, hide_hesitations: Option<&[String]>
         }
         let start = text.len();
         text.push_str(said);
+        let id = word.id.clone().unwrap_or_default();
+        let home = looks.homes.get(&id);
         let word = Spoken {
             range: start..text.len(),
             start: word.start_ms,
             end: word.end_ms,
+            doubt: home
+                .filter(|_| looks.shows_doubts)
+                .and_then(|home| home.doubt),
+            timed: home.is_none_or(|home| home.timed),
+            id,
         };
         match sentences.last_mut() {
             Some(sentence) if !ended => {
@@ -335,14 +716,46 @@ fn turn(segment: &RenderedTranscriptSegment, hide_hesitations: Option<&[String]>
         ended = said.ends_with(['.', '?', '!']);
         words.push(word);
     }
+    let human = segment.key.speaker_human_id.as_deref();
+    let guess = segment
+        .provisional_speaker
+        .as_ref()
+        .filter(|_| human.is_none_or(str::is_empty));
+    let on_microphone = segment.key.channel == ChannelProfile::DirectMic;
+    let who = human.filter(|id| !id.is_empty()).or_else(|| {
+        guess
+            .filter(|_| on_microphone)
+            .and_then(|guess| guess.human_id.as_deref())
+    });
+    let (mut whole, mut starts) = (String::new(), Vec::new());
+    for word in all {
+        let said = word.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !whole.is_empty() && !said.is_empty() {
+            whole.push(' ');
+        }
+        starts.extend(word.id.as_ref().map(|_| whole.len()));
+        whole.push_str(&said);
+    }
     Turn {
         speaker: Some(Speaker {
             label: segment.speaker_label.clone(),
             hue: hue(&segment.key),
+            is_self: who.is_some() && who == looks.owner.as_deref(),
+            guess: guess.map(|guess| {
+                let id = guess.human_id.clone();
+                id.unwrap_or_else(|| guess.name.clone())
+            }),
         }),
         text,
         words,
         sentences,
+        part: transcript.map(|transcript| Part {
+            transcript: transcript.to_owned(),
+            key: segment.key.clone(),
+            words: all.iter().filter_map(|word| word.id.clone()).collect(),
+        }),
+        whole,
+        starts,
     }
 }
 
@@ -527,5 +940,11 @@ mod tests {
             let revealed = load_transcript(db, note, true, "pt").await.unwrap();
             assert_eq!(revealed.turns.len(), 1);
         });
+    }
+
+    #[test]
+    fn only_numbered_voices_are_translated() {
+        assert_eq!(speaker_label("Speaker 2"), "Speaker 2");
+        assert_eq!(speaker_label("Speaker Box"), "Speaker Box");
     }
 }

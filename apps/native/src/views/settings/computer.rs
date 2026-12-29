@@ -3,7 +3,7 @@
 
 use std::{rc::Rc, sync::Arc, time::Duration};
 
-use anlg_audio::AudioProvider;
+use anlg_audio::{AudioProvider, SpeakerSourceOption};
 use anlg_dictation_sounds::SoundSet;
 use anlg_meeting_detect::detect::{InstalledApp, list_installed_apps};
 use futures::{FutureExt as _, future::BoxFuture};
@@ -20,6 +20,8 @@ pub struct Found {
     pub microphones: Vec<String>,
     pub speakers: Vec<String>,
     pub apps: Vec<String>,
+    /// The outputs and the apps that a meeting can record alone.
+    pub sources: Vec<SpeakerSourceOption>,
     /// The microphone that would record now, and how many inputs it has.
     pub opened: Option<(String, u16)>,
 }
@@ -50,6 +52,7 @@ impl Computer for Desktop {
                     microphones,
                     speakers: anlg_audio_utils::output_device_names(),
                     apps: Vec::new(),
+                    sources: audio.speaker_sources(),
                     opened: audio.mic_channels(microphone).ok(),
                 }
             });

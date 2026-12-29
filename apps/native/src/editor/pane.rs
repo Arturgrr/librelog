@@ -13,8 +13,10 @@ use gpui::{
 
 use super::{
     clipboard,
-    document::{Document, EditResult},
+    document::{Document, EditResult, NodeRef, utf8},
     files::{self, Pictures},
+    find::Found,
+    mention::{Mention, MentionMenu, Suggestions, Tags},
     menu::{BlockCommand, SlashMenu, slash_query},
     model::{EditorModel, Selection},
     sequence::Measured,
@@ -43,6 +45,16 @@ pub enum EditorEvent {
     OpenLink(String),
     /// Files to keep with the note, which come back in `insert_files`.
     AddFiles(Vec<NewFile>),
+    OpenMention(Mention),
+    /// Where a sentence of a summary comes from: what the person wrote, or a time
+    /// in the recording.
+    OpenSource {
+        note: bool,
+        ms: Option<i64>,
+    },
+    /// The person wrote a `#tag`.
+    Tagged(String),
+    OpenTag(String),
 }
 
 enum DragMode {
@@ -66,6 +78,11 @@ pub struct EditorPane {
     pub(super) layouts: HashMap<u64, VisibleLayout>,
     pub(super) slash: Option<SlashMenu>,
     pub(super) slash_dismissed: Option<usize>,
+    pub(super) mention: Option<MentionMenu>,
+    pub(super) mention_dismissed: Option<usize>,
+    pub(super) suggestions: Option<Suggestions>,
+    pub(super) tags: Tags,
+    pub(super) found: Found,
     pub(super) link_input: Option<LinkEditor>,
     pub(super) viewport: Option<gpui::Bounds<Pixels>>,
     pub(super) wrap_end: bool,
@@ -126,6 +143,11 @@ impl EditorPane {
             layouts: HashMap::new(),
             slash: None,
             slash_dismissed: None,
+            mention: None,
+            mention_dismissed: None,
+            suggestions: None,
+            tags: Tags::default(),
+            found: Found::default(),
             link_input: None,
             viewport: None,
             wrap_end: false,
@@ -183,7 +205,9 @@ impl EditorPane {
             }
         }
         self.slash = None;
+        self.mention = None;
         self.link_input = None;
+        self.learn_tags();
         cx.notify();
     }
 
@@ -235,6 +259,7 @@ impl EditorPane {
             } else if let Some(index) = block {
                 self.list.splice(index..index + 1, 1);
             }
+            self.notice_tags(true, cx);
             self.emit_change(cx);
         }
         changed
@@ -269,6 +294,10 @@ impl EditorPane {
             BlockCommand::Table => model.insert_table(),
             BlockCommand::Quote => model.wrap_block("blockquote"),
             BlockCommand::Code => model.set_block("codeBlock", None),
+            BlockCommand::Callout => model.wrap_block("callout"),
+            BlockCommand::Toggle => model.insert_toggle(),
+            BlockCommand::TableOfContents => model.insert_table_of_contents(),
+            BlockCommand::Formula => model.set_block("mathBlock", None),
             BlockCommand::Divider => {
                 model.insert_block_atom("horizontalRule", serde_json::Map::new())
             }
@@ -293,7 +322,13 @@ impl EditorPane {
         self.edited(before, result, cx);
     }
 
-    pub(super) fn update_slash(&mut self) {
+    /// Opens and closes the menus that follow what is typed.
+    pub(super) fn update_menus(&mut self, cx: &mut Context<Self>) {
+        self.update_mention(cx);
+        self.update_slash();
+    }
+
+    fn update_slash(&mut self) {
         self.slash = self.find_slash();
         if self.slash.is_none() {
             self.slash_dismissed = None;
@@ -303,18 +338,9 @@ impl EditorPane {
     }
 
     fn find_slash(&self) -> Option<SlashMenu> {
-        let model = self.model.as_ref()?;
-        if model.composing() || !model.selection.is_empty() {
-            return None;
-        }
-        let resolved = model.document.resolve(model.selection.head).ok()?;
-        if resolved.node.kind() == "codeBlock" {
-            return None;
-        }
-        let text = clipboard::text_for_range(&model.document, resolved.start..model.selection.head)
-            .ok()?;
+        let (line, text) = self.text_before_caret()?;
         let (slash, query) = slash_query(&text)?;
-        let start = resolved.start + text[..slash].encode_utf16().count();
+        let start = line + text[..slash].encode_utf16().count();
         let selected = self
             .slash
             .as_ref()
@@ -372,7 +398,7 @@ impl EditorPane {
         let code = model
             .document
             .resolve(selection.head)
-            .is_ok_and(|resolved| resolved.node.kind() == "codeBlock");
+            .is_ok_and(|resolved| resolved.node.is_code());
         let job = cx.background_executor().spawn(async move {
             if !code {
                 if let Some(metadata) = metadata {
@@ -498,6 +524,23 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
+        let content = self.render_content(index, window, cx);
+        let boxes = match self.cached_projection(index, cx) {
+            Some(Block {
+                projected: Some(block),
+                ..
+            }) => block.style.boxes.clone(),
+            _ => Vec::new(),
+        };
+        surface::in_boxes(&boxes, RowPlace::Body, content, window, cx)
+    }
+
+    fn render_content(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let Some(Block {
             start,
             projected: Some(block),
@@ -516,6 +559,9 @@ impl EditorPane {
                 .w_full()
                 .min_w_0()
                 .children(block.rows.iter().map(|row| {
+                    if row.kind == "tableOfContents" {
+                        return self.render_headings(row, window, cx);
+                    }
                     if let Some(file) = self.render_file(row, start, RowPlace::Body, window, cx) {
                         return file;
                     }
@@ -526,6 +572,7 @@ impl EditorPane {
                         RowPlace::Body,
                         placeholder(row),
                         marked.clone(),
+                        &self.found,
                         window,
                         cx,
                     )
@@ -546,7 +593,8 @@ impl EditorPane {
             .aria_column_count(usize::from(grid.columns))
             .grid()
             .grid_cols(grid.columns)
-            .mx_3()
+            .ml(px(12. + block.style.indent() as f32))
+            .mr_3()
             .my_4()
             .overflow_hidden()
             .rounded(radius::LG)
@@ -577,22 +625,95 @@ impl EditorPane {
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                     })
                     .children(block.rows[cell.rows.clone()].iter().map(|row| {
-                        if let Some(file) = self.render_file(row, start, RowPlace::Cell, window, cx)
-                        {
-                            return file;
-                        }
-                        surface::render_row(
-                            row.clone(),
-                            start,
-                            current,
-                            RowPlace::Cell,
-                            None,
-                            marked.clone(),
-                            window,
-                            cx,
-                        )
+                        let file = self.render_file(row, start, RowPlace::Cell, window, cx);
+                        let content = file.unwrap_or_else(|| {
+                            surface::render_row(
+                                row.clone(),
+                                start,
+                                current,
+                                RowPlace::Cell,
+                                None,
+                                marked.clone(),
+                                &self.found,
+                                window,
+                                cx,
+                            )
+                        });
+                        // The callouts around the table are drawn around it.
+                        let boxes = &row.style.boxes[block.style.boxes.len()..];
+                        surface::in_boxes(boxes, RowPlace::Cell, content, window, cx)
                     }))
             }))
+            .into_any_element()
+    }
+
+    /// The headings of the text, which go to them.
+    fn render_headings(
+        &self,
+        row: &surface::Row,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let colors = theme(window);
+        let headings = self
+            .model
+            .as_ref()
+            .map(|model| model.document.headings())
+            .unwrap_or_default();
+        let top = headings.iter().map(|(_, level, _)| *level).min();
+        let empty = headings.is_empty().then(|| {
+            div()
+                .text_color(colors.text_faint)
+                .child(tr("Add headings to build the table of contents."))
+        });
+        let id = row.id;
+        div()
+            .id(("editor-contents", id))
+            .a11y_group(gpui::Role::Navigation, tr("Table of contents"))
+            .my_1()
+            .ml(px(12. + row.style.indent() as f32))
+            .mr_3()
+            .pl_3()
+            .border_l_2()
+            .border_color(colors.border)
+            .text_size(px(15.))
+            .line_height(px(22.))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(colors.muted_foreground)
+                    .child(tr("Table of contents")),
+            )
+            .children(empty)
+            .children(
+                headings
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, (start, level, text))| {
+                        let depth = level - top.unwrap_or(level);
+                        div()
+                            .id((
+                                "editor-contents-line",
+                                id.wrapping_mul(10007) + index as u64,
+                            ))
+                            .debug_selector(move || format!("contents-{index}"))
+                            .a11y_button(text.clone())
+                            .pl(px(16. * depth as f32))
+                            .truncate()
+                            .text_color(colors.muted_foreground)
+                            .cursor_pointer()
+                            .hover(|view| view.text_color(colors.foreground).underline())
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, window, cx| {
+                                    this.focus_at(Some((start, false)), window, cx);
+                                    cx.stop_propagation();
+                                }),
+                            )
+                            .child(text)
+                    }),
+            )
             .into_any_element()
     }
 
@@ -692,11 +813,19 @@ impl EditorPane {
     ) {
         self.close_link_editor(window, cx);
         self.slash = None;
+        self.mention = None;
         self.pictures.selected = None;
         self.preferred_x = None;
         self.focus.focus(window, cx);
         Caret::reset_entity(&self.caret, cx);
-        if event.modifiers.secondary(cx) {
+        let secondary = event.modifiers.secondary(cx);
+        if event.click_count == 1
+            && !event.modifiers.shift
+            && self.open_pointed(event.position, secondary, cx)
+        {
+            return;
+        }
+        if secondary {
             if let Some(href) = self.link_at(event.position) {
                 cx.emit(EditorEvent::OpenLink(href));
             }
@@ -738,25 +867,35 @@ impl EditorPane {
         }
         self.dragging = true;
         self.drag_position = Some(event.position);
+        self.notice_tags(false, cx);
         cx.notify();
     }
 
-    fn link_at(&self, position: Point<Pixels>) -> Option<String> {
+    /// What is drawn there, with its text and which letter of it.
+    pub(super) fn span_at(&self, position: Point<Pixels>) -> Option<(NodeRef, String, usize)> {
         let layout = self
             .layouts
             .values()
             .find(|layout| layout.layout.bounds().contains(&position))?;
         let hit = layout.glyph_position_at(position)?;
+        let row_start = layout.block_start + layout.row.start;
         let span = layout.row.spans.iter().find(|span| {
-            let start = layout.block_start + layout.row.start + span.position;
+            let start = row_start + span.position;
             (start..start + span.units).contains(&hit)
         })?;
-        let href = span
-            .marks
+        let text = &layout.row.text[span.bytes.clone()];
+        let byte = utf8(text, hit - row_start - span.position).unwrap_or(0);
+        Some((span.node.clone(), text.to_owned(), byte))
+    }
+
+    fn link_at(&self, position: Point<Pixels>) -> Option<String> {
+        let (node, ..) = self.span_at(position)?;
+        let href = node
+            .marks()
             .iter()
             .find(|mark| mark["type"] == "link")
             .and_then(|mark| mark["attrs"]["href"].as_str())
-            .or_else(|| span.node.attr("url").and_then(serde_json::Value::as_str))?;
+            .or_else(|| node.attr("url").and_then(serde_json::Value::as_str))?;
         clipboard::openable_link(href).then(|| href.to_owned())
     }
 
@@ -839,12 +978,17 @@ impl EditorPane {
     }
 
     pub(super) fn reveal_caret(&mut self) {
+        if let Some(model) = &self.model {
+            self.reveal(model.selection.head);
+        }
+    }
+
+    pub(super) fn reveal(&mut self, position: usize) {
         if let Some(model) = &self.model
-            && let Some(index) = surface::block_index(&model.document, model.selection.head)
+            && let Some(index) = surface::block_index(&model.document, position)
         {
-            let head = model.selection.head;
-            self.pending_reveal = Some(head);
-            if self.layout_for(head).is_none() {
+            self.pending_reveal = Some(position);
+            if self.layout_for(position).is_none() {
                 self.list.scroll_to_reveal_item(index);
             }
         }
@@ -930,7 +1074,7 @@ impl EditorPane {
         }
     }
 
-    fn popup_position(
+    pub(super) fn popup_position(
         &self,
         anchor: Option<gpui::Bounds<Pixels>>,
         width: f32,
@@ -1169,6 +1313,7 @@ impl Render for EditorPane {
                 .find_map(|layout| layout.caret_bounds(model.selection.head, self.wrap_end))
         });
         let menu = self.slash_menu(caret, window, cx);
+        let mentions = self.mention_menu(caret, window, cx);
         let toolbar = self.toolbar(caret, window, cx);
         self.layouts.clear();
         let colors = theme(window);
@@ -1267,6 +1412,7 @@ impl Render for EditorPane {
                         .inset_0(),
                     )
                     .children(menu)
+                    .children(mentions)
                     .children(toolbar),
             )
             .child(

@@ -1,10 +1,8 @@
-use std::path::PathBuf;
-
 use anlg_annotate_runtime::{Transcript, Word};
 use anlg_dictation_core::credits::drop_ghost_text;
 
 use super::*;
-use crate::store::NewText;
+use crate::store::{NewText, SpeechChoice};
 
 /// How transcribing a dictation again goes.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +32,12 @@ impl Transcriber {
     }
 
     /// Transcribes the kept recording of a dictation, which gets the new text.
-    pub fn transcribe_dictation(&mut self, id: String, cx: &mut Context<Self>) {
+    pub fn transcribe_dictation(
+        &mut self,
+        id: String,
+        choice: SpeechChoice,
+        cx: &mut Context<Self>,
+    ) {
         self.stop_dictation(&id, cx);
         let stopped = Arc::new(AtomicBool::new(false));
         let (steps, mut taken) = mpsc::unbounded();
@@ -47,8 +50,9 @@ impl Transcriber {
         let here = models::here(cx);
         let work = {
             let id = id.clone();
-            self.runtime
-                .spawn(async move { transcribe(&db, folder, keys, &here, &link, &id).await })
+            self.runtime.spawn(async move {
+                transcribe(&db, folder, keys, choice, &here, &link, &id).await
+            })
         };
         let of = id.clone();
         let work = cx.spawn(async move |this, cx| {
@@ -160,7 +164,7 @@ async fn hear_and_say<'a>(
     });
     // Whoever stops waiting for it also stops the model.
     let _stop = StopOnDrop(link.stopped.clone());
-    let heard = async { hear_with_any(here, &link, id, path, speech).await };
+    let heard = async { hear_with_any(here, &link, id, (path, &Whose::default()), speech).await };
     let mut heard = std::pin::pin!(heard);
     loop {
         tokio::select! {
@@ -192,6 +196,7 @@ async fn transcribe(
     db: &Db,
     folder: PathBuf,
     keys: Keys,
+    choice: SpeechChoice,
     here: &Here,
     link: &Arc<Link>,
     id: &str,
@@ -201,12 +206,18 @@ async fn transcribe(
         .and_then(|entry| entry.audio)
         .ok_or(Failure::Stopped)?;
     let path = store::dictation_audio(&folder, &audio)?;
-    let speech = store::load_dictation_speech(db, &keys)
+    let speech = store::load_dictation_speech(db, &keys, choice)
         .await
         .map_err(Failure::Setup)?;
     let recording = path.to_string_lossy();
-    let (used, words) =
-        hear_with_any((here, For::Dictation), link, id, &recording, &speech).await?;
+    let (used, words) = hear_with_any(
+        (here, For::Dictation),
+        link,
+        id,
+        (&recording, &Whose::default()),
+        &speech,
+    )
+    .await?;
     let text = text_of(words);
     let spoken = tokio::task::spawn_blocking(move || audio::has_speech(&path).unwrap_or(false));
     let text = drop_ghost_text(&text, spoken.await.unwrap_or(false));

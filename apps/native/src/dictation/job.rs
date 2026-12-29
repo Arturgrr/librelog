@@ -9,7 +9,10 @@ use std::{
 
 use anlg_audio::AudioProvider;
 use anlg_db_core::Db;
-use anlg_dictation_core::{ExtraContext, StopPhrase, credits::drop_ghost_text, modes::ModeRule};
+use anlg_dictation_core::{
+    ExtraContext, StopPhrase, assistant_question, credits::drop_ghost_text, modes::ModeRule,
+    voice_command::parse_voice_command,
+};
 use anlg_dictation_engine::{
     environment::RecordingEnvironment,
     hud::HudEvent,
@@ -17,6 +20,7 @@ use anlg_dictation_engine::{
         InsertMode, SendAfterInsert,
         field::{DictationField, FieldRequest},
     },
+    language::dictation_language,
     microphone,
     preview::{PreviewConfig, RecordingUpdate, Updates},
     recorder::{Feedback, Meter, Recorder},
@@ -30,6 +34,7 @@ use anlg_dictation_runtime::{
 };
 use anlg_dictation_sounds::{DictationCue, SoundSet};
 use anlg_global_shortcuts::ShortcutMode;
+use anlg_hooks::user::{HookContext, HookTrigger};
 use futures::{
     FutureExt as _,
     channel::mpsc::UnboundedSender,
@@ -41,11 +46,16 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     Message, Trouble,
+    answer::Question,
+    audio_model,
     desktop::{Desktop, Insertion},
+    draft::Edit,
+    live::LiveTyper,
     refine::{self, Moment},
+    scripts,
 };
 use crate::{
-    i18n::{fill, tr},
+    i18n::{fill, language_code, tr},
     models::{For, Here, Warm},
     store::{self, Destination, DictationChoices, Mode, Refining},
     transcriber,
@@ -61,6 +71,8 @@ const SHORTEST_KEPT: u64 = 1_000;
 const MOST_SCREEN_TERMS: usize = 24;
 const RECENT: chrono::Duration = chrono::Duration::minutes(5);
 const MOST_RECENT: usize = 5;
+/// When it is read what the person kept of a dictation.
+const KEPT_AFTER: Duration = Duration::from_secs(20);
 const COPIES_EVERY: Duration = Duration::from_millis(400);
 const MOST_COPIES: usize = 10;
 const LONGEST_COPY: usize = 5_000;
@@ -104,6 +116,10 @@ pub struct Desk {
     /// A chosen microphone that heard nothing, passed over until another one is
     /// chosen.
     pub silent_microphone: Mutex<Option<String>>,
+    /// The term of the Dictionary that the next dictation says.
+    pub teaching: Mutex<Option<String>>,
+    /// An edit by voice waits in its window.
+    pub has_draft: AtomicBool,
 }
 
 fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -165,10 +181,16 @@ struct Progress {
     /// The detector is sure that someone spoke.
     surely_spoken: bool,
     copied: Vec<String>,
+    /// A model wrote its text from the recording, which needs no cleaning up.
+    written: bool,
     /// The model that wrote it live.
     live: Option<(String, String, Option<String>)>,
+    /// What was done instead of typing it, for the indicator.
+    instead: Option<SharedString>,
     /// The text went somewhere else than an app.
     kept_apart: bool,
+    /// What was said to change the selection.
+    instruction: String,
     /// What was said was an instruction that could not be followed.
     failed_edit: bool,
     why: Option<SharedString>,
@@ -185,6 +207,7 @@ pub struct Job {
     /// It goes into an app, and not to a file, a note or the clipboard.
     typed: bool,
     pub watches_copies: bool,
+    pub live: Option<LiveTyper>,
     app: Later<TargetApp>,
     mode: Later<Mode>,
     refining: Later<Refining>,
@@ -219,6 +242,13 @@ impl Job {
                         id: app.id,
                     }),
                 }));
+                let name = app.as_ref().map(|app| app.name.clone());
+                tokio::spawn(run_hook(
+                    desk.db.clone(),
+                    HookTrigger::BeforeDictation,
+                    name,
+                    None,
+                ));
                 app
             }
         });
@@ -249,7 +279,7 @@ impl Job {
         let field = later({
             let (own, more) = (&choices.refining, choices.more);
             let context = own.context || choices.reads_screen_terms;
-            let reads = !memo && (own.voice_edit || context || more.selection);
+            let reads = !memo && (own.voice_edit || context || more.selection || choices.learns);
             let read = reads.then(|| {
                 desktop.read_field(FieldRequest {
                     operation_id: press.id.clone(),
@@ -304,6 +334,8 @@ impl Job {
             began: SystemTime::now(),
             typed,
             watches_copies: choices.add_copied && !memo,
+            live: (typed && choices.types_live)
+                .then(|| LiveTyper::new(press.id.clone(), desktop.clone())),
             press,
             choices,
             app,
@@ -332,6 +364,20 @@ impl Job {
 
     pub fn was_stopped(&self) -> bool {
         lock(&self.progress).stopped
+    }
+
+    pub async fn app_name(&self) -> Option<String> {
+        Some(self.app.clone().await?.name)
+    }
+
+    /// It was typed in an app.
+    pub fn was_typed(&self) -> bool {
+        let progress = lock(&self.progress);
+        self.typed && !progress.kept_apart && !progress.failed_edit
+    }
+
+    pub fn failed_edit(&self) -> bool {
+        lock(&self.progress).failed_edit
     }
 
     /// A few words on what went wrong, for the indicator.
@@ -575,6 +621,11 @@ impl Job {
             Some(mode) => self.choices.speech_of(&mode).await,
             None => None,
         };
+        if own.is_none()
+            && let Some(written) = self.write_at_once(recording).await?
+        {
+            return Ok(written);
+        }
         let mut speech = match own {
             Some(speech) => speech.map_err(Arc::new),
             None => self.choices.speech.clone(),
@@ -606,6 +657,7 @@ impl Job {
             tracing::warn!(%error, "a temporary recording stays");
         }
         let (model, text) = heard?;
+        self.tell_language(desk, &text);
         let codes: Vec<_> = model.languages.iter().map(|it| it.bcp47_code()).collect();
         Ok(DictationTranscript {
             text: drop_ghost_text(&text, lock(&self.progress).surely_spoken),
@@ -613,6 +665,67 @@ impl Job {
             model: Some(model.model),
             language: (!codes.is_empty()).then(|| codes.join(",")),
         })
+    }
+
+    /// What an audio model makes of the recording, when one was chosen. The usual
+    /// way takes over when it fails.
+    async fn write_at_once(
+        &self,
+        recording: &DictationRecording,
+    ) -> Result<Option<DictationTranscript>, Trouble> {
+        let choices = &self.choices;
+        let spoken = matches!(
+            self.press.kind,
+            DictationKind::Dictation | DictationKind::Cleanup
+        );
+        let Some(writer) = choices.writers.audio.as_ref().filter(|_| spoken) else {
+            return Ok(None);
+        };
+        let field = self.field.clone().await;
+        let edits = choices.refining.voice_edit
+            && field.is_some_and(|field| field.selection.as_ref().is_some_and(|it| !it.is_empty()));
+        if edits {
+            return Ok(None);
+        }
+        let terms = anlg_dictation_core::rank_terms(&choices.heard_with(self.screen_terms().await));
+        let prompt = choices.prompt_in(self.mode.clone().await.as_ref());
+        let writing = audio_model::write(
+            writer,
+            &recording.file_path,
+            &choices.refining.spoken.languages,
+            &terms,
+            prompt.as_deref(),
+        );
+        let text = match self.unless_stopped(writing).await? {
+            Ok(text) if !text.is_empty() => text,
+            Ok(_) => return Ok(None),
+            Err(error) => {
+                tracing::warn!(%error, "an audio model did not write a dictation");
+                return Ok(None);
+            }
+        };
+        lock(&self.progress).written = true;
+        Ok(Some(DictationTranscript {
+            text,
+            provider: Some(writer.model.model.provider.clone()),
+            model: Some(writer.model.model.model.clone()),
+            language: None,
+        }))
+    }
+
+    /// Offers another language when it was not the chosen one that was spoken.
+    fn tell_language(&self, desk: &Desk, text: &str) {
+        let candidates = self.choices.languages_to_tell();
+        let Some(chosen) = candidates.first().filter(|_| candidates.len() > 1) else {
+            return;
+        };
+        let Some(spoken) = dictation_language(text, &candidates) else {
+            return;
+        };
+        let is_like = |other: &String| language_code(other) == language_code(&spoken);
+        if !is_like(chosen) && !self.choices.languages_told().iter().any(is_like) {
+            desk.tell(Message::Spoke(spoken));
+        }
     }
 
     /// The text without the phrases that ended it. The one that stops is said
@@ -637,6 +750,11 @@ impl Job {
         let text = self.as_heard(heard);
         let choices = &self.choices;
         let memo = self.press.kind == DictationKind::Memo;
+        desk.tell(Message::Said(text.clone()));
+        if !memo && let Some(label) = self.do_instead(desk, &text).await {
+            lock(&self.progress).instead = Some(label);
+            return Ok((text, false));
+        }
         let (field, extra) = (self.field.clone().await, self.extra.clone().await);
         let mut refining = self
             .refining
@@ -649,6 +767,9 @@ impl Job {
             said.change(&mut refining);
             mode = Some(said.clone());
             words = rest;
+        }
+        if lock(&self.progress).written {
+            (refining.cleanup, refining.voice_edit) = (false, false);
         }
         let deadline = refining.deadline;
         let refined = refine::refine(
@@ -669,6 +790,9 @@ impl Job {
         if let Some(notice) = refined.notice {
             desk.tell(Message::Say(notice));
         }
+        if refined.edit {
+            lock(&self.progress).instruction = heard.trim().to_owned();
+        }
         if refined.edit || memo {
             return Ok((refined.text, refined.edit));
         }
@@ -684,8 +808,62 @@ impl Job {
         if let Some(notice) = notice {
             desk.tell(Message::Say(notice));
         }
+        let text = scripts::run(desk, choices, text, self.app.clone().await).await;
         let text = refine::finish(desk.desktop.as_ref(), text, &choices.output).await;
         Ok((self.with_copies(desk, text).await, false))
+    }
+
+    /// What was said may be a command, a change of the draft that is open or a
+    /// question, and then it is not typed.
+    async fn do_instead(&self, desk: &Desk, text: &str) -> Option<SharedString> {
+        let choices = &self.choices;
+        let taught = lock(&desk.teaching).take();
+        if let Some(term) = taught {
+            desk.tell(Message::Taught(term, text.to_owned()));
+            return Some(tr("Pronunciation learned"));
+        }
+        if let Some(word) = &choices.command_word {
+            let word = Some(&**word).filter(|word| !word.is_empty());
+            if let Some(command) = parse_voice_command(text, word) {
+                desk.tell(Message::Command(command));
+                return Some(tr("Voice command"));
+            }
+        }
+        if choices.previews_edits && desk.has_draft.load(Ordering::Relaxed) {
+            desk.tell(Message::Change(text.to_owned()));
+            return Some(tr("Draft changed"));
+        }
+        if !choices.answers {
+            return None;
+        }
+        let question = assistant_question(text, &choices.refining.assistant_name)?;
+        let (field, extra) = (self.field.clone().await, self.extra.clone().await);
+        desk.tell(Message::Ask(Box::new(Question {
+            text: question,
+            selection: field.and_then(|field| field.selected_text.clone()),
+            clipboard: extra.and_then(|extra| extra.clipboard),
+            writers: choices.writers.clone(),
+        })));
+        Some(tr("Answered in a panel"))
+    }
+
+    /// Shows an edit of the selection as a draft instead of typing it.
+    async fn open_draft(&self, desk: &Desk, draft: String) {
+        let return_to = match self.return_to.clone().await {
+            Some(place) => Some(place),
+            None => desk.desktop.place_in_front().await,
+        };
+        let instruction = lock(&self.progress).instruction.clone();
+        let refining = self.refining.clone().await;
+        desk.tell(Message::Draft(Box::new(Edit {
+            draft,
+            instruction,
+            field: self.field.clone().await,
+            refining: refining.unwrap_or_else(|| self.choices.refining.clone()),
+            writers: self.choices.writers.clone(),
+            exclusions: self.choices.exclusions.clone(),
+            return_to,
+        })));
     }
 
     /// The text and what was copied while it was said, unless the app in front
@@ -714,6 +892,17 @@ impl Job {
             lock(&self.progress).kept_apart = true;
             Ok((text.clone(), Some(label)))
         };
+        let instead = lock(&self.progress).instead.clone();
+        if instead.is_some() || edit {
+            self.stop_typing().await;
+        }
+        if let Some(label) = instead {
+            return apart(label);
+        }
+        if edit && self.choices.previews_edits {
+            self.open_draft(desk, text.clone()).await;
+            return apart(tr("Draft in a panel"));
+        }
         if self.press.kind == DictationKind::Memo {
             store::dictation_note(&desk.db, &text).await?;
             return apart(tr("Saved as a note"));
@@ -749,13 +938,31 @@ impl Job {
         } else {
             self.choices.sends(asked)
         };
+        let mut left = text.clone();
+        if let Some(live) = &self.live
+            && let Some(ended) = live.finish(send.is_none().then(|| text.clone())).await
+        {
+            if ended.placed {
+                desk.tell(Message::Typed(Some((text.clone(), Instant::now()))));
+                return Ok((text, None));
+            }
+            // Words that were typed live stay when the person wrote after them.
+            if let Some(rest) = ended.rest.filter(|rest| *rest != text) {
+                if rest.trim().is_empty() {
+                    desk.tell(Message::Typed(None));
+                    return Ok((text, None));
+                }
+                left = rest;
+            }
+        }
+        let is_whole = left == text;
         if by_voice {
             desk.tell(Message::Sending(true));
         }
         let inserted = desk
             .desktop
             .insert(Insertion {
-                text: text.clone(),
+                text: left,
                 mode: fingerprint.map_or(InsertMode::Fit, |fingerprint| {
                     InsertMode::ReplaceSelection { fingerprint }
                 }),
@@ -771,6 +978,7 @@ impl Job {
         if no_field || self.choices.keep_on_clipboard {
             let copied = desk.desktop.copy(text.clone()).await;
             if no_field {
+                desk.tell(Message::Typed(None));
                 copied?;
                 return apart(tr("No text field, so it was copied to the clipboard"));
             }
@@ -778,7 +986,20 @@ impl Job {
                 tracing::warn!(%error, "a dictation is not on the clipboard");
             }
         }
-        Ok((inserted.map_err(Trouble::from_engine)?.text, None))
+        let typed = inserted.map_err(Trouble::from_engine)?.text;
+        // Erasing it would not bring back what was selected.
+        desk.tell(Message::Typed(
+            (!edit && is_whole).then(|| (typed.clone(), Instant::now())),
+        ));
+        Ok((if is_whole { typed } else { text }, None))
+    }
+
+    /// Takes away the words that were typed while they were said, unless they
+    /// became its text.
+    pub async fn stop_typing(&self) {
+        if let Some(live) = &self.live {
+            live.finish(None).await;
+        }
     }
 
     /// Keeps it in the history, and says whether that took its recording.
@@ -858,6 +1079,44 @@ impl Job {
             )
             && request.held.is_some_and(|held| held < TAP)
             && self.choices.hold_hints < MOST_HINTS
+    }
+}
+
+/// Runs what the person set to be run before or after a dictation.
+pub async fn run_hook(
+    db: Arc<Db>,
+    trigger: HookTrigger,
+    app: Option<String>,
+    text: Option<String>,
+) {
+    let context = HookContext {
+        app,
+        text,
+        ..Default::default()
+    };
+    anlg_hooks::user::run_hook(db.pool(), trigger, context).await;
+}
+
+/// Looks a while later at what the person kept of a text that was typed.
+pub async fn watch_correction(desk: Arc<Desk>, job: Arc<Job>, typed: String) {
+    let before = job.field.clone().await;
+    let Some(before) = before.as_ref().and_then(|field| field.text.as_ref()) else {
+        return;
+    };
+    tokio::time::sleep(KEPT_AFTER).await;
+    let now = desk.desktop.read_field(FieldRequest {
+        operation_id: uuid::Uuid::new_v4().to_string(),
+        context: false,
+        selection: false,
+        exclusions: job.choices.exclusions.clone(),
+        selected_text: false,
+        ocr: false,
+        languages: Vec::new(),
+    });
+    if let Some(now) = now.await.text
+        && let Err(error) = store::learn_from_correction(&desk.db, before, &now, &typed).await
+    {
+        tracing::warn!(%error, "nothing was learned from a correction");
     }
 }
 

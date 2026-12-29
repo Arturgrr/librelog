@@ -13,7 +13,7 @@ pub async fn run(command: VoiceCommand) -> Result<(), String> {
         VoiceCommand::ScrollDown => press_edit_key(EditKey::PageDown, 1).await,
         VoiceCommand::ScrollUp => press_edit_key(EditKey::PageUp, 1).await,
         VoiceCommand::GoBack => press_edit_key(EditKey::Back, 1).await,
-        VoiceCommand::Open { app } => tauri::async_runtime::spawn_blocking(move || open_app(&app))
+        VoiceCommand::Open { app } => tokio::task::spawn_blocking(move || open_app(&app))
             .await
             .map_err(|error| error.to_string())?,
     }

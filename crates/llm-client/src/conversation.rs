@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::{Image, Request};
+use crate::{Audio, Image, Request};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Conversation {
@@ -16,7 +16,11 @@ pub struct Conversation {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
-    User { text: String, images: Vec<Image> },
+    User {
+        text: String,
+        images: Vec<Image>,
+        audio: Option<Audio>,
+    },
     Assistant(Vec<Said>),
     Tools(Vec<ToolResult>),
 }
@@ -76,6 +80,7 @@ impl From<Request> for Conversation {
             messages: vec![Message::User {
                 text: request.prompt,
                 images: request.images,
+                audio: request.audio,
             }],
             max_tokens: request.max_tokens,
             temperature: request.temperature,

@@ -151,7 +151,12 @@ pub struct Writers {
     pub http: reqwest::Client,
 }
 
-pub async fn load_writers(db: &Db, keys: &Keys) -> Result<Writers, ModelError> {
+/// `this_time` is the provider and the model to use instead of the chosen one.
+pub async fn load_writers(
+    db: &Db,
+    keys: &Keys,
+    this_time: Option<(String, String)>,
+) -> Result<Writers, ModelError> {
     let settings = Arc::new(Settings::load(db).await?);
     let keys = keys.clone();
     tokio::task::spawn_blocking(move || {
@@ -159,9 +164,12 @@ pub async fn load_writers(db: &Db, keys: &Keys) -> Result<Writers, ModelError> {
             return Err(ModelError::Off);
         }
         let choice = |provider: &str, model: &str| (settings.text(provider), settings.text(model));
-        let main = choice("current_llm_provider", "current_llm_model");
+        let chosen_one = choice("current_llm_provider", "current_llm_model");
+        let main = this_time.unwrap_or_else(|| chosen_one.clone());
         let spare = choice("summary_fallback_provider", "summary_fallback_model");
-        let effort = chosen::<Option<Effort>>(&settings.text("current_llm_reasoning_effort"));
+        let effort = (main == chosen_one)
+            .then(|| chosen::<Option<Effort>>(&settings.text("current_llm_reasoning_effort")))
+            .flatten();
         let writes = |model: TextModel| {
             if model.is_cleanup_only() {
                 Err(ModelError::NotSetUp)
@@ -238,10 +246,54 @@ pub fn has_assistant_model(settings: &Settings) -> bool {
 pub struct DictationWriters {
     pub cleanup: Option<TextModel>,
     pub main: Option<TextModel>,
+    pub audio: Option<AudioWriter>,
     pub http: reqwest::Client,
 }
 
+/// A model that hears a dictation and writes its text in one step.
+#[derive(Clone)]
+pub struct AudioWriter {
+    pub model: TextModel,
+    pub http: reqwest::Client,
+}
+
+impl AudioWriter {
+    fn find(settings: &Settings, keys: &Keys) -> Option<Self> {
+        let choice = (
+            settings.text("dictation_audio_model_provider"),
+            settings.text("dictation_audio_model"),
+        );
+        if !matches!(&*choice.0, "google_generative_ai" | "openai") || choice.1.is_empty() {
+            return None;
+        }
+        let model = reach(settings, keys, &choice, None)
+            .inspect_err(|error| tracing::debug!(%error, "no audio model for dictations"))
+            .ok()?;
+        let http = client(settings, std::iter::once(&model)).ok()?;
+        Some(Self { model, http })
+    }
+}
+
+/// Whether a model can be told a recording, by its name.
+pub fn hears_audio(provider: &str, model: &str) -> bool {
+    let name = model.rsplit('/').next().unwrap_or_default().to_lowercase();
+    match provider {
+        "google_generative_ai" => {
+            const OTHERS: [&str; 5] = ["embedding", "image", "tts", "live", "transcribe"];
+            name.starts_with("gemini") && !OTHERS.iter().any(|other| name.contains(other))
+        }
+        "openai" => name.split('-').any(|part| part == "audio"),
+        _ => false,
+    }
+}
+
 impl DictationWriters {
+    pub async fn load(db: &Db, keys: &Keys) -> anyhow::Result<Self> {
+        let settings = Settings::load(db).await?;
+        let keys = keys.clone();
+        tokio::task::spawn_blocking(move || Self::find(&settings, &keys)).await?
+    }
+
     pub(super) fn find(settings: &Settings, keys: &Keys) -> anyhow::Result<Self> {
         if settings.is_on("intelligence_disabled") {
             return Ok(Self::default());
@@ -263,6 +315,7 @@ impl DictationWriters {
         // A short rewrite, which the chosen effort would only make slower.
         let cleanup = find("dictation_cleanup", None).or_else(|| main.clone());
         Ok(Self {
+            audio: AudioWriter::find(settings, keys),
             http: client(settings, [&main, &cleanup].into_iter().flatten())?,
             cleanup,
             main,
@@ -591,7 +644,7 @@ mod tests {
                     set_setting(&db, key, value.clone()).await.unwrap();
                 }
             };
-            let load = async || load_writers(&db, &keys).await;
+            let load = async || load_writers(&db, &keys, None).await;
             assert!(matches!(load().await, Err(ModelError::NotSetUp)));
 
             choose(&[

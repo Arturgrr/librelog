@@ -264,7 +264,7 @@ const ENHANCEMENT_FAILED: [&str; 5] = [
     "润色失败：",
 ];
 
-fn enhancement_failed(text: &str) -> bool {
+pub(crate) fn enhancement_failed(text: &str) -> bool {
     let text = text.to_lowercase();
     ENHANCEMENT_FAILED
         .iter()
@@ -276,7 +276,7 @@ const APPLE_EPOCH: i64 = 978_307_200;
 
 /// The id `import-dictations-csv.ts` gives the same dictation, so a history
 /// that came from VoiceInk's CSV file isn't added again.
-fn csv_id(created_at: i64, heard: &str) -> String {
+pub(crate) fn csv_id(created_at: i64, heard: &str) -> String {
     let digest: String = Sha256::digest(format!("{created_at}\n{heard}"))
         .iter()
         .take(16)
@@ -287,7 +287,7 @@ fn csv_id(created_at: i64, heard: &str) -> String {
 
 /// The text `import-dictations-csv.ts` read before 0.26 where VoiceInk's CSV file doubles the quotes
 /// of a field without putting it in quotes; `None` where it read the text itself.
-fn misread(heard: &str) -> Option<String> {
+pub(crate) fn misread(heard: &str) -> Option<String> {
     if !heard.contains('"') || heard.contains([',', '\n']) {
         return None;
     }

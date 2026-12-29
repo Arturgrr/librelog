@@ -5,8 +5,11 @@ pub mod captures;
 pub mod dictation;
 pub mod dictionary;
 pub mod general;
+pub mod imports;
+pub mod known_voices;
 pub mod notes;
 pub mod notifications;
+pub mod outside;
 mod permissions;
 pub mod privacy;
 pub mod servers;
@@ -42,6 +45,10 @@ pub struct Kept {
     pub permissions: Option<Rc<()>>,
     /// The page of the models, which is one of its own.
     pub models: Option<AnyView>,
+    pub imports: imports::Imports,
+    pub outside: outside::Outside,
+    pub scripts: dictation::scripts::Checked,
+    pub voices: known_voices::Listed,
     pub choices: HashMap<&'static str, Entity<ModelChoice>>,
 }
 

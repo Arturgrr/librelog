@@ -6,7 +6,9 @@ use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, ORIGIN};
 use serde_json::{Map, Value, json};
 
 use crate::error::Failure;
-use crate::{Conversation, Effort, Error, Image, Message, Model, Protocol, Said, Tool, ToolCall};
+use crate::{
+    Audio, Conversation, Effort, Error, Image, Message, Model, Protocol, Said, Tool, ToolCall,
+};
 
 // App attribution per https://openrouter.ai/docs/app-attribution
 const APP_URL: &str = "https://github.com/Arturgrr/librelog";
@@ -153,6 +155,14 @@ fn data_url(image: &Image) -> String {
     format!("data:{};base64,{data}", media_type(image))
 }
 
+/// What OpenAI calls the kind of a recording.
+fn audio_format(audio: &Audio) -> &str {
+    match audio.media_type.as_str() {
+        "audio/mpeg" => "mp3",
+        media_type => media_type.strip_prefix("audio/").unwrap_or(media_type),
+    }
+}
+
 /// A text as `put` puts it, followed by its images as `image` does.
 fn content(
     text: &str,
@@ -253,7 +263,7 @@ fn anthropic(model: &Model, request: &Conversation) -> Value {
 
 fn anthropic_messages(request: &Conversation) -> Value {
     let message = |message: &Message| match message {
-        Message::User { text, images } => json!({"role": "user", "content": content(
+        Message::User { text, images, .. } => json!({"role": "user", "content": content(
             text,
             images,
             |text| json!({"type": "text", "text": text}),
@@ -366,16 +376,27 @@ fn chat_messages(model: &Model, request: &Conversation, reasons: bool) -> Value 
     let mut messages = system(request, reasons);
     for message in &request.messages {
         match message {
-            Message::User { text, images } => {
-                let content = if images.is_empty() {
+            Message::User {
+                text,
+                images,
+                audio,
+            } => {
+                let content = if images.is_empty() && audio.is_none() {
                     json!(text)
                 } else {
-                    Value::Array(content(
+                    let mut parts = content(
                         text,
                         images,
                         |text| json!({"type": "text", "text": text}),
                         |image| json!({"type": "image_url", "image_url": {"url": data_url(image)}}),
-                    ))
+                    );
+                    parts.extend(audio.as_ref().map(|audio| {
+                        json!({"type": "input_audio", "input_audio": {
+                            "data": BASE64_STANDARD.encode(&audio.bytes),
+                            "format": audio_format(audio),
+                        }})
+                    }));
+                    Value::Array(parts)
                 };
                 messages.push(json!({"role": "user", "content": content}));
             }
@@ -474,7 +495,7 @@ fn responses_input(request: &Conversation, reasons: bool) -> Value {
     let mut input = system(request, reasons);
     for message in &request.messages {
         match message {
-            Message::User { text, images } => {
+            Message::User { text, images, .. } => {
                 let content = content(
                     text,
                     images,
@@ -587,17 +608,30 @@ fn google(model: &Model, request: &Conversation) -> Value {
 fn google_contents(request: &Conversation, name: &str) -> Vec<Value> {
     let signed = name.contains("gemini-3");
     let message = |message: &Message| match message {
-        Message::User { text, images } => json!({"role": "user", "parts": content(
+        Message::User {
             text,
             images,
-            |text| json!({"text": text}),
-            |image| {
+            audio,
+        } => {
+            let mut parts = content(
+                text,
+                images,
+                |text| json!({"text": text}),
+                |image| {
+                    json!({"inlineData": {
+                        "mimeType": media_type(image),
+                        "data": BASE64_STANDARD.encode(&image.bytes),
+                    }})
+                },
+            );
+            parts.extend(audio.as_ref().map(|audio| {
                 json!({"inlineData": {
-                    "mimeType": media_type(image),
-                    "data": BASE64_STANDARD.encode(&image.bytes),
+                    "mimeType": audio.media_type,
+                    "data": BASE64_STANDARD.encode(&audio.bytes),
                 }})
-            },
-        )}),
+            }));
+            json!({"role": "user", "parts": parts})
+        }
         Message::Assistant(said) => {
             let mut first_call = true;
             let parts: Vec<_> = said

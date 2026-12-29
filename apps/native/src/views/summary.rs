@@ -6,11 +6,11 @@ use gpui::{
 };
 
 use super::{
-    dialog::{Confirm, Dialog},
     menu::MenuItem,
     note::note_width,
     overlays::{Action, Overlays},
     picker::{Choice, Mark, Picker},
+    summary_options::{Again, SummaryOptions},
 };
 use crate::{
     editor::EditorPane,
@@ -27,11 +27,9 @@ use crate::{
     },
 };
 
-const LONGEST_INSTRUCTION: usize = 500;
-
 pub enum SummaryEvent {
     /// Write a summary once what is open in the note is stored.
-    Write(Ask),
+    Write(Box<Ask>),
     /// Take back a change of the assistant once the same is true.
     Undo(String),
 }
@@ -243,7 +241,7 @@ impl SummaryView {
         if self.is_edited(&page) {
             self.ask(page, None, window, cx);
         } else {
-            self.write(Some(page), None, String::new(), cx);
+            self.write(Some(page), None, Again::default(), cx);
         }
     }
 
@@ -251,16 +249,17 @@ impl SummaryView {
         &mut self,
         page: Option<String>,
         template: Option<String>,
-        instruction: String,
+        again: Again,
         cx: &mut Context<Self>,
     ) {
-        cx.emit(SummaryEvent::Write(Ask {
+        cx.emit(SummaryEvent::Write(Box::new(Ask {
             page,
             template,
-            instruction,
+            instruction: again.instruction,
+            model: again.model,
             brief: self.state.said == Length::Little,
             ..Ask::default()
-        }));
+        })));
     }
 
     /// Asks what should be different this time, and says what would be lost.
@@ -271,35 +270,31 @@ impl SummaryView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let edited = self.is_edited(&page);
         let this = cx.weak_entity();
-        let run: Confirm = Rc::new(move |instruction, _, cx| {
+        let edited = self.is_edited(&page);
+        let known = self.state.language.clone();
+        let run = move |again: Again, cx: &mut gpui::App| {
             let _ = this.update(cx, |this, cx| {
-                let instruction = instruction.chars().take(LONGEST_INSTRUCTION).collect();
-                this.write(Some(page.clone()), template.clone(), instruction, cx);
+                let (page, template) = (Some(page.clone()), template.clone());
+                if again.language == this.state.language {
+                    return this.write(page, template, again, cx);
+                }
+                this.state.language = again.language.clone();
+                let (note, language) = (this.note.clone(), again.language.clone());
+                let kept = cx.global::<Store>().spawn(move |db| async move {
+                    store::set_summary_language(&db, &note, &language).await
+                });
+                cx.spawn(async move |this, cx| {
+                    let kept = kept.await;
+                    if !matches!(kept, Ok(Ok(()))) {
+                        tracing::error!(?kept, "could not keep the language of a summary");
+                    }
+                    let _ = this.update(cx, |this, cx| this.write(page, template, again, cx));
+                })
+                .detach();
             });
-            Task::ready(Ok(()))
-        });
-        let dialog = cx.new(|cx| {
-            let dialog = Dialog::name(
-                tr("Regenerate summary"),
-                tr("Instructions for this time"),
-                "",
-                tr("Regenerate"),
-                run,
-                window,
-                cx,
-            )
-            .placeholder(tr("Optional. For example: shorter, or in Spanish"), cx);
-            if edited {
-                let lost = tr(
-                    "You edited this summary. Regenerating replaces it, and your edits will be lost.",
-                );
-                dialog.describe(lost).danger()
-            } else {
-                dialog.describe(tr("The new summary replaces this one."))
-            }
-        });
+        };
+        let dialog = cx.new(|cx| SummaryOptions::new(edited, known, Rc::new(run), cx));
         self.overlays
             .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
     }
@@ -368,7 +363,7 @@ impl SummaryView {
                                 this.ask(page, Some(template), window, cx);
                             });
                         } else {
-                            this.write(Some(page), Some(template), String::new(), cx);
+                            this.write(Some(page), Some(template), Again::default(), cx);
                         }
                     });
                 },
@@ -624,7 +619,7 @@ impl SummaryView {
                 .debug_selector(|| "summary-write".into())
                 .mt_4()
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.write(None, None, String::new(), cx);
+                    this.write(None, None, Again::default(), cx);
                 })),
         )
     }

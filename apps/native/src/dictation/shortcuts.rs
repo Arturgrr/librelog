@@ -39,7 +39,7 @@ pub struct GlobalKeys {
 
 impl GlobalKeys {
     pub fn new(
-        hotkeys: &Hotkeys,
+        hotkeys: &Arc<Hotkeys>,
         runtime: &Handle,
         messages: UnboundedSender<Message>,
     ) -> Arc<Self> {
@@ -49,7 +49,7 @@ impl GlobalKeys {
         });
         let shortcuts = hotkeys.shortcuts.clone();
         let (changes, mut asked) = unbounded();
-        let all = shortcuts.clone();
+        let all = hotkeys.clone();
         let let_go = changes.clone();
         hotkeys.on_let_go(move |on, done| {
             let _ = let_go.unbounded_send(Hold::LetGo(on, done));
@@ -85,13 +85,18 @@ impl GlobalKeys {
     }
 }
 
-async fn apply(shortcuts: &Shortcuts, change: Hold) -> Result<(), String> {
+async fn apply(hotkeys: &Hotkeys, change: Hold) -> Result<(), String> {
+    let shortcuts = &hotkeys.shortcuts;
     match change {
         Hold::Keys(keys) => {
             if let Err(error) = shortcuts.configure_mute(keys.mute).await {
                 tracing::warn!(error, "the key that mutes a dictation is unavailable");
             }
-            shortcuts.configure(keys.shortcuts, keys.cancel).await
+            shortcuts.configure(keys.shortcuts, keys.cancel).await?;
+            // After the others, which each take a key that one of these holds.
+            shortcuts.configure_paste_last(keys.paste_last).await?;
+            shortcuts.configure_dictation_preset(keys.preset).await?;
+            hotkeys.set_actions("dictation", keys.actions).await
         }
         Hold::Active(active, by_shortcut) => shortcuts.set_active(active, by_shortcut).await,
         Hold::Processing(processing) => shortcuts.set_processing(processing).await,

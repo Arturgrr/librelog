@@ -2,6 +2,7 @@ mod dictations;
 
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -10,10 +11,16 @@ use std::{
 
 use anlg_db_core::Db;
 use anlg_fs_sync_core::{FsSyncCore, audio};
+use anlg_known_voices::{Voices, known_speakers_for_session};
 use anlg_meeting_runtime::SummaryMode;
-use anlg_transcription_core::listener2::{BatchEvent, BatchParams, BatchRuntime, run_batch};
+use anlg_transcription_core::listener2::{
+    BatchEvent, BatchParams, BatchRuntime, KnownSpeaker, run_batch,
+};
 use anyhow::Context as _;
-use futures::{StreamExt as _, channel::mpsc};
+use futures::{
+    StreamExt as _,
+    channel::{mpsc, oneshot},
+};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 use tokio::runtime::Runtime;
 
@@ -22,7 +29,8 @@ use crate::{
     launch::{APP_ID, CURRENT_APPS},
     models::{self, For, Here},
     recorder::{RecorderEvent, recorder},
-    store::{self, Capture, Keys, Saved, Speech, SpeechError, SpeechModel, Store},
+    store::{self, Capture, Keys, Saved, Speech, SpeechChoice, SpeechError, SpeechModel, Store},
+    voiceprints,
 };
 
 pub use dictations::{Again, hear_dictation, hear_narration};
@@ -46,10 +54,31 @@ pub enum TranscriberEvent {
     },
 }
 
+/// An audio or video file from elsewhere.
+#[derive(Clone)]
+pub struct AudioFile {
+    pub path: PathBuf,
+    /// The note is then from when it was recorded.
+    pub dates_note: bool,
+}
+
+/// What of a note is transcribed, and how.
+#[derive(Clone, Default)]
+pub struct Hearing {
+    /// Only this part, when the note has a transcript of the rest.
+    pub capture: Option<Capture>,
+    /// Becomes the recording of the note first.
+    pub file: Option<AudioFile>,
+    pub choice: SpeechChoice,
+}
+
 /// One recording that is being transcribed.
 struct Job {
     /// How much is done, from 0 to 1, for the models that say.
     progress: f32,
+    /// Its file is still being read.
+    importing: bool,
+    waiting: Vec<oneshot::Sender<bool>>,
     stopped: Arc<AtomicBool>,
     _work: Task<()>,
 }
@@ -118,6 +147,8 @@ enum Failure {
     /// The person stopped it or there is nothing to transcribe any more.
     #[error("stopped")]
     Stopped,
+    #[error("could not read {0}: {1}")]
+    Import(String, anyhow::Error),
     #[error("no speech")]
     NoSpeech,
     #[error(transparent)]
@@ -135,6 +166,14 @@ impl Failure {
         Some(match self {
             Self::Stopped => return None,
             Self::NoSpeech => tr("No speech was detected in the audio."),
+            Self::Import(name, error) => {
+                let reason: String = error.to_string().chars().take(LONGEST_REASON).collect();
+                fill(
+                    fill(tr("Could not import {name}: {0}"), "0", &reason),
+                    "name",
+                    name,
+                )
+            }
             Self::Setup(error) => setup_text(error),
             Self::Provider(reason) => {
                 let reason: String = reason.trim().chars().take(LONGEST_REASON).collect();
@@ -174,6 +213,7 @@ pub fn setup_text(error: &SpeechError) -> SharedString {
 }
 
 enum Step {
+    Imported,
     Progress(f32),
     Fallback { failed: String, next: String },
 }
@@ -213,6 +253,38 @@ impl Transcriber {
     /// Transcribes the recording of a note: all of it, or only the `capture`
     /// when the note already has a transcript of the rest.
     pub fn start(&mut self, note: String, capture: Option<Capture>, cx: &mut Context<Self>) {
+        let hearing = Hearing {
+            capture,
+            ..Hearing::default()
+        };
+        self.hear(note, hearing, cx);
+    }
+
+    /// Whether the note's recording is still being read from another file.
+    pub fn is_importing(&self, note: &str) -> bool {
+        self.jobs.get(note).is_some_and(|job| job.importing)
+    }
+
+    /// Tells once the recording of a note is not being transcribed any more, and
+    /// whether the note has its transcript.
+    pub fn ended(&mut self, note: &str) -> oneshot::Receiver<bool> {
+        let (sender, ended) = oneshot::channel();
+        if let Some(job) = self.jobs.get_mut(note) {
+            job.waiting.push(sender);
+        }
+        ended
+    }
+
+    /// A note got a transcript that was written elsewhere.
+    pub fn arrived(&self, note: String, cx: &mut Context<Self>) {
+        cx.emit(TranscriberEvent::Done {
+            note,
+            summary: Some(SummaryMode::IfEmpty),
+        });
+    }
+
+    /// Transcribes the recording of a note as it was asked for.
+    pub fn hear(&mut self, note: String, hearing: Hearing, cx: &mut Context<Self>) {
         // One that was recorded again meanwhile has more to say.
         self.stop(&note, cx);
         let stopped = Arc::new(AtomicBool::new(false));
@@ -221,20 +293,31 @@ impl Transcriber {
             stopped: stopped.clone(),
             steps,
         });
+        let importing = hearing.file.is_some();
         let store = cx.global::<Store>();
         let (db, files, keys) = (store.db(), store.files(), self.keys.clone());
-        let here = models::here(cx);
+        let (here, voices) = (models::here(cx), voiceprints::voices(cx));
         let locks = store.recording_locks();
         let work = {
             let note = note.clone();
-            let capture = capture.clone();
+            let hearing = hearing.clone();
             self.runtime.spawn(async move {
                 drop(locks.lock(&note).await);
-                transcribe(&db, files, keys, &here, &link, &note, capture).await
+                let transcript = transcribe(
+                    &db,
+                    files,
+                    keys,
+                    (&here, voices.as_ref()),
+                    &link,
+                    &note,
+                    hearing,
+                );
+                transcript.await
             })
         };
         let of = note.clone();
-        let summary = capture
+        let summary = hearing
+            .capture
             .as_ref()
             .map_or(Some(SummaryMode::IfEmpty), |capture| capture.summary(true));
         let work = cx.spawn(async move |this, cx| {
@@ -251,6 +334,7 @@ impl Transcriber {
                     Ok(Err(failure)) => Some(failure),
                     Err(error) => Some(Failure::Other(error.into())),
                 };
+                let done = failure.is_none();
                 match failure {
                     None => cx.emit(TranscriberEvent::Done {
                         note: of.clone(),
@@ -263,7 +347,11 @@ impl Transcriber {
                         }
                     }
                 }
-                this.jobs.remove(&of);
+                if let Some(job) = this.jobs.remove(&of) {
+                    for waiting in job.waiting {
+                        let _ = waiting.send(done);
+                    }
+                }
                 cx.notify();
             });
         });
@@ -271,6 +359,8 @@ impl Transcriber {
             note,
             Job {
                 progress: 0.,
+                importing,
+                waiting: Vec::new(),
                 stopped,
                 _work: work,
             },
@@ -293,6 +383,12 @@ impl Transcriber {
                     cx.notify();
                 }
             }
+            Step::Imported => {
+                if let Some(job) = self.jobs.get_mut(note) {
+                    (job.progress, job.importing) = (0., false);
+                    cx.notify();
+                }
+            }
             Step::Fallback { failed, next } => say_fallback(&failed, &next, cx),
         }
     }
@@ -312,11 +408,30 @@ async fn transcribe(
     db: &Db,
     files: Arc<FsSyncCore>,
     keys: Keys,
-    here: &Here,
+    (here, voices): (&Here, Option<&Voices>),
     link: &Arc<Link>,
     note: &str,
-    capture: Option<Capture>,
+    Hearing {
+        capture,
+        file,
+        choice,
+    }: Hearing,
 ) -> Result<(), Failure> {
+    if let Some(file) = file {
+        let name = file.path.file_name().unwrap_or_default();
+        let name = name.to_string_lossy().into_owned();
+        let steps = link.steps.clone();
+        let progress = move |part: f64| {
+            let _ = steps.unbounded_send(Step::Progress(part as f32));
+        };
+        let imported =
+            store::import_recording(db, &files, note, (file.path, file.dates_note), progress).await;
+        imported.map_err(|error| Failure::Import(name, error))?;
+        let _ = link.steps.unbounded_send(Step::Imported);
+        if link.is_cancelled() {
+            return Err(Failure::Stopped);
+        }
+    }
     let id = note.to_owned();
     let recorded = tokio::task::spawn_blocking(move || {
         let Some(path) = store::recording(&files, &id)? else {
@@ -339,16 +454,51 @@ async fn transcribe(
         ..capture
     });
 
-    let speech = store::load_speech(db, &keys, note)
+    let speech = store::load_speech(db, &keys, note, &choice)
         .await
         .map_err(Failure::Setup)?;
-    let path = path.to_string_lossy().into_owned();
-    let (used, heard) = hear_with_any((here, For::Notes), link, note, &path, &speech).await?;
+    let whose = match voices {
+        Some(voices) => Whose {
+            known: known_speakers_for_session(voices, note)
+                .await
+                .into_iter()
+                .map(|speaker| KnownSpeaker {
+                    id: speaker.id,
+                    embedding: speaker.embedding,
+                })
+                .collect(),
+            only_mine: voiceprints::only_mine(voices, db, "meeting_own_voice_only").await,
+        },
+        None => Whose::default(),
+    };
+    let isolated = capture.as_ref().is_some_and(|capture| capture.isolated);
+    let recording = path.to_string_lossy().into_owned();
+    let (used, heard) = hear_with_any(
+        (here, For::Notes),
+        link,
+        note,
+        (&recording, &whose),
+        &speech,
+    )
+    .await?;
     match store::save_transcription(db, note, used, &speech, &heard, capture).await? {
-        Saved::Yes => Ok(()),
+        Saved::Yes(transcript) => {
+            if let (Some(voices), Some(transcript)) = (voices, transcript) {
+                voiceprints::learn(voices, db, note, transcript, &path, isolated).await;
+            }
+            Ok(())
+        }
         Saved::NothingNew => Err(Failure::NoSpeech),
         Saved::MuchLess => Err(Failure::MuchLess),
     }
+}
+
+/// Whose voices are expected in a recording.
+#[derive(Default)]
+struct Whose {
+    known: Vec<KnownSpeaker>,
+    /// Leaves out who else the microphone hears.
+    only_mine: bool,
 }
 
 /// Hears a recording with the model of the settings, or with the other one when
@@ -357,7 +507,7 @@ async fn hear_with_any<'a>(
     here: (&Here, For),
     link: &Arc<Link>,
     id: &str,
-    path: &str,
+    path: (&str, &Whose),
     speech: &'a Speech,
 ) -> Result<(&'a SpeechModel, Vec<anlg_transcript::BatchTranscriptWord>), Failure> {
     let mut used = &speech.model;
@@ -383,7 +533,7 @@ async fn hear(
     (here, whose): (&Here, For),
     link: &Arc<Link>,
     note: &str,
-    path: &str,
+    (path, voices): (&str, &Whose),
     speech: &Speech,
     model: &SpeechModel,
 ) -> Result<Vec<anlg_transcript::BatchTranscriptWord>, Failure> {
@@ -408,10 +558,10 @@ async fn hear(
         num_speakers: speech.speakers,
         min_speakers: None,
         max_speakers: None,
-        known_speakers: Vec::new(),
+        known_speakers: voices.known.clone(),
         diarize_words: Vec::new(),
         noise_cleanup: speech.noise_cleanup,
-        own_voice_only: false,
+        own_voice_only: voices.only_mine,
     };
     let answer = run_batch(link.clone(), params).await;
     drop(served);

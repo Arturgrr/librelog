@@ -7,9 +7,9 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Context, DismissEvent, DragMoveEvent, Entity, Focusable as _, KeyBinding,
-    MouseButton, MouseDownEvent, Render, SharedString, Subscription, Task, Window, actions, div,
-    prelude::*, px, svg,
+    AnyElement, App, Context, DismissEvent, DragMoveEvent, Entity, ExternalPaths, Focusable as _,
+    KeyBinding, MouseButton, MouseDownEvent, Render, SharedString, Subscription, Task, Window,
+    actions, div, prelude::*, px, svg,
 };
 
 use super::{
@@ -20,6 +20,7 @@ use super::{
     contacts::{ContactsEvent, ContactsView},
     dialog::Dialog,
     dictations::{DictationsEvent, DictationsView},
+    find::{Find, Replace},
     folder_page::{FolderPage, FolderPageEvent},
     folders::{Dragged, FolderDrag, NoteDrag},
     insights::InsightsPage,
@@ -29,7 +30,7 @@ use super::{
     onboarding::{Onboarding, SetupEvent},
     overlays::{Action, Overlays},
     record,
-    settings::{AskedPlace, Page, Place, SettingsEvent, SettingsView},
+    settings::{AskedPlace, Page, Place, SettingsEvent, SettingsView, learn_spelling},
     summary,
     tasks::{TasksEvent, TasksPage, due_count},
     templates::TemplatesView,
@@ -43,6 +44,7 @@ use crate::{
     capture::{self, CaptureNews, captures},
     dictation::{Dictated, dictation},
     i18n::{fill, tr},
+    importer::{ImporterEvent, importer, is_recording},
     library::Library,
     lock, main_window,
     models::{ModelsEvent, models},
@@ -55,12 +57,15 @@ use crate::{
     ui::{
         a11y::Accessible,
         components::{
-            NavRow, button, count, empty_state, icon_button, nav_row, primary_icon_button, raise,
-            small_label, title_or_untitled,
+            NavRow, button, count, empty_state, floating, icon, icon_button, nav_row,
+            primary_icon_button, raise, small_label, title_or_untitled,
         },
         theme::{SANS, is_dark, radius, theme},
     },
 };
+
+/// The window, for what is dragged over it.
+const WINDOW: &str = "window";
 
 /// How many opened notes the search shows first.
 const MAX_RECENT: usize = 5;
@@ -81,9 +86,20 @@ actions!(
 
 pub fn bind_keys(cx: &mut App) {
     let keys = if cfg!(target_os = "macos") {
-        ["cmd-k", "cmd-n", "cmd-\\", "cmd-,", "cmd-q", "cmd-j"]
+        [
+            "cmd-k",
+            "cmd-n",
+            "cmd-\\",
+            "cmd-,",
+            "cmd-q",
+            "cmd-f",
+            "cmd-alt-f",
+            "cmd-j",
+        ]
     } else {
-        ["ctrl-k", "ctrl-n", "ctrl-\\", "ctrl-,", "ctrl-q", "ctrl-j"]
+        [
+            "ctrl-k", "ctrl-n", "ctrl-\\", "ctrl-,", "ctrl-q", "ctrl-f", "ctrl-h", "ctrl-j",
+        ]
     };
     cx.bind_keys([
         KeyBinding::new(keys[0], Search, None),
@@ -91,7 +107,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys[2], ToggleSidebar, None),
         KeyBinding::new(keys[3], OpenSettings, None),
         KeyBinding::new(keys[4], Quit, None),
-        KeyBinding::new(keys[5], ToggleChat, None),
+        KeyBinding::new(keys[5], Find, None),
+        KeyBinding::new(keys[6], Replace, None),
+        KeyBinding::new(keys[7], ToggleChat, None),
     ]);
 }
 
@@ -280,10 +298,11 @@ impl Shell {
             }),
             cx.observe(&recorder(cx), |_, _, cx| cx.notify()),
             cx.subscribe(&recorder(cx), |this, _, event, cx| {
-                if let RecorderEvent::Trouble(text) = event {
-                    this.overlays
-                        .update(cx, |overlays, cx| overlays.say_failed(text.clone(), cx));
-                }
+                this.overlays.update(cx, |overlays, cx| match event {
+                    RecorderEvent::Trouble(text) => overlays.say_failed(text.clone(), cx),
+                    RecorderEvent::News(text) => overlays.say(text.clone(), None, cx),
+                    _ => {}
+                });
             }),
             cx.subscribe(&transcriber(cx), |this, _, event, cx| {
                 this.overlays.update(cx, |overlays, cx| match event {
@@ -292,10 +311,20 @@ impl Shell {
                     TranscriberEvent::Done { .. } | TranscriberEvent::Dictated { .. } => {}
                 });
             }),
+            cx.subscribe(&importer(cx), |this, _, event, cx| {
+                this.overlays.update(cx, |overlays, cx| match event {
+                    ImporterEvent::Queued(text) => overlays.say(text.clone(), None, cx),
+                    ImporterEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
+                });
+            }),
             cx.subscribe(&dictation(cx), |this, _, event, cx| {
                 this.overlays.update(cx, |overlays, cx| match event {
                     Dictated::Say(text) => overlays.say(text.clone(), None, cx),
                     Dictated::Failed(text) => overlays.say_failed(text.clone(), cx),
+                    Dictated::Taught { term, text } => match learn_spelling(term, text, cx) {
+                        Ok(text) => overlays.say(text, None, cx),
+                        Err(text) => overlays.say_failed(text, cx),
+                    },
                 });
             }),
             cx.subscribe(&annotate(cx), |this, _, event, cx| {
@@ -989,6 +1018,14 @@ impl Shell {
                 NoteViewEvent::ChooseFolders(position) => {
                     let id = note.read(cx).id().to_owned();
                     this.choose_note_folders(&id, *position, window, cx);
+                }
+                NoteViewEvent::OpenNote(id) => this.open_note(id.clone(), false, window, cx),
+                NoteViewEvent::OpenFolder(path) => this.show_folder(path.clone(), cx),
+                NoteViewEvent::OpenContact(contact) => {
+                    this.show(Screen::Contacts, cx);
+                    let contact = contact.clone();
+                    this.contacts
+                        .update(cx, |contacts, cx| contacts.select(contact, cx));
                 }
                 NoteViewEvent::FileFailed => this.overlays.update(cx, |overlays, cx| {
                     overlays.say_failed(tr("Could not add this attachment."), cx);
@@ -1709,6 +1746,15 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.show(Screen::Settings, cx)))
             .on_action(cx.listener(Self::quit))
+            // What an open note doesn't take becomes a note of its own.
+            .group(WINDOW)
+            .on_drop(cx.listener(|_, dropped: &ExternalPaths, _, cx| {
+                let files = dropped.paths().iter().filter(|path| is_recording(path));
+                let files: Vec<_> = files.cloned().collect();
+                if !files.is_empty() {
+                    importer(cx).update(cx, |importer, cx| importer.import(files, None, cx));
+                }
+            }))
             .child(self.render_sidebar(window, cx))
             .when(
                 matches!(self.screen, Screen::Notes | Screen::Folder(_)),
@@ -1745,6 +1791,33 @@ impl Render for Shell {
             .when(mode == Mode::Panel, |view| {
                 view.child(self.render_chat_panel(window, cx))
             })
+            .child(render_drop_hint(window))
             .child(self.overlays.clone())
     }
+}
+
+fn render_drop_hint(window: &Window) -> impl IntoElement + use<> {
+    let colors = theme(window);
+    div()
+        .absolute()
+        .bottom_6()
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .invisible()
+        .group_drag_over::<ExternalPaths>(WINDOW, |view| view.visible())
+        .child(
+            floating(window)
+                .px_4()
+                .py_3()
+                .flex()
+                .items_center()
+                .gap_3()
+                .text_size(px(14.))
+                .child(icon("AudioWaveformIcon", px(20.), colors.icon_muted))
+                .child(tr(
+                    "Drop audio or video outside a note to transcribe it as a new note",
+                )),
+        )
 }

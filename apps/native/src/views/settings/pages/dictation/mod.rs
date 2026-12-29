@@ -1,8 +1,11 @@
 mod ai;
 mod history;
 mod lists;
+mod presets;
+pub mod scripts;
 mod sound;
 mod text;
+mod wake;
 
 use gpui::{AnyElement, App, SharedString, div, prelude::*, px};
 use serde_json::json;
@@ -14,6 +17,7 @@ use self::{
     lists::{dialog, modes},
     sound::sound,
     text::text,
+    wake::wake_word,
 };
 use crate::{
     i18n::{fill, language_name, tr},
@@ -67,6 +71,23 @@ fn general(form: &mut Form) -> Rows {
         )),
     )];
     first.push(form.model("dictation-speech", Picks::Speech(For::Dictation)));
+    let suggests = form.settings.is_on("dictation_language_suggestions");
+    first.push(
+        form.switch_row(
+            "language-suggestions",
+            tr("Suggest another language"),
+            Some(tr("When a dictation sounds like another language than the one you dictate in, a notification offers to switch. Nothing changes until you choose it, and a language you close is not suggested again.")),
+            suggests,
+            true,
+            |on, cx| {
+                set("dictation_language_suggestions", on, cx);
+                if on {
+                    // Turned back on, it may suggest every language again.
+                    set("dictation_language_dismissed", "[]", cx);
+                }
+            },
+        ),
+    );
     first.extend(language(form));
     let of_dictation: Vec<_> = SHORTCUTS
         .iter()
@@ -81,7 +102,7 @@ fn general(form: &mut Form) -> Rows {
             "The cancel shortcut cancels the dictation you're recording, or else the last one still being transcribed. Let go of a held shortcut to finish, or use the indicator to cancel.",
         )
     };
-    let live = vec![
+    let mut live = vec![
         form.toggle(
             "live-preview",
             "dictation_live_preview",
@@ -93,6 +114,25 @@ fn general(form: &mut Form) -> Rows {
             Some(tr("Send your voice to the live connection in shorter pieces, so words show up sooner in the preview and for the stop phrase. Uses a little more network.")),
         ),
     ];
+    if form.settings.is_on("dictation_live_preview") {
+        if LINUX {
+            let row = form.switch(
+                "live-typing",
+                tr("Type live into the field (experimental)"),
+                "dictation_live_typing",
+                Some(tr("Show the preview's words underlined in the field as you speak, then replace them with the finished text. On Wayland it needs a compositor such as Hyprland or Sway, or IBus, as GNOME has. Elsewhere it works in GTK apps and, on X11, in Google Docs, Word on the web, Zoho Writer and ONLYOFFICE. Other apps get the text when you finish.")),
+            );
+            live.insert(1, row);
+        } else if MAC {
+            let row = form.switch(
+                "live-typing-canvas",
+                tr("Type live into web documents"),
+                "dictation_live_typing_canvas",
+                Some(tr("Experimental. In Google Docs, Word on the web, Zoho Writer and ONLYOFFICE, types the preview's words as you speak and corrects them until the finished text replaces them. If you type or click meanwhile, it stops and adds only what is missing.")),
+            );
+            live.insert(1, row);
+        }
+    }
     let mut body = vec![
         form.rows(first),
         shortcuts::group(form, tr("Shortcuts"), of_dictation),
@@ -103,8 +143,13 @@ fn general(form: &mut Form) -> Rows {
         .list
         .iter()
         .any(|binding| binding.mode != Some(Press::Hold));
-    if hands_free {
-        let rows = by_voice(form);
+    let mut rows = if hands_free {
+        by_voice(form)
+    } else {
+        Vec::new()
+    };
+    rows.extend(wake_word(form));
+    if !rows.is_empty() {
         body.push(form.section(tr("By voice"), None, rows));
     }
     let tried = try_it(form);

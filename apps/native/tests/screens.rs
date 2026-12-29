@@ -2,6 +2,7 @@
 //! nothing without it. `LIBRELOG_SCREENS_ONLY=chat` draws that part alone. Needs
 //! a graphics driver; a software one is enough.
 
+use anlg_audio::{SpeakerSourceKind, SpeakerSourceOption};
 use std::{
     path::Path,
     rc::Rc,
@@ -30,7 +31,7 @@ use librelog_native::{
     },
     capture::{self, testing::FakeOutside as FakeScreen},
     dictation::{self, hud::indicator::Indicator, testing::FakeDesktop},
-    i18n, launch,
+    i18n, importer, launch,
     lock::Locks,
     meaning,
     preferences::preferences,
@@ -44,6 +45,7 @@ use librelog_native::{
         capture_editor::{EditorWindow, Source},
         settings::{Computer, Found, Page, ThisComputer, open_settings},
     },
+    voiceprints,
 };
 
 #[path = "screens/ai.rs"]
@@ -153,8 +155,13 @@ fn main() {
         summarizer::install(keys.clone(), cx).unwrap();
         meaning::testing::put_model(cx.global::<Store>().profile());
         meaning::install(meaning::testing::engine("", ""), cx);
-        assistant::install(keys, cx).unwrap();
+        assistant::install(keys.clone(), cx).unwrap();
         librelog_native::automations::install(cx);
+        importer::install(cx);
+        voiceprints::install(
+            Arc::new(librelog_native::providers::testing::FakeVault::default()),
+            cx,
+        );
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
@@ -207,6 +214,17 @@ fn main() {
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         picture(&mut cx, "note");
+        click(&mut cx, window, 340., 540.);
+        settle(&mut cx);
+        picture(&mut cx, "note-blocks");
+        click(&mut cx, window, 1100., 262.);
+        press(&mut cx, window, "end space # c");
+        settle(&mut cx);
+        picture(&mut cx, "note-tags");
+        press(&mut cx, window, "escape backspace backspace backspace");
+        press(&mut cx, window, "ctrl-f p i a ctrl-h");
+        picture(&mut cx, "note-find");
+        press(&mut cx, window, "escape");
         click(&mut cx, window, 340., 340.);
         settle(&mut cx);
         hover(&mut cx, window, 700., 250.);
@@ -215,6 +233,29 @@ fn main() {
         settle(&mut cx);
         click(&mut cx, window, 800., 161.);
         picture(&mut cx, "transcript");
+        right_click(&mut cx, window, 640., 420.);
+        picture(&mut cx, "transcript-words");
+        press(&mut cx, window, "down down down down enter");
+        picture(&mut cx, "transcript-mark");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 535., 211.);
+        picture(&mut cx, "transcript-speaker");
+        press(&mut cx, window, "escape");
+        right_click(&mut cx, window, 650., 24.);
+        picture(&mut cx, "transcript-menu");
+        press(&mut cx, window, "down down down down down down enter");
+        picture(&mut cx, "transcript-voices");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 650., 24.);
+        press(&mut cx, window, "ctrl-f");
+        picture(&mut cx, "transcript-edit");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 1176., 24.);
+        picture(&mut cx, "note-more");
+        press(&mut cx, window, "up enter");
+        picture(&mut cx, "note-export");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 650., 24.);
         cx.update(|cx| {
             transcriber(cx).update(cx, |transcriber, cx| {
                 transcriber.start(ILLUSTRATED.into(), None, cx);
@@ -352,6 +393,7 @@ fn main() {
         transcribe_with(&mut cx, "openai_compatible");
         dictation(&mut cx, appearance, out);
         settings(&mut cx, window, picture);
+        dictation_windows(&mut cx, appearance, out);
         capture_editor(&mut cx, appearance, out);
         #[cfg(target_os = "linux")]
         over_the_screen(&mut cx, appearance, out);
@@ -385,6 +427,11 @@ impl Computer for Desk {
                 microphones: vec!["Built-in".into(), "Headset".into()],
                 speakers: vec!["Speakers".into()],
                 apps: vec!["Terminal".into(), "Slack".into()],
+                sources: vec![SpeakerSourceOption {
+                    kind: SpeakerSourceKind::App,
+                    id: "com.example.call".into(),
+                    name: "Call".into(),
+                }],
                 opened: Some(("Built-in".into(), 2)),
             }
         }
@@ -406,13 +453,31 @@ fn settings(
         let prompts =
             r#"[{"id":"p","name":"Email","prompt":"Write a short email.","shortcut":""}]"#;
         let terms = r#"["Librelog","Ana Prado"]"#;
+        let scripts = r#"[
+            {"id":"s","name":"Setas","source":"export default (text: string) => text;","enabled":true},
+            {"id":"t","name":"Enviar","source":"export default async (text: string) => { await fetch('https://example.com', { method: 'POST', body: text }); return text; };","enabled":true}
+        ]"#;
+        let presets = r#"[
+            {"id":"a","language":"pt","provider":"openai_compatible","model":"whisper","modelLabel":"Whisper"},
+            {"id":"b","language":"en","provider":"deepgram","model":"nova-3","modelLabel":"Nova 3"}
+        ]"#;
+        let suggested = r#"{"terms":["Kubernetes"],"dismissed":[]}"#;
         preferences(cx).update(cx, |it, cx| {
             it.set(
                 [
                     ("dictation_modes", modes.into()),
                     ("dictation_cleanup_prompts", prompts.into()),
                     ("personalization_dictionary_terms", terms.into()),
+                    ("dictation_scripts", scripts.into()),
+                    ("dictation_presets", presets.into()),
+                    ("dictation_dictionary_suggestions", suggested.into()),
+                    ("dictation_enabled", true.into()),
+                    ("dictation_voice_commands", true.into()),
+                    ("dictation_voice_edit", true.into()),
+                    ("dictation_assistant_name", "Ana".into()),
                     ("dictation_cleanup", true.into()),
+                    ("dictation_live_preview", true.into()),
+                    ("dictation_wake_word", true.into()),
                 ],
                 cx,
             );
@@ -424,8 +489,13 @@ fn settings(
         ("appearance", Page::Appearance, None),
         ("shortcuts", Page::Shortcuts, None),
         ("notes", Page::Notes, None),
+        ("notes-outside", Page::Notes, Some("import-dictations")),
+        ("notes-voices", Page::Notes, Some("remember-speakers")),
+        ("notes-files", Page::Notes, Some("watched-folder")),
         ("notes-recording", Page::Notes, Some("microphone-priority")),
         ("dictation", Page::Dictation, None),
+        ("dictation-live", Page::Dictation, Some("live-typing")),
+        ("dictation-wake", Page::Dictation, Some("wake-word")),
         ("dictation-voice", Page::Dictation, Some("stop-on-silence")),
         (
             "dictation-sound",
@@ -455,6 +525,13 @@ fn settings(
             Page::Dictation,
             Some("spoken-mode-switch"),
         ),
+        (
+            "dictation-scripts",
+            Page::Dictation,
+            Some("dictation-scripts"),
+        ),
+        ("dictation-presets", Page::Dictation, Some("voice-commands")),
+        ("dictation-answers", Page::Dictation, Some("answer-panel")),
         ("dictation-history", Page::Dictation, Some("keep-audio")),
         ("transcription", Page::Transcription, None),
         ("intelligence", Page::Intelligence, None),
@@ -508,7 +585,7 @@ fn dictations(
     click(cx, window, 340., 217.);
     cx.update(|cx| {
         transcriber(cx).update(cx, |transcriber, cx| {
-            transcriber.transcribe_dictation(FAILED.into(), cx);
+            transcriber.transcribe_dictation(FAILED.into(), Default::default(), cx);
         });
     });
     picture(cx, "dictation-working");
@@ -829,6 +906,25 @@ fn dictation(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
 }
 
 /// The editor of a captured picture, on one of the pictures of before.
+fn dictation_windows(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
+    let run = |cx: &mut HeadlessAppContext, sql: &'static str| {
+        let store = cx.update(|cx| cx.global::<Store>().clone());
+        store
+            .block_on(|db| async move { sqlx::raw_sql(sql).execute(db.pool()).await })
+            .unwrap();
+    };
+    run(cx, DICTATIONS);
+    cx.update(|cx| dictation::dictation(cx).update(cx, |it, cx| it.open_windows(cx)));
+    settle(cx);
+    for (name, window) in cx.update(dictation::Dictation::windows) {
+        let file = format!("dictation-{name}-{}.png", appearance.name());
+        capture(cx, window, &out.join(file));
+        cx.update_window(window, |_, window, _| window.remove_window())
+            .unwrap();
+    }
+    run(cx, "DELETE FROM dictation_history;");
+}
+
 fn capture_editor(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
     let source = Source {
         path: out.join("tasks-light.png"),

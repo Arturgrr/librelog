@@ -21,12 +21,10 @@ anlg-audio = { workspace = true }
 anlg-dictation-core = { workspace = true }
 anlg-dictation-engine = { workspace = true }
 anlg-dictation-runtime = { workspace = true }
-anlg-language = { workspace = true, features = ["dominant"] }
 anlg-managed-policy = { workspace = true }
 anlg-recording-environment = { workspace = true, features = ["tokio"] }
 anlg-screen-ocr = { workspace = true, features = ["window"] }
 anlg-script-transform = { workspace = true }
-anlg-vad = { workspace = true, features = ["earshot"] }
 url = { workspace = true }
 
 futures-util = { workspace = true }

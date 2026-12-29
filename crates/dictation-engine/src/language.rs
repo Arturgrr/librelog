@@ -10,7 +10,7 @@ const MIN_WORDS: usize = 4;
 
 /// The candidate `text` reads as, as given (BCP-47); none for a short text,
 /// fewer than two distinct candidates, or codes it doesn't know.
-pub(crate) fn dictation_language(text: &str, candidates: &[String]) -> Option<String> {
+pub fn dictation_language(text: &str, candidates: &[String]) -> Option<String> {
     if text.split_whitespace().count() < MIN_WORDS {
         return None;
     }

@@ -54,7 +54,7 @@ pub use spoken::{SpokenRules, SpokenSymbol, SymbolTrigger, apply_spoken_rules, i
 pub use stop_phrase::{StopPhrase, StopPhraseDetector};
 pub use style::{DictationStyle, StyleRules};
 pub use vocabulary::{VocabularyEntry, apply_dictionary};
-pub use voice_prompt::VoicePrompt;
+pub use voice_prompt::{VoicePrompt, assistant_question};
 pub use wake::WakePhrases;
 pub use weights::{RankRequest, RecordRequest, TermEvent, rank_terms, record_terms};
 

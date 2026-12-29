@@ -471,7 +471,7 @@ pub(crate) async fn detect_dictation_language(
     text: String,
     candidates: Vec<String>,
 ) -> Option<String> {
-    crate::language::dictation_language(&text, &candidates)
+    anlg_dictation_engine::language::dictation_language(&text, &candidates)
 }
 
 /// When the start cue began and stopped playing, in milliseconds since the
@@ -959,8 +959,8 @@ pub(crate) async fn finish_dictation_output(
 #[specta::specta]
 pub(crate) async fn check_dictation_script(
     source: String,
-) -> Result<crate::scripts::ScriptCheck, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::scripts::check(&source))
+) -> Result<anlg_script_transform::chain::ScriptCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || anlg_script_transform::chain::check(&source))
         .await
         .map_err(|error| error.to_string())
 }
@@ -971,12 +971,14 @@ pub(crate) async fn check_dictation_script(
 #[specta::specta]
 pub(crate) async fn run_dictation_scripts(
     text: String,
-    scripts: Vec<crate::scripts::DictationScript>,
+    scripts: Vec<anlg_script_transform::chain::DictationScript>,
     context: anlg_script_transform::ScriptContext,
-) -> Result<crate::scripts::ScriptsOutcome, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::scripts::run(text, &scripts, &context))
-        .await
-        .map_err(|error| error.to_string())
+) -> Result<anlg_script_transform::chain::ScriptsOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        anlg_script_transform::chain::run(text, &scripts, &context)
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// What to type once the model call from `prepare_dictation_refinement` settled.
@@ -1104,7 +1106,7 @@ pub(crate) async fn parse_voice_command(
 pub(crate) async fn run_voice_command(
     command: anlg_dictation_core::voice_command::VoiceCommand,
 ) -> Result<(), String> {
-    crate::voice_command::run(command).await
+    anlg_dictation_engine::voice_command::run(command).await
 }
 
 /// The microphone dictation records from while a laptop's lid is closed; `None` for the usual.

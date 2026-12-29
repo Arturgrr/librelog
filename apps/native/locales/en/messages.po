@@ -237,3 +237,21 @@ msgstr "Find meetings by what they were about, even without the exact words, in 
 
 msgid "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."
 msgstr "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."
+
+msgid "export folder pdf markdown text org download"
+msgstr "export folder pdf markdown text org download"
+
+msgid "Suggestions"
+msgstr "Suggestions"
+
+msgid "Edit by voice"
+msgstr "Edit by voice"
+
+msgid "Answer"
+msgstr "Answer"
+
+msgid "Paste a dictation"
+msgstr "Paste a dictation"
+
+msgid "The AI model did not answer in time."
+msgstr "The AI model did not answer in time."
