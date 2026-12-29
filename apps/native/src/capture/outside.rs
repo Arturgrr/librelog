@@ -2,13 +2,14 @@ use std::path::{Path, PathBuf};
 
 use anlg_capture_engine::{
     AnnotationCard, CaptureEntry, CaptureOutcome, RecordingRequest, RecordingStart,
-    ScreenshotRequest, VideoClick,
+    ScreenshotRequest, SystemShortcuts, VideoClick,
 };
 use anlg_capture_runtime::{Phase, ScreenAccess};
 use futures::future::BoxFuture;
 use gpui::App;
 use image::RgbaImage;
 
+use super::system_keys::SystemKeysWork;
 use crate::store::CaptureKeys;
 
 pub type Answer<T> = BoxFuture<'static, Result<T, String>>;
@@ -52,6 +53,11 @@ pub trait Outside: Send + Sync {
     fn reveal(&self, path: &Path, cx: &App);
     /// Opens a file in the app the system has for it.
     fn open(&self, path: &Path, cx: &App);
+
+    /// Whether the system has shortcuts of its own that the app can take over.
+    fn has_system_keys(&self) -> bool;
+    /// What is on afterwards.
+    fn system_keys(&self, work: SystemKeysWork) -> Answer<SystemShortcuts>;
 
     fn hold(&self, keys: CaptureKeys);
 }

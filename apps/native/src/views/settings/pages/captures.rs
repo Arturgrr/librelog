@@ -5,8 +5,10 @@ use gpui::{AnyElement, App, PathPromptOptions, SharedString, div, prelude::*};
 use super::super::{
     Content,
     form::{Form, chosen, set},
+    index,
     keys::{Group, SHORTCUTS},
 };
+use super::system_keys;
 use crate::{capture, i18n::tr, screen_history::screen_history, ui::components::text_button};
 
 const LINUX: bool = cfg!(target_os = "linux");
@@ -68,12 +70,22 @@ fn parts(form: &Form) -> Vec<(&'static str, SharedString)> {
 }
 
 fn general(form: &mut Form) -> Vec<AnyElement> {
-    let mut first = vec![form.toggle(
-        "enable-screenshots",
-        "capture_enabled",
-        Some(tr(
+    let replaced = form.settings.is_on("capture_replace_system_shortcuts");
+    let about = if replaced {
+        tr(
+            "Take screenshots, record the screen as a movie or a GIF, and mark them up, with shortcuts that work in any app. Turning this off gives macOS its screenshot shortcuts back: turn it off before uninstalling Librelog.",
+        )
+    } else {
+        tr(
             "Take screenshots, record the screen as a movie or a GIF, and mark them up, with shortcuts that work in any app.",
-        )),
+        )
+    };
+    let title = index::title("enable-screenshots");
+    let mut first = vec![system_keys::captures(
+        form,
+        "enable-screenshots",
+        title,
+        about,
     )];
     if LINUX {
         first.push(form.note(tr("Your desktop asks before Librelog takes a screenshot or records the screen, in its own dialog.")));
@@ -85,6 +97,7 @@ fn general(form: &mut Form) -> Vec<AnyElement> {
             .filter(|it| it.group == Group::Captures && it.key.starts_with("capture_"))
             .collect();
         body.push(super::shortcuts::group(form, tr("Shortcuts"), shortcuts));
+        body.extend(system_keys::switch(form));
         let after = after(form);
         body.push(form.section(tr("After capturing"), None, after));
     }

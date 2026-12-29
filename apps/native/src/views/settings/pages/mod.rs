@@ -17,10 +17,11 @@ pub mod servers;
 pub mod setup;
 pub mod shortcuts;
 pub mod storage;
+mod system_keys;
 
 use std::{collections::HashMap, rc::Rc};
 
-use gpui::{AnyView, Entity};
+use gpui::{AnyView, Entity, Subscription};
 
 use super::{ai::ModelChoice, computer::Looking};
 use crate::{library::Live, store::Templates, views::screen_memory::Watched};
@@ -43,6 +44,7 @@ pub struct Kept {
     pub draft: Option<Draft>,
     pub storage: storage::Kept,
     pub memory: Option<Entity<Watched>>,
+    pub system_keys: Option<[Subscription; 2]>,
     /// The permissions are read while this is kept.
     pub permissions: Option<Rc<()>>,
     /// The page of the models, which is one of its own.

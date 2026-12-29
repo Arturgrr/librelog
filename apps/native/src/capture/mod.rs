@@ -9,6 +9,7 @@ pub mod cards;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod computer;
 mod outside;
+mod system_keys;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 #[cfg(test)]
@@ -55,6 +56,7 @@ use tokio::runtime::{Handle, Runtime};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use computer::Computer;
 pub use outside::{Answer, Outside};
+pub use system_keys::{SystemKeys, SystemKeysWork, system_keys, turn_captures_off};
 pub use words::{act as act_name, in_language, kind as kind_name, show_in_files};
 
 use crate::{
@@ -169,6 +171,7 @@ pub fn install(
     let store = cx.global::<Store>().clone();
     let (messages, mut heard) = unbounded();
     let outside = outside(runtime.handle(), messages.clone());
+    system_keys::install(outside.clone(), runtime.handle().clone(), cx);
     let (copies, mut asked) = unbounded::<Work>();
     runtime.spawn(async move {
         while let Some(work) = asked.next().await {

@@ -491,9 +491,7 @@ impl Onboarding {
                 .child(icon("ArrowRight01Icon", px(12.), colors.icon_muted))
                 .on_click(cx.listener(|this, _, _, cx| {
                     if this.current() == Step::Capture {
-                        preferences(cx).update(cx, |it, cx| {
-                            it.set([("capture_enabled", false.into())], cx);
-                        });
+                        capture::turn_captures_off(cx);
                     }
                     this.go_on(cx);
                 }))

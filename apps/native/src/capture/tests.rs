@@ -6,17 +6,18 @@ use std::{
 
 use anlg_annotate_engine::Finalized;
 use anlg_capture_engine::{
-    AnnotationCardAction, CaptureEvent, CaptureKind, CardActionKind, VideoClick,
+    AnnotationCardAction, CaptureEvent, CaptureKind, CardActionKind, SystemShortcuts, VideoClick,
 };
 use anlg_capture_runtime::{Phase, ScreenAccess};
 use anlg_global_shortcuts::CaptureAction;
 use anlg_note_library::captures::MeetingCapture;
-use gpui::{Entity, TestAppContext};
+use gpui::{Context, Entity, TestAppContext};
 use image::RgbaImage;
 use serde_json::Value;
 
 use super::{
-    Act, CaptureNews, Captures, Toast, captures, install, kind_name, testing::FakeOutside,
+    Act, CaptureNews, Captures, SystemKeys, Toast, captures, install, kind_name, system_keys,
+    testing::FakeOutside,
 };
 use crate::{
     annotate::{self, Annotated, annotate},
@@ -44,11 +45,18 @@ fn on() -> Vec<(&'static str, Value)> {
 }
 
 fn open<'a>(settings: Vec<(&'static str, Value)>, cx: &'a mut TestAppContext) -> Open<'a> {
+    open_with(FakeOutside::default(), settings, cx)
+}
+
+fn open_with<'a>(
+    outside: FakeOutside,
+    settings: Vec<(&'static str, Value)>,
+    cx: &'a mut TestAppContext,
+) -> Open<'a> {
     let folder = tempfile::tempdir().unwrap();
     let store = Store::open(folder.path()).unwrap();
     cx.executor().allow_parking();
     set(&store, settings);
-    let outside = FakeOutside::default();
     outside.keeps_in(folder.path().join("captures"));
     let annotations = annotate::testing::FakeOutside::default();
     let toasts = Arc::<Mutex<Vec<Toast>>>::default();
@@ -491,4 +499,81 @@ fn closing_finishes_what_records(cx: &mut TestAppContext) {
         (open.outside.desk().finished == 1).then_some(())
     });
     assert_eq!(kind_name(anlg_capture_runtime::Kind::Gif), "GIF");
+}
+
+const OWN: &str = "Ctrl+Alt+KeyA";
+
+/// A Mac whose shortcuts for screenshots are on.
+fn mac<'a>(cx: &'a mut TestAppContext) -> Open<'a> {
+    let outside = FakeOutside::default();
+    outside.desk().system_keys = Some(SystemShortcuts {
+        area: true,
+        fullscreen: true,
+        options: true,
+        replaced: false,
+    });
+    let settings = vec![
+        ("capture_enabled", true.into()),
+        ("capture_shortcut_area", OWN.into()),
+    ];
+    open_with(outside, settings, cx)
+}
+
+impl Open<'_> {
+    fn system_keys(&mut self, act: impl FnOnce(&mut SystemKeys, &mut Context<SystemKeys>)) {
+        let keys = self.cx.update(|cx| system_keys(cx).unwrap());
+        keys.update(self.cx, act);
+        self.until("the shortcuts of the system", |open| {
+            (!keys.read_with(open.cx, |it, _| it.is_busy())).then_some(())
+        });
+    }
+
+    fn chosen(&mut self) -> (bool, bool, String) {
+        self.cx.update(|cx| {
+            let settings = crate::preferences::preferences(cx).read(cx).settings();
+            (
+                settings.is_on("capture_enabled"),
+                settings.is_on("capture_replace_system_shortcuts"),
+                settings.text("capture_shortcut_area"),
+            )
+        })
+    }
+}
+
+#[gpui::test]
+fn the_shortcuts_of_the_system_are_taken_and_given_back(cx: &mut TestAppContext) {
+    let mut open = mac(cx);
+    open.system_keys(|it, cx| it.replace(true, cx));
+    let taken = "Super+Shift+Digit4".to_owned();
+    assert_eq!(open.chosen(), (true, true, taken.clone()));
+    // With them on, the captures leave none behind.
+    open.cx.update(super::turn_captures_off);
+    open.system_keys(|_, _| {});
+    assert_eq!(open.chosen(), (false, false, OWN.into()));
+    assert!(open.outside.desk().system_keys.unwrap().area);
+}
+
+#[gpui::test]
+fn one_that_the_system_keeps_waits_for_the_person(cx: &mut TestAppContext) {
+    let mut open = mac(cx);
+    open.outside.desk().stubborn = true;
+    open.system_keys(|it, cx| it.replace(true, cx));
+    assert_eq!(open.chosen(), (true, false, OWN.into()));
+    let keys = open.cx.update(|cx| system_keys(cx).unwrap());
+    assert!(keys.read_with(open.cx, SystemKeys::need_a_hand));
+    open.outside.desk().system_keys.as_mut().unwrap().options = false;
+    open.system_keys(|it, cx| it.check_again(cx));
+    assert_eq!(open.chosen(), (true, true, "Super+Shift+Digit4".into()));
+    assert!(!keys.read_with(open.cx, SystemKeys::need_a_hand));
+}
+
+#[gpui::test]
+fn what_fails_changes_no_setting(cx: &mut TestAppContext) {
+    let mut open = mac(cx);
+    open.outside.desk().refuses = Some("No.".into());
+    open.cx.update(super::turn_captures_off);
+    open.system_keys(|_, _| {});
+    let keys = open.cx.update(|cx| system_keys(cx).unwrap());
+    assert!(keys.read_with(open.cx, |it, _| it.problem().is_some()));
+    assert_eq!(open.chosen(), (true, false, OWN.into()));
 }

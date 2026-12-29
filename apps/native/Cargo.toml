@@ -24,7 +24,7 @@ anlg-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" 
 anlg-automation-runtime = { path = "../../crates/automation-runtime", package = "automation-runtime" }
 anlg-backup = { path = "../../crates/backup", package = "backup" }
 anlg-capture-editor = { path = "../../crates/capture-editor", package = "capture-editor" }
-anlg-capture-engine = { path = "../../crates/capture-engine", package = "capture-engine", default-features = false, features = ["async-io"] }
+anlg-capture-engine = { path = "../../crates/capture-engine", package = "capture-engine", default-features = false, features = ["async-io", "system-shortcuts"] }
 anlg-capture-runtime = { path = "../../crates/capture-runtime", package = "capture-runtime" }
 anlg-db-app = { path = "../../crates/db-app", package = "db-app" }
 anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
