@@ -15,6 +15,7 @@ fn maps_bundle_id_to_command_name() {
         "librelog-nightly"
     );
     assert_eq!(command_name_from_identifier(DEV_BUNDLE_ID), "librelog-dev");
+    assert_eq!(command_name_from_identifier(NATIVE_ID), "librelog-native");
     assert_eq!(command_name_from_identifier("unknown"), "librelog");
 }
 

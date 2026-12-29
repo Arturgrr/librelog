@@ -20,7 +20,7 @@ const MAX_PENDING_TEST_DELIVERIES: usize = 32;
 const FANOUT_BUSY_ERROR: &str = "webhook fanout is busy; try again";
 const DELIVERY_BUSY_ERROR: &str = "webhook delivery is busy; try again";
 
-pub(crate) const MAX_WEBHOOK_ENDPOINTS: usize = 64;
+pub const MAX_WEBHOOK_ENDPOINTS: usize = 64;
 
 static CREATE_ENDPOINT_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
     std::sync::OnceLock::new();
@@ -622,5 +622,83 @@ mod tests {
         assert!(waiter.await.unwrap_err().is_cancelled());
         assert_eq!(waiting.available_permits(), 1);
         drop(active_guard);
+    }
+    async fn seeded_pool() -> sqlx::SqlitePool {
+        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (id, title, started_at, series_id) \
+             VALUES ('meeting-1', 'Planning', '2026-07-13', 'series-1')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO session_documents (id, session_id, kind, body_format, body, title) \
+             VALUES ('note-1', 'meeting-1', 'note', 'markdown', 'Launch decision', 'Notes')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO transcripts (id, session_id, started_at_ms, words_json) \
+             VALUES ('transcript-1', 'meeting-1', 0, '[{\"text\":\"hello\"},{\"text\":\"world\"}]')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().clone()
+    }
+
+    #[tokio::test]
+    async fn a_sensitive_meeting_is_skipped_by_the_export_automation_and_webhooks() {
+        let pool = seeded_pool().await;
+        sqlx::query("UPDATE sessions SET sensitive = 1 WHERE id = 'meeting-1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let directory = std::env::temp_dir().join(format!("anlg-md-auto-{}", uuid::Uuid::new_v4()));
+        for (id, value) in [
+            (
+                "automation_markdown_export_enabled",
+                serde_json::json!(true),
+            ),
+            (
+                "automation_markdown_export_directory",
+                serde_json::json!(directory.to_string_lossy()),
+            ),
+        ] {
+            sqlx::query("INSERT INTO app_settings (id, value_json) VALUES (?, ?)")
+                .bind(id)
+                .bind(value.to_string())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        anlg_db_app::insert_webhook_endpoint(
+            &pool,
+            "webhook-1",
+            "https://example.com",
+            "whsec_test",
+            "[\"note.enhanced\"]",
+        )
+        .await
+        .unwrap();
+
+        anlg_meeting_files::run_markdown_export_automation(&pool, "meeting-1").await;
+        let targeted = dispatch_event(&pool, EVENT_NOTE_ENHANCED, "meeting-1")
+            .await
+            .unwrap();
+
+        assert_eq!(targeted, 0);
+        assert!(!directory.exists());
+        let last_run: Option<String> = sqlx::query_scalar(
+            "SELECT value_json FROM app_settings \
+             WHERE id = 'automation_markdown_export_last_run'",
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        assert_eq!(last_run, None);
     }
 }

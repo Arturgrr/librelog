@@ -14,7 +14,7 @@ use super::{API_VERSION, MeetingStatus, TranscriptionApiConfig, TranscriptionApi
 /// Where a running server tells the CLI and other local tools its address and
 /// token: beside the app's database, readable only by its owner, and removed
 /// when the server stops.
-pub(crate) const DISCOVERY_FILENAME: &str = "transcription-api.json";
+pub const DISCOVERY_FILENAME: &str = "transcription-api.json";
 
 const MIN_UPLOAD_MB: u32 = 1;
 const MAX_UPLOAD_MB: u32 = 1024;
@@ -57,8 +57,8 @@ impl axum::serve::Listener for Listener {
 /// The token, the upload limit and the allowed origins apply to a running
 /// server at once; only a new port restarts it. Every server it runs shares
 /// one queue, so a restart never runs two jobs at once.
-pub(crate) struct TranscriptionApi {
-    pub(crate) bridge: Bridge,
+pub struct TranscriptionApi {
+    pub bridge: Bridge,
     token: Arc<RwLock<String>>,
     policy: Arc<RwLock<Policy>>,
     queue: Arc<Queue>,
@@ -69,7 +69,7 @@ pub(crate) struct TranscriptionApi {
 }
 
 impl TranscriptionApi {
-    pub(crate) fn new(bridge: Bridge) -> Self {
+    pub fn new(bridge: Bridge) -> Self {
         Self {
             bridge,
             token: Arc::default(),
@@ -81,7 +81,7 @@ impl TranscriptionApi {
         }
     }
 
-    pub(crate) async fn start(
+    pub async fn start(
         &self,
         config: TranscriptionApiConfig,
         token: String,
@@ -187,7 +187,7 @@ impl TranscriptionApi {
         })
     }
 
-    pub(crate) async fn stop(&self) {
+    pub async fn stop(&self) {
         let running = self.running.lock().await.take();
         if let Some(running) = running {
             stop(running).await;
@@ -197,7 +197,7 @@ impl TranscriptionApi {
 
     /// Stops listening when the app quits, so the discovery file doesn't
     /// outlive it.
-    pub(crate) fn stop_blocking(&self) {
+    pub fn stop_blocking(&self) {
         if let Ok(mut running) = self.running.try_lock()
             && let Some(running) = running.take()
         {
@@ -207,7 +207,7 @@ impl TranscriptionApi {
 
     /// Tells the server, and every caller following the meeting, what it is
     /// doing now; an unchanged status wakes no one.
-    pub(crate) fn set_meeting(&self, status: MeetingStatus) {
+    pub fn set_meeting(&self, status: MeetingStatus) {
         self.meeting.send_if_modified(|current| {
             let changed = *current != status;
             *current = status;
@@ -215,13 +215,13 @@ impl TranscriptionApi {
         });
     }
 
-    pub(crate) async fn status(&self) -> TranscriptionApiStatus {
+    pub async fn status(&self) -> TranscriptionApiStatus {
         let running = self.running.lock().await;
         self.status_of(running.as_ref())
     }
 
     /// Uses a new token at once, for the server and the discovery file.
-    pub(crate) async fn set_token(&self, token: String) {
+    pub async fn set_token(&self, token: String) {
         *self
             .token
             .write()

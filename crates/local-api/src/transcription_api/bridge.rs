@@ -77,7 +77,7 @@ pub(crate) trait Backend: Send + Sync + 'static {
 
 pub(crate) type RequestStatus = (String, AnnotationRequestState);
 
-pub(crate) enum BridgeEvent {
+pub enum BridgeEvent {
     Job(TranscriptionApiJob),
     Cancelled(TranscriptionApiJobCancelled),
     Control(DictationControlRequest),
@@ -98,7 +98,7 @@ type Waiters<T> = Arc<Mutex<HashMap<String, oneshot::Sender<T>>>>;
 /// `complete_dictation_control`. The app reports its model with
 /// `set_transcription_api_model` once it listens for jobs.
 #[derive(Clone)]
-pub(crate) struct Bridge {
+pub struct Bridge {
     emit: Emit,
     pending: Waiters<TranscriptionApiJobOutcome>,
     controls: Waiters<DictationControlOutcome>,
@@ -109,7 +109,7 @@ pub(crate) struct Bridge {
 }
 
 impl Bridge {
-    pub(crate) fn new(emit: impl Fn(BridgeEvent) + Send + Sync + 'static) -> Self {
+    pub fn new(emit: impl Fn(BridgeEvent) + Send + Sync + 'static) -> Self {
         Self {
             emit: Arc::new(emit),
             pending: Arc::default(),
@@ -122,7 +122,7 @@ impl Bridge {
     }
 
     /// How the app cuts parts out of a meeting's recording.
-    pub(crate) fn with_clips<F>(
+    pub fn with_clips<F>(
         mut self,
         cut: impl Fn(String, Vec<ClipRange>) -> F + Send + Sync + 'static,
     ) -> Self
@@ -134,7 +134,7 @@ impl Bridge {
     }
 
     /// Whether `id` is the request being followed; one that is over stays so.
-    pub(crate) fn set_annotation_request(&self, id: &str, state: AnnotationRequestState) -> bool {
+    pub fn set_annotation_request(&self, id: &str, state: AnnotationRequestState) -> bool {
         self.annotation.send_if_modified(|current| match current {
             Some((asked, now)) if asked == id && !now.over() => {
                 *now = state;
@@ -144,7 +144,7 @@ impl Bridge {
         })
     }
 
-    pub(crate) fn set_model(&self, model: Option<TranscriptionApiModel>) {
+    pub fn set_model(&self, model: Option<TranscriptionApiModel>) {
         *self
             .model
             .lock()
@@ -152,17 +152,17 @@ impl Bridge {
     }
 
     /// Whether a job was waiting for this answer.
-    pub(crate) fn complete(&self, id: &str, outcome: TranscriptionApiJobOutcome) -> bool {
+    pub fn complete(&self, id: &str, outcome: TranscriptionApiJobOutcome) -> bool {
         answer(&self.pending, id, outcome)
     }
 
     /// Whether a dictation command was waiting for this answer.
-    pub(crate) fn complete_control(&self, id: &str, outcome: DictationControlOutcome) -> bool {
+    pub fn complete_control(&self, id: &str, outcome: DictationControlOutcome) -> bool {
         answer(&self.controls, id, outcome)
     }
 
     /// Whether an app control request was waiting for this answer.
-    pub(crate) fn complete_app(&self, id: &str, outcome: AppControlOutcome) -> bool {
+    pub fn complete_app(&self, id: &str, outcome: AppControlOutcome) -> bool {
         answer(&self.app, id, outcome)
     }
 }

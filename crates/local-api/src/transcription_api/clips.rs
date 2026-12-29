@@ -4,8 +4,6 @@
 use base64::Engine;
 use serde::Deserialize;
 use sqlx::SqlitePool;
-use tauri::Manager;
-use tauri_plugin_fs_sync::FsSyncPluginExt;
 
 use super::http::ApiError;
 
@@ -14,7 +12,7 @@ pub(crate) const MAX_CLIP_MS: u64 = 30_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ClipRange {
+pub struct ClipRange {
     pub start_ms: u64,
     pub end_ms: u64,
 }
@@ -26,12 +24,22 @@ struct Body {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ClipError {
+pub enum ClipError {
     /// Missing, deleted, or sensitive, which never leaves the app.
     NoMeeting,
     /// Deleted, by hand or by the retention setting, or never recorded.
     NoRecording,
     Failed,
+}
+
+impl From<std::io::Error> for ClipError {
+    fn from(error: std::io::Error) -> Self {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            return Self::NoRecording;
+        }
+        tracing::warn!(%error, "meeting_clips_failed");
+        Self::Failed
+    }
 }
 
 /// The ranges a request body asks for.
@@ -78,34 +86,9 @@ pub(crate) fn answer(ranges: &[ClipRange], clips: &[Vec<u8>]) -> serde_json::Val
     serde_json::json!({ "clips": clips })
 }
 
-pub(crate) async fn cut(
-    app: tauri::AppHandle,
-    meeting_id: String,
-    ranges: Vec<ClipRange>,
-) -> Result<Vec<Vec<u8>>, ClipError> {
-    let db = app
-        .try_state::<tauri_plugin_db::ManagedState>()
-        .ok_or(ClipError::Failed)?;
-    if !may_leave(db.pool(), &meeting_id).await? {
-        return Err(ClipError::NoMeeting);
-    }
-    let ranges = ranges
-        .into_iter()
-        .map(|range| (range.start_ms, range.end_ms))
-        .collect();
-    app.fs_sync()
-        .session_audio_clips(&meeting_id, ranges)
-        .await
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                return ClipError::NoRecording;
-            }
-            tracing::warn!(%error, "meeting_clips_failed");
-            ClipError::Failed
-        })
-}
-
-async fn may_leave(pool: &SqlitePool, meeting_id: &str) -> Result<bool, ClipError> {
+/// Whether the audio of a meeting may be given out: not of a sensitive one, nor of
+/// a deleted one.
+pub async fn may_leave(pool: &SqlitePool, meeting_id: &str) -> Result<bool, ClipError> {
     sqlx::query_scalar::<_, bool>(
         "SELECT sensitive = 0 AND deleted_at IS NULL FROM sessions WHERE id = ?",
     )

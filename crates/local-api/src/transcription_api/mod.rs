@@ -5,18 +5,17 @@
 //! app transcribes and processes each job the way dictation does, through
 //! [`bridge::Bridge`].
 
-pub(crate) mod bridge;
-pub(crate) mod clips;
-pub(crate) mod commands;
+pub mod bridge;
+pub mod clips;
 mod format;
 mod http;
 mod request;
 mod server;
-pub(crate) mod token;
+pub mod token;
 
 use serde::{Deserialize, Serialize};
 
-pub(crate) use server::TranscriptionApi;
+pub use server::TranscriptionApi;
 
 /// The version of the request and response contract, reported by
 /// `GET /v1/health`.
@@ -59,7 +58,8 @@ pub enum TranscriptionApiProcessing {
 }
 
 /// A transcription the desktop app is asked to run.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[cfg_attr(feature = "tauri-event", derive(tauri_specta::Event))]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionApiJob {
     pub id: String,
@@ -73,7 +73,8 @@ pub struct TranscriptionApiJob {
 }
 
 /// The caller went away or the job ran out of time: the app stops it.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[cfg_attr(feature = "tauri-event", derive(tauri_specta::Event))]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionApiJobCancelled {
     pub id: String,
@@ -132,7 +133,8 @@ pub enum DictationControlAction {
 
 /// A dictation command the desktop app is asked to carry out, as the
 /// dictation shortcut would.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[cfg_attr(feature = "tauri-event", derive(tauri_specta::Event))]
 #[serde(rename_all = "camelCase")]
 pub struct DictationControlRequest {
     pub id: String,
@@ -146,7 +148,8 @@ pub struct DictationControlRequest {
 
 /// The caller of a printing dictation went away: the app stops waiting to
 /// answer it and cancels the recording if it is still in progress.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[cfg_attr(feature = "tauri-event", derive(tauri_specta::Event))]
 #[serde(rename_all = "camelCase")]
 pub struct DictationControlAbandoned {
     pub id: String,
@@ -213,7 +216,8 @@ pub enum AppControlAction {
 }
 
 /// Something the desktop app is asked to do, as its own button would.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[cfg_attr(feature = "tauri-event", derive(tauri_specta::Event))]
 #[serde(rename_all = "camelCase")]
 pub struct AppControlRequest {
     pub id: String,
@@ -242,7 +246,8 @@ pub enum AppControlOutcome {
 
 /// Settings another process (the CLI) changed in the database: the app reads
 /// them again.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[cfg_attr(feature = "tauri-event", derive(tauri_specta::Event))]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionApiSettingsChanged {
     pub keys: Vec<String>,
@@ -250,9 +255,8 @@ pub struct TranscriptionApiSettingsChanged {
 
 /// An agent asks the person to show something with Annotate. Nothing records
 /// until the person starts it.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[cfg_attr(feature = "tauri-event", derive(tauri_specta::Event))]
 #[serde(rename_all = "camelCase")]
 pub struct AnnotationRequest {
     pub id: String,
@@ -286,7 +290,7 @@ pub enum AnnotationRequestState {
 }
 
 impl AnnotationRequestState {
-    pub(crate) fn over(&self) -> bool {
+    pub fn over(&self) -> bool {
         !matches!(self, Self::Asked | Self::Recording | Self::Preparing)
     }
 }

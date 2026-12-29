@@ -1,10 +1,13 @@
-use tauri::Manager;
-
-use super::{
+use anlg_local_api::transcription_api::{
     AnnotationRequestState, AppControlOutcome, DictationControlOutcome, MeetingStatus,
     TranscriptionApi, TranscriptionApiConfig, TranscriptionApiJobOutcome, TranscriptionApiModel,
-    TranscriptionApiStatus, token,
+    TranscriptionApiStatus,
+    clips::{ClipError, ClipRange, may_leave},
 };
+use tauri::Manager;
+use tauri_plugin_fs_sync::FsSyncPluginExt;
+
+use crate::token;
 
 /// The folder that holds the app's database, which the CLI already knows how
 /// to find.
@@ -120,4 +123,25 @@ pub async fn set_annotation_request(
     state: AnnotationRequestState,
 ) -> Result<bool, String> {
     Ok(api.bridge.set_annotation_request(&id, state))
+}
+
+pub(crate) async fn cut_clips(
+    app: tauri::AppHandle,
+    meeting_id: String,
+    ranges: Vec<ClipRange>,
+) -> Result<Vec<Vec<u8>>, ClipError> {
+    let db = app
+        .try_state::<tauri_plugin_db::ManagedState>()
+        .ok_or(ClipError::Failed)?;
+    if !may_leave(db.pool(), &meeting_id).await? {
+        return Err(ClipError::NoMeeting);
+    }
+    let ranges = ranges
+        .into_iter()
+        .map(|range| (range.start_ms, range.end_ms))
+        .collect();
+    app.fs_sync()
+        .session_audio_clips(&meeting_id, ranges)
+        .await
+        .map_err(ClipError::from)
 }

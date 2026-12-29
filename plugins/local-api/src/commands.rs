@@ -1,8 +1,8 @@
+use anlg_local_api::webhooks;
 use tauri::Manager;
 
 use crate::{
     CreatedWebhook, MarkdownExportFile, MarkdownExportOptions, WebhookDelivery, WebhookInfo,
-    dispatch,
 };
 
 fn pool<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<sqlx::SqlitePool, String> {
@@ -33,7 +33,7 @@ pub async fn create_webhook<R: tauri::Runtime>(
     events: Vec<String>,
 ) -> Result<CreatedWebhook, String> {
     let pool = pool(&app)?;
-    dispatch::create_endpoint(&pool, &url, &events).await
+    webhooks::create_endpoint(&pool, &url, &events).await
 }
 
 #[tauri::command]
@@ -74,7 +74,7 @@ pub async fn test_webhook<R: tauri::Runtime>(
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("webhook '{id}' not found"))?;
-    dispatch::send_test(&pool, &endpoint).await
+    webhooks::send_test(&pool, &endpoint).await
 }
 
 #[tauri::command]
@@ -84,17 +84,17 @@ pub async fn dispatch_event<R: tauri::Runtime>(
     event: String,
     meeting_id: String,
 ) -> Result<u32, String> {
-    if !dispatch::KNOWN_EVENTS.contains(&event.as_str()) {
+    if !webhooks::KNOWN_EVENTS.contains(&event.as_str()) {
         return Err(format!(
             "unknown event '{event}'; known events: {}",
-            dispatch::KNOWN_EVENTS.join(", ")
+            webhooks::KNOWN_EVENTS.join(", ")
         ));
     }
     let pool = pool(&app)?;
-    if event == dispatch::EVENT_NOTE_ENHANCED {
+    if event == webhooks::EVENT_NOTE_ENHANCED {
         anlg_meeting_files::run_markdown_export_automation(&pool, &meeting_id).await;
     }
-    let targeted = dispatch::dispatch_event(&pool, &event, &meeting_id).await?;
+    let targeted = webhooks::dispatch_event(&pool, &event, &meeting_id).await?;
     Ok(targeted as u32)
 }
 

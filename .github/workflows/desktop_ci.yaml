@@ -135,7 +135,7 @@ env:
   # the shortcuts portal, Linux dictation insertion, the tray) whose tests use
   # fakes, mocks or pure functions, so they need no audio device or display.
   MACOS_AND_LINUX_TESTS: >-
-    transcribe-gguf local-llm audio-actual detect dictation-engine local-stt-core
+    agent-setup transcribe-gguf local-llm audio-actual detect dictation-engine local-stt-core
     recording-environment tauri-plugin-anlg-tray tauri-plugin-dictation
     global-shortcuts tauri-plugin-contacts
   # Tested by cli_ci, whose paths cover them and their workspace dependencies.
@@ -480,7 +480,7 @@ jobs:
           save-cache: "false"
       # The binary's test harness builds the library as a normal crate, so this
       # also covers `cargo check -p desktop`; only the library has these tests.
-      - run: cargo test --locked --target aarch64-unknown-linux-gnu -p desktop --lib --bins embedded_cli
+      - run: cargo test --locked --target aarch64-unknown-linux-gnu -p agent-setup
 
   linux_bundle:
     needs: changes
