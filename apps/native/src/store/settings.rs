@@ -78,6 +78,12 @@ impl Settings {
         self.row(OLD_FILE)
     }
 
+    /// What was saved for a provider of AI, `kind` being `stt` or `llm`.
+    pub fn provider(&self, kind: &str, provider: &str) -> Option<&Value> {
+        self.row(&format!("ai_provider:{kind}:{provider}"))
+            .or_else(|| self.old_file()?.get("ai")?.get(kind)?.get(provider))
+    }
+
     /// What the organization or the person chose; none while it is the default.
     pub fn chosen(&self, key: &str) -> Option<Value> {
         if let Some(value) = managed(key) {
@@ -156,6 +162,36 @@ pub async fn set_settings(
         .await?;
     }
     changes.commit().await?;
+    Ok(())
+}
+
+/// Forgets what was saved for a provider, its key aside.
+pub async fn forget_provider(db: &Db, kind: &str, provider: &str) -> anyhow::Result<()> {
+    let mut write = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    sqlx::query("DELETE FROM app_settings WHERE id = ?")
+        .bind(format!("ai_provider:{kind}:{provider}"))
+        .execute(&mut *write)
+        .await?;
+    let old: Option<String> =
+        sqlx::query_scalar("SELECT value_json FROM app_settings WHERE id = ?")
+            .bind(OLD_FILE)
+            .fetch_optional(&mut *write)
+            .await?;
+    let mut old: Value = old
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    let providers = old
+        .pointer_mut(&format!("/ai/{kind}"))
+        .and_then(Value::as_object_mut);
+    if providers.is_some_and(|providers| providers.remove(provider).is_some()) {
+        sqlx::query("UPDATE app_settings SET value_json = ?, updated_at = ? WHERE id = ?")
+            .bind(old.to_string())
+            .bind(super::now())
+            .bind(OLD_FILE)
+            .execute(&mut *write)
+            .await?;
+    }
+    write.commit().await?;
     Ok(())
 }
 

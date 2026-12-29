@@ -46,6 +46,7 @@ use super::{
 };
 use crate::{
     i18n::{fill, tr},
+    models::{For, Here, Warm},
     store::{self, Destination, DictationChoices, Mode, Refining},
     transcriber,
 };
@@ -97,6 +98,7 @@ pub struct Desk {
     pub db: Arc<Db>,
     pub folder: PathBuf,
     pub messages: UnboundedSender<Message>,
+    pub here: Here,
     /// A meeting is being recorded.
     pub meeting: AtomicBool,
     /// A chosen microphone that heard nothing, passed over until another one is
@@ -189,6 +191,8 @@ pub struct Job {
     field: Later<Arc<DictationField>>,
     extra: Later<ExtraContext>,
     return_to: Later<ReturnTarget>,
+    /// Keeps the model loaded while the person talks.
+    _warm: Option<Warm>,
 }
 
 impl Job {
@@ -278,7 +282,22 @@ impl Job {
                 })
             }
         });
+        let speech = choices.speech.as_ref().ok();
+        let warm = speech
+            .and_then(|speech| speech.model.local.clone())
+            .map(|local| {
+                let find = std::future::ready(Some(local));
+                desk.here.warm_speech(For::Dictation, find)
+            });
+        let cleanup = choices.writers.cleanup.as_ref();
+        if let Some(model) = cleanup.and_then(|model| model.local)
+            && (choices.refining.cleanup || !choices.translate_to.is_empty())
+            && press.kind != DictationKind::Raw
+        {
+            desk.here.warm_text(model);
+        }
         Self {
+            _warm: warm,
             abort: CancellationToken::new(),
             request: Mutex::new(request),
             progress: Mutex::default(),
@@ -577,7 +596,7 @@ impl Job {
         let heard = tokio::select! {
             biased;
             _ = self.abort.cancelled() => Err(Trouble::Stopped),
-            heard = transcriber::hear_dictation(&self.press.id, path, &speech, say) => {
+            heard = transcriber::hear_dictation(&desk.here, &self.press.id, path, &speech, say) => {
                 heard.map_err(|text| text.map_or(Trouble::NothingHeard, Trouble::Said))
             }
         };
@@ -633,6 +652,7 @@ impl Job {
         }
         let deadline = refining.deadline;
         let refined = refine::refine(
+            &desk.here,
             &choices.writers,
             refining,
             Moment {
@@ -653,6 +673,7 @@ impl Job {
             return Ok((refined.text, refined.edit));
         }
         let (text, notice) = refine::translate(
+            &desk.here,
             &choices.writers,
             refined.text,
             &choices.translate_to,

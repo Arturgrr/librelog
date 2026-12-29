@@ -27,7 +27,7 @@ fn make_supervisor_options() -> DynamicSupervisorOptions {
 
 pub async fn spawn_stt_supervisor(
     parent: Option<ActorCell>,
-) -> Result<(ActorRef<DynamicSupervisorMsg>, crate::SupervisorHandle), ActorProcessingErr> {
+) -> Result<(ActorRef<DynamicSupervisorMsg>, tokio::task::JoinHandle<()>), ActorProcessingErr> {
     let options = make_supervisor_options();
 
     let (supervisor_ref, handle) =

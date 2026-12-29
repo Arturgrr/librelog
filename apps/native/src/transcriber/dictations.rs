@@ -44,10 +44,11 @@ impl Transcriber {
         });
         let store = cx.global::<Store>();
         let (db, folder, keys) = (store.db(), store.profile().to_owned(), self.keys.clone());
+        let here = models::here(cx);
         let work = {
             let id = id.clone();
             self.runtime
-                .spawn(async move { transcribe(&db, folder, keys, &link, &id).await })
+                .spawn(async move { transcribe(&db, folder, keys, &here, &link, &id).await })
         };
         let of = id.clone();
         let work = cx.spawn(async move |this, cx| {
@@ -100,12 +101,13 @@ impl Transcriber {
 /// What a recording says, with a word on each model that fails on the way. The
 /// error is what to tell the person, or nothing when nothing was said.
 pub async fn hear_dictation(
+    here: &Here,
     id: &str,
     path: &str,
     speech: &Speech,
     say: impl Fn(SharedString),
 ) -> Result<(SpeechModel, String), Option<SharedString>> {
-    match hear_and_say(id, path, speech, say).await {
+    match hear_and_say((here, For::Dictation), id, path, speech, say).await {
         Ok((model, words)) => Ok((model.clone(), text_of(words))),
         Err(Failure::NoSpeech) => Err(None),
         Err(failure) => {
@@ -119,13 +121,14 @@ pub async fn hear_dictation(
 /// The narration of an annotation, or nothing when nothing was said. The error
 /// is as the model says it, for `anlg_annotate_runtime` to tell a busy one.
 pub async fn hear_narration(
+    here: &Here,
     id: &str,
     path: &str,
     speech: &Speech,
     say: impl Fn(SharedString),
 ) -> Result<Option<Transcript>, String> {
     let at = |ms: i64| u32::try_from(ms.max(0)).unwrap_or(u32::MAX);
-    match hear_and_say(id, path, speech, say).await {
+    match hear_and_say((here, For::Annotate), id, path, speech, say).await {
         Ok((model, words)) => {
             let words = words
                 .into_iter()
@@ -144,6 +147,7 @@ pub async fn hear_narration(
 }
 
 async fn hear_and_say<'a>(
+    here: (&Here, For),
     id: &str,
     path: &str,
     speech: &'a Speech,
@@ -156,7 +160,7 @@ async fn hear_and_say<'a>(
     });
     // Whoever stops waiting for it also stops the model.
     let _stop = StopOnDrop(link.stopped.clone());
-    let heard = async { hear_with_any(&link, id, path, speech).await };
+    let heard = async { hear_with_any(here, &link, id, path, speech).await };
     let mut heard = std::pin::pin!(heard);
     loop {
         tokio::select! {
@@ -188,6 +192,7 @@ async fn transcribe(
     db: &Db,
     folder: PathBuf,
     keys: Keys,
+    here: &Here,
     link: &Arc<Link>,
     id: &str,
 ) -> Result<String, Failure> {
@@ -200,7 +205,8 @@ async fn transcribe(
         .await
         .map_err(Failure::Setup)?;
     let recording = path.to_string_lossy();
-    let (used, words) = hear_with_any(link, id, &recording, &speech).await?;
+    let (used, words) =
+        hear_with_any((here, For::Dictation), link, id, &recording, &speech).await?;
     let text = text_of(words);
     let spoken = tokio::task::spawn_blocking(move || audio::has_speech(&path).unwrap_or(false));
     let text = drop_ghost_text(&text, spoken.await.unwrap_or(false));

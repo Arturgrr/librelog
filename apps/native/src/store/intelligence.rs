@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use anlg_db_core::Db;
 use anlg_llm_client::{Effort, Model, Protocol};
+use anlg_local_llm::LlmModel;
 use anyhow::Context as _;
 use serde::Deserialize;
 use serde_json::Value;
@@ -67,7 +68,17 @@ const KEYLESS: &[&str] = &["litellm", "lmstudio", "ollama"];
 const LOCAL: &[&str] = &["lmstudio", "ollama", "unsloth"];
 
 /// What only the current app can talk to.
-const ELSEWHERE: &[&str] = &["antigravity", "apple_foundation", "builtin"];
+const ELSEWHERE: &[&str] = &["antigravity", "apple_foundation"];
+
+/// The models that this app runs itself. Stands in for their address, which is
+/// another one each time they start.
+const BUILT_IN: &str = "builtin";
+const BUILT_IN_ADDRESS: &str = "http://127.0.0.1/v1";
+
+/// The models that only clean up dictations, and only when asked in their way.
+pub fn is_cleanup_only(model: &str) -> bool {
+    model.starts_with("openwhispr-text-edit-")
+}
 
 const LOCAL_CONTEXT: usize = 4_096;
 const CUSTOM_CONTEXT: usize = 8_192;
@@ -78,6 +89,8 @@ const ANTHROPIC_MAX_TOKENS: u32 = 64_000;
 #[derive(Clone, Debug)]
 pub struct TextModel {
     pub model: Model,
+    /// This app runs it, and knows how to reach it when it is used.
+    pub local: Option<LlmModel>,
     pub temperature: Option<f64>,
     pub top_p: Option<f64>,
     pub max_tokens: Option<u32>,
@@ -89,7 +102,13 @@ pub struct TextModel {
 
 impl TextModel {
     pub fn runs_here(&self) -> bool {
-        runs_here(&self.model.provider, &self.model.model, &self.model.address)
+        self.local.is_some()
+            || runs_here(&self.model.provider, &self.model.model, &self.model.address)
+    }
+
+    /// It only cleans up dictations.
+    pub fn is_cleanup_only(&self) -> bool {
+        self.local.is_some() && is_cleanup_only(&self.model.model)
     }
 
     /// The size of a long answer. Only Anthropic has to be told one.
@@ -130,9 +149,16 @@ pub async fn load_writers(db: &Db, keys: &Keys) -> Result<Writers, ModelError> {
         let main = choice("current_llm_provider", "current_llm_model");
         let spare = choice("summary_fallback_provider", "summary_fallback_model");
         let effort = chosen::<Option<Effort>>(&settings.text("current_llm_reasoning_effort"));
-        let model = reach(&settings, &keys, &main, effort)?;
+        let writes = |model: TextModel| {
+            if model.is_cleanup_only() {
+                Err(ModelError::NotSetUp)
+            } else {
+                Ok(model)
+            }
+        };
+        let model = reach(&settings, &keys, &main, effort).and_then(writes)?;
         let fallback = (spare != main)
-            .then(|| reach(&settings, &keys, &spare, None).ok())
+            .then(|| reach(&settings, &keys, &spare, None).and_then(writes).ok())
             .flatten();
         Ok(Writers {
             http: client(
@@ -173,7 +199,8 @@ impl DictationWriters {
         let main = find(
             "current_llm",
             chosen(&settings.text("current_llm_reasoning_effort")),
-        );
+        )
+        .filter(|model| !model.is_cleanup_only());
         // A short rewrite, which the chosen effort would only make slower.
         let cleanup = find("dictation_cleanup", None).or_else(|| main.clone());
         Ok(Self {
@@ -193,6 +220,38 @@ pub async fn has_text_model(db: &Db) -> anyhow::Result<bool> {
         && chosen("current_llm_model"))
 }
 
+/// Where the provider answers, unless it is at an address of the person's.
+pub fn text_address(provider: &str) -> Option<&'static str> {
+    let own = ADDRESSES.iter().find(|(name, _)| *name == provider);
+    own.map(|(_, address)| *address)
+}
+
+pub fn text_takes_no_key(provider: &str) -> bool {
+    KEYLESS.contains(&provider)
+}
+
+/// Whether the provider is a program of the person's own computer.
+pub fn is_local_server(provider: &str) -> bool {
+    LOCAL.contains(&provider)
+}
+
+/// Says hi to a model, to know that it answers. Slow: it reads its key.
+pub fn greeting(
+    settings: &Settings,
+    keys: &Keys,
+    choice: &(String, String),
+) -> Result<impl Future<Output = Result<String, anlg_llm_client::Error>> + use<>, ModelError> {
+    let model = reach(settings, keys, choice, None)?;
+    let http = client(settings, std::iter::once(&model))?;
+    let request = anlg_llm_client::Request {
+        system: "If user says hi, respond with hello, without any other text.".into(),
+        prompt: "Hi".into(),
+        max_tokens: model.answer_limit(),
+        ..Default::default()
+    };
+    Ok(async move { anlg_llm_client::answer(&http, &model.model, request).await })
+}
+
 fn reach(
     settings: &Settings,
     keys: &Keys,
@@ -202,19 +261,20 @@ fn reach(
     if provider.is_empty() || model.is_empty() {
         return Err(ModelError::NotSetUp);
     }
-    let own = ADDRESSES.iter().find(|(name, _)| name == provider);
+    if provider == BUILT_IN {
+        return built_in(settings, model, effort);
+    }
+    let own = text_address(provider);
     if ELSEWHERE.contains(&&**provider) || (own.is_none() && !ADDRESSED.contains(&&**provider)) {
         return Err(ModelError::NotHere(model.clone()));
     }
-    let saved = settings
-        .row(&format!("ai_provider:llm:{provider}"))
-        .or_else(|| settings.old_file()?.get("ai")?.get("llm")?.get(provider));
+    let saved = settings.provider("llm", provider);
     let field = |name: &str| {
         let value = saved.and_then(|saved| saved.get(name)?.as_str());
         value.map(str::trim).filter(|value| !value.is_empty())
     };
     let address = field("base_url")
-        .or(own.map(|(_, address)| *address))
+        .or(own)
         .ok_or(ModelError::NotSetUp)?
         .to_owned();
     let keyless = KEYLESS.contains(&&**provider);
@@ -252,6 +312,7 @@ fn reach(
                 _ => HOSTED_CONTEXT,
             }),
         slow_to_start: local,
+        local: None,
         model: Model {
             protocol: protocol_of(provider),
             provider: provider.clone(),
@@ -260,6 +321,36 @@ fn reach(
             key,
             effort,
             hidden,
+        },
+    })
+}
+
+fn built_in(
+    settings: &Settings,
+    model: &str,
+    effort: Option<Effort>,
+) -> Result<TextModel, ModelError> {
+    let local: LlmModel =
+        serde_json::from_value(model.into()).map_err(|_| ModelError::NotHere(model.to_owned()))?;
+    let limits = Limits::of(settings, BUILT_IN, model);
+    Ok(TextModel {
+        temperature: limits.number("temperature", 0., 2.),
+        top_p: limits.number("topP", 0., 1.),
+        max_tokens: limits.whole("maxTokens", 1., 1_000_000.),
+        // Its server says how much this computer has the memory for.
+        context: limits
+            .whole("contextWindow", 1_024., 10_000_000.)
+            .map_or(usize::MAX, |tokens| tokens as usize),
+        slow_to_start: true,
+        local: Some(local),
+        model: Model {
+            protocol: Protocol::OpenAiChat,
+            provider: BUILT_IN.into(),
+            model: model.to_owned(),
+            address: BUILT_IN_ADDRESS.into(),
+            key: String::new(),
+            effort,
+            hidden: Vec::new(),
         },
     })
 }
@@ -328,11 +419,18 @@ impl Limits {
     }
 }
 
-/// Reaches the providers through the proxy of the settings, and what is on this
-/// computer without any.
 fn client<'a>(
     settings: &Settings,
     models: impl Iterator<Item = &'a TextModel>,
+) -> anyhow::Result<reqwest::Client> {
+    http_client(settings, models.map(|it| &*it.model.address))
+}
+
+/// Reaches the providers through the proxy of the settings, and what is on this
+/// computer without any.
+pub fn http_client<'a>(
+    settings: &Settings,
+    mut addresses: impl Iterator<Item = &'a str>,
 ) -> anyhow::Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(30))
@@ -341,7 +439,7 @@ fn client<'a>(
         settings.text("network_proxy"),
         settings.text("network_proxy_url"),
     );
-    if mode == "direct" || models.into_iter().all(|it| is_loopback(&it.model.address)) {
+    if mode == "direct" || addresses.all(is_loopback) {
         builder = builder.no_proxy();
     } else if mode == "custom" && !proxy.is_empty() {
         let here = reqwest::NoProxy::from_string("localhost,127.0.0.1,::1");
@@ -393,6 +491,7 @@ mod tests {
         assert_eq!(addresses, ADDRESSES);
         assert_eq!(addressed, ADDRESSED);
         assert_eq!(keyless, KEYLESS);
+        elsewhere.retain(|provider| *provider != BUILT_IN);
         assert_eq!(elsewhere, ELSEWHERE);
     }
 

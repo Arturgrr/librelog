@@ -25,16 +25,20 @@ on:
       - crates/desktop-portal/**
       - crates/device-monitor/**
       - crates/dictation-*/**
+      - crates/download-interface/**
       - crates/embedding/**
+      - crates/file/**
       - crates/fs-sync-core/**
+      - crates/gguf-model/**
       - crates/global-shortcuts/**
       - crates/language/**
       - crates/listener-core/**
       - crates/listener2-core/**
       - crates/llm-client/**
-      - crates/local-auth/**
+      - crates/local-*/**
       - crates/meeting-runtime/**
       - crates/meeting-transcripts/**
+      - crates/model-downloader/**
       - crates/mp3/**
       - crates/note-library/**
       - crates/note-summaries/**
@@ -48,11 +52,13 @@ on:
       - crates/shortcut-macos/**
       - crates/storage/**
       - crates/summary/**
+      - crates/supervisor/**
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcri*/**
       - crates/voiceprint/**
       - crates/wayland-input/**
+      - crates/whisper-local-model/**
       - Cargo.toml
   pull_request:
     paths:
@@ -73,16 +79,20 @@ on:
       - crates/desktop-portal/**
       - crates/device-monitor/**
       - crates/dictation-*/**
+      - crates/download-interface/**
       - crates/embedding/**
+      - crates/file/**
       - crates/fs-sync-core/**
+      - crates/gguf-model/**
       - crates/global-shortcuts/**
       - crates/language/**
       - crates/listener-core/**
       - crates/listener2-core/**
       - crates/llm-client/**
-      - crates/local-auth/**
+      - crates/local-*/**
       - crates/meeting-runtime/**
       - crates/meeting-transcripts/**
+      - crates/model-downloader/**
       - crates/mp3/**
       - crates/note-library/**
       - crates/note-summaries/**
@@ -96,11 +106,13 @@ on:
       - crates/shortcut-macos/**
       - crates/storage/**
       - crates/summary/**
+      - crates/supervisor/**
       - crates/template-app/**
       - crates/tiptap/**
       - crates/transcri*/**
       - crates/voiceprint/**
       - crates/wayland-input/**
+      - crates/whisper-local-model/**
       - Cargo.toml
 
 permissions:

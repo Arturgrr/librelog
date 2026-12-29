@@ -50,6 +50,7 @@ pub use words::act as act_name;
 
 use crate::{
     hotkeys::Hotkeys,
+    models::{self, For, Here, Warm},
     recorder::{self, recorder},
     store::{self, AnnotateChoices, AnnotateKeys, Keys, SETTINGS_TABLES, Store},
     transcriber,
@@ -118,6 +119,9 @@ pub struct Annotate {
     messages: Messages,
     db: Arc<Db>,
     keys_of_providers: Keys,
+    here: Here,
+    /// Keeps the model loaded while the person talks.
+    warm: Option<Warm>,
     core: core::Runtime,
     phase: Phase,
     choices: Option<Arc<AnnotateChoices>>,
@@ -177,6 +181,7 @@ pub fn install(
     let destinations = std::fs::read_to_string(&destinations_file).unwrap_or_default();
     let (messages, mut heard) = unbounded();
     let outside = outside(runtime.handle(), messages.clone());
+    let here = models::here(cx);
     let annotate = cx.new(|cx| {
         cx.on_app_quit(|this: &mut Annotate, cx| this.finish(cx))
             .detach();
@@ -197,6 +202,8 @@ pub fn install(
             messages,
             db: store.db(),
             keys_of_providers: keys,
+            here,
+            warm: None,
             core: core::Runtime::default(),
             phase: Phase::Idle,
             choices: None,
@@ -578,8 +585,13 @@ impl Annotate {
                 })
                 .detach(),
             Effect::SetRecording(recording) => outside.hold(Hold::Recording(recording)),
-            // The models that run here load with the first recording they hear.
-            Effect::HoldModel | Effect::ReleaseModel => {}
+            Effect::HoldModel => {
+                let _runtime = self.runtime.enter();
+                let db = self.db.clone();
+                let find = async move { store::local_annotate_speech(&db).await.ok().flatten() };
+                self.warm = Some(self.here.warm_speech(For::Annotate, find));
+            }
+            Effect::ReleaseModel => self.warm = None,
             Effect::SetInk(on) => say_refused(outside.set_ink(on)),
             Effect::TogglePen => say_refused(outside.toggle_pen()),
             Effect::Ready { finalized, asked } => {
@@ -646,9 +658,10 @@ impl Annotate {
     }
 
     fn transcribe(&self, step: Step, audio_path: String) {
-        let (db, keys, messages) = (
+        let (db, keys, here, messages) = (
             self.db.clone(),
             self.keys_of_providers.clone(),
+            self.here.clone(),
             self.messages.clone(),
         );
         let heard = async move {
@@ -656,7 +669,7 @@ impl Annotate {
                 .await
                 .map_err(|error| error.to_string())?;
             let id = format!("annotate-{}", uuid::Uuid::new_v4());
-            transcriber::hear_narration(&id, &audio_path, &speech, |text| {
+            transcriber::hear_narration(&here, &id, &audio_path, &speech, |text| {
                 let _ = messages.unbounded_send(Message::Say(Toast {
                     text,
                     failed: false,

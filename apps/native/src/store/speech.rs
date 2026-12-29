@@ -6,12 +6,16 @@ use anlg_dictation_core::{
 };
 use anlg_language::Language;
 use anlg_listener_core::{TranscriptionMode, actors::resolve_transcription_mode};
-use anlg_transcription_core::listener2::{BatchProvider, is_supported_languages_batch};
+use anlg_local_stt_engine::LocalModel;
+use anlg_transcription_core::listener2::{
+    BatchProvider, is_supported_languages_batch, is_supported_languages_live,
+};
 use anyhow::Context as _;
 use owhisper_interface::KeywordBoost;
 use serde_json::Value;
 
 use super::settings::Settings;
+use crate::models::LocalSpeech;
 
 /// Finds the key of a provider, saved as `stt:deepgram`. Slow: it can ask the
 /// person first.
@@ -70,6 +74,31 @@ const KEYLESS: &[&str] = &["nvidia", "openai_compatible", "litellm"];
 /// The ones that can be left to find out the language.
 const LANGUAGE_FINDERS: &[&str] = &["openai", "groq", "elevenlabs", "gladia"];
 
+/// And the models of this computer that can.
+const LANGUAGE_FINDING_MODELS: &[&str] = &[
+    "gguf-whisper-large-v3-turbo",
+    "gguf-parakeet-tdt-0.6b-v3",
+    "gguf-parakeet-ultra",
+    "gguf-qwen3-asr-0.6b",
+    "gguf-qwen3-asr-1.7b",
+    "gguf-nemotron-3.5-asr",
+    "gguf-whisper-small",
+    "gguf-whisper-base",
+    "gguf-whisper-tiny",
+    "gguf-granite-speech-5.0",
+    "gguf-voxtral-mini-3b",
+    "gguf-orukeet",
+    "gguf-sensevoice-small",
+    "gguf-cohere-transcribe-2",
+    "gguf-cohere-transcribe-2-nano",
+    "gguf-gigaam-multilingual-v2",
+    "gguf-fluid-speech-pro",
+    "gguf-ribbon-1",
+    "soniqo-parakeet-batch",
+    "soniqo-qwen3-small",
+    "soniqo-qwen3-large",
+];
+
 /// The ones whose address is also to say who they are.
 const ROUTED: &[&str] = &[
     "alebex",
@@ -125,6 +154,8 @@ pub struct SpeechModel {
     pub model: String,
     pub address: String,
     pub key: String,
+    /// It runs on this computer, which says its address when it is used.
+    pub local: Option<LocalSpeech>,
     /// What it should expect to hear. Empty leaves it to the model.
     pub languages: Vec<Language>,
 }
@@ -215,8 +246,10 @@ pub async fn load_live_speech(
 }
 
 /// Whether the model can't transcribe live.
-fn only_recordings(provider: &str, model: &str) -> bool {
-    RECORDINGS_ONLY.contains(&provider)
+pub fn only_recordings(provider: &str, model: &str) -> bool {
+    matches!(provider, "gguf" | "local_file")
+        || (provider == "soniqo" && model != "soniqo-parakeet-streaming")
+        || RECORDINGS_ONLY.contains(&provider)
         || RECORDINGS_ONLY_MODELS
             .iter()
             .any(|(from, models)| *from == provider && models.contains(&model))
@@ -244,7 +277,7 @@ fn follow(
         ) == TranscriptionMode::Live
     };
     let on_device = on_device(&model.provider);
-    let hinted = if leaves_language(settings, provider, on_device) {
+    let hinted = if leaves_language(settings, provider, &model.model) {
         Vec::new()
     } else {
         languages
@@ -280,6 +313,13 @@ pub async fn load_annotate_speech(db: &Db, keys: &Keys) -> Result<Speech, Speech
         speakers: Some(1),
         ..speech
     })
+}
+
+/// The model of this computer that transcribes annotations, if one does.
+pub async fn local_annotate_speech(db: &Db) -> anyhow::Result<Option<LocalSpeech>> {
+    let settings = Settings::load(db).await?;
+    let (provider, model) = own_model(&settings, "annotate_stt");
+    Ok(local_speech(&settings, &provider, &model))
 }
 
 async fn recording_speech(
@@ -533,12 +573,13 @@ fn find_model(
     let found = reach_model(settings, keys, provider, &model)?;
     let name = match &found.provider {
         BatchProvider::AppleSpeech => "apple-speech".to_owned(),
+        _ if provider == "local_file" => provider.to_owned(),
         kind => kind.to_string(),
     };
     if !is_supported_languages_batch(&name, Some(&model), &languages).unwrap_or(true) {
         return Err(SpeechError::Languages(model));
     }
-    let leaves = guesses && leaves_language(settings, provider, on_device(&found.provider));
+    let leaves = guesses && leaves_language(settings, provider, &model);
     Ok(SpeechModel {
         languages: if leaves { Vec::new() } else { languages },
         ..found
@@ -555,15 +596,23 @@ fn reach_model(
     if provider.is_empty() || model.is_empty() {
         return Err(SpeechError::NotSetUp);
     }
-    let Some(kind) = kind_of(provider) else {
+    let local = local_speech(settings, provider, model);
+    let (kind, (address, key)) = if local.is_some() {
+        let kind = match provider {
+            "soniqo" => BatchProvider::Soniqo,
+            "apple_speech" => BatchProvider::AppleSpeech,
+            _ => BatchProvider::WhisperLocal,
+        };
+        (kind, Default::default())
+    } else if provider == "local_file" && settings.text("local_stt_model_path").is_empty() {
+        return Err(SpeechError::NotSetUp);
+    } else if let Some(kind) = kind_of(provider) {
+        (kind, reach(settings, keys, provider)?)
+    } else {
         return Err(SpeechError::NotHere(model.to_owned()));
     };
-    let (address, key) = if on_device(&kind) {
-        (String::new(), String::new())
-    } else {
-        reach(settings, keys, provider)?
-    };
     Ok(SpeechModel {
+        local,
         provider: kind,
         model: model.to_owned(),
         address,
@@ -577,8 +626,26 @@ fn on_device(provider: &BatchProvider) -> bool {
 }
 
 /// Whether the person chose to let the model find out the language, and it can.
-pub(super) fn leaves_language(settings: &Settings, provider: &str, on_device: bool) -> bool {
-    (on_device || LANGUAGE_FINDERS.contains(&provider)) && settings.is_on("spoken_language_auto")
+pub(super) fn leaves_language(settings: &Settings, provider: &str, model: &str) -> bool {
+    (LANGUAGE_FINDERS.contains(&provider) || LANGUAGE_FINDING_MODELS.contains(&model))
+        && settings.is_on("spoken_language_auto")
+}
+
+/// What the settings choose of the models that this computer can run.
+pub fn local_speech(settings: &Settings, provider: &str, model: &str) -> Option<LocalSpeech> {
+    if provider == "local_file" {
+        let file = settings.text("local_stt_model_path");
+        let runs = anlg_local_stt_engine::runs_model_files();
+        return (runs && !file.is_empty()).then(|| LocalSpeech::File(file.into()));
+    }
+    let model: LocalModel = serde_json::from_value(model.into()).ok()?;
+    let own = match model {
+        LocalModel::Soniqo(_) => "soniqo",
+        LocalModel::AppleSpeech(_) => "apple_speech",
+        LocalModel::Whisper(_) | LocalModel::Gguf(_) => "gguf",
+    };
+    (own == provider && anlg_local_stt_engine::is_model_available(&model))
+        .then_some(LocalSpeech::Model(model))
 }
 
 /// How the provider is spoken to, or nothing when its models can't transcribe a
@@ -588,10 +655,6 @@ fn kind_of(provider: &str) -> Option<BatchProvider> {
         "amazon_bedrock" => Some(BatchProvider::OpenAI),
         "litellm" => Some(BatchProvider::OpenAICompatible),
         "custom" | "cloudflare_workers_ai" => Some(BatchProvider::Deepgram),
-        "soniqo" if cfg!(all(target_os = "macos", target_arch = "aarch64")) => {
-            Some(BatchProvider::Soniqo)
-        }
-        "apple_speech" if cfg!(target_os = "macos") => Some(BatchProvider::AppleSpeech),
         provider => provider
             .parse()
             .ok()
@@ -611,22 +674,66 @@ pub(super) fn read_key(keys: &Keys, name: &str, optional: bool) -> anyhow::Resul
     }
 }
 
+/// Where the provider answers, unless it is at an address of the person's.
+pub fn speech_address(provider: &str) -> Option<&'static str> {
+    let own = ADDRESSES.iter().find(|(name, _)| *name == provider);
+    own.map(|(_, address)| *address)
+}
+
+pub fn speech_takes_no_key(provider: &str) -> bool {
+    KEYLESS.contains(&provider)
+}
+
+/// Whether this app can transcribe with a provider that is not this computer.
+pub fn reaches_speech(provider: &str) -> bool {
+    kind_of(provider).is_some()
+}
+
+/// Which of the languages of the settings a model can't transcribe, live or a
+/// whole recording. None at all when it knows each but not all of them at once,
+/// and nothing when it is fine.
+pub fn unknown_languages(
+    settings: &Settings,
+    provider: &str,
+    model: &str,
+    live: bool,
+) -> Option<Vec<String>> {
+    let name = match provider {
+        "custom" | "cloudflare_workers_ai" => "deepgram",
+        "litellm" => "openai_compatible",
+        "apple_speech" => "apple-speech",
+        provider => provider,
+    };
+    let check = if live {
+        is_supported_languages_live
+    } else {
+        is_supported_languages_batch
+    };
+    let model = (!model.is_empty()).then_some(model);
+    let knows = |languages: &[Language]| check(name, model, languages).unwrap_or(true);
+    let languages = languages(settings);
+    if knows(&languages) {
+        return None;
+    }
+    let unknown = languages
+        .iter()
+        .filter(|language| !knows(std::slice::from_ref(language)));
+    Some(unknown.map(|language| language.bcp47_code()).collect())
+}
+
 /// The address and the key of a provider.
 fn reach(
     settings: &Settings,
     keys: &Keys,
     provider: &str,
 ) -> Result<(String, String), SpeechError> {
-    let saved = settings
-        .row(&format!("ai_provider:stt:{provider}"))
-        .or_else(|| settings.old_file()?.get("ai")?.get("stt")?.get(provider));
+    let saved = settings.provider("stt", provider);
     let field = |name: &str| {
         let value = saved.and_then(|saved| saved.get(name)?.as_str());
         value.map(str::trim).filter(|value| !value.is_empty())
     };
-    let own = ADDRESSES.iter().find(|(name, _)| *name == provider);
     let address = field("base_url")
-        .or(own.map(|(_, address)| *address))
+        .or(speech_address(provider))
         .ok_or(SpeechError::NotSetUp)?;
     let keyless = KEYLESS.contains(&provider);
     let key = match read_key(keys, &format!("stt:{provider}"), keyless)? {
@@ -655,6 +762,12 @@ pub(super) fn languages(settings: &Settings) -> Vec<Language> {
         .filter_map(|code| code.as_str()?.parse::<Language>().ok())
         .filter(|language| seen.insert(language.iso639_code().to_owned()))
         .collect()
+}
+
+/// The codes of [`languages`], as they are written in the settings.
+pub fn spoken_codes(settings: &Settings) -> Vec<String> {
+    let languages = languages(settings);
+    languages.iter().map(|it| it.bcp47_code()).collect()
 }
 
 /// The names of the people in the meeting and of where they work, and how many
@@ -785,6 +898,19 @@ mod tests {
     }
 
     #[test]
+    fn the_same_models_as_in_the_current_app_find_out_the_language() {
+        let source = include_str!("../../../desktop/src/stt/capabilities.ts");
+        let start = source.find("const LANGUAGE_DETECTING_MODELS").unwrap();
+        let list = &source[start..];
+        let list = &list[..list.find("]);").unwrap()];
+        let found: Vec<_> = list
+            .lines()
+            .filter_map(|line| line.split('"').nth(1))
+            .collect();
+        assert_eq!(found, LANGUAGE_FINDING_MODELS);
+    }
+
+    #[test]
     fn a_live_model_follows_the_main_language_when_it_can_not_follow_all() {
         let folder = tempfile::tempdir().unwrap();
         let store = Store::open(folder.path()).unwrap();
@@ -881,6 +1007,35 @@ mod tests {
                 load(no_keys()).await,
                 Err(SpeechError::NotHere(model)) if model == "nova-3"
             ));
+            #[cfg(feature = "gguf")]
+            {
+                choose(
+                    &db,
+                    &[
+                        ("current_stt_model", json!("gguf-whisper-tiny")),
+                        ("spoken_language_auto", json!(true)),
+                    ],
+                )
+                .await;
+                let here = load(no_keys()).await.unwrap().model;
+                assert!(matches!(here.local, Some(LocalSpeech::Model(_))));
+                assert!(here.languages.is_empty());
+                let live = load_live_speech(&db, &no_keys(), "").await;
+                assert!(live.unwrap().is_none());
+
+                choose(
+                    &db,
+                    &[
+                        ("current_stt_provider", json!("local_file")),
+                        ("current_stt_model", json!("local-file")),
+                    ],
+                )
+                .await;
+                assert!(matches!(load(no_keys()).await, Err(SpeechError::NotSetUp)));
+                choose(&db, &[("local_stt_model_path", json!("/a/model.gguf"))]).await;
+                let file = load(no_keys()).await.unwrap().model.local;
+                assert_eq!(file, Some(LocalSpeech::File("/a/model.gguf".into())));
+            }
         });
     }
 }

@@ -177,3 +177,18 @@ msgstr "Your AI model rewrites each dictation as the active prompt says, in plac
 
 msgid "Write {{vocabulary}} where your Dictionary's terms should go. Without it, they are listed after your prompt."
 msgstr "Write {{vocabulary}} where your Dictionary's terms should go. Without it, they are listed after your prompt."
+
+msgid "- Ensure Ollama is **running** (`ollama serve`)\n- Download a model with `ollama pull qwen3:4b`"
+msgstr "- Ensure Ollama is **running** (`ollama serve`)\n- Download a model with `ollama pull qwen3:4b`"
+
+msgid "- Runs a model on this computer with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.\n- Download a model below. It loads with the first summary, which can take a minute, and unloads after 5 idle minutes.\n- Very long meetings are read in parts, or need more memory."
+msgstr "- Runs a model on this computer with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.\n- Download a model below. It loads with the first summary, which can take a minute, and unloads after 5 idle minutes.\n- Very long meetings are read in parts, or need more memory."
+
+msgid "Download an open speech model and run it with transcribe.cpp on this computer, so audio never leaves it. It transcribes after the recording. Models download from Hugging Face only when you ask, under the license shown with each."
+msgstr "Download an open speech model and run it with transcribe.cpp on this computer, so audio never leaves it. It transcribes after the recording. Models download from Hugging Face only when you ask, under the license shown with each."
+
+msgid "From the Librelog you already use"
+msgstr "From the Librelog you already use"
+
+msgid "The models that write summaries and clean up dictation."
+msgstr "The models that write summaries and clean up dictation."

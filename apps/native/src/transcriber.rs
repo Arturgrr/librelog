@@ -20,6 +20,7 @@ use tokio::runtime::Runtime;
 use crate::{
     i18n::{fill, tr},
     launch::{APP_ID, CURRENT_APPS},
+    models::{self, For, Here},
     recorder::{RecorderEvent, recorder},
     store::{self, Capture, Keys, Saved, Speech, SpeechError, SpeechModel, Store},
 };
@@ -204,6 +205,11 @@ impl Transcriber {
         self.jobs.get(note).map(|job| job.progress)
     }
 
+    /// Whether a recording of a note is being transcribed.
+    pub fn is_working(&self) -> bool {
+        !self.jobs.is_empty()
+    }
+
     /// Transcribes the recording of a note: all of it, or only the `capture`
     /// when the note already has a transcript of the rest.
     pub fn start(&mut self, note: String, capture: Option<Capture>, cx: &mut Context<Self>) {
@@ -217,11 +223,13 @@ impl Transcriber {
         });
         let store = cx.global::<Store>();
         let (db, files, keys) = (store.db(), store.files(), self.keys.clone());
+        let here = models::here(cx);
         let work = {
             let note = note.clone();
             let capture = capture.clone();
-            self.runtime
-                .spawn(async move { transcribe(&db, files, keys, &link, &note, capture).await })
+            self.runtime.spawn(async move {
+                transcribe(&db, files, keys, &here, &link, &note, capture).await
+            })
         };
         let of = note.clone();
         let summary = capture
@@ -302,6 +310,7 @@ async fn transcribe(
     db: &Db,
     files: Arc<FsSyncCore>,
     keys: Keys,
+    here: &Here,
     link: &Arc<Link>,
     note: &str,
     capture: Option<Capture>,
@@ -332,7 +341,7 @@ async fn transcribe(
         .await
         .map_err(Failure::Setup)?;
     let path = path.to_string_lossy().into_owned();
-    let (used, heard) = hear_with_any(link, note, &path, &speech).await?;
+    let (used, heard) = hear_with_any((here, For::Notes), link, note, &path, &speech).await?;
     match store::save_transcription(db, note, used, &speech, &heard, capture).await? {
         Saved::Yes => Ok(()),
         Saved::NothingNew => Err(Failure::NoSpeech),
@@ -343,13 +352,14 @@ async fn transcribe(
 /// Hears a recording with the model of the settings, or with the other one when
 /// it fails.
 async fn hear_with_any<'a>(
+    here: (&Here, For),
     link: &Arc<Link>,
     id: &str,
     path: &str,
     speech: &'a Speech,
 ) -> Result<(&'a SpeechModel, Vec<anlg_transcript::BatchTranscriptWord>), Failure> {
     let mut used = &speech.model;
-    let mut heard = hear(link, id, path, speech, used).await;
+    let mut heard = hear(here, link, id, path, speech, used).await;
     if let (Err(Failure::Provider(reason)), Some(fallback)) = (&heard, &speech.fallback) {
         tracing::warn!(reason, model = used.model, "a model failed");
         let _ = link.steps.unbounded_send(Step::Fallback {
@@ -357,7 +367,7 @@ async fn hear_with_any<'a>(
             next: fallback.model.clone(),
         });
         used = fallback;
-        heard = hear(link, id, path, speech, used).await;
+        heard = hear(here, link, id, path, speech, used).await;
     }
     let heard = heard?;
     // Another one, of a longer recording, may have taken its place.
@@ -368,18 +378,27 @@ async fn hear_with_any<'a>(
 }
 
 async fn hear(
+    (here, whose): (&Here, For),
     link: &Arc<Link>,
     note: &str,
     path: &str,
     speech: &Speech,
     model: &SpeechModel,
 ) -> Result<Vec<anlg_transcript::BatchTranscriptWord>, Failure> {
+    let served = match &model.local {
+        Some(local) => Some(here.speech(whose, local).await.map_err(Failure::Provider)?),
+        None => None,
+    };
+    if link.is_cancelled() {
+        return Err(Failure::Stopped);
+    }
+    let address = served.as_ref().map(|served| served.address.clone());
     let params = BatchParams {
         session_id: note.to_owned(),
         provider: model.provider.clone(),
         file_path: path.to_owned(),
         model: Some(model.model.clone()),
-        base_url: model.address.clone(),
+        base_url: address.unwrap_or_else(|| model.address.clone()),
         api_key: model.key.clone(),
         languages: model.languages.clone(),
         keywords: speech.keywords.clone(),
@@ -393,6 +412,7 @@ async fn hear(
         own_voice_only: false,
     };
     let answer = run_batch(link.clone(), params).await;
+    drop(served);
     if link.is_cancelled() {
         return Err(Failure::Stopped);
     }

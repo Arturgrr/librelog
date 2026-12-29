@@ -26,6 +26,8 @@ pub enum Error {
     ModelLoadFailed(String),
     #[error("This model is in use by a recording or dictation. Delete it once it finishes.")]
     ModelInUse,
+    #[error("Another Librelog downloaded this model. Delete it there.")]
+    SharedModel,
     #[error("Model delete failed: {0}")]
     ModelDeleteFailed(String),
     #[error("Model unpack failed: {0}")]

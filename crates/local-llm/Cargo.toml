@@ -5,8 +5,9 @@ edition = "2024"
 license.workspace = true
 
 [dependencies]
-anlg-model-downloader = { workspace = true }
+anlg-model-downloader = { workspace = true, features = ["specta"] }
 
+futures-util = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

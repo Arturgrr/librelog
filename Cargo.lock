@@ -7594,6 +7594,7 @@ dependencies = [
 name = "local-llm"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "libc",
  "model-downloader",
  "reqwest 0.13.2",
@@ -7633,6 +7634,37 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
+]
+
+[[package]]
+name = "local-stt-engine"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "dirs 7.0.0",
+ "file",
+ "futures-util",
+ "gguf-model",
+ "local-model",
+ "local-stt-core",
+ "model-downloader",
+ "ractor",
+ "reqwest 0.13.2",
+ "serde",
+ "serde_json",
+ "specta",
+ "supervisor",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tower-http",
+ "tracing",
+ "transcribe-gguf",
+ "transcribe-gguf-local",
+ "transcribe-soniqo",
+ "transcribe-speechanalyzer",
+ "url",
 ]
 
 [[package]]
@@ -14311,10 +14343,10 @@ name = "tauri-plugin-local-llm"
 version = "0.1.0"
 dependencies = [
  "dirs 7.0.0",
+ "futures-util",
  "local-llm",
  "model-downloader",
  "serde",
- "serde_json",
  "specta",
  "specta-typescript",
  "sqlx",
@@ -14323,9 +14355,6 @@ dependencies = [
  "tauri-plugin-db",
  "tauri-plugin-settings",
  "tauri-specta",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
  "tracing",
 ]
 
@@ -14333,43 +14362,23 @@ dependencies = [
 name = "tauri-plugin-local-stt"
 version = "0.1.0"
 dependencies = [
- "axum",
- "data",
  "dirs 7.0.0",
  "file",
+ "futures-util",
  "gguf-model",
- "host",
- "local-model",
- "local-stt-core",
+ "local-stt-engine",
  "model-downloader",
  "ractor",
- "reqwest 0.13.2",
- "rodio",
  "serde",
- "serde_json",
- "similar",
  "specta",
  "specta-typescript",
  "sqlx",
- "supervisor",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",
  "tauri-plugin-settings",
  "tauri-specta",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
- "tokio-tungstenite 0.29.0",
- "tokio-util",
- "tower",
- "tower-http",
  "tracing",
- "transcribe-gguf",
- "transcribe-gguf-local",
- "transcribe-soniqo",
- "transcribe-speechanalyzer",
- "url",
  "whisper-local-model",
 ]
 
@@ -15732,7 +15741,6 @@ dependencies = [
  "tower",
  "tower-layer",
  "tower-service",
- "tracing",
 ]
 
 [[package]]

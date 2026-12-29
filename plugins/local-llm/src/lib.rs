@@ -6,27 +6,21 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use anlg_local_llm::{ServerConfig, ServerManager};
-use anlg_model_downloader::ModelDownloadManager;
+use anlg_local_llm::Config;
 use tauri::{Manager, Wry};
-use tauri_specta::Event;
 
-mod binary;
 mod commands;
-mod error;
 mod ext;
 mod types;
 
-pub use anlg_local_llm::{Admission, Endpoint, Fit, LlmModel, ServerState};
-pub use binary::{SERVER_NAME, SERVER_OVERRIDE_ENV};
-pub use error::{LlmError, LlmErrorKind};
-pub use ext::{LocalLlm, LocalLlmPluginExt, State};
+pub use anlg_local_llm::{
+    Admission, Endpoint, Fit, LlmError, LlmErrorKind, LlmModel, LlmModelEntry, LlmModelLicense,
+    LocalLlm, RuntimeStatus, SERVER_NAME, SERVER_OVERRIDE_ENV, ServerState, UnavailableReason,
+};
+pub use ext::LocalLlmPluginExt;
 pub use types::*;
 
 const PLUGIN_NAME: &str = "local-llm";
-
-/// A partial model download untouched this long is deleted at start.
-const STALE_PART_AGE: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
 
 pub type CaptureActiveFn<R> = fn(tauri::AppHandle<R>) -> Pin<Box<dyn Future<Output = bool> + Send>>;
 
@@ -80,59 +74,29 @@ pub fn init<R: tauri::Runtime>(options: InitOptions<R>) -> tauri::plugin::TauriP
                 .global_base()
                 .map(|base| base.into_std_path_buf())
                 .unwrap_or_else(|_| dirs::data_dir().unwrap_or_default());
-            let models_base = base.join("models");
-
-            let server = binary::resolve().map(|binary| {
-                let handle = app.clone();
-                let mut config = ServerConfig::new(binary, base.join("local-llm"));
-                // Linux and Windows GPUs run through Vulkan, whose drivers
-                // vary; Metal is part of macOS.
-                config.cpu_fallback = cfg!(any(target_os = "linux", target_os = "windows"));
-                config.cpu_only = !binary::vulkan_loader_present();
-                ServerManager::new(config, move |state| {
-                    let _ = LlmServerStateChanged {
-                        state: state.clone(),
-                    }
-                    .emit(&handle);
-                })
-            });
-            match &server {
-                Ok(server) => {
-                    let server = server.clone();
-                    tauri::async_runtime::spawn(async move { server.reap_stale().await });
-                }
-                Err(reason) => tracing::info!(?reason, "built_in_models_unavailable"),
-            }
-
-            // No download runs yet: a partial file this old was abandoned.
-            let parts = models_base.join("llm");
-            tauri::async_runtime::spawn_blocking(move || {
-                anlg_model_downloader::remove_stale_parts(&parts, STALE_PART_AGE)
-            });
-
-            let downloader = ModelDownloadManager::new(Arc::new(ext::DownloadRuntime {
-                app: app.clone(),
-                models_base: models_base.clone(),
-            }));
             let capture_active = options.capture_active.map(|probe| {
                 let app = app.clone();
                 Arc::new(move || probe(app.clone())) as ext::CaptureProbe
             });
-
-            app.manage(State {
-                downloader,
-                server,
-                models_base,
+            let config = Config {
+                models_base: base.join("models"),
+                shared_models_bases: Vec::new(),
+                state_dir: base.join("local-llm"),
+            };
+            let host = ext::Host {
+                app: app.clone(),
                 capture_active,
-            });
+            };
+            let models = LocalLlm::new(config, Arc::new(host));
+            app.manage(models.clone());
+            tauri::async_runtime::spawn(async move { models.clean_up().await });
             Ok(())
         })
         .on_event(|app, event| {
             if let tauri::RunEvent::Exit = event
-                && let Some(state) = app.try_state::<State>()
-                && let Ok(server) = &state.server
+                && let Some(models) = app.try_state::<LocalLlm>()
             {
-                server.shutdown_blocking();
+                models.shutdown_blocking();
             }
         })
         .build()

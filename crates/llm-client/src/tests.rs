@@ -633,6 +633,24 @@ async fn each_refusal_says_what_to_do_about_it() {
 }
 
 #[tokio::test]
+async fn a_built_in_model_that_ran_out_of_room_did_not_answer() {
+    let cut = [json!({"choices": [{"delta": {"content": "Hi"}, "finish_reason": "length"}]})];
+    for (provider, limit, expected) in [
+        ("builtin", None, Err(Error::TooLong)),
+        ("builtin", Some(1), Ok("Hi".to_string())),
+        ("custom", None, Ok("Hi".to_string())),
+    ] {
+        let server = Server::streaming(&cut).await;
+        let model = server.model(Protocol::OpenAiChat, provider, "tiny");
+        let request = Request {
+            max_tokens: limit,
+            ..request()
+        };
+        assert_eq!(answer(&model, request).await, expected);
+    }
+}
+
+#[tokio::test]
 async fn a_failed_response_of_openai_is_an_error() {
     let server = Server::streaming(&[
         json!({"type": "response.output_text.delta", "delta": "Hi"}),

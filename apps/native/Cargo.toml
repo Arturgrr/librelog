@@ -29,15 +29,19 @@ anlg-dictation-engine = { path = "../../crates/dictation-engine", package = "dic
 anlg-dictation-runtime = { path = "../../crates/dictation-runtime", package = "dictation-runtime" }
 anlg-dictation-sounds = { path = "../../crates/dictation-sounds", package = "dictation-sounds" }
 anlg-embedding = { path = "../../crates/embedding", package = "embedding" }
+anlg-file = { path = "../../crates/file", package = "file" }
 anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
 anlg-global-shortcuts = { path = "../../crates/global-shortcuts", package = "global-shortcuts", default-features = false, features = ["async-io"] }
 anlg-language = { path = "../../crates/language", package = "language", features = ["dominant"] }
 anlg-listener-core = { path = "../../crates/listener-core", package = "listener-core" }
 anlg-llm-client = { path = "../../crates/llm-client", package = "llm-client" }
 anlg-local-auth = { path = "../../crates/local-auth", package = "local-auth" }
+anlg-local-llm = { path = "../../crates/local-llm", package = "local-llm" }
+anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "local-stt-engine" }
 anlg-managed-policy = { path = "../../crates/managed-policy", package = "managed-policy" }
 anlg-meeting-runtime = { path = "../../crates/meeting-runtime", package = "meeting-runtime" }
 anlg-meeting-transcripts = { path = "../../crates/meeting-transcripts", package = "meeting-transcripts" }
+anlg-model-downloader = { path = "../../crates/model-downloader", package = "model-downloader" }
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }
 anlg-note-summaries = { path = "../../crates/note-summaries", package = "note-summaries" }
 anlg-pii = { path = "../../crates/pii", package = "pii" }
@@ -69,6 +73,7 @@ markup5ever_rcdom = "=0.38.0"
 mime_guess = "2"
 owhisper-interface = { path = "../../crates/owhisper-interface" }
 ractor = { version = "0.15", features = ["async-trait"] }
+regex = "1"
 reqwest = "0.13"
 rodio = "0.22"
 serde = { version = "1", features = ["derive"] }
@@ -100,9 +105,15 @@ raw-window-handle = "0.6"
 # Metal toolchain, which Xcode no longer brings.
 [target.'cfg(target_os = "macos")'.dependencies]
 anlg-dictation-ui-macos = { path = "../../crates/dictation-ui-macos", package = "dictation-ui-macos" }
+anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "local-stt-engine", features = ["gguf-metal"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["runtime_shaders"] }
 
 [features]
+default = ["gguf"]
+# transcribe.cpp, for the speech models that are files, on the CPU and on macOS
+# on the GPU too. A release for Linux or Windows adds
+# `anlg-local-stt-engine/gguf-vulkan`, which building takes the Vulkan SDK.
+gguf = ["anlg-local-stt-engine/gguf"]
 # What the picture and flow tests need from the crate.
 test-support = ["dep:tungstenite"]
 

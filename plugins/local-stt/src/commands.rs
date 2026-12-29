@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{LocalModel, LocalSttPluginExt, ServerInfo, SttModelInfo, server::ServerType};
+use crate::{LocalModel, LocalSttPluginExt, ServerInfo, ServerType, SttModelInfo};
 
 #[tauri::command]
 #[specta::specta]
@@ -247,8 +247,8 @@ pub async fn hold_model<R: tauri::Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub async fn set_model_unload(unload: String) -> Result<(), String> {
-    let after = crate::hold::parse_idle_unload(&unload);
-    tauri::async_runtime::spawn_blocking(move || crate::hold::set_idle_unload(after))
+    let after = crate::parse_idle_unload(&unload);
+    tauri::async_runtime::spawn_blocking(move || crate::set_idle_unload(after))
         .await
         .map_err(|error| error.to_string())
 }
@@ -281,6 +281,6 @@ pub async fn release_model_hold<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     hold: String,
 ) -> Result<(), String> {
-    app.local_stt().release_model_hold(&hold).await;
+    app.local_stt().release_model_hold(&hold);
     Ok(())
 }

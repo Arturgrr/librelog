@@ -22,6 +22,10 @@ use serde_json::{Value, json};
 use super::{Dictated, Dictation, Hold, dictation, install, testing::FakeDesktop};
 use crate::{
     audio::testing::{Answer, FakeSound, serve_model, serve_speech},
+    models::{
+        self, For, Model,
+        testing::{FakeComputer, SPEECH, heard_here},
+    },
     recorder,
     store::{self, DictationQuery, Store},
 };
@@ -151,6 +155,15 @@ fn open<'a>(
     audio: Arc<dyn AudioProvider>,
     cx: &'a mut TestAppContext,
 ) -> Open<'a> {
+    open_with(FakeComputer::default(), settings, audio, cx)
+}
+
+fn open_with<'a>(
+    computer: FakeComputer,
+    settings: Vec<(&'static str, Value)>,
+    audio: Arc<dyn AudioProvider>,
+    cx: &'a mut TestAppContext,
+) -> Open<'a> {
     let folder = tempfile::tempdir().unwrap();
     let store = Store::open(folder.path()).unwrap();
     let keys = settings.iter().any(|(key, _)| *key == "dictation_enabled");
@@ -171,6 +184,7 @@ fn open<'a>(
     let said = Arc::<std::sync::Mutex<Vec<String>>>::default();
     let dictation = cx.update(|cx| {
         cx.set_global(store.clone());
+        models::install(computer.found(), cx).unwrap();
         let none: store::Keys = Arc::new(|_| Ok(None));
         recorder::install(Arc::new(FakeSound { works: true }), none.clone(), cx).unwrap();
         let desk = Arc::new(desktop.clone());
@@ -312,6 +326,56 @@ fn what_is_said_is_typed_and_kept(cx: &mut TestAppContext) {
         })
         .collect();
     assert_eq!(active, [true, false]);
+}
+
+#[gpui::test]
+fn the_models_of_the_computer_write_and_clean_up(cx: &mut TestAppContext) {
+    let cleaner = anlg_local_llm::LlmModel::TextEdit0_8B;
+    let (tell, asked) = mpsc::channel();
+    let text = serve_model(move |question| {
+        tell.send(question.to_owned()).unwrap();
+        Answer::Write("Hello there, my friend.".into())
+    });
+    let speech = heard_here("so um hello there my friend");
+    let computer = FakeComputer::default();
+    {
+        let mut shelf = computer.shelf();
+        shelf
+            .here
+            .extend([Model::Speech(SPEECH), Model::Text(cleaner)]);
+        shelf.speech = Some(serve_speech(move || (200, speech.clone())).unwrap());
+        shelf.text = Some((text.unwrap(), 8_192));
+    }
+    let mut settings = settings("");
+    settings.extend([
+        ("current_stt_provider", "gguf".into()),
+        ("current_stt_model", SPEECH.cli_name().into()),
+        ("dictation_cleanup", true.into()),
+        ("dictation_cleanup_provider", "builtin".into()),
+        (
+            "dictation_cleanup_model",
+            "openwhispr-text-edit-0.8b".into(),
+        ),
+    ]);
+    let mut it = open_with(computer.clone(), settings, Arc::new(Voice), cx);
+    it.dictate(0);
+
+    assert_eq!(it.typed(), ["Hello there, my friend."]);
+    // The one that only cleans up is asked in its own way.
+    let asked = asked.recv().unwrap();
+    assert!(asked.starts_with("Clean up this dictated transcript."));
+    assert!(asked.ends_with("<transcript>\nso um hello there my friend\n</transcript>"));
+    it.until("the model to be let go", |_| {
+        let shelf = computer.shelf();
+        shelf.held > 0 && shelf.held == shelf.let_go
+    });
+    let shelf = computer.shelf();
+    assert!(
+        shelf
+            .served
+            .iter()
+            .all(|(whose, _)| *whose == For::Dictation)
+    );
 }
 
 #[gpui::test]
