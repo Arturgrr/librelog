@@ -60,9 +60,9 @@ pub(crate) async fn permission_guidance<R: tauri::Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn set_permission_assistant_labels(
-    labels: crate::assistant::labels::AssistantLabels,
+    labels: anlg_permissions::AssistantLabels,
 ) -> Result<(), String> {
-    crate::assistant::labels::set_labels(labels);
+    anlg_permissions::set_labels(labels);
     Ok(())
 }
 

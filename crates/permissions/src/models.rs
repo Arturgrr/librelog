@@ -1,4 +1,17 @@
-#[derive(Debug, serde::Serialize, serde::Deserialize, specta::Type)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, specta::Type,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum Permission {
+    Reminders,
+    Microphone,
+    SystemAudio,
+    ScreenRecording,
+    Accessibility,
+    InputMonitoring,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum PermissionStatus {
     NeverRequested,

@@ -177,6 +177,7 @@ anlg-onnx = { path = "crates/onnx", package = "onnx" }
 anlg-opencode = { path = "crates/opencode", package = "opencode" }
 anlg-openrouter = { path = "crates/openrouter", package = "openrouter" }
 anlg-overlay-kit = { path = "crates/overlay-kit", package = "overlay-kit" }
+anlg-permissions = { path = "crates/permissions", package = "permissions" }
 anlg-pii = { path = "crates/pii", package = "pii" }
 anlg-portable = { path = "crates/portable", package = "portable" }
 anlg-pyannote-local = { path = "crates/pyannote-local", package = "pyannote-local" }

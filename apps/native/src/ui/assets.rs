@@ -14,6 +14,7 @@ macro_rules! icons {
 const ICONS: &[(&str, &[u8])] = icons![
     "Airplane01Icon",
     "AlertCircleIcon",
+    "AppWindowIcon",
     "ArrowDown01Icon",
     "ArrowDown02Icon",
     "ArrowLeft01Icon",
@@ -32,9 +33,11 @@ const ICONS: &[(&str, &[u8])] = icons![
     "Calendar03Icon",
     "Camera01Icon",
     "Cancel01Icon",
+    "CancelCircleIcon",
     "ChartBarBigIcon",
     "ChartLineData01Icon",
     "CheckIcon",
+    "CheckmarkCircle02Icon",
     "CircleMinusIcon",
     "Clock01Icon",
     "CloudIcon",
@@ -58,6 +61,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "EditorRedoIcon",
     "EditorUndoIcon",
     "ExternalLinkIcon",
+    "EyeOffIcon",
     "File01Icon",
     "FileSpreadsheetIcon",
     "FileTextIcon",
@@ -67,17 +71,21 @@ const ICONS: &[(&str, &[u8])] = icons![
     "FloppyDiskIcon",
     "Folder01Icon",
     "FolderOpenIcon",
+    "GiftIcon",
+    "GithubMark",
     "GlobeIcon",
     "GraduationCapIcon",
     "GripVerticalIcon",
     "HammerIcon",
     "HandshakeIcon",
+    "HardDriveIcon",
     "Heading01Icon",
     "Heading02Icon",
     "Heading03Icon",
     "HeadphonesIcon",
     "HeartIcon",
     "HighlighterIcon",
+    "HistoryIcon",
     "House01Icon",
     "Image01Icon",
     "KanbanIcon",
@@ -90,6 +98,8 @@ const ICONS: &[(&str, &[u8])] = icons![
     "LinkIcon",
     "Linkedin01Icon",
     "ListChecksIcon",
+    "LoaderCircleIcon",
+    "LockKeyIcon",
     "LockKeyholeOpenIcon",
     "LockPasswordIcon",
     "Mail01Icon",
@@ -116,6 +126,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "PhoneIcon",
     "PieChartIcon",
     "PinIcon",
+    "PinOffIcon",
     "PlayIcon",
     "Plug01Icon",
     "PlusIcon",
@@ -156,6 +167,8 @@ const ICONS: &[(&str, &[u8])] = icons![
     "UsersIcon",
     "Video01Icon",
     "ViewSidebarLeftIcon",
+    "VolumeHighIcon",
+    "VolumeXIcon",
     "Wrench01Icon",
     "XIcon",
     "ZapIcon",
@@ -228,6 +241,11 @@ const MARKS: &[(&str, &[u8])] = marks![
     "zoom_scribe.svg",
 ];
 
+const PICTURES: &[(&str, &[u8])] = &[(
+    "pictures/onboarding.jpg",
+    include_bytes!("../../assets/pictures/onboarding.jpg"),
+)];
+
 pub struct Assets;
 
 impl AssetSource for Assets {
@@ -235,6 +253,7 @@ impl AssetSource for Assets {
         Ok(ICONS
             .iter()
             .chain(MARKS)
+            .chain(PICTURES)
             .find(|(name, _)| *name == path)
             .map(|(_, bytes)| Cow::Borrowed(*bytes)))
     }

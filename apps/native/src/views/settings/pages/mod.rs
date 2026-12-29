@@ -6,6 +6,7 @@ pub mod dictionary;
 pub mod general;
 pub mod notes;
 pub mod privacy;
+pub mod setup;
 pub mod shortcuts;
 
 use std::collections::HashMap;

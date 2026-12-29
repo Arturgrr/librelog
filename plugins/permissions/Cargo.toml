@@ -17,6 +17,7 @@ tokio = { workspace = true, features = ["macros"] }
 
 [dependencies]
 anlg-audio = { workspace = true }
+anlg-permissions = { workspace = true }
 
 tauri = { workspace = true, features = ["specta", "test"] }
 tauri-plugin-shell = { workspace = true }
@@ -31,32 +32,7 @@ tracing = { workspace = true }
 
 [target."cfg(target_os = \"macos\")".dependencies]
 anlg-bundle = { workspace = true }
-anlg-overlay-kit = { workspace = true }
-anlg-tcc = { workspace = true, optional = true }
-block2 = { workspace = true }
-objc2 = { workspace = true }
-objc2-app-kit = { workspace = true }
-objc2-av-foundation = { workspace = true }
-objc2-core-foundation = { workspace = true }
-objc2-core-graphics = { workspace = true }
-objc2-event-kit = { workspace = true, features = ["EKEventStore", "EKTypes", "block2"] }
-objc2-foundation = { workspace = true, features = [
-  "NSArray",
-  "NSBundle",
-  "NSData",
-  "NSDictionary",
-  "NSGeometry",
-  "NSObject",
-  "NSObjCRuntime",
-  "NSString",
-  "NSThread",
-  "NSTimer",
-  "NSURL",
-  "NSValue",
-] }
-objc2-quartz-core = { workspace = true }
-macos-accessibility-client = { workspace = true }
 
 [features]
 default = []
-private-tcc = ["dep:anlg-tcc"]
+private-tcc = ["anlg-permissions/private-tcc"]

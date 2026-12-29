@@ -39,6 +39,13 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("launch startup open automatically"),
     },
     Entry {
+        id: "set-up-again",
+        page: Page::General,
+        part: None,
+        title: || tr("First setup"),
+        keywords: || tr("onboarding welcome start again redo restart setup permissions tutorial"),
+    },
+    Entry {
         id: "main-language",
         page: Page::General,
         part: None,

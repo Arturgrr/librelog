@@ -119,6 +119,8 @@ struct Detail {
 
 /// Which models turn speech into text, for notes, dictation and Show.
 pub struct TranscriptionPage {
+    /// Without its title and what is not of a first choice.
+    embedded: bool,
     providers: Entity<Providers>,
     models: Entity<Models>,
     overlays: Entity<Overlays>,
@@ -162,6 +164,7 @@ impl TranscriptionPage {
         .detach();
         let shown = providers.update(cx, |providers, cx| providers.show(cx));
         let mut page = Self {
+            embedded: false,
             _shown: shown,
             providers,
             models,
@@ -185,6 +188,13 @@ impl TranscriptionPage {
         };
         page.read(cx);
         page
+    }
+
+    pub fn embedded(self) -> Self {
+        Self {
+            embedded: true,
+            ..self
+        }
     }
 
     fn settings(&self, cx: &App) -> Rc<Settings> {
@@ -1928,6 +1938,11 @@ impl Render for TranscriptionPage {
             list,
             detail,
         };
-        kit::shell("transcription", parts, window).child(self.overlays.clone())
+        let shell = if self.embedded {
+            kit::embedded
+        } else {
+            kit::shell
+        };
+        shell("transcription", parts, window).child(self.overlays.clone())
     }
 }

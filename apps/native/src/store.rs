@@ -453,6 +453,55 @@ async fn write_note(db: &Db, folder: &str, title: &str, body: &str) -> anyhow::R
     Ok(id)
 }
 
+/// What a new person reads first.
+pub struct WelcomeNote {
+    pub title: String,
+    pub about: String,
+    pub text: String,
+}
+
+const WELCOME: &str = "librelog-onboarding-demo-v1";
+
+pub async fn has_notes(db: &Db) -> anyhow::Result<bool> {
+    let any = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sessions)");
+    Ok(any.fetch_one(db.pool()).await?)
+}
+
+/// Made once: a second setup finds the first note.
+pub async fn welcome_note(db: &Db, note: WelcomeNote) -> anyhow::Result<String> {
+    let made: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM sessions
+         WHERE deleted_at IS NULL
+           AND CASE WHEN json_valid(event_json)
+             THEN json_extract(event_json, '$.tracking_id') END = ?
+         ORDER BY created_at, id LIMIT 1",
+    )
+    .bind(WELCOME)
+    .fetch_optional(db.pool())
+    .await?;
+    if let Some(id) = made {
+        return Ok(id);
+    }
+    let body = anlg_tiptap::md_to_tiptap_json(&note.text).map_err(anyhow::Error::msg)?;
+    let id = write_note(db, "", &note.title, &body.to_string()).await?;
+    let event = serde_json::json!({
+        "tracking_id": WELCOME,
+        "calendar_id": "",
+        "title": note.title,
+        "started_at": now(),
+        "ended_at": "",
+        "is_all_day": false,
+        "has_recurrence_rules": false,
+        "description": note.about,
+    });
+    sqlx::query("UPDATE sessions SET event_json = ? WHERE id = ?")
+        .bind(event.to_string())
+        .bind(&id)
+        .execute(db.pool())
+        .await?;
+    Ok(id)
+}
+
 pub async fn rename_note(db: &Db, id: &str, title: &str) -> anyhow::Result<()> {
     let renamed = sqlx::query(
         "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",

@@ -21,6 +21,7 @@ impl Default for AssistantLabels {
 
 static LABELS: RwLock<Option<AssistantLabels>> = RwLock::new(None);
 
+#[cfg(target_os = "macos")]
 pub fn labels() -> AssistantLabels {
     LABELS
         .read()
@@ -29,7 +30,7 @@ pub fn labels() -> AssistantLabels {
         .unwrap_or_default()
 }
 
-pub(crate) fn set_labels(labels: AssistantLabels) {
+pub fn set_labels(labels: AssistantLabels) {
     if let Ok(mut current) = LABELS.write() {
         *current = Some(labels);
     }

@@ -19,9 +19,11 @@ use gpui::{
     SharedString, Subscription, Task, Window, div, point, prelude::*, px,
 };
 
+pub(super) use self::pages::setup;
 pub use self::{
     computer::{Computer, Desktop, Found, ThisComputer},
     index::settings_link,
+    pages::general::{choose_main_language, languages},
 };
 use self::{
     form::{Field, Form},
@@ -238,10 +240,14 @@ pub struct SettingsView {
     keys_sought: Option<String>,
     /// What the pages keep while they are open.
     kept: pages::Kept,
+    /// Only these rows, without the list of pages.
+    alone: Option<Rows>,
     #[cfg(test)]
     drawn: std::collections::HashSet<String>,
     _subscriptions: Vec<Subscription>,
 }
+
+type Rows = fn(&mut Form) -> Vec<AnyElement>;
 
 impl EventEmitter<SettingsEvent> for SettingsView {}
 
@@ -281,10 +287,18 @@ impl SettingsView {
             refused: None,
             keys_sought: None,
             kept: pages::Kept::default(),
+            alone: None,
             #[cfg(test)]
             drawn: std::collections::HashSet::new(),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// The rows that `make` gives, for a screen that is not the settings.
+    pub(super) fn alone(make: Rows, overlays: Entity<Overlays>, cx: &mut Context<Self>) -> Self {
+        let mut view = Self::new(overlays, cx);
+        view.alone = Some(make);
+        view
     }
 
     pub fn open(&mut self, place: Place, cx: &mut Context<Self>) {
@@ -532,6 +546,16 @@ impl Render for SettingsView {
         #[cfg(test)]
         self.drawn.clear();
         let settings = preferences(cx).read(cx).settings();
+        if let Some(make) = self.alone {
+            let mut form = Form {
+                view: self,
+                window,
+                cx,
+                settings,
+            };
+            let rows = make(&mut form);
+            return div().flex().flex_col().gap_5().children(rows);
+        }
         let page = self.page;
         let Content {
             title,

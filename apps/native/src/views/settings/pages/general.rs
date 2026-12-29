@@ -6,7 +6,10 @@ use super::super::{
 };
 use crate::{
     i18n::{self, language_code, language_name, tr},
+    recorder::{Phase, recorder},
     startup,
+    ui::{components::text_button, tooltip::tooltip},
+    views,
 };
 
 const PROXIES: [&str; 4] = ["http", "https", "socks5", "socks5h"];
@@ -31,6 +34,7 @@ pub fn page(form: &mut Form) -> Content {
         ],
     )];
     opening.extend(start_at_login(form));
+    opening.push(set_up_again(form));
     let region = vec![
         main_language(form),
         form.toggle(
@@ -51,6 +55,24 @@ pub fn page(form: &mut Form) -> Content {
         form.section(tr("Data and network"), None, network),
     ];
     Content::new(tr("General"), body)
+}
+
+fn set_up_again(form: &mut Form) -> AnyElement {
+    // The setup hides what stops a recording.
+    let records = recorder(form.cx).read(form.cx).phase() != Phase::Idle;
+    let button = text_button("set-up-again", tr("Set up again"), form.window).map(|view| {
+        if records {
+            view.opacity(0.5)
+                .tooltip(tooltip(tr("Stop the recording first."), None))
+        } else {
+            view.on_click(|_, _, cx| views::set_up_again(cx))
+        }
+    });
+    form.row(
+        "set-up-again",
+        Some(tr("Go through the first setup again. Your notes and settings stay as they are, except what you change there.")),
+        button,
+    )
 }
 
 fn start_at_login(form: &mut Form) -> Option<AnyElement> {
@@ -102,22 +124,25 @@ fn main_language(form: &mut Form) -> AnyElement {
         },
         &code,
         languages(),
-        |language, cx| {
-            let others = more_spoken(&chosen(cx).list("spoken_languages"), language);
-            set_all(
-                [
-                    ("ai_language", language.into()),
-                    ("spoken_languages", as_list(&others)),
-                ],
-                cx,
-            );
-        },
+        choose_main_language,
     );
     form.row(
         "main-language",
         Some(tr("Default language for transcription and AI responses.")),
         control,
     )
+}
+
+/// The one that was the main one is not spoken any more.
+pub fn choose_main_language(language: &str, cx: &mut App) {
+    let others = more_spoken(&chosen(cx).list("spoken_languages"), language);
+    set_all(
+        [
+            ("ai_language", language.into()),
+            ("spoken_languages", as_list(&others)),
+        ],
+        cx,
+    );
 }
 
 fn as_list(values: &[String]) -> serde_json::Value {

@@ -4,14 +4,14 @@
 mod choice;
 mod connection;
 mod intelligence;
-mod kit;
+pub(crate) mod kit;
 mod limits;
 mod other;
 #[cfg(test)]
 mod tests;
 mod transcription;
 
-pub use choice::{ModelChoice, Picks};
+pub use choice::{ModelChoice, Picks, speech_name};
 pub use intelligence::IntelligencePage;
 pub use other::OtherModelsPage;
 pub use transcription::TranscriptionPage;

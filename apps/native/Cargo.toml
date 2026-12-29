@@ -44,6 +44,7 @@ anlg-meeting-transcripts = { path = "../../crates/meeting-transcripts", package 
 anlg-model-downloader = { path = "../../crates/model-downloader", package = "model-downloader" }
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }
 anlg-note-summaries = { path = "../../crates/note-summaries", package = "note-summaries" }
+anlg-permissions = { path = "../../crates/permissions", package = "permissions" }
 anlg-pii = { path = "../../crates/pii", package = "pii" }
 anlg-recording-environment = { path = "../../crates/recording-environment", package = "recording-environment", default-features = false, features = ["async-io"] }
 anlg-secure-store = { path = "../../crates/secure-store", package = "secure-store" }
@@ -106,6 +107,7 @@ raw-window-handle = "0.6"
 [target.'cfg(target_os = "macos")'.dependencies]
 anlg-dictation-ui-macos = { path = "../../crates/dictation-ui-macos", package = "dictation-ui-macos" }
 anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "local-stt-engine", features = ["gguf-metal"] }
+anlg-permissions = { path = "../../crates/permissions", package = "permissions", features = ["private-tcc"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["runtime_shaders"] }
 
 [features]

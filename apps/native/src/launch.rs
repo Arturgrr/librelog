@@ -19,11 +19,17 @@ use crate::{
     hotkeys::{Hotkeys, RecordableKeys},
     i18n::tr,
     lock::Locks,
-    models, preferences, providers, recorder, startup,
+    models,
+    permissions::{self, ThisSystem},
+    preferences, providers, recorder, startup,
     store::Store,
     summarizer, transcriber,
     ui::{assets::Assets, theme::load_fonts},
-    views::{OpenSettings, Quit, Shell, bind_keys, settings},
+    views::{
+        OpenSettings, Quit, Shell, bind_keys,
+        onboarding::{self, Music},
+        settings,
+    },
 };
 
 /// Its own folder: until this app has everything the current one has, they must
@@ -116,6 +122,9 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(settings::ThisComputer(Arc::new(settings::Desktop(
         Arc::new(ActualAudio),
     ))));
+    permissions::install(Arc::new(ThisSystem(Arc::new(ActualAudio))), cx);
+    permissions::translate_help();
+    cx.set_global(Music::on_the_computer());
     startup::refresh();
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
     let options = WindowOptions {
@@ -134,7 +143,16 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         .push(MenuItem::action(tr("Settings"), OpenSettings));
     menu.items.push(MenuItem::action(tr("Quit Librelog"), Quit));
     cx.set_menus(vec![menu]);
-    let main = cx.open_window(options, |window, cx| cx.new(|cx| Shell::new(window, cx)))?;
+    let set_up = onboarding::is_needed(cx);
+    let main = cx.open_window(options, |window, cx| {
+        cx.new(|cx| {
+            let mut shell = Shell::new(window, cx);
+            if set_up {
+                shell.set_up(false, window, cx);
+            }
+            shell
+        })
+    })?;
     // The indicator of dictation is a window too, and does not keep the app open.
     cx.on_window_closed(move |cx, closed| {
         if closed == main.window_id() {

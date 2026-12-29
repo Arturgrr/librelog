@@ -44,6 +44,8 @@ use librelog_native::{
 
 #[path = "screens/ai.rs"]
 mod ai;
+#[path = "screens/life.rs"]
+mod life;
 
 /// How far down the list the locked note is.
 const LOCKED: f32 = 440.;
@@ -166,6 +168,10 @@ fn main() {
                 &out.join(format!("{name}-{}.png", appearance.name())),
             );
         };
+        life::draw(&mut cx, window, picture);
+        if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "life") {
+            continue;
+        }
         click(&mut cx, window, 80., 121.);
         picture(&mut cx, "tasks");
         click(&mut cx, window, 80., 151.);

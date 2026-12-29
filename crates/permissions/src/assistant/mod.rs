@@ -1,17 +1,17 @@
-pub(crate) mod labels;
+pub mod labels;
 #[cfg(target_os = "macos")]
 mod macos;
 
 #[cfg(target_os = "macos")]
-pub(crate) use macos::open_assisted;
+pub use macos::open_assisted;
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn open_assisted(_permission: crate::Permission) -> crate::Result<bool> {
+pub fn open_assisted(_permission: crate::Permission) -> crate::Result<bool> {
     Ok(false)
 }
 
 /// Dismiss the assisted drag overlay, if one is showing.
-pub(crate) fn dismiss_current() {
+pub fn dismiss_current() {
     // The overlay is tracked in a main-thread-local, so dismissing from a
     // command thread would look at an empty slot and leave the panel up.
     #[cfg(target_os = "macos")]

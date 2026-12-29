@@ -7,4 +7,4 @@ mod session;
 mod settings_window;
 mod views;
 
-pub(crate) use session::{dismiss_current, open_assisted};
+pub use session::{dismiss_current, open_assisted};

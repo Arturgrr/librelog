@@ -285,6 +285,60 @@ pub fn shell(id: &'static str, parts: ShellParts, window: &Window) -> Stateful<D
         )
 }
 
+/// The same inside another screen: only the list and what is chosen in it.
+pub fn embedded(id: &'static str, parts: ShellParts, window: &Window) -> Stateful<Div> {
+    let colors = theme(window);
+    // Leaves room for the title above and the buttons below.
+    let height = (window.viewport_size().height - px(460.)).max(px(280.));
+    raise(div(), window)
+        .id(id)
+        .w_full()
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap(px(10.))
+        .rounded(radius::XL)
+        .bg(colors.surface_raised_base)
+        .text_size(TEXT)
+        .line_height(px(20.))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(div().min_w_0().flex_1().child(parts.filters))
+                .child(div().w(px(224.)).child(parts.search)),
+        )
+        .child(
+            div()
+                .h(height)
+                .flex()
+                .gap_4()
+                .child(
+                    div()
+                        .id("embedded-list")
+                        .w(px(256.))
+                        .h_full()
+                        .flex_shrink_0()
+                        .pr(px(10.))
+                        .border_r_1()
+                        .border_color(colors.border_muted)
+                        .overflow_y_scroll()
+                        .child(parts.list),
+                )
+                .child(
+                    div()
+                        .id("embedded-detail")
+                        .min_w_0()
+                        .h_full()
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .child(parts.detail),
+                ),
+        )
+}
+
 pub fn search_input(cx: &mut App) -> Entity<TextInput> {
     let label = tr("Search providers or models");
     cx.new(|cx| {

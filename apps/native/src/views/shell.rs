@@ -16,6 +16,7 @@ use super::{
     folders::{Dragged, FolderDrag, NoteDrag},
     note::{NoteView, NoteViewEvent},
     notes::{NotesEvent, NotesList, visible_folders},
+    onboarding::{Onboarding, SetupEvent},
     overlays::{Action, Overlays},
     palette::{Offer, Offers, Palette},
     record,
@@ -121,6 +122,8 @@ pub struct Shell {
     contacts: Entity<ContactsView>,
     templates: Entity<TemplatesView>,
     settings: Entity<SettingsView>,
+    /// The first setup, over everything else.
+    setup: Option<(Entity<Onboarding>, Subscription)>,
     folder: Option<(Entity<FolderPage>, Subscription)>,
     screen: Screen,
     /// The notes opened last, for the search.
@@ -194,9 +197,13 @@ impl Shell {
                 this.show(Screen::Notes, cx);
                 this.open_note(id.clone(), false, window, cx);
             }),
-            cx.subscribe(&settings, |this, _, event, cx| {
-                let SettingsEvent::OpenTemplates = event;
-                this.show(Screen::Templates, cx);
+            cx.subscribe(&settings, |this, _, event, cx| match event {
+                SettingsEvent::OpenTemplates => this.show(Screen::Templates, cx),
+            }),
+            cx.observe_global_in::<AskedSetup>(window, |this, window, cx| {
+                if std::mem::take(&mut cx.global_mut::<AskedSetup>().0) {
+                    this.set_up(true, window, cx);
+                }
             }),
             cx.observe_global_in::<AskedPlace>(window, |this, window, cx| {
                 if let Some(place) = AskedPlace::take(cx) {
@@ -326,6 +333,7 @@ impl Shell {
             contacts,
             templates,
             settings,
+            setup: None,
             folder: None,
             screen: first_screen(cx),
             recent: Vec::new(),
@@ -411,6 +419,31 @@ impl Shell {
         })
         .detach();
         false
+    }
+
+    /// Shows the setup in place of the whole window.
+    pub fn set_up(&mut self, again: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let setup = cx.new(|cx| Onboarding::new(again, cx));
+        let ended = cx.subscribe_in(&setup, window, |this, _, event, window, cx| {
+            this.leave_setup(cx);
+            this.focus.focus(window, cx);
+            match event {
+                SetupEvent::Left => {}
+                SetupEvent::Done(None) => this.show(Screen::Tasks, cx),
+                SetupEvent::Done(Some(note)) => {
+                    this.show(Screen::Notes, cx);
+                    this.open_note(note.clone(), false, window, cx);
+                }
+            }
+            cx.notify();
+        });
+        self.setup = Some((setup, ended));
+        cx.notify();
+    }
+
+    pub fn leave_setup(&mut self, cx: &mut Context<Self>) {
+        self.setup = None;
+        cx.notify();
     }
 
     fn save_context(&mut self, cx: &mut Context<Self>) -> Option<gpui::Task<()>> {
@@ -1167,10 +1200,26 @@ impl Shell {
         .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))
     }
 
+    fn quit(&mut self, _: &Quit, window: &mut Window, cx: &mut Context<Self>) {
+        if self.may_close(window, cx) {
+            window.remove_window();
+        }
+    }
+
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.rail = !self.rail;
         cx.notify();
     }
+}
+
+/// Set when something asks for the first setup again.
+#[derive(Default)]
+pub struct AskedSetup(bool);
+
+impl gpui::Global for AskedSetup {}
+
+pub fn set_up_again(cx: &mut App) {
+    cx.set_global(AskedSetup(true));
 }
 
 /// Whether something can be captured or annotated on this computer.
@@ -1187,6 +1236,10 @@ fn switch_theme(window: &Window, cx: &mut App) {
 impl Shell {
     pub(super) fn settings(&self) -> &Entity<SettingsView> {
         &self.settings
+    }
+
+    pub(super) fn setup(&self) -> Option<Entity<Onboarding>> {
+        Some(self.setup.as_ref()?.0.clone())
     }
 
     pub(super) fn open_view(&self) -> Option<Entity<NoteView>> {
@@ -1213,6 +1266,17 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
+        if let Some((setup, _)) = &self.setup {
+            return div()
+                .size_full()
+                .track_focus(&self.focus)
+                .font_family(SANS)
+                .text_size(px(13.))
+                .text_color(colors.text_base)
+                .on_action(cx.listener(Self::quit))
+                .child(setup.clone())
+                .child(self.overlays.clone());
+        }
         let content = match (self.screen.clone(), &self.note) {
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
             (Screen::Trash, _) => self.trash.clone().into_any_element(),
@@ -1252,11 +1316,7 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.show(Screen::Settings, cx)))
-            .on_action(cx.listener(|this, _: &Quit, window, cx| {
-                if this.may_close(window, cx) {
-                    window.remove_window();
-                }
-            }))
+            .on_action(cx.listener(Self::quit))
             .child(self.render_sidebar(window, cx))
             .when(
                 matches!(self.screen, Screen::Notes | Screen::Folder(_)),

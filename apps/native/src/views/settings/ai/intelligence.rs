@@ -76,6 +76,8 @@ struct Detail {
 
 /// Which models write, for notes and dictation.
 pub struct IntelligencePage {
+    /// Without its title and what is not of a first choice.
+    embedded: bool,
     providers: Entity<Providers>,
     models: Entity<Models>,
     overlays: Entity<Overlays>,
@@ -112,6 +114,7 @@ impl IntelligencePage {
         .detach();
         let shown = providers.update(cx, |providers, cx| providers.show(cx));
         let mut page = Self {
+            embedded: false,
             providers,
             models: models::models(cx),
             overlays: cx.new(|_| Overlays::default()),
@@ -131,6 +134,13 @@ impl IntelligencePage {
         };
         page.follow(cx);
         page
+    }
+
+    pub fn embedded(self) -> Self {
+        Self {
+            embedded: true,
+            ..self
+        }
     }
 
     fn settings(&self, cx: &App) -> Rc<Settings> {
@@ -1327,7 +1337,12 @@ impl Render for IntelligencePage {
             list,
             detail,
         };
-        kit::shell("intelligence", parts, window).child(self.overlays.clone())
+        let shell = if self.embedded {
+            kit::embedded
+        } else {
+            kit::shell
+        };
+        shell("intelligence", parts, window).child(self.overlays.clone())
     }
 }
 

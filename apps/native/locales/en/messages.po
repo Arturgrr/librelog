@@ -195,3 +195,6 @@ msgstr "The models that write summaries and clean up dictation."
 
 msgid "To stop a recording, press its shortcut again or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
 msgstr "To stop a recording, press its shortcut again or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
+
+msgid "Run a model on this computer or use an API key. It’s the same list as Settings › Intelligence."
+msgstr "Run a model on this computer or use an API key. It’s the same list as Settings › Intelligence."

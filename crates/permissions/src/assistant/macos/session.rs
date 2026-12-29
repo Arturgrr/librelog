@@ -79,7 +79,7 @@ thread_local! {
     static ACTIVE_ASSISTANT: RefCell<Option<AssistantState>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn open_assisted(permission: Permission) -> Result<bool> {
+pub fn open_assisted(permission: Permission) -> Result<bool> {
     let Some(pane) = AssistedPane::from_permission(permission) else {
         return Ok(false);
     };
@@ -88,7 +88,7 @@ pub(crate) fn open_assisted(permission: Permission) -> Result<bool> {
     Ok(true)
 }
 
-pub(crate) fn dismiss_current() {
+pub fn dismiss_current() {
     ACTIVE_ASSISTANT.with(|slot| {
         if let Some(state) = slot.borrow_mut().take() {
             state.close_animated();

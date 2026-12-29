@@ -21,9 +21,11 @@ mod model_names;
 mod new_task;
 mod note;
 mod notes;
+pub mod onboarding;
 pub(crate) mod overlays;
 mod page;
 mod palette;
+mod permission_blocks;
 mod picker;
 mod place_picker;
 mod record;
@@ -39,4 +41,6 @@ mod templates;
 mod tests;
 mod trash;
 
-pub use shell::{NewNote, OpenSettings, Quit, Search, Shell, ToggleSidebar, bind_keys};
+pub use shell::{
+    NewNote, OpenSettings, Quit, Search, Shell, ToggleSidebar, bind_keys, set_up_again,
+};
