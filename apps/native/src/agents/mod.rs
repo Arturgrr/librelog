@@ -4,6 +4,7 @@
 mod control;
 mod jobs;
 mod meeting;
+mod notices;
 mod outside;
 mod requests;
 #[cfg(any(test, feature = "test-support"))]
@@ -212,6 +213,7 @@ pub struct Agents {
     meeting: Meeting,
     asked: Option<annotate::Request>,
     _messages: Task<()>,
+    _notices: Task<()>,
 }
 
 struct Installed(Entity<Agents>);
@@ -284,6 +286,7 @@ pub fn install(keys: Keys, outside: Arc<dyn Outside>, cx: &mut App) -> anyhow::R
             prints: HashMap::new(),
             meeting: Meeting::follow(cx),
             asked: None,
+            _notices: notices::follow(cx),
             _messages: cx.spawn(async move |this, cx| {
                 while let Some(message) = heard.next().await {
                     if this.update(cx, |this, cx| this.take(message, cx)).is_err() {

@@ -59,6 +59,20 @@ fn tell(message: SharedString, from: Option<&str>, note: Option<String>, cx: &mu
     });
 }
 
+/// Says something in the main window, with a button that shows it.
+pub(super) fn show_action(text: SharedString, show: fn(&mut App), cx: &mut App) {
+    let Some(main) = main_window::window(cx) else {
+        return;
+    };
+    let see = (
+        tr("See"),
+        Rc::new(move |_: &mut gpui::Window, cx: &mut App| show(cx)) as _,
+    );
+    cx.defer(move |cx| {
+        let _ = main.update(cx, |shell, _, cx| shell.tell(text, Some(see), cx));
+    });
+}
+
 pub(super) fn answer(request: &AppControlRequest, cx: &mut Context<Agents>) -> Task<Outcome> {
     let from = request.from.as_deref();
     let (phase, note, paused, muted) = {
