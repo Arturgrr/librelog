@@ -3,12 +3,13 @@ use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 use futures::lock::Mutex;
 use gpui::{
     App, AppContext as _, Context, DefiniteLength, ElementId, Entity, EventEmitter, Focusable,
-    Pixels, Point, Render, SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
-    relative,
+    MouseButton, MouseDownEvent, Pixels, Point, Render, SharedString, Stateful, Subscription, Task,
+    Window, div, prelude::*, px, relative,
 };
 use tokio::task::JoinHandle;
 
 use super::{
+    find::{Find, FindBar, FindEvent, Query, Replace},
     meeting::{MeetingEvent, MeetingView},
     meeting_captures::MeetingCaptures,
     overlays::{Anchor, Overlays},
@@ -25,7 +26,7 @@ use crate::{
     store::{self, Ask, NewFile, NoteFiles, NoteText, Page, PageKind, Store, Transcript},
     summarizer::summarizer,
     ui::{
-        a11y::Accessible,
+        a11y::{Accessible, toggled},
         components::{TEXT, TEXT_XS, empty_state, icon, primary_button},
         input::{InputEvent, TextInput},
         theme::{MEDIUM, radius, theme},
@@ -93,6 +94,7 @@ pub struct NoteView {
     summary: Entity<SummaryView>,
     /// What is on screen.
     spot: Spot,
+    find: Option<(Entity<FindBar>, Subscription)>,
     summary_anchor: Anchor,
     recording: bool,
     /// And what is said in it is being written.
@@ -148,7 +150,10 @@ impl NoteView {
                     this.reload(window, cx);
                     this.reload_summary(cx);
                 }
-                LibraryEvent::SettingsChanged => this.reload_summary(cx),
+                LibraryEvent::SettingsChanged => {
+                    this.reload_meeting(cx);
+                    this.reload_summary(cx);
+                }
                 LibraryEvent::TranscriptsChanged => {
                     this.reload_meeting(cx);
                     this.reload_summary(cx);
@@ -178,6 +183,7 @@ impl NoteView {
             meeting: None,
             summary,
             spot: Spot::Page,
+            find: None,
             summary_anchor: Anchor::default(),
             recording,
             heard,
@@ -208,6 +214,11 @@ impl NoteView {
     #[cfg(test)]
     pub(super) fn meeting(&self) -> Option<&Entity<MeetingView>> {
         self.meeting.as_ref().map(|(meeting, _)| meeting)
+    }
+
+    #[cfg(test)]
+    pub(super) fn find_bar(&self) -> Option<Entity<FindBar>> {
+        self.find.as_ref().map(|(bar, _)| bar.clone())
     }
 
     pub fn failed(&self) -> bool {
@@ -384,7 +395,8 @@ impl NoteView {
             let _ = this.update(cx, |this, cx| {
                 // The file is being written.
                 let recording = recording.filter(|_| !this.recording);
-                if transcript.turns.is_empty() && recording.is_none() && !this.heard {
+                let empty = transcript.turns.is_empty() && transcript.versions.is_empty();
+                if empty && recording.is_none() && !this.heard {
                     this.meeting = None;
                     if this.spot == Spot::Meeting {
                         this.spot = Spot::Page;
@@ -473,6 +485,56 @@ impl NoteView {
             (meeting, events)
         });
         meeting.update(cx, |meeting, cx| meeting.show(transcript, recording, cx));
+        self.search(cx);
+    }
+
+    fn open_find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.state, State::Open) {
+            return;
+        }
+        if self.find.is_some() && !replace {
+            self.close_find(window, cx);
+            return;
+        }
+        if self.find.is_none() {
+            let bar = cx.new(FindBar::new);
+            let events = cx.subscribe_in(&bar, window, |this, _, event, window, cx| match event {
+                FindEvent::Changed => this.search(cx),
+                FindEvent::Replace { .. } => {}
+                FindEvent::Closed => this.close_find(window, cx),
+            });
+            window.focus(&bar.focus_handle(cx), cx);
+            self.find = Some((bar, events));
+        }
+        if let Some((bar, _)) = self.find.as_ref().filter(|_| replace) {
+            bar.update(cx, |bar, cx| bar.toggle_replace(window, cx));
+        }
+        self.search(cx);
+        cx.notify();
+    }
+
+    fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find = None;
+        if let Some((meeting, _)) = &self.meeting {
+            meeting.update(cx, |meeting, cx| meeting.find(Query::default(), 0, cx));
+        }
+        window.focus(&self.focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    /// Looks again for what the bar says in what is on screen.
+    fn search(&mut self, cx: &mut Context<Self>) {
+        let Some((bar, _)) = &self.find else {
+            return;
+        };
+        let (query, at) = (bar.read(cx).query(cx), bar.read(cx).at());
+        let total = match &self.meeting {
+            Some((meeting, _)) if self.spot == Spot::Meeting => {
+                meeting.update(cx, |meeting, cx| meeting.find(query, at, cx))
+            }
+            _ => 0,
+        };
+        bar.update(cx, |bar, cx| bar.found(total, cx));
     }
 
     fn show_files(&mut self, files: NoteFiles, cx: &mut Context<Self>) {
@@ -536,6 +598,10 @@ impl NoteView {
     pub fn unsaved(&self, cx: &gpui::App) -> bool {
         self.pages.iter().any(|open| open.dirty)
             || self.title.read(cx).buffer.text != self.stored_title
+            || self
+                .meeting
+                .as_ref()
+                .is_some_and(|(meeting, _)| meeting.read(cx).unsaved(cx))
     }
 
     /// Writes what changed. Says whether everything is stored. The note stays
@@ -556,6 +622,13 @@ impl NoteView {
                         this.stored_title = title;
                     }
                 });
+            }
+            let corrected = this.update(cx, |this, cx| {
+                let (meeting, _) = this.meeting.as_ref()?;
+                Some(meeting.update(cx, |meeting, cx| meeting.store_edits(cx)))
+            });
+            if let Some(corrected) = corrected {
+                saved &= corrected.await;
             }
             let ids: Vec<String> = this.update(cx, |this, _| {
                 let dirty = this.pages.iter().filter(|open| open.dirty);
@@ -619,6 +692,9 @@ impl NoteView {
                 .global::<Store>()
                 .spawn(|_| async move { done(work.await).is_some() });
             writes.push(work);
+        }
+        if let Some((meeting, _)) = &self.meeting {
+            writes.extend(meeting.update(cx, |meeting, cx| meeting.last_writes(cx)));
         }
         for open in self.pages.iter_mut().filter(|open| open.dirty) {
             if let Some(body) = open.pane.read(cx).body() {
@@ -786,19 +862,50 @@ impl NoteView {
                 }));
             tabs.push(summary);
         }
-        if self.meeting.is_some() {
-            let transcript = tab(
-                "transcript",
-                tr("Transcript"),
-                self.spot == Spot::Meeting,
-                window,
-            )
-            .debug_selector(|| "transcript".into())
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.spot = Spot::Meeting;
-                window.focus(&this.focus_handle(cx), cx);
-                cx.notify();
-            }));
+        if let Some((meeting, _)) = &self.meeting {
+            let (selected, meeting) = (self.spot == Spot::Meeting, meeting.read(cx));
+            let (edits, editing) = (selected && meeting.can_edit(cx), meeting.editing());
+            let transcript = tab("transcript", tr("Transcript"), selected, window)
+                .debug_selector(|| "transcript".into())
+                .when(edits, |view| {
+                    let sign = if editing {
+                        "CheckmarkCircle02Icon"
+                    } else {
+                        "PencilEdit01Icon"
+                    };
+                    view.aria_toggled(toggled(editing)).gap_1().child(icon(
+                        sign,
+                        px(14.),
+                        theme(window).icon_muted,
+                    ))
+                })
+                .when(selected, |view| {
+                    view.on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            if let Some((meeting, _)) = &this.meeting {
+                                meeting.update(cx, |meeting, cx| {
+                                    meeting.open_menu(event.position, window, cx);
+                                });
+                            }
+                        }),
+                    )
+                })
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if this.spot == Spot::Meeting {
+                        if let Some((meeting, _)) = &this.meeting {
+                            meeting.update(cx, |meeting, cx| meeting.toggle_editing(cx));
+                        }
+                        window.focus(&this.focus_handle(cx), cx);
+                        cx.notify();
+                        return;
+                    }
+                    this.spot = Spot::Meeting;
+                    this.search(cx);
+                    window.focus(&this.focus_handle(cx), cx);
+                    cx.notify();
+                }));
             tabs.push(transcript);
         }
         div()
@@ -933,7 +1040,13 @@ impl Render for NoteView {
             }
             State::Open => {}
         }
-        page.child(
+        page.on_action(cx.listener(|this, _: &Find, window, cx| {
+            this.open_find(false, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &Replace, window, cx| {
+            this.open_find(true, window, cx);
+        }))
+        .child(
             div()
                 .h_12()
                 .flex_shrink_0()
@@ -969,6 +1082,13 @@ impl Render for NoteView {
                 })
                 .child(record::controls(&self.id, &self.overlays, window, cx)),
         )
+        .children(self.find.as_ref().map(|(bar, _)| {
+            div()
+                .flex()
+                .justify_center()
+                .px_6()
+                .child(div().w_full().max_w(note_width(cx)).child(bar.clone()))
+        }))
         .child(
             div().flex().justify_center().px_6().pt_6().pb_4().child(
                 div()

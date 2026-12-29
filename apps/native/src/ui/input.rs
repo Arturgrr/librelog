@@ -636,6 +636,15 @@ impl TextInput {
         cx.notify();
     }
 
+    pub fn set_caret(&mut self, at: usize, cx: &mut Context<Self>) {
+        self.buffer.move_to(at.min(self.buffer.text.len()), false);
+        self.wrap_end = false;
+        self.preferred_x = None;
+        self.reveal = true;
+        self.reset_caret(cx);
+        cx.notify();
+    }
+
     pub fn focus_at_pixel_width(
         &mut self,
         pixel_width: Pixels,

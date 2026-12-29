@@ -789,7 +789,7 @@ pub fn date_of(date: &str) -> Option<DateTime<Local>> {
         .map(|date| date.with_timezone(&Local))
 }
 
-fn written_date(text: &str) -> String {
+pub(super) fn written_date(text: &str) -> String {
     match date_of(text) {
         Some(date) => format!(
             "{} {}",

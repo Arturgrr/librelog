@@ -1,25 +1,40 @@
-use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
+mod chosen;
+mod edits;
+mod menu;
+mod moments;
+mod versions;
+mod voices;
+mod words;
+
+use std::{cell::Cell, collections::HashMap, ops::Range, path::PathBuf, rc::Rc, time::Duration};
 
 use anlg_fs_sync_core::audio::AudioPeaks;
 use gpui::{
-    App, AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, FollowMode, HighlightStyle, Hsla, InteractiveText, KeyDownEvent, ListAlignment,
-    ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
-    Rgba, SharedString, StyledText, Subscription, Window, canvas, div, fill, list, point,
-    prelude::*, px, size,
+    App, AppContext as _, Bounds, ClickEvent, ClipboardItem, Context, Entity, EventEmitter,
+    FocusHandle, Focusable, FollowMode, Hsla, KeyDownEvent, ListAlignment, ListState, Modifiers,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Rgba,
+    SharedString, Subscription, Window, canvas, div, fill, list, point, prelude::*, px, size,
 };
 
+use self::{
+    chosen::Chosen,
+    edits::Edit,
+    moments::Moments,
+    words::{Layouts, Words},
+};
 use super::{
     dialog::Dialog,
+    find::Query,
     menu::MenuItem,
     note::{is_wide, note_width},
     overlays::{Anchor, Overlays, succeeded},
+    speaker_picker::SpeakerPicker,
 };
 use crate::{
     audio::{Player, PlayerEvent, State},
     i18n::{self, tr},
     recorder::{Recorder, recorder},
-    store::{self, Store, Transcript, Turn},
+    store::{self, Part, Reach, Spoke, Store, Transcript, Turn},
     transcriber::transcriber,
     ui::{
         a11y::Accessible,
@@ -47,6 +62,21 @@ pub struct MeetingView {
     turns: ListState,
     /// Whether the turns were measured in a note that fills the window.
     wide: bool,
+    layouts: Layouts,
+    words: Words,
+    chosen: Chosen,
+    editing: bool,
+    edits: HashMap<String, Edit>,
+    /// Someone is asked who says the rest of a turn.
+    splitting: bool,
+    /// The lists over the transcript that are closed.
+    shut: Vec<Moments>,
+    query: Query,
+    /// Where what is looked for is: the turn, and the part of its text.
+    hits: Vec<(usize, Range<usize>)>,
+    hit: usize,
+    /// The turn that was playing, to follow it.
+    playing: Option<usize>,
     /// What was just said, after the last turn, while the meeting is recorded.
     fresh: Option<Vec<String>>,
     /// Up to when the turns have what was said.
@@ -78,6 +108,17 @@ impl MeetingView {
             transcript: Rc::default(),
             turns: ListState::new(0, ListAlignment::Top, px(800.)),
             wide: false,
+            layouts: Layouts::default(),
+            words: Words::default(),
+            chosen: Chosen::default(),
+            editing: false,
+            edits: HashMap::new(),
+            splitting: false,
+            shut: Vec::new(),
+            query: Query::default(),
+            hits: Vec::new(),
+            hit: 0,
+            playing: None,
             fresh: None,
             written_through: 0,
             player: None,
@@ -135,7 +176,14 @@ impl MeetingView {
         let same = old.iter().zip(new).take_while(|(a, b)| a == b).count();
         if same < old.len() || same < new.len() {
             self.turns.splice(same..old.len(), new.len() - same);
-            self.transcript = Rc::new(transcript);
+            self.words.clear();
+        }
+        self.transcript = Rc::new(transcript);
+        self.follow_edits(cx);
+        self.follow_chosen();
+        self.search(cx);
+        if !self.can_edit(cx) {
+            self.editing = false;
         }
         let recorder = recorder(cx);
         if recorder.read(cx).hears(&self.note) {
@@ -153,7 +201,7 @@ impl MeetingView {
             });
             self._player = self.player.as_ref().map(|player| {
                 [
-                    cx.observe(player, |_, _, cx| cx.notify()),
+                    cx.observe(player, Self::follow_player),
                     cx.subscribe(player, |this, _, event, cx| match event {
                         PlayerEvent::Failed => this.overlays.update(cx, |overlays, cx| {
                             overlays.say_failed(tr("Could not play the recording."), cx);
@@ -163,6 +211,104 @@ impl MeetingView {
             });
         }
         cx.notify();
+    }
+
+    /// Keeps the turn that plays in sight.
+    fn follow_player(&mut self, player: Entity<Player>, cx: &mut Context<Self>) {
+        cx.notify();
+        if player.read(cx).state() != State::Playing {
+            return;
+        }
+        let Some(now) = self.playing_at(cx) else {
+            return;
+        };
+        let started = |turn: &Turn| turn.words.first().is_some_and(|word| word.start <= now);
+        let index = self.transcript.turns.iter().rposition(started);
+        if index != self.playing {
+            self.playing = index;
+            if let Some(index) = index {
+                self.turns.scroll_to_reveal_item(index);
+            }
+        }
+    }
+
+    /// How far the recording was played.
+    fn playing_at(&self, cx: &App) -> Option<i64> {
+        let position = self.player.as_ref()?.read(cx).position();
+        (!position.is_zero()).then(|| position.as_millis() as i64)
+    }
+
+    /// Looks for a text in the turns, and says how many places have it.
+    pub fn find(&mut self, query: Query, at: usize, cx: &mut Context<Self>) -> usize {
+        let moved = (&self.query, self.hit) != (&query, at);
+        (self.query, self.hit) = (query, at);
+        self.search(cx);
+        if moved && let Some((turn, _)) = self.hits.get(self.hit) {
+            self.turns.scroll_to_reveal_item(*turn);
+        }
+        cx.notify();
+        self.hits.len()
+    }
+
+    fn search(&mut self, _: &mut Context<Self>) {
+        let turns = self.transcript.turns.iter().enumerate();
+        self.hits = turns
+            .flat_map(|(index, turn)| {
+                let places = self.query.places(&turn.text);
+                places.into_iter().map(move |place| (index, place))
+            })
+            .collect();
+        self.hit = self.hit.min(self.hits.len().saturating_sub(1));
+    }
+
+    /// Says so when what was asked for doesn't end well.
+    fn watch(&self, work: tokio::task::JoinHandle<anyhow::Result<()>>, cx: &mut Context<Self>) {
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.watch(work, tr("Something went wrong"), cx);
+        });
+    }
+
+    /// Says who spoke, which makes a contact of a new name.
+    fn name(&self, parts: Vec<Part>, who: Spoke, reach: Reach, cx: &mut Context<Self>) {
+        let note = self.note.clone();
+        let work = cx.global::<Store>().spawn(move |db| async move {
+            let human = store::speaker_contact(&db, &note, who).await?;
+            store::name_voice(&db, &note, &parts, &human, reach, true).await
+        });
+        self.watch(work, cx);
+    }
+
+    fn ask_who_spoke(
+        &self,
+        index: usize,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(part) = self
+            .transcript
+            .turns
+            .get(index)
+            .and_then(|turn| turn.part.clone())
+        else {
+            return;
+        };
+        let (view, numbered) = (cx.weak_entity(), part.key.speaker_index.is_some());
+        let picker = cx.new(|cx| {
+            SpeakerPicker::new(
+                &self.note,
+                numbered,
+                move |who, _, reach, _, cx| {
+                    let _ = view.update(cx, |view, cx| {
+                        view.name(vec![part.clone()], who, reach, cx);
+                    });
+                },
+                cx,
+            )
+        });
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_at(position, picker, window, cx);
+        });
     }
 
     fn transcribe(&self, cx: &mut Context<Self>) {
@@ -186,6 +332,10 @@ impl MeetingView {
     }
 
     fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.words_key(event, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if event.keystroke.modifiers.modified() || self.player.is_none() {
             return;
         }
@@ -227,10 +377,9 @@ impl MeetingView {
         items.push(MenuItem::new("CopyIcon", tr("Copy"), move |_, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
         }));
-        let transcript = self.transcript.clone();
+        let view = cx.weak_entity();
         items.push(MenuItem::new("CopyIcon", tr("Copy all"), move |_, cx| {
-            let turns: Vec<_> = transcript.turns.iter().map(written).collect();
-            cx.write_to_clipboard(ClipboardItem::new_string(turns.join("\n\n")));
+            let _ = view.update(cx, |view, cx| view.copy_all(cx));
         }));
         self.overlays.update(cx, |overlays, cx| {
             overlays.open_menu(items, position, window, cx);
@@ -308,7 +457,7 @@ impl MeetingView {
         });
     }
 
-    fn ask_delete(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn ask_delete(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (note, view) = (self.note.clone(), cx.weak_entity());
         let run = move |_: String, _: &mut Window, cx: &mut gpui::App| {
             // An open file can't be deleted everywhere.
@@ -570,44 +719,23 @@ impl MeetingView {
     }
 
     fn render_turn(
-        &self,
+        &mut self,
         index: usize,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let colors = theme(window);
         let Some(turn) = self.transcript.turns.get(index) else {
             return self.render_fresh(index, window, cx).into_any_element();
         };
-        let now = self.player.as_ref().and_then(|player| {
-            let player = player.read(cx);
-            (!player.position().is_zero()).then(|| player.position().as_millis() as i64)
-        });
-        let said_now = now.and_then(|now| turn.sentence_at(now)).map(|sentence| {
-            let style = HighlightStyle {
-                background_color: Some(colors.layer_2),
-                ..Default::default()
-            };
-            (sentence.range.clone(), style)
-        });
-        let text = StyledText::new(turn.text.clone()).with_highlights(said_now);
-        let text = if self.player.is_some() {
-            let ranges = turn.words.iter().map(|word| word.range.clone()).collect();
-            let (view, starts): (_, Vec<_>) = (
-                cx.weak_entity(),
-                turn.words.iter().map(|word| word.start).collect(),
-            );
-            InteractiveText::new(("said", index), text)
-                .on_click(ranges, move |word, window, cx| {
-                    let _ = view.update(cx, |view, cx| {
-                        window.focus(&view.focus, cx);
-                        view.play_from(starts[word], cx);
-                    });
-                })
-                .into_any_element()
-        } else {
-            text.into_any_element()
-        };
+        let speaker = turn.speaker.clone();
+        let named = turn.part.is_some();
+        let chosen = self.chosen.has(turn);
+        let text = self
+            .editing
+            .then(|| self.render_edit(index, window, cx))
+            .flatten()
+            .unwrap_or_else(|| self.render_words(index, window, cx).into_any_element());
         let dark = is_dark(window);
         div()
             .id(("turn", index))
@@ -621,26 +749,67 @@ impl MeetingView {
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.open_turn_menu(index, event.position, window, cx);
+                    this.open_menu_at(index, event.position, window, cx);
                 }),
             )
+            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                this.choose_turn(index, event.modifiers(), cx);
+            }))
             .child(
-                div()
-                    .w_full()
-                    .max_w(note_width(cx))
-                    .children(turn.speaker.as_ref().map(|speaker| {
-                        div()
-                            .py_1()
-                            .text_size(TEXT_XS)
-                            .text_color(voice_color(speaker.hue, dark))
-                            .child(speaker_label(&speaker.label))
-                    }))
-                    .child(
-                        div()
-                            .text_size(TEXT)
-                            .line_height(gpui::relative(1.625))
-                            .child(text),
-                    ),
+                div().w_full().max_w(note_width(cx)).child(
+                    div()
+                        .px_2()
+                        .mx(px(-9.))
+                        .rounded(radius::LG)
+                        .border_1()
+                        .border_color(gpui::transparent_black())
+                        .when(chosen, |view| {
+                            view.bg(colors.primary.opacity(0.1))
+                                .border_color(colors.primary.opacity(0.3))
+                        })
+                        .children(speaker.map(|speaker| {
+                            let label = speaker_label(&speaker.label);
+                            div()
+                                .py_1()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_size(TEXT_XS)
+                                .text_color(voice_color(speaker.hue, dark))
+                                .when(self.picks_turns(Modifiers::default(), cx), |view| {
+                                    view.child(round_check(chosen, colors))
+                                })
+                                .child(
+                                    div()
+                                        .id(("speaker", index))
+                                        .debug_selector(|| format!("speaker-{index}"))
+                                        .child(label.clone())
+                                        .when(named, |view| {
+                                            view.a11y_button(label)
+                                                .cursor_pointer()
+                                                .hover(|view| view.underline())
+                                                .on_click(cx.listener(
+                                                    move |this, event: &ClickEvent, window, cx| {
+                                                        if this.picks_turns(event.modifiers(), cx) {
+                                                            return;
+                                                        }
+                                                        cx.stop_propagation();
+                                                        let position = event.position();
+                                                        this.ask_who_spoke(
+                                                            index, position, window, cx,
+                                                        );
+                                                    },
+                                                ))
+                                        }),
+                                )
+                        }))
+                        .child(
+                            div()
+                                .text_size(TEXT)
+                                .line_height(gpui::relative(1.625))
+                                .child(text),
+                        ),
+                ),
             )
             .into_any_element()
     }
@@ -652,6 +821,10 @@ impl Render for MeetingView {
             self.wide = !self.wide;
             self.turns.remeasure();
         }
+        self.layouts.clear();
+        let chapters = self.render_moments(Moments::Chapters, window, cx);
+        let marks = self.render_moments(Moments::Marks, window, cx);
+        let chosen = self.render_chosen(window, cx);
         let player = self.player.clone();
         let progress = transcriber(cx).read(cx).progress(&self.note);
         let empty = self.transcript.turns.is_empty()
@@ -670,7 +843,10 @@ impl Render for MeetingView {
                     this.held = Some(this.part_at(event.position));
                     cx.notify();
                 }
+                this.drag(event, cx);
             }))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -711,6 +887,8 @@ impl Render for MeetingView {
                             .child(text),
                     )
             }))
+            .children(chapters)
+            .children(marks)
             .child(if empty && progress.is_some() {
                 div().flex_1().into_any_element()
             } else if empty && self.fresh.is_some() {
@@ -765,6 +943,7 @@ impl Render for MeetingView {
                 .pb_6()
                 .into_any_element()
             })
+            .children(chosen)
     }
 }
 
@@ -813,6 +992,25 @@ fn written(turn: &Turn) -> String {
         Some(speaker) => format!("{}: {}", speaker_label(&speaker.label), turn.text),
         None => turn.text.clone(),
     }
+}
+
+fn round_check(on: bool, colors: Theme) -> impl IntoElement {
+    div()
+        .size_4()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(radius::FULL)
+        .border_1()
+        .border_color(if on {
+            colors.primary
+        } else {
+            colors.border_strong
+        })
+        .when(on, |view| {
+            view.bg(colors.primary)
+                .child(icon("CheckIcon", px(10.), colors.primary_foreground))
+        })
 }
 
 /// The transcript calls the voices without a name in English.

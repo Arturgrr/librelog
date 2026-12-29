@@ -179,6 +179,24 @@ fn main() {
         settle(&mut cx);
         click(&mut cx, window, 800., 161.);
         picture(&mut cx, "transcript");
+        right_click(&mut cx, window, 640., 420.);
+        picture(&mut cx, "transcript-words");
+        press(&mut cx, window, "down down down down enter");
+        picture(&mut cx, "transcript-mark");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 535., 211.);
+        picture(&mut cx, "transcript-speaker");
+        press(&mut cx, window, "escape");
+        right_click(&mut cx, window, 650., 24.);
+        picture(&mut cx, "transcript-menu");
+        press(&mut cx, window, "down down down down down down enter");
+        picture(&mut cx, "transcript-voices");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 650., 24.);
+        press(&mut cx, window, "ctrl-f");
+        picture(&mut cx, "transcript-edit");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 650., 24.);
         cx.update(|cx| {
             transcriber(cx).update(cx, |transcriber, cx| {
                 transcriber.start(ILLUSTRATED.into(), None, cx);

@@ -27,7 +27,9 @@ pub enum LibraryEvent {
 
 const TRANSCRIPT_TABLES: &[&str] = &[
     "transcripts",
+    "transcript_highlights",
     "transcript_live_deltas",
+    "transcript_versions",
     "session_participants",
     "humans",
 ];

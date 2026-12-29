@@ -13,6 +13,7 @@ mod summary;
 mod tasks;
 mod templates;
 mod transcript;
+mod transcript_edit;
 mod transcription;
 mod trash;
 
@@ -92,7 +93,15 @@ pub use templates::{
     load_templates, remove_template_folder, save_format, save_template, set_default_template,
     template_file_name, toggle_favorite,
 };
-pub use transcript::{Speaker, Spoken, Transcript, Turn, load_transcript};
+pub use transcript::{
+    Chapter, Doubt, HIDE_HESITATIONS, Mark, SHOW_DOUBTS, Speaker, Spoken, Transcript,
+    TranscriptVersion, Turn, Voice, add_mark, clear_transcript, delete_version, load_transcript,
+    remove_mark, restore_version,
+};
+pub use transcript_edit::{
+    Candidate, Part, Person as Spoke, Reach, join_voices, load_candidates, name_voice,
+    rewrite_words, speaker_contact, split_turn,
+};
 pub use transcription::{
     Capture, Saved, has_transcript, live_transcript, save_transcription, settle_live,
     text_is_complete,

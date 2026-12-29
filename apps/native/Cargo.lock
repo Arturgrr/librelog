@@ -150,6 +150,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent-access"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "db-app",
+ "file",
+ "pii",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "specta",
+ "sqlx",
+ "thiserror 2.0.27",
+ "tiptap",
+ "tokio",
+ "tracing",
+ "transcript",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "ahash"
 version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5301,6 +5324,7 @@ dependencies = [
 name = "librelog-native"
 version = "0.1.0"
 dependencies = [
+ "agent-access",
  "annotate-engine",
  "annotate-runtime",
  "anyhow",

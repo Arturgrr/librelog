@@ -14,6 +14,7 @@ todo = "deny"
 too_many_arguments = "allow"
 
 [dependencies]
+anlg-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
 anlg-annotate-engine = { path = "../../crates/annotate-engine", package = "annotate-engine", default-features = false, features = ["async-io"] }
 anlg-annotate-runtime = { path = "../../crates/annotate-runtime", package = "annotate-runtime" }
 anlg-audio = { path = "../../crates/audio", package = "audio" }

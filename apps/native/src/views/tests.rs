@@ -1,5 +1,6 @@
 mod captures;
 mod dictations;
+mod transcripts;
 
 use std::{
     rc::Rc,

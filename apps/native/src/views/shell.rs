@@ -12,6 +12,7 @@ use super::{
     captures::CapturesView,
     contacts::{ContactsEvent, ContactsView},
     dictations::{DictationsEvent, DictationsView},
+    find::{Find, Replace},
     folder_page::{FolderPage, FolderPageEvent},
     folders::{Dragged, FolderDrag, NoteDrag},
     note::{NoteView, NoteViewEvent},
@@ -57,9 +58,19 @@ actions!(
 
 pub fn bind_keys(cx: &mut App) {
     let keys = if cfg!(target_os = "macos") {
-        ["cmd-k", "cmd-n", "cmd-\\", "cmd-,", "cmd-q"]
+        [
+            "cmd-k",
+            "cmd-n",
+            "cmd-\\",
+            "cmd-,",
+            "cmd-q",
+            "cmd-f",
+            "cmd-alt-f",
+        ]
     } else {
-        ["ctrl-k", "ctrl-n", "ctrl-\\", "ctrl-,", "ctrl-q"]
+        [
+            "ctrl-k", "ctrl-n", "ctrl-\\", "ctrl-,", "ctrl-q", "ctrl-f", "ctrl-h",
+        ]
     };
     cx.bind_keys([
         KeyBinding::new(keys[0], Search, None),
@@ -67,6 +78,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys[2], ToggleSidebar, None),
         KeyBinding::new(keys[3], OpenSettings, None),
         KeyBinding::new(keys[4], Quit, None),
+        KeyBinding::new(keys[5], Find, None),
+        KeyBinding::new(keys[6], Replace, None),
     ]);
 }
 
