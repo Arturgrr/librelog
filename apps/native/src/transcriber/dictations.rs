@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use anlg_annotate_runtime::{Transcript, Word};
 use anlg_dictation_core::credits::drop_ghost_text;
 

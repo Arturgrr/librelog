@@ -2,10 +2,14 @@ use std::path::{Path, PathBuf};
 
 use anlg_audio_utils::source_from_path;
 use anlg_db_core::Db;
-use anlg_fs_sync_core::{FsSyncCore, audio};
+use anlg_fs_sync_core::{
+    AudioImportEvent, AudioImportRuntime, FsSyncCore,
+    audio::{self, AudioSourceMetadata},
+};
 use anlg_listener_core::actors::{acknowledge_recovery_chunk, list_recovery_chunks};
 use anlg_note_library::attachments::{CatalogSessionAudioRequest, catalog_session_audio};
 use anyhow::Context as _;
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
 
 use super::setting;
 
@@ -25,6 +29,52 @@ pub fn recorded_before(files: &FsSyncCore, note: &str) -> anyhow::Result<u64> {
         return Ok(0);
     };
     Ok(audio::source_metadata(&path)?.duration_ms.unwrap_or(0))
+}
+
+struct Importing<F>(F);
+
+impl<F: Fn(f64) + Send + Sync> AudioImportRuntime for Importing<F> {
+    fn emit(&self, event: AudioImportEvent) {
+        if let AudioImportEvent::Progress { percentage, .. } = event {
+            (self.0)(percentage);
+        }
+    }
+}
+
+/// Keeps the sound of an audio or video file as the recording of a note, which
+/// `dates_note` can make of the time it was recorded.
+pub async fn import_recording(
+    db: &Db,
+    files: &FsSyncCore,
+    note: &str,
+    (file, dates_note): (PathBuf, bool),
+    progress: impl Fn(f64) + Send + Sync + 'static,
+) -> anyhow::Result<()> {
+    let (id, folder) = (note.to_owned(), files.resolve_session_dir(note)?);
+    let recorded = tokio::task::spawn_blocking(move || {
+        let recorded = audio::source_metadata(&file).ok().and_then(recorded_at);
+        audio::import_to_session(&Importing(progress), &id, &folder, &file)?;
+        anyhow::Ok(recorded)
+    })
+    .await??;
+    if let Some(recorded) = recorded.filter(|_| dates_note) {
+        sqlx::query("UPDATE sessions SET created_at = ?, updated_at = ? WHERE id = ?")
+            .bind(recorded)
+            .bind(super::now())
+            .bind(note)
+            .execute(db.pool())
+            .await?;
+    }
+    list_recording(db, files, note).await
+}
+
+/// When a file began to be recorded: it was written as the recording ended.
+fn recorded_at(file: AudioSourceMetadata) -> Option<String> {
+    let written = file.created_at.or(file.modified_at)?;
+    let written = DateTime::parse_from_rfc3339(&written).ok()?;
+    let length = i64::try_from(file.duration_ms.unwrap_or(0)).ok()?;
+    let began = written.with_timezone(&Utc) - Duration::milliseconds(length);
+    Some(began.to_rfc3339_opts(SecondsFormat::Millis, true))
 }
 
 /// Deletes the recording of a note and keeps its text.

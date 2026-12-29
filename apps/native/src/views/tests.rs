@@ -1,5 +1,6 @@
 mod captures;
 mod dictations;
+mod imports;
 mod transcripts;
 
 use std::{
@@ -95,6 +96,7 @@ pub(super) fn open(
         cx.set_global(Vault(vault.clone()));
         crate::voiceprints::install(Arc::new(vault.clone()), cx);
         providers::install(Arc::new(vault), cx);
+        crate::importer::install(cx);
         models::follow_meetings(keys, cx);
     });
     let (shell, cx) = cx.add_window_view(Shell::new);

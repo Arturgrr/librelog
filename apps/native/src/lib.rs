@@ -5,6 +5,7 @@ pub mod dictation;
 pub mod editor;
 pub mod hotkeys;
 pub mod i18n;
+pub mod importer;
 pub mod launch;
 pub mod library;
 pub mod lock;

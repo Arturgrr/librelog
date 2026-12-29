@@ -8,6 +8,7 @@ use super::{
     meeting::MeetingView,
     menu::MenuItem,
     note::NoteView,
+    transcribe_options::{Source, TranscribeOptions, upload_transcript},
 };
 use crate::{
     i18n::tr,
@@ -43,10 +44,27 @@ impl NoteView {
             (view.has_recording(), view.has_voices())
         });
         if recorded && idle {
-            items.push(meeting(
-                tr("Re-transcribe"),
+            items.push(item(
                 "RotateCcwIcon",
-                |view, _, cx| view.transcribe(cx),
+                tr("Re-transcribe…"),
+                |view, window, cx| view.ask_how_to_transcribe(Source::Kept, window, cx),
+            ));
+        }
+        let written = self
+            .meeting_view()
+            .is_some_and(|view| !view.read(cx).transcript().turns.is_empty());
+        if !recorded && !written && idle {
+            items.push(item(
+                "AudioWaveformIcon",
+                tr("Upload audio…"),
+                |view, window, cx| view.ask_how_to_transcribe(Source::File, window, cx),
+            ));
+            items.push(item(
+                "FileTextIcon",
+                tr("Upload transcript"),
+                |view, _, cx| {
+                    upload_transcript(view.id().to_owned(), view.overlays.clone(), cx);
+                },
             ));
         }
         if recorded {
@@ -85,6 +103,18 @@ impl NoteView {
         self.overlays.update(cx, |overlays, cx| {
             overlays.open_menu(items, position, window, cx);
         });
+    }
+
+    fn ask_how_to_transcribe(
+        &mut self,
+        source: Source,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let note = self.id().to_owned();
+        let dialog = cx.new(|cx| TranscribeOptions::new(note, source, cx));
+        self.overlays
+            .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
     }
 
     fn ask_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {

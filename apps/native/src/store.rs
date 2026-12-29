@@ -6,6 +6,7 @@ mod dictations;
 mod export;
 mod files;
 pub mod folders;
+mod imports;
 mod intelligence;
 mod recordings;
 mod settings;
@@ -62,23 +63,24 @@ pub use dictations::{
 pub use export::{Export, FileKind, export_note, file_name};
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
-    add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
-    remove_note_folder, set_folder_instructions,
+    add_note_folder, create_folder, delete_folder, folder_instructions, folder_paths, move_folder,
+    move_note, remove_note_folder, set_folder_instructions,
 };
+pub use imports::{Import, keep_importing, next_import, set_import, watched_folder};
 pub use intelligence::{
     DictationWriters, ModelError, TextModel, Writers, greeting, has_text_model, http_client,
     is_cleanup_only, is_local_server, load_writers, text_address, text_takes_no_key,
 };
 pub use recordings::{
-    delete_recording, list_missing_recordings, microphones, recorded_before, recording,
-    settle_recording,
+    delete_recording, import_recording, list_missing_recordings, microphones, recorded_before,
+    recording, settle_recording,
 };
 pub use settings::{SETTINGS_TABLES, Settings, forget_provider, is_managed_row, set_settings};
 pub use speech::{
-    Keys, LiveModel, LiveSpeech, Speech, SpeechError, SpeechModel, load_annotate_speech,
-    load_dictation_speech, load_live_speech, load_speech, local_annotate_speech, local_speech,
-    only_recordings, reaches_speech, speech_address, speech_takes_no_key, spoken_codes,
-    unknown_languages,
+    Keys, LiveModel, LiveSpeech, Speech, SpeechChoice, SpeechError, SpeechModel,
+    load_annotate_speech, load_dictation_speech, load_live_speech, load_speech,
+    local_annotate_speech, local_speech, only_recordings, reaches_speech, speech_address,
+    speech_takes_no_key, spoken_codes, transcribes, unknown_languages,
 };
 pub use summary::{
     Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,
@@ -105,8 +107,8 @@ pub use transcript_edit::{
     rewrite_words, speaker_contact, split_turn,
 };
 pub use transcription::{
-    Capture, Saved, has_transcript, live_transcript, save_transcription, settle_live,
-    text_is_complete,
+    Capture, Saved, has_transcript, import_subtitles, live_transcript, save_transcription,
+    settle_live, text_is_complete,
 };
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,

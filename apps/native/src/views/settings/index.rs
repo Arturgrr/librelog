@@ -592,6 +592,20 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("noise reduction denoise fan hum background transcription"),
     },
     Entry {
+        id: "watched-folder",
+        page: Page::Notes,
+        part: Some("files"),
+        title: || tr("Transcribe audio from a folder"),
+        keywords: || tr("watched folder voice memos import automatic phone"),
+    },
+    Entry {
+        id: "import-recordings",
+        page: Page::Notes,
+        part: Some("files"),
+        title: || tr("Import recordings"),
+        keywords: || tr("import audio video files batch queue url link download transcribe"),
+    },
+    Entry {
         id: "meeting-own-voice-only",
         page: Page::Notes,
         part: Some("recording"),

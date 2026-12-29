@@ -140,6 +140,7 @@ impl Render for Menu {
                 .child(
                     div()
                         .id(("menu-item", index))
+                        .debug_selector(move || format!("menu-{index}"))
                         .a11y_menu_item(item.label.clone())
                         .h_7()
                         .px_2()

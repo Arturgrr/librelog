@@ -11,7 +11,7 @@ use crate::{
     providers::{
         self, Kind, Providers, Writes, choose_text, chosen_model, provider, text_model_name,
     },
-    store::{Settings, is_cleanup_only, unknown_languages},
+    store::{Settings, is_cleanup_only, transcribes},
     views::{
         model_names::model_name,
         overlays::{Anchor, Overlays},
@@ -136,6 +136,23 @@ struct Offer {
     label: String,
 }
 
+/// The models that can transcribe a recording once, in a language or else in the
+/// ones of the settings: the provider, the model and what it is called.
+pub fn speech_offers(
+    providers: &Providers,
+    models: &Models,
+    language: Option<&str>,
+    cx: &App,
+) -> Vec<(String, String, SharedString)> {
+    let settings = providers.settings(cx);
+    let offers = offers(Picks::Speech(For::Notes), providers, &settings, models);
+    offers
+        .into_iter()
+        .filter(|it| transcribes(&settings, &it.provider, &it.model, language))
+        .map(|it| (it.provider, it.model, it.label.into()))
+        .collect()
+}
+
 fn offers(picks: Picks, providers: &Providers, settings: &Settings, models: &Models) -> Vec<Offer> {
     let kind = picks.kind();
     let mut offers = Vec::new();
@@ -176,9 +193,6 @@ fn offers(picks: Picks, providers: &Providers, settings: &Settings, models: &Mod
             };
             offer(provider.id, &model, label);
         }
-    }
-    if kind == Kind::Speech {
-        offers.retain(|it| unknown_languages(settings, &it.provider, &it.model, false).is_none());
     }
     if picks == Picks::SpeechFallback {
         let main = chosen_model(settings, "current_stt");
@@ -261,7 +275,17 @@ impl ModelChoice {
                 ..Default::default()
             });
             let offers = offers(picks, providers, &settings, models.read(cx));
-            let offers = offers.into_iter().map(|it| {
+            let chosen_one = |it: &Offer| {
+                chosen
+                    .as_ref()
+                    .is_some_and(|chosen| (&chosen.0, &chosen.1) == (&it.provider, &it.model))
+            };
+            let offers = offers.into_iter().filter(|it| {
+                picks.kind() != Kind::Speech
+                    || chosen_one(it)
+                    || transcribes(&settings, &it.provider, &it.model, None)
+            });
+            let offers = offers.map(|it| {
                 let on = chosen
                     .as_ref()
                     .is_some_and(|chosen| (&chosen.0, &chosen.1) == (&it.provider, &it.model));

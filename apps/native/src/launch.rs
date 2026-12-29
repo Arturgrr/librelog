@@ -18,6 +18,7 @@ use crate::{
     dictation::{self, GlobalKeys, ThisComputer, hud},
     hotkeys::{Hotkeys, RecordableKeys},
     i18n::tr,
+    importer,
     lock::Locks,
     models, preferences, providers, recorder, startup,
     store::Store,
@@ -90,6 +91,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     transcriber::install(keys.clone(), cx)?;
     summarizer::install(keys.clone(), cx)?;
     voiceprints::install(Arc::new(voiceprints::Keychain), cx);
+    importer::install(cx);
     models::follow_meetings(keys, cx);
     providers::install(Arc::new(providers::Keychain), cx);
     Ok(())

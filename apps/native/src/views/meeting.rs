@@ -667,10 +667,16 @@ impl MeetingView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme(window);
+        let importing = transcriber(cx).read(cx).is_importing(&self.note);
+        let label = if importing {
+            tr("Importing audio...")
+        } else {
+            tr("Transcribing…")
+        };
         div()
             .id("transcribing")
             .debug_selector(|| "transcribing".into())
-            .a11y_status(tr("Transcribing…"), false)
+            .a11y_status(label.clone(), false)
             .w_full()
             .max_w(note_width(cx))
             .flex()
@@ -678,7 +684,7 @@ impl MeetingView {
             .gap_2()
             .text_size(TEXT)
             .text_color(colors.text_muted)
-            .child(tr("Transcribing…"))
+            .child(label)
             .when(progress > 0., |view| {
                 view.child(mono(format!("{:.0}%", progress * 100.)))
             })

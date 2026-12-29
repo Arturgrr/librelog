@@ -7,7 +7,7 @@ use super::super::{
     form::{Form, chosen, set},
     index,
 };
-use super::known_voices;
+use super::{imports, known_voices};
 use crate::{
     i18n::{fill, tr},
     library::Live,
@@ -26,11 +26,13 @@ pub fn page(form: &mut Form) -> Content {
         ("folders", tr("Folders")),
         ("recording", tr("Recording")),
         ("voices", tr("Voices")),
+        ("files", tr("Files")),
     ];
     let body = match form.view.part {
         Some("folders") => folders(form),
         Some("recording") => recording(form),
         Some("voices") => voices(form),
+        Some("files") => files(form),
         _ => summary(form),
     };
     Content {
@@ -180,6 +182,11 @@ fn voices(form: &mut Form) -> Vec<AnyElement> {
     let mut sections = vec![form.section(tr("Who said what"), None, rows)];
     sections.extend(known_voices::list(form));
     sections
+}
+
+fn files(form: &mut Form) -> Vec<AnyElement> {
+    let (watched, import) = (imports::watched(form), imports::import(form));
+    vec![form.rows(watched), form.rows(import)]
 }
 
 /// The microphones that are connected, and the chosen one even when it isn't.

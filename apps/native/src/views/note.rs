@@ -15,16 +15,21 @@ use super::{
     overlays::{Anchor, Overlays},
     record,
     summary::{SummaryEvent, SummaryView},
+    transcribe_options::add_recording,
 };
 use crate::{
     editor::{EditorEvent, EditorPane},
     i18n::{language, tr},
+    importer::{importer, is_recording},
     library::{Library, LibraryEvent},
     lock::{self, Locks},
     preferences::preferences,
     recorder::recorder,
-    store::{self, Ask, NewFile, NoteFiles, NoteText, Page, PageKind, Store, Transcript},
+    store::{
+        self, Ask, NewFile, NoteFiles, NoteText, Page, PageKind, SpeechChoice, Store, Transcript,
+    },
     summarizer::summarizer,
+    transcriber::transcriber,
     ui::{
         a11y::{Accessible, toggled},
         components::{TEXT, TEXT_XS, empty_state, icon, icon_button, primary_button},
@@ -567,7 +572,36 @@ impl NoteView {
 
     /// Copies the files into the note's folder and shows them where the caret is
     /// then. The note stays alive until that is stored.
+    /// The one with sound becomes the recording of the note. A note that has one
+    /// already keeps it, and the new one becomes a note of its own.
+    fn take_recording(&self, files: Vec<NewFile>, cx: &mut Context<Self>) -> Vec<NewFile> {
+        let is_one = |file: &NewFile| matches!(file, NewFile::Stored(path) if is_recording(path));
+        if files.iter().filter(|file| is_one(file)).count() != 1 {
+            return files;
+        }
+        let (sound, rest): (Vec<_>, Vec<_>) = files.into_iter().partition(is_one);
+        let Some(NewFile::Stored(path)) = sound.into_iter().next() else {
+            return rest;
+        };
+        let busy = recorder(cx).read(cx).holds(&self.id)
+            || transcriber(cx).read(cx).progress(&self.id).is_some()
+            || self.meeting_view().is_some_and(|view| {
+                let view = view.read(cx);
+                view.has_recording() || !view.transcript().turns.is_empty()
+            });
+        if busy {
+            importer(cx).update(cx, |importer, cx| importer.import(vec![path], None, cx));
+        } else {
+            add_recording(self.id.clone(), path, SpeechChoice::default(), cx);
+        }
+        rest
+    }
+
     fn add_files(&self, pane: Entity<EditorPane>, files: Vec<NewFile>, cx: &mut Context<Self>) {
+        let files = self.take_recording(files, cx);
+        if files.is_empty() {
+            return;
+        }
         let store = cx.global::<Store>();
         let (disk, note) = (store.files(), self.id.clone());
         let work = store.spawn(move |db| async move {

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use anlg_db_core::Db;
 use anlg_meeting_runtime::{AfterStopAction, MeetingProgress, SummaryMode, meeting_outcome};
 use anlg_meeting_transcripts::{
@@ -5,8 +7,10 @@ use anlg_meeting_transcripts::{
     save_batch_transcript, settle_live_transcript,
 };
 use anlg_transcript::{
-    BatchTranscriptPromotion, BatchTranscriptWord, StoredSpeakerHint, StoredTranscriptWord,
+    BatchTranscriptPromotion, BatchTranscriptWord, ChannelProfile, StoredSpeakerHint,
+    StoredTranscriptWord,
 };
+use anlg_transcription_core::listener2::parse_subtitle_from_path;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -191,6 +195,49 @@ pub async fn save_transcription(
     }
 }
 
+/// Adds a transcript that was written elsewhere, from a file of subtitles. Says
+/// whether it had words.
+pub async fn import_subtitles(db: &Db, note: &str, file: PathBuf) -> anyhow::Result<bool> {
+    let subtitles = tokio::task::spawn_blocking(move || {
+        parse_subtitle_from_path(&file).map_err(|error| anyhow::anyhow!("{error}"))
+    });
+    let words: Vec<_> = subtitles
+        .await??
+        .tokens
+        .into_iter()
+        .map(|token| StoredTranscriptWord {
+            id: Uuid::new_v4().to_string(),
+            text: Some(token.text),
+            start_ms: Some(token.start_time as f64),
+            end_ms: Some(token.end_time as f64),
+            channel: Some((ChannelProfile::MixedCapture as i32).into()),
+            speaker: None,
+            metadata: None,
+        })
+        .collect();
+    if words.is_empty() {
+        return Ok(false);
+    }
+    let now = now();
+    sqlx::query(
+        "INSERT INTO transcripts (
+           id, workspace_id, owner_user_id, session_id, source, started_at_ms,
+           words_json, speaker_hints_json, created_at, updated_at
+         )
+         SELECT ?, workspace_id, owner_user_id, id, 'subtitle_import', ?, ?, '[]', ?, ?
+         FROM sessions WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(serde_json::to_string(&words)?)
+    .bind(&now)
+    .bind(&now)
+    .bind(note)
+    .execute(db.pool())
+    .await?;
+    Ok(true)
+}
+
 /// When the meeting was, now that its last recording has a transcript.
 async fn end_meeting(db: &Db, note: &str, transcript: &str, ended: u64) -> anyhow::Result<()> {
     let ended = i64::try_from(ended)?;
@@ -225,4 +272,29 @@ async fn end_meeting(db: &Db, note: &str, transcript: &str, ended: u64) -> anyho
     .await?;
     transaction.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{Store, load_transcript};
+
+    #[test]
+    fn subtitles_become_a_transcript() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let file = folder.path().join("call.srt");
+        let text = "1\n00:00:01,000 --> 00:00:02,500\nGood morning.\n\n2\n00:00:03,000 --> 00:00:04,000\nBye.\n";
+        std::fs::write(&file, text).unwrap();
+        store.block_on(|db| async move {
+            sqlx::query("INSERT INTO sessions (id, title, owner_user_id) VALUES ('n', 'N', 'me')")
+                .execute(db.pool())
+                .await
+                .unwrap();
+            assert!(import_subtitles(&db, "n", file).await.unwrap());
+            let transcript = load_transcript(&db, "n", false, "en").await.unwrap();
+            let said: Vec<_> = transcript.turns.iter().map(|turn| &*turn.text).collect();
+            assert_eq!(said.join(" "), "Good morning. Bye.");
+        });
+    }
 }

@@ -4,8 +4,8 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Context, Entity, KeyBinding, MouseButton, MouseDownEvent, Render,
-    SharedString, Subscription, Window, actions, div, prelude::*, px, svg,
+    AnyElement, App, Context, Entity, ExternalPaths, KeyBinding, MouseButton, MouseDownEvent,
+    Render, SharedString, Subscription, Window, actions, div, prelude::*, px, svg,
 };
 
 use super::{
@@ -31,6 +31,7 @@ use crate::{
     capture::{self, CaptureNews, captures},
     dictation::{Dictated, dictation},
     i18n::{fill, tr},
+    importer::{ImporterEvent, importer, is_recording},
     library::Library,
     models::{ModelsEvent, models},
     preferences::{NotStored, preferences},
@@ -41,12 +42,15 @@ use crate::{
     ui::{
         a11y::Accessible,
         components::{
-            NavRow, button, count, empty_state, icon_button, nav_row, primary_icon_button,
-            small_label, title_or_untitled,
+            NavRow, button, count, empty_state, floating, icon, icon_button, nav_row,
+            primary_icon_button, small_label, title_or_untitled,
         },
         theme::{SANS, is_dark, radius, theme},
     },
 };
+
+/// The window, for what is dragged over it.
+const WINDOW: &str = "window";
 
 /// How many opened notes the search shows first.
 const MAX_RECENT: usize = 5;
@@ -235,6 +239,12 @@ impl Shell {
                     TranscriberEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
                     TranscriberEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
                     TranscriberEvent::Done { .. } | TranscriberEvent::Dictated { .. } => {}
+                });
+            }),
+            cx.subscribe(&importer(cx), |this, _, event, cx| {
+                this.overlays.update(cx, |overlays, cx| match event {
+                    ImporterEvent::Queued(text) => overlays.say(text.clone(), None, cx),
+                    ImporterEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
                 });
             }),
             cx.subscribe(&dictation(cx), |this, _, event, cx| {
@@ -1270,6 +1280,15 @@ impl Render for Shell {
                     window.remove_window();
                 }
             }))
+            // What an open note doesn't take becomes a note of its own.
+            .group(WINDOW)
+            .on_drop(cx.listener(|_, dropped: &ExternalPaths, _, cx| {
+                let files = dropped.paths().iter().filter(|path| is_recording(path));
+                let files: Vec<_> = files.cloned().collect();
+                if !files.is_empty() {
+                    importer(cx).update(cx, |importer, cx| importer.import(files, None, cx));
+                }
+            }))
             .child(self.render_sidebar(window, cx))
             .when(
                 matches!(self.screen, Screen::Notes | Screen::Folder(_)),
@@ -1298,6 +1317,33 @@ impl Render for Shell {
                     )
                     .child(content),
             )
+            .child(render_drop_hint(window))
             .child(self.overlays.clone())
     }
+}
+
+fn render_drop_hint(window: &Window) -> impl IntoElement + use<> {
+    let colors = theme(window);
+    div()
+        .absolute()
+        .bottom_6()
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .invisible()
+        .group_drag_over::<ExternalPaths>(WINDOW, |view| view.visible())
+        .child(
+            floating(window)
+                .px_4()
+                .py_3()
+                .flex()
+                .items_center()
+                .gap_3()
+                .text_size(px(14.))
+                .child(icon("AudioWaveformIcon", px(20.), colors.icon_muted))
+                .child(tr(
+                    "Drop audio or video outside a note to transcribe it as a new note",
+                )),
+        )
 }

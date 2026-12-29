@@ -297,10 +297,27 @@ fn follow(
     Some((model, less))
 }
 
-pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, SpeechError> {
+/// What was chosen for one transcription only. What is left out is as the
+/// settings say.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpeechChoice {
+    /// The provider and the model.
+    pub model: Option<(String, String)>,
+    pub language: Option<String>,
+}
+
+pub async fn load_speech(
+    db: &Db,
+    keys: &Keys,
+    note: &str,
+    choice: &SpeechChoice,
+) -> Result<Speech, SpeechError> {
     let settings = Arc::new(Settings::load(db).await?);
-    let model = chosen_model(&settings, "current_stt");
-    recording_speech(db, keys, settings, model, note).await
+    let model = choice
+        .model
+        .clone()
+        .unwrap_or_else(|| chosen_model(&settings, "current_stt"));
+    recording_speech(db, keys, settings, model, note, choice.language.as_deref()).await
 }
 
 /// How the settings say that the narration of an annotation is transcribed: with
@@ -308,7 +325,7 @@ pub async fn load_speech(db: &Db, keys: &Keys, note: &str) -> Result<Speech, Spe
 pub async fn load_annotate_speech(db: &Db, keys: &Keys) -> Result<Speech, SpeechError> {
     let settings = Arc::new(Settings::load(db).await?);
     let model = own_model(&settings, "annotate_stt");
-    let speech = recording_speech(db, keys, settings, model, "").await?;
+    let speech = recording_speech(db, keys, settings, model, "", None).await?;
     Ok(Speech {
         speakers: Some(1),
         ..speech
@@ -328,10 +345,14 @@ async fn recording_speech(
     settings: Arc<Settings>,
     model: (String, String),
     note: &str,
+    language: Option<&str>,
 ) -> Result<Speech, SpeechError> {
+    let language = language.and_then(|code| code.parse().ok());
+    let guesses = language.is_none();
+    let heard = language.map_or_else(|| languages(&settings), |language| vec![language]);
     let (keywords, keyword_boost, speakers) = keywords(db, &settings, note).await?;
     let (vocabulary, fuzzy) = spelling(&settings);
-    let (model, fallback) = find_models(&settings, keys, model, languages(&settings), true).await?;
+    let (model, fallback) = find_models(&settings, keys, model, heard, guesses).await?;
     Ok(Speech {
         model,
         fallback,
@@ -689,6 +710,29 @@ pub fn reaches_speech(provider: &str) -> bool {
     kind_of(provider).is_some()
 }
 
+/// Whether a model transcribes recordings in a language, or else in all the ones
+/// of the settings.
+pub fn transcribes(
+    settings: &Settings,
+    provider: &str,
+    model: &str,
+    language: Option<&str>,
+) -> bool {
+    let Some(language) = language.and_then(|code| code.parse::<Language>().ok()) else {
+        return unknown_languages(settings, provider, model, false).is_none();
+    };
+    is_supported_languages_batch(known_as(provider), Some(model), &[language]).unwrap_or(true)
+}
+
+fn known_as(provider: &str) -> &str {
+    match provider {
+        "custom" | "cloudflare_workers_ai" => "deepgram",
+        "litellm" => "openai_compatible",
+        "apple_speech" => "apple-speech",
+        provider => provider,
+    }
+}
+
 /// Which of the languages of the settings a model can't transcribe, live or a
 /// whole recording. None at all when it knows each but not all of them at once,
 /// and nothing when it is fine.
@@ -698,12 +742,7 @@ pub fn unknown_languages(
     model: &str,
     live: bool,
 ) -> Option<Vec<String>> {
-    let name = match provider {
-        "custom" | "cloudflare_workers_ai" => "deepgram",
-        "litellm" => "openai_compatible",
-        "apple_speech" => "apple-speech",
-        provider => provider,
-    };
+    let name = known_as(provider);
     let check = if live {
         is_supported_languages_live
     } else {
@@ -948,7 +987,7 @@ mod tests {
             let note = create_note(&db, "").await.unwrap();
             let load = |keys| {
                 let (db, note) = (db.clone(), note.clone());
-                async move { load_speech(&db, &keys, &note).await }
+                async move { load_speech(&db, &keys, &note, &SpeechChoice::default()).await }
             };
             assert!(matches!(
                 load(deepgram_key()).await,

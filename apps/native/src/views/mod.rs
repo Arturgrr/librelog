@@ -41,6 +41,7 @@ mod template_page;
 mod templates;
 #[cfg(test)]
 mod tests;
+mod transcribe_options;
 mod trash;
 
 pub use shell::{NewNote, OpenSettings, Quit, Search, Shell, ToggleSidebar, bind_keys};

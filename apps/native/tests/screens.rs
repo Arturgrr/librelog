@@ -27,7 +27,7 @@ use librelog_native::{
     },
     capture::{self, testing::FakeOutside as FakeScreen},
     dictation::{self, hud::indicator::Indicator, testing::FakeDesktop},
-    i18n, launch,
+    i18n, importer, launch,
     lock::Locks,
     preferences::preferences,
     recorder::{self, recorder},
@@ -40,6 +40,7 @@ use librelog_native::{
         capture_editor::{EditorWindow, Source},
         settings::{Computer, Found, Page, ThisComputer, open_settings},
     },
+    voiceprints,
 };
 
 #[path = "screens/ai.rs"]
@@ -136,6 +137,11 @@ fn main() {
         capture::install(|_, messages| screen.listen(messages), cx).unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys, cx).unwrap();
+        importer::install(cx);
+        voiceprints::install(
+            Arc::new(librelog_native::providers::testing::FakeVault::default()),
+            cx,
+        );
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
