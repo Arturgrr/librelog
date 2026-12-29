@@ -35,16 +35,17 @@ impl Default for TemplateIcon {
 impl TemplateIcon {
     /// The icon when both apps can show it, or the usual one.
     fn parse(value: Value) -> Self {
+        Self::known(value).unwrap_or_default()
+    }
+
+    pub(super) fn known(value: Value) -> Option<Self> {
         let known = |icon: &Self| match icon {
             Self::Icon { value, color } => {
                 color_of(color).is_some() && TEMPLATE_ICONS.iter().any(|(name, _)| name == value)
             }
             Self::Emoji { value } => !value.trim().is_empty(),
         };
-        serde_json::from_value(value)
-            .ok()
-            .filter(known)
-            .unwrap_or_default()
+        serde_json::from_value(value).ok().filter(known)
     }
 }
 

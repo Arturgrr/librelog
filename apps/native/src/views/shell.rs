@@ -24,6 +24,7 @@ use super::{
     folder_page::{FolderPage, FolderPageEvent},
     folders::{Dragged, FolderDrag, NoteDrag},
     insights::InsightsPage,
+    list_column::open_lists,
     lock_screen::lock_screen,
     note::{NoteView, NoteViewEvent},
     notes::{NotesEvent, NotesList, visible_folders},
@@ -62,9 +63,10 @@ use crate::{
     ui::{
         a11y::Accessible,
         components::{
-            NavRow, button, count, empty_state, floating, icon, icon_button, nav_row,
-            primary_icon_button, raise, small_label, title_or_untitled,
+            NavRow, button, count, empty_state, floating, icon, icon_button, marked_nav_row,
+            nav_row, primary_icon_button, raise, small_label, title_or_untitled,
         },
+        template_icon::folder_icon,
         theme::{SANS, is_dark, radius, theme},
     },
     view_state::{self, LastScreen},
@@ -325,10 +327,15 @@ impl Shell {
                     AutomationsEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
                 });
             }),
-            cx.subscribe(&settings, |this, _, event, cx| match event {
-                SettingsEvent::OpenTemplates => this.show(Screen::Templates, cx),
-                SettingsEvent::OpenScreenMemory => this.show(Screen::Memory, cx),
-            }),
+            cx.subscribe_in(
+                &settings,
+                window,
+                |this, _, event, window, cx| match event {
+                    SettingsEvent::OpenTemplates => this.show(Screen::Templates, cx),
+                    SettingsEvent::EditFolder(path) => this.edit_folder(path, window, cx),
+                    SettingsEvent::OpenScreenMemory => this.show(Screen::Memory, cx),
+                },
+            ),
             cx.observe_global_in::<AskedPlace>(window, |this, window, cx| {
                 if let Some(place) = AskedPlace::take(cx) {
                     this.open_settings(place, cx);
@@ -1045,6 +1052,7 @@ impl Shell {
     }
 
     fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        open_lists(cx);
         let folder = match &screen {
             Screen::Folder(path) => Some(path.clone()),
             _ => None,
@@ -1144,7 +1152,17 @@ impl Shell {
             }
             FolderPageEvent::Menu(position) => {
                 let path = page.read(cx).path().to_owned();
-                this.folder_menu(&path, *position, window, cx);
+                this.folder_page_menu(&path, *position, window, cx);
+            }
+            FolderPageEvent::OpenCapture(id) => {
+                this.captures
+                    .update(cx, |captures, cx| captures.open(id.clone(), cx));
+                this.show(Screen::Captures, cx);
+            }
+            FolderPageEvent::OpenDictation(id) => {
+                this.dictations
+                    .update(cx, |dictations, cx| dictations.open(id.clone(), cx));
+                this.show(Screen::Dictations, cx);
             }
         });
         self.folder = Some((page.clone(), events));
@@ -1401,7 +1419,8 @@ impl Shell {
                 let (over, drag) = (path.clone(), FolderDrag(path.clone()));
                 let shell = cx.weak_entity();
                 let highlight = colors.overlay_pressed;
-                nav_row(
+                let mark = folder_icon(path, px(16.), colors.icon_muted);
+                marked_nav_row(
                     NavRow {
                         id: SharedString::from(format!("folder-{path}")).into(),
                         label: name.into(),
@@ -1410,6 +1429,7 @@ impl Shell {
                         active: self.screen == screen,
                         rail: false,
                     },
+                    mark.into_any_element(),
                     Some(aside.into_any_element()),
                     window,
                     cx.listener(move |this, _, _, cx| this.show_folder(opened.clone(), cx)),
@@ -1840,6 +1860,10 @@ impl Shell {
 
     pub(super) fn open_view(&self) -> Option<Entity<NoteView>> {
         self.note.clone()
+    }
+
+    pub(super) fn open_folder(&self) -> Option<Entity<FolderPage>> {
+        self.folder.as_ref().map(|(page, _)| page.clone())
     }
 
     pub(super) fn dictations(&self) -> &Entity<DictationsView> {

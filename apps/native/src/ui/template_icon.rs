@@ -1,4 +1,6 @@
-use gpui::{AnyElement, Hsla, Pixels, Window, div, prelude::*};
+use std::collections::HashMap;
+
+use gpui::{AnyElement, App, Global, Hsla, Pixels, Window, div, prelude::*};
 
 use super::{components::icon, theme::theme};
 use crate::store::TemplateIcon;
@@ -101,6 +103,40 @@ pub fn template_icon(template: &TemplateIcon, size: Pixels, window: &Window) -> 
         TemplateIcon::Icon { value: name, color } => {
             let color = color_of(color).unwrap_or(theme(window).icon_muted);
             icon(asset(name), size, color).into_any_element()
+        }
+    }
+}
+
+/// The icons that were chosen for folders, by their paths. The library sets it.
+#[derive(Default)]
+pub struct FolderIcons(pub HashMap<String, TemplateIcon>);
+
+impl Global for FolderIcons {}
+
+/// The icon that was chosen for a folder, or the usual one in `color`.
+#[derive(IntoElement)]
+pub struct FolderIcon {
+    path: String,
+    size: Pixels,
+    color: Hsla,
+}
+
+pub fn folder_icon(path: impl Into<String>, size: Pixels, color: Hsla) -> FolderIcon {
+    FolderIcon {
+        path: path.into(),
+        size,
+        color,
+    }
+}
+
+impl RenderOnce for FolderIcon {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let chosen = cx
+            .try_global::<FolderIcons>()
+            .and_then(|icons| icons.0.get(&self.path));
+        match chosen {
+            Some(chosen) => template_icon(chosen, self.size, window),
+            None => icon("Folder01Icon", self.size, self.color).into_any_element(),
         }
     }
 }

@@ -17,7 +17,9 @@ mod diff;
 mod examples;
 mod export;
 pub mod find;
+mod folder_edit;
 mod folder_page;
+mod folder_things;
 mod folders;
 mod format_page;
 mod icon_picker;
@@ -32,6 +34,7 @@ mod model_names;
 mod new_task;
 mod note;
 mod note_filing;
+mod note_info;
 mod note_menu;
 mod note_types;
 mod notes;
@@ -64,6 +67,7 @@ mod updates;
 pub use chat::ChatView;
 pub(crate) use dictation_page::written_date;
 pub(crate) use diff::{Diff, render_diff};
+pub(crate) use folders::NoteDrag;
 pub use palette::plain;
 pub use shell::{
     Left, NewNote, OpenSettings, Quit, Search, Shell, ToggleChat, ToggleSidebar, bind_keys,

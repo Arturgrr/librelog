@@ -2118,6 +2118,22 @@ impl EditorModel {
         Ok(())
     }
 
+    /// Opens or closes sections only to show what is in them: it isn't an edit.
+    pub(super) fn show_sections(&mut self, ids: &[NodeId], open: bool) {
+        for id in ids {
+            let Some(path) = self.document.path_of(*id) else {
+                continue;
+            };
+            let toggle = self.document.node(&path).expect("section");
+            let mut attrs = toggle.attrs().cloned().unwrap_or_default();
+            attrs.insert("open".into(), json!(open));
+            let mut fields = (*toggle.fields).clone();
+            fields.insert("attrs".into(), attrs.into());
+            self.document
+                .replace_node(&path, toggle.with_fields(fields));
+        }
+    }
+
     /// Changes the callout to the next kind.
     pub fn cycle_callout(&mut self, id: NodeId) -> EditResult<()> {
         let path = self.document.path_of(id).ok_or("The callout is gone")?;

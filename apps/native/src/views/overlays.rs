@@ -74,7 +74,32 @@ pub struct Overlays {
     notice: Option<Notice>,
 }
 
+/// The windows' open layers, a list over a dialog after the dialog.
+#[derive(Default)]
+struct Open(Vec<(gpui::WindowId, gpui::EntityId)>);
+
+impl gpui::Global for Open {}
+
 impl Overlays {
+    /// Forgets this one and what was over it.
+    fn gone(&self, window: &Window, cx: &mut Context<Self>) {
+        let own = (window.window_handle().window_id(), cx.entity_id());
+        let open = &mut cx.default_global::<Open>().0;
+        if let Some(at) = open.iter().position(|it| *it == own) {
+            let mut later = open.split_off(at);
+            later.retain(|it| it.0 != own.0);
+            open.append(&mut later);
+        }
+    }
+
+    /// Whether nothing is open over this one.
+    fn is_top(&self, window: &Window, cx: &Context<Self>) -> bool {
+        let id = window.window_handle().window_id();
+        let open = cx.try_global::<Open>();
+        let top = open.and_then(|open| open.0.iter().rfind(|it| it.0 == id));
+        top.is_none_or(|top| top.1 == cx.entity_id())
+    }
+
     /// Opens a menu or a list at a place of the window.
     pub fn open_at<V: ManagedView>(
         &mut self,
@@ -125,6 +150,9 @@ impl Overlays {
         if self.layer.is_none() {
             self.focus = window.focused(cx);
         }
+        self.gone(window, cx);
+        let own = (window.window_handle().window_id(), cx.entity_id());
+        cx.default_global::<Open>().0.push(own);
         let id = view.entity_id();
         let dismissed = cx.subscribe_in(&view, window, move |this, _, _, window, cx| {
             if this
@@ -155,6 +183,7 @@ impl Overlays {
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.layer.take().is_some() {
+            self.gone(window, cx);
             if let Some(focus) = self.focus.take() {
                 focus.focus(window, cx);
             }
@@ -265,7 +294,7 @@ impl Overlays {
                 this.close(window, cx);
             }))
             .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" {
+                if event.keystroke.key == "escape" && this.is_top(window, cx) {
                     cx.stop_propagation();
                     this.close(window, cx);
                 }

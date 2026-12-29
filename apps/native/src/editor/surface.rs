@@ -1,9 +1,9 @@
 use std::{ops::Range, sync::Arc};
 
 use gpui::{
-    Bounds, Context, FontStyle, FontWeight, Hsla, IntoElement, Pixels, Point, SharedString,
-    StrikethroughStyle, StyledText, TextLayout, TextRun, UnderlineStyle, Window, canvas, div, fill,
-    point, prelude::*, px, size,
+    AnyElement, Bounds, Context, FontStyle, FontWeight, Hsla, IntoElement, Pixels, Point,
+    SharedString, StrikethroughStyle, StyledText, TextLayout, TextRun, UnderlineStyle, Window,
+    canvas, div, fill, point, prelude::*, px, size,
 };
 use serde_json::Value;
 
@@ -18,12 +18,14 @@ use super::{
 use crate::i18n::tr;
 use crate::ui::{
     a11y::Accessible,
+    avatar::avatar,
     components::icon,
     input::{
         editable_visual_rows, glyph_index_in_wrapped_line, hit_test_visual_row,
         hit_test_wrapped_line, position_in_wrapped_line, range_rects_in_wrapped_line,
         visual_row_for_index, visual_row_x, wrapped_visual_rows,
     },
+    template_icon::folder_icon,
     theme::{MEDIUM, Theme, radius, text_selection, theme},
 };
 
@@ -223,6 +225,19 @@ pub struct Row {
 }
 
 impl Row {
+    fn mentions(&self) -> impl Iterator<Item = &Span> {
+        self.spans.iter().filter(|it| it.node.kind() == "mention-@")
+    }
+
+    /// The text without the letters that only make place for icons.
+    fn spoken(&self) -> SharedString {
+        let mut text = self.text.to_string();
+        for span in self.mentions().collect::<Vec<_>>().into_iter().rev() {
+            text.replace_range(span.bytes.start..span.bytes.start + MENTION_GAP.len(), "");
+        }
+        text.into()
+    }
+
     pub fn position(&self, byte: usize) -> usize {
         let byte = byte.min(self.text.len());
         for span in &self.spans {
@@ -263,6 +278,37 @@ impl Row {
         }
         None
     }
+}
+
+/// Draws the icons of the mentions where their text leaves place for them.
+fn mention_marks(
+    row: &Arc<Row>,
+    layout: &gpui::TextLayout,
+    font_size: f32,
+) -> Option<impl IntoElement + use<>> {
+    row.mentions().next()?;
+    let (row, layout) = (row.clone(), layout.clone());
+    let size = px(font_size);
+    let marks = canvas(
+        move |_, window, cx| {
+            let line = layout.line_height();
+            row.mentions()
+                .filter_map(|span| {
+                    let at = layout.position_for_index(span.bytes.start)?;
+                    let mut mark = mention_mark(&span.node, size, window);
+                    let origin = at + gpui::point(px(0.), (line - size) / 2.);
+                    mark.prepaint_as_root(origin, gpui::size(size, size).into(), window, cx);
+                    Some(mark)
+                })
+                .collect::<Vec<_>>()
+        },
+        |_, marks, window, cx| {
+            for mut mark in marks {
+                mark.paint(window, cx);
+            }
+        },
+    );
+    Some(marks.absolute().size_full().top_0().left_0())
 }
 
 pub struct ProjectedBlock {
@@ -317,6 +363,7 @@ impl ProjectedBlock {
                     } else if child.kind() == "hardBreak" {
                         text.push('\n');
                     } else if child.kind() == "mention-@" {
+                        text.push_str(MENTION_GAP);
                         text.push_str(&mention_label(child));
                     } else if child.kind() == "sourceRef" {
                         text.push_str(&source_time(child));
@@ -449,6 +496,23 @@ impl ProjectedBlock {
             grid,
         }
     }
+}
+
+/// Letters that aren't seen, where the icon of a mention is drawn. They are letters
+/// so that the icon stays with the name when the line breaks.
+const MENTION_GAP: &str = "oo";
+
+fn mention_mark(node: &NodeRef, size: Pixels, window: &Window) -> AnyElement {
+    let attr = |key| node.attr(key).and_then(Value::as_str).unwrap_or_default();
+    let color = theme(window).icon_muted;
+    let name = match attr("type") {
+        "human" => return avatar(attr("label"), None, size).into_any_element(),
+        "folder" => return folder_icon(attr("id"), size, color).into_any_element(),
+        "session" => "NoteIcon",
+        "organization" => "Building03Icon",
+        _ => "UserIcon",
+    };
+    icon(name, size, color).into_any_element()
 }
 
 fn mention_label(node: &NodeRef) -> String {
@@ -879,6 +943,12 @@ pub fn render_row(
         }
         if span.node.kind() == "mention-@" {
             run.font.weight = MEDIUM;
+            runs.push(TextRun {
+                len: MENTION_GAP.len(),
+                color: gpui::transparent_black(),
+                ..run.clone()
+            });
+            run.len -= MENTION_GAP.len();
         }
         if matches!(row.kind.as_str(), "codeBlock" | "mathBlock") {
             run.font.family = crate::ui::theme::monospace_font(cx);
@@ -1012,12 +1082,14 @@ pub fn render_row(
         .top_0()
         .left_0(),
     );
+    let marks = mention_marks(&row, &layout, font_size);
+    let text_stack = text_stack.children(marks);
 
     let semantic_label = |fallback: &'static str| -> SharedString {
         if row.text.trim().is_empty() {
             SharedString::from(fallback)
         } else {
-            row.text.clone()
+            row.spoken()
         }
     };
 
@@ -1124,7 +1196,7 @@ pub fn render_row(
                             if row.text.is_empty() {
                                 SharedString::from("Task")
                             } else {
-                                row.text.clone()
+                                row.spoken()
                             },
                             done,
                         )

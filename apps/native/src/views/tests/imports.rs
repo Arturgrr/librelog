@@ -67,6 +67,21 @@ fn audio_dropped_on_a_note_is_its_recording_and_elsewhere_a_new_note(cx: &mut Te
         let jobs = ended();
         (jobs.len() == 1 && jobs[0].0 == "done" && jobs[0].2.is_empty()).then_some(())
     });
+
+    // The note asks before another file takes the place of its recording.
+    let longer = folder.path().join("Longer.wav");
+    write_call(&longer, 4).unwrap();
+    for keys in ["enter", "tab enter"] {
+        drop_file(cx, text, longer.clone());
+        until(cx, "the question", |cx| cx.debug_bounds("dialog"));
+        let now = std::fs::read(store::recording(&store.files(), &note).unwrap().unwrap());
+        assert_eq!(kept, now.unwrap());
+        cx.simulate_keystrokes(keys);
+    }
+    until(cx, "the other recording", |_| {
+        let now = store::recording(&store.files(), &note).unwrap()?;
+        (std::fs::read(now).ok()? != kept).then_some(())
+    });
 }
 
 #[gpui::test]
@@ -92,7 +107,7 @@ fn a_recording_is_transcribed_again_with_another_language(cx: &mut TestAppContex
     });
     until(cx, "the meeting", |cx| cx.debug_bounds("transcript"));
     click(cx, "note-more");
-    click(cx, "menu-0");
+    click(cx, "menu-1");
     click(cx, "transcribe-language");
     cx.simulate_input("portug");
     cx.simulate_keystrokes("enter");

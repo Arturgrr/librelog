@@ -709,8 +709,50 @@ pub async fn speaker_contact(db: &Db, note: &str, person: Person) -> anyhow::Res
     Ok(human)
 }
 
+/// Those who are named as someone that spoke in the note.
+pub(super) async fn named_voices(db: &Db, note: &str) -> anyhow::Result<HashSet<String>> {
+    let hints: Vec<String> = sqlx::query_scalar(
+        "SELECT speaker_hints_json FROM transcripts
+         WHERE session_id = ? AND deleted_at IS NULL",
+    )
+    .bind(note)
+    .fetch_all(db.pool())
+    .await?;
+    let hints = hints
+        .iter()
+        .filter_map(|hints| serde_json::from_str::<Vec<Value>>(hints).ok())
+        .flatten();
+    Ok(hints
+        .filter(is_assignment)
+        .map(|hint| text_of(&said(&hint), "human_id").to_owned())
+        .collect())
+}
+
+/// Takes a person's name from all they said in the note.
+pub(super) async fn forget_voice(db: &Db, note: &str, human: &str) -> anyhow::Result<()> {
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    let transcripts: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM transcripts WHERE session_id = ? AND deleted_at IS NULL",
+    )
+    .bind(note)
+    .fetch_all(&mut *transaction)
+    .await?;
+    for transcript in transcripts {
+        change(&mut transaction, &transcript, |stored| {
+            let before = stored.hints.len();
+            stored
+                .hints
+                .retain(|hint| !is_assignment(hint) || text_of(&said(hint), "human_id") != human);
+            stored.hints.len() != before
+        })
+        .await?;
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
 /// Adds who spoke to the people of the note, when they were not.
-async fn add_participant(db: &Db, note: &str, human: &str) -> anyhow::Result<()> {
+pub(super) async fn add_participant(db: &Db, note: &str, human: &str) -> anyhow::Result<()> {
     let now = now();
     let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
     anlg_db_app::revive_excluded_session_participant(&mut transaction, note, human, "manual", &now)

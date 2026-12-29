@@ -58,6 +58,8 @@ impl Render for Dragged {
     }
 }
 
+type FolderAct = fn(&mut Shell, &str, &mut Window, &mut Context<Shell>);
+
 fn shell_action(
     shell: &WeakEntity<Shell>,
     run: impl Fn(&mut Shell, &mut Window, &mut Context<Shell>) + 'static,
@@ -68,7 +70,7 @@ fn shell_action(
     }
 }
 
-fn valid_name(text: &str) -> Result<String, SharedString> {
+pub(super) fn valid_name(text: &str) -> Result<String, SharedString> {
     folders::typed_path(text)
         .filter(|name| !name.contains('/'))
         .ok_or_else(|| tr("Enter a valid folder name."))
@@ -94,24 +96,66 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let shell = cx.weak_entity();
-        let item = |icon, label, run: fn(&mut Self, &str, &mut Window, &mut Context<Self>)| {
-            let path = path.to_owned();
-            MenuItem::new(
-                icon,
-                label,
-                shell_action(&shell, move |this, window, cx| run(this, &path, window, cx)),
-            )
-        };
-        let items = vec![
-            item("PlusIcon", tr("New subfolder…"), Self::ask_new_folder),
-            item("PencilEdit01Icon", tr("Rename…"), Self::ask_rename_folder),
-            item("Folder01Icon", tr("Move to…"), Self::ask_move_folder),
-            item("TrashIcon", tr("Delete…"), Self::ask_delete_folder)
-                .danger()
-                .apart(),
-        ];
+        let items = self.folder_items(
+            path,
+            [
+                ("PlusIcon", tr("New subfolder…"), Self::ask_new_folder),
+                ("PencilEdit01Icon", tr("Rename…"), Self::ask_rename_folder),
+                ("Folder01Icon", tr("Move to…"), Self::ask_move_folder),
+                ("TrashIcon", tr("Delete…"), Self::ask_delete_folder),
+            ],
+            cx,
+        );
         self.open_menu(items, position, window, cx);
+    }
+
+    /// The menu of the folder's own page.
+    pub(super) fn folder_page_menu(
+        &self,
+        path: &str,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let items = self.folder_items(
+            path,
+            [
+                ("PencilEdit01Icon", tr("Edit folder"), Self::edit_folder),
+                ("PlusIcon", tr("New subfolder"), Self::ask_new_folder),
+                ("Folder01Icon", tr("Move folder"), Self::ask_move_folder),
+                ("TrashIcon", tr("Delete folder"), Self::ask_delete_folder),
+            ],
+            cx,
+        );
+        self.open_menu(items, position, window, cx);
+    }
+
+    /// The last of them deletes the folder.
+    fn folder_items(
+        &self,
+        path: &str,
+        items: [(&'static str, SharedString, FolderAct); 4],
+        cx: &mut Context<Self>,
+    ) -> Vec<MenuItem> {
+        let shell = cx.weak_entity();
+        let last = items.len() - 1;
+        items
+            .into_iter()
+            .enumerate()
+            .map(|(at, (icon, label, run))| {
+                let path = path.to_owned();
+                let item = MenuItem::new(
+                    icon,
+                    label,
+                    shell_action(&shell, move |this, window, cx| run(this, &path, window, cx)),
+                );
+                if at == last {
+                    item.danger().apart()
+                } else {
+                    item
+                }
+            })
+            .collect()
     }
 
     pub(super) fn note_menu(
@@ -499,7 +543,7 @@ impl Shell {
     }
 
     /// When there already is a folder at `to`, asks whether to join the two.
-    fn asks_to_join(
+    pub(super) fn asks_to_join(
         &self,
         from: &str,
         to: &str,
@@ -536,7 +580,13 @@ impl Shell {
     }
 
     /// Moves the folder, and what the screens say of it. Whether it worked.
-    fn start_move(&self, from: &str, to: &str, join: bool, cx: &mut Context<Self>) -> Task<bool> {
+    pub(super) fn start_move(
+        &self,
+        from: &str,
+        to: &str,
+        join: bool,
+        cx: &mut Context<Self>,
+    ) -> Task<bool> {
         let store = cx.global::<Store>();
         let (files, from, to) = (store.files(), from.to_owned(), to.to_owned());
         let paths = (from.clone(), to.clone());

@@ -13,7 +13,7 @@ use crate::{
     summarizer::summarizer,
     ui::{
         a11y::Accessible,
-        components::{TEXT_XS, icon},
+        components::{TEXT, TEXT_XS, icon},
         theme::{MEDIUM, Theme, radius, theme},
     },
 };
@@ -122,32 +122,45 @@ impl NoteTypeView {
         };
         let what = if subtype { tr("Subtype") } else { tr("Type") };
         let id = if subtype { "note-subtype" } else { "note-type" };
+        let muted = name.is_none();
         div()
-            .id(id)
-            .debug_selector(|| id.into())
-            .a11y_button(format!("{what}: {label}"))
-            .relative()
             .min_w_0()
-            .h_6()
-            .px(px(6.))
             .flex()
             .items_center()
-            .gap(px(6.))
-            .rounded(radius::SM)
-            .text_size(TEXT_XS)
-            .text_color(colors.text_muted)
-            .cursor_pointer()
-            .hover(|view| view.bg(colors.overlay_hover).text_color(colors.text_base))
-            .on_click(cx.listener(move |this, _, window, cx| this.choose(subtype, window, cx)))
-            .when(!subtype, |view| {
-                view.child(icon(
-                    "LeftToRightListBulletIcon",
-                    px(13.),
-                    colors.icon_muted,
-                ))
-            })
-            .child(div().min_w_0().truncate().child(label))
-            .child(self.anchors[usize::from(subtype)].track())
+            .gap_2()
+            .child(
+                div()
+                    .w_16()
+                    .flex_shrink_0()
+                    .text_size(TEXT_XS)
+                    .text_color(colors.text_muted)
+                    .child(what.clone()),
+            )
+            .child(
+                div()
+                    .id(id)
+                    .debug_selector(|| id.into())
+                    .a11y_button(format!("{what}: {label}"))
+                    .relative()
+                    .min_w_0()
+                    .flex_1()
+                    .h_7()
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .rounded(radius::MD)
+                    .text_size(TEXT)
+                    .when(muted, |view| view.text_color(colors.text_muted))
+                    .cursor_pointer()
+                    .hover(|view| view.bg(colors.overlay_hover))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.choose(subtype, window, cx)),
+                    )
+                    .child(div().min_w_0().flex_1().truncate().child(label))
+                    .child(icon("ArrowDown01Icon", px(14.), colors.icon_muted))
+                    .child(self.anchors[usize::from(subtype)].track()),
+            )
     }
 }
 
@@ -194,7 +207,8 @@ impl Render for NoteTypeView {
         div()
             .min_w_0()
             .flex()
-            .items_center()
+            .flex_col()
+            .gap_1()
             .child(self.render_part(false, name(kind), window, cx))
             .when(!kind.is_empty(), |view| {
                 view.child(self.render_part(true, name(sub), window, cx))

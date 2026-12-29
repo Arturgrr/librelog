@@ -1,19 +1,22 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use anlg_db_core::Db;
 use anlg_fs_sync_core::{FsSyncCore, path::normalize_folder_path};
 use anlg_note_library::folder_catalog::{
-    DeleteFolderCatalogRequest, RenameFolderCatalogRequest, delete_folder_catalog,
-    rename_folder_catalog,
+    DeleteFolderCatalogRequest, RenameFolderCatalogRequest, UpdateFolderIconRequest,
+    delete_folder_catalog, rename_folder_catalog, update_folder_icon,
 };
 use anyhow::Context as _;
 
-use super::{Settings, is_under, now, set_settings};
+use super::{Settings, TemplateIcon, is_under, now, paths, set_settings};
 
 /// Not a table: comes before the note that was put in a folder.
 const FILED: &str = "filed:";
 /// The folder that the watched recordings go to.
 const WATCHED: &str = "watched_folder_destination";
+
+/// What a folder has before its icon is chosen, by the database and by the apps.
+const USUAL_COLORS: [&str; 2] = ["#9ca3af", "#808080"];
 
 /// How folders are ordered: by their names at each level, whatever their case.
 pub fn sort_key(path: &str) -> Vec<String> {
@@ -295,6 +298,114 @@ pub async fn set_folder_instructions(db: &Db, path: &str, text: &str) -> anyhow:
     Ok(())
 }
 
+/// The icons that the person chose. A folder with the usual one isn't here.
+pub(super) async fn icons(db: &Db) -> anyhow::Result<HashMap<String, TemplateIcon>> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT path, icon_json FROM folders WHERE deleted_at IS NULL")
+            .fetch_all(db.pool())
+            .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(path, icon)| Some((path, icon_of(&icon)?)))
+        .collect())
+}
+
+/// Older versions kept the icon as a text inside of a text.
+fn icon_of(stored: &str) -> Option<TemplateIcon> {
+    let mut value = serde_json::Value::String(stored.to_owned());
+    for _ in 0..3 {
+        let Some(text) = value.as_str() else { break };
+        value = serde_json::from_str(text).ok()?;
+    }
+    TemplateIcon::known(value).filter(|icon| !is_usual(icon))
+}
+
+fn is_usual(icon: &TemplateIcon) -> bool {
+    matches!(icon, TemplateIcon::Icon { value, color }
+        if value == "folder" && USUAL_COLORS.contains(&color.as_str()))
+}
+
+pub async fn set_folder_icon(db: &Db, path: &str, icon: &TemplateIcon) -> anyhow::Result<()> {
+    let request = UpdateFolderIconRequest {
+        path: path.to_owned(),
+        icon_json: serde_json::to_string(icon)?,
+    };
+    update_folder_icon(db.pool(), request)
+        .await
+        .map_err(anyhow::Error::msg)
+}
+
+/// What a folder gives to its notes: the folders they start in too, and the
+/// template of their summaries.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FolderDefaults {
+    pub path: String,
+    pub folders: Vec<String>,
+    pub template: String,
+}
+
+/// Only the folders that give something.
+pub async fn folders_with_defaults(db: &Db) -> anyhow::Result<Vec<FolderDefaults>> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT path, default_folders_json, default_template_id FROM folders
+         WHERE deleted_at IS NULL AND (default_folders_json <> '[]' OR default_template_id <> '')
+         ORDER BY path",
+    )
+    .fetch_all(db.pool())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(path, folders, template)| FolderDefaults {
+            path,
+            folders: paths(&folders),
+            template,
+        })
+        .collect())
+}
+
+pub async fn folder_defaults(db: &Db, path: &str) -> anyhow::Result<FolderDefaults> {
+    let given = folders_with_defaults(db).await?;
+    Ok(given
+        .into_iter()
+        .find(|folder| folder.path == path)
+        .unwrap_or_else(|| FolderDefaults {
+            path: path.to_owned(),
+            ..Default::default()
+        }))
+}
+
+pub async fn set_folder_defaults(db: &Db, given: &FolderDefaults) -> anyhow::Result<()> {
+    let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    anlg_db_app::ensure_folder(&mut transaction, &given.path).await?;
+    sqlx::query(
+        "UPDATE folders SET default_folders_json = ?, default_template_id = ?, updated_at = ?
+         WHERE path = ? AND deleted_at IS NULL",
+    )
+    .bind(serde_json::to_string(&given.folders)?)
+    .bind(&given.template)
+    .bind(now())
+    .bind(&given.path)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Puts a new note in the folders that its own, and the ones above, give.
+pub(super) async fn add_default_folders(db: &Db, note: &str, path: &str) -> anyhow::Result<()> {
+    let given: BTreeSet<String> = folders_with_defaults(db)
+        .await?
+        .into_iter()
+        .filter(|folder| is_under(path, &folder.path))
+        .flat_map(|folder| folder.folders)
+        .filter(|folder| !is_under(path, folder))
+        .collect();
+    for folder in given {
+        add_note_folder(db, note, &folder).await?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,6 +429,48 @@ mod tests {
         assert_eq!(in_the_way(&folders, "Work", "work"), None);
         assert_eq!(in_the_way(&folders, "x", "home"), Some("home"));
         assert_eq!(in_the_way(&folders, "x", "a"), None);
+    }
+
+    #[test]
+    fn an_icon_is_kept_when_it_isn_t_the_usual_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let icon = TemplateIcon::Emoji {
+            value: "🚀".into()
+        };
+        assert_eq!(
+            icon_of(r#""{\"type\":\"emoji\",\"value\":\"🚀\"}""#),
+            Some(icon.clone())
+        );
+        assert_eq!(icon_of("nothing"), None);
+        store.block_on(|db| async move {
+            set_folder_icon(&db, "Work/Launch", &icon).await.unwrap();
+            let icons = load(&db).await.unwrap().folder_icons;
+            assert_eq!(icons, [("Work/Launch".to_owned(), icon)].into());
+        });
+    }
+
+    #[test]
+    fn a_new_note_starts_in_what_its_folder_and_the_ones_above_give() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        store.block_on(|db| async move {
+            for (path, folders) in [("Work", vec!["All"]), ("Work/A", vec!["Home", "Work"])] {
+                let given = FolderDefaults {
+                    path: path.into(),
+                    folders: folders.into_iter().map(String::from).collect(),
+                    template: String::new(),
+                };
+                set_folder_defaults(&db, &given).await.unwrap();
+            }
+            create_note(&db, "Work/A").await.unwrap();
+            assert_eq!(
+                load(&db).await.unwrap().notes[0].folders,
+                ["Work/A", "All", "Home"]
+            );
+            create_note(&db, "Home").await.unwrap();
+            assert_eq!(load(&db).await.unwrap().notes[0].folders, ["Home"]);
+        });
     }
 
     #[test]

@@ -328,6 +328,7 @@ fn ask(place: Place, cx: &mut App) {
 pub enum SettingsEvent {
     OpenTemplates,
     OpenScreenMemory,
+    EditFolder(String),
 }
 
 struct Reveal {

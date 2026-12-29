@@ -193,7 +193,7 @@ impl DictationsView {
         cx.notify();
     }
 
-    fn open(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(super) fn open(&mut self, id: String, cx: &mut Context<Self>) {
         self.selection = Selection::default();
         self.ask(|asked| asked.opened = Some(id), cx);
     }

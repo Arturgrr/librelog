@@ -332,6 +332,7 @@ impl SummaryView {
                 label: title_or_untitled(&template.text.title),
                 icon: Some("NotebookIcon"),
                 depth: 0,
+                folder: None,
                 mark: mark(&template.id),
             }));
             let _ = this.update_in(cx, |this, window, cx| {

@@ -217,7 +217,7 @@ impl CapturesView {
         cx.notify();
     }
 
-    fn open(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(super) fn open(&mut self, id: String, cx: &mut Context<Self>) {
         self.opened = Some(id);
         self.follow(cx);
         cx.notify();

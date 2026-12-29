@@ -26,9 +26,9 @@ use crate::{
             TEXT_XS, field, folder_line, icon, icon_button, mono, small_label, title_or_untitled,
         },
         input::{InputEvent, TextInput},
+        template_icon::folder_icon,
         theme::{MEDIUM, radius, theme},
     },
-    view_state,
 };
 
 pub enum NotesEvent {
@@ -324,6 +324,7 @@ impl NotesList {
             .child(
                 div()
                     .id(("note", index))
+                    .debug_selector(|| format!("note-row-{}", note.id))
                     .a11y_row(title.clone(), selected)
                     .w_full()
                     .px_3()
@@ -494,15 +495,8 @@ impl Render for NotesList {
         let loaded = self.library.read(cx).loaded();
         let lines = self.lines.clone();
         let rows = cx.entity();
-        div()
-            .relative()
-            .w(view_state::list_width(cx))
-            .child(list_column::edge())
-            .h_full()
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .px_2()
+        let column = div().h_full().flex_shrink_0().flex().flex_col();
+        list_column::sized(column.px_2(), cx)
             .border_l_1()
             .border_color(colors.border_muted)
             .child(
@@ -515,9 +509,11 @@ impl Render for NotesList {
                     .pl(px(6.))
                     .text_size(px(13.))
                     .font_weight(MEDIUM)
-                    .when(self.folder.is_some(), |view| {
-                        view.child(icon("Folder01Icon", px(16.), colors.icon_muted))
-                    })
+                    .children(
+                        self.folder
+                            .clone()
+                            .map(|path| folder_icon(path, px(16.), colors.icon_muted)),
+                    )
                     .child(div().min_w_0().flex_1().truncate().child(title))
                     .when(self.folder.is_none(), |view| {
                         view.child(self.render_view_button(window, cx))

@@ -4,7 +4,7 @@ use gpui::Context;
 
 use super::{
     clipboard::text_for_range,
-    document::{Document, NodeRef},
+    document::{Document, NodeId, NodeRef},
     pane::EditorPane,
     sequence::Measured,
 };
@@ -16,9 +16,11 @@ pub(super) struct Found {
     query: Query,
     pub places: Vec<Range<usize>>,
     pub at: usize,
+    /// The closed sections that are open to show the place in use.
+    shown: Vec<NodeId>,
 }
 
-/// Where the text that shows has it. What a closed section hides doesn't count.
+/// Where the text has it, also in the sections that are closed.
 fn places(document: &Document, query: &Query) -> Vec<Range<usize>> {
     fn visit(
         document: &Document,
@@ -41,7 +43,7 @@ fn places(document: &Document, query: &Query) -> Vec<Range<usize>> {
                 (byte, position) = (place.end, end);
             }
         } else if node.known() && !node.is_atom() {
-            for child in (0..node.open_children()).filter_map(|index| node.children.get(index)) {
+            for child in (0..node.children.len()).filter_map(|index| node.children.get(index)) {
                 visit(document, child, at, query, places);
                 at += child.units();
             }
@@ -54,6 +56,20 @@ fn places(document: &Document, query: &Query) -> Vec<Range<usize>> {
     found
 }
 
+/// The closed sections that hide a position.
+fn hiding(document: &Document, position: usize) -> Vec<NodeId> {
+    let Ok(resolved) = document.resolve(position) else {
+        return Vec::new();
+    };
+    let above = 1..resolved.path.len();
+    above
+        .filter_map(|depth| {
+            let node = document.node(&resolved.path[..depth])?;
+            (node.is_closed() && resolved.path[depth] > 0).then_some(node.id)
+        })
+        .collect()
+}
+
 impl EditorPane {
     /// Marks what is looked for and goes to one of the places. How many there are.
     pub fn find(&mut self, query: Query, at: usize, cx: &mut Context<Self>) -> usize {
@@ -63,12 +79,47 @@ impl EditorPane {
             None => Vec::new(),
         };
         let at = at.min(places.len().saturating_sub(1));
-        if moved && let Some(place) = places.get(at) {
-            self.reveal(place.start);
+        let place = places.get(at).map(|place| place.start);
+        let mut shown = std::mem::take(&mut self.found.shown);
+        if moved {
+            shown = self.show_place(place, shown);
         }
-        self.found = Found { query, places, at };
+        self.found = Found {
+            query,
+            places,
+            at,
+            shown,
+        };
         cx.notify();
         self.found.places.len()
+    }
+
+    /// Goes to a place, opening what hides it, and closes what was open for the
+    /// one before. The person's own text stays as it was stored.
+    fn show_place(&mut self, place: Option<usize>, shown: Vec<NodeId>) -> Vec<NodeId> {
+        let Some(model) = &mut self.model else {
+            return Vec::new();
+        };
+        let writing = model.document.resolve(model.selection.head);
+        let writing = writing.map_or_else(|_| Vec::new(), |it| it.path);
+        let left: Vec<_> = shown
+            .iter()
+            .copied()
+            .filter(|id| {
+                let path = model.document.path_of(*id);
+                path.is_some_and(|path| place.is_some() || !writing.starts_with(&path))
+            })
+            .collect();
+        model.show_sections(&left, false);
+        let hidden = place.map_or_else(Vec::new, |place| hiding(&model.document, place));
+        model.show_sections(&hidden, true);
+        if !(left.is_empty() && hidden.is_empty()) {
+            self.sections_changed();
+        }
+        if let Some(place) = place {
+            self.reveal(place);
+        }
+        hidden
     }
 
     /// Writes something else in the place in use, or in all of them.

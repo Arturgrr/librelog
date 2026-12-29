@@ -107,40 +107,8 @@ impl FsSyncCore {
         source: &std::path::Path,
         filename: &str,
     ) -> Result<AttachmentImportResult> {
-        use sha2::{Digest, Sha256};
-        use std::io::{Read, Write};
-
         let session_dir = self.resolve_session_dir(session_id)?;
-        let attachments_dir = session_dir.join("attachments");
-        std::fs::create_dir_all(&attachments_dir)?;
-        let safe_filename = sanitize_filename(filename)?;
-        let mut input = std::fs::File::open(source)?;
-        let mut hasher = Sha256::new();
-        let mut size_bytes: u64 = 0;
-        let (file_path, final_filename) =
-            write_unique_file_with(&attachments_dir, &safe_filename, &[], |file, _| {
-                let mut buffer = vec![0; 1 << 20];
-                loop {
-                    let read = input.read(&mut buffer)?;
-                    if read == 0 {
-                        break;
-                    }
-                    hasher.update(&buffer[..read]);
-                    file.write_all(&buffer[..read])?;
-                    size_bytes += read as u64;
-                }
-                file.sync_all()
-            })?;
-        Ok(AttachmentImportResult {
-            path: file_path.to_string_lossy().to_string(),
-            attachment_id: final_filename,
-            size_bytes,
-            sha256: hasher
-                .finalize()
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect(),
-        })
+        copy_named_file(&session_dir.join("attachments"), source, filename)
     }
 
     pub fn attachment_list(&self, session_id: &str) -> Result<Vec<AttachmentInfo>> {
@@ -181,6 +149,17 @@ impl FsSyncCore {
         })
     }
 
+    /// Copies a file into the folder's materials, leaving the source where it is.
+    pub fn folder_attachment_copy(
+        &self,
+        folder_path: &str,
+        source: &std::path::Path,
+        filename: &str,
+    ) -> Result<AttachmentImportResult> {
+        let materials_dir = self.resolve_folder_materials_dir(folder_path)?;
+        copy_named_file(&materials_dir, source, filename)
+    }
+
     pub fn folder_attachment_list(&self, folder_path: &str) -> Result<Vec<AttachmentInfo>> {
         let materials_dir = self.resolve_folder_materials_dir(folder_path)?;
         list_named_files(&materials_dir)
@@ -214,6 +193,45 @@ impl FsSyncCore {
 
         Ok(self.sessions_dir.join(folder_path).join("materials"))
     }
+}
+
+fn copy_named_file(
+    dir: &std::path::Path,
+    source: &std::path::Path,
+    filename: &str,
+) -> Result<AttachmentImportResult> {
+    use sha2::{Digest, Sha256};
+    use std::io::{Read, Write};
+
+    std::fs::create_dir_all(dir)?;
+    let safe_filename = sanitize_filename(filename)?;
+    let mut input = std::fs::File::open(source)?;
+    let mut hasher = Sha256::new();
+    let mut size_bytes: u64 = 0;
+    let (file_path, final_filename) =
+        write_unique_file_with(dir, &safe_filename, &[], |file, _| {
+            let mut buffer = vec![0; 1 << 20];
+            loop {
+                let read = input.read(&mut buffer)?;
+                if read == 0 {
+                    break;
+                }
+                hasher.update(&buffer[..read]);
+                file.write_all(&buffer[..read])?;
+                size_bytes += read as u64;
+            }
+            file.sync_all()
+        })?;
+    Ok(AttachmentImportResult {
+        path: file_path.to_string_lossy().to_string(),
+        attachment_id: final_filename,
+        size_bytes,
+        sha256: hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+    })
 }
 
 fn list_named_files(dir: &std::path::Path) -> Result<Vec<AttachmentInfo>> {

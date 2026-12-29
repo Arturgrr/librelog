@@ -32,6 +32,7 @@ use crate::{
         input::{InputEvent, TextInput, TitleToEditorAction, register_editor_bridge},
         theme::{SANS, radius, theme},
     },
+    views::NoteDrag,
 };
 
 /// Blocks up to this size are laid out while drawing, bigger ones beside it.
@@ -269,6 +270,14 @@ impl EditorPane {
             self.emit_change(cx);
         }
         changed
+    }
+
+    /// Sections show more or less than before.
+    pub(super) fn sections_changed(&mut self) {
+        if let Some(model) = &self.model {
+            self.list_count = model.document.root.children.render_blocks();
+            self.reset_list();
+        }
     }
 
     fn reset_list(&mut self) {
@@ -1336,6 +1345,7 @@ impl Render for EditorPane {
         let handler = cx.entity();
         div()
             .id("note-editor")
+            .debug_selector(|| "note-editor".into())
             .size_full()
             .relative()
             .flex()
@@ -1357,7 +1367,9 @@ impl Render for EditorPane {
                 cx.listener(|this, _, _, cx| this.finish_drag(cx)),
             )
             .drag_over::<ExternalPaths>(move |view, _, _, _| view.bg(colors.overlay_hover))
+            .drag_over::<NoteDrag>(move |view, _, _, _| view.bg(colors.overlay_hover))
             .on_drop(cx.listener(Self::drop_files))
+            .on_drop(cx.listener(Self::drop_note))
             .children(self.message.clone().map(|message| {
                 div()
                     .id("editor-message")

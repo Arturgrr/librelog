@@ -10,12 +10,13 @@ use tokio::task::JoinHandle;
 
 use super::{
     chat::undo_edit,
+    dialog::Dialog,
     find::{Find, FindBar, FindEvent, Query, Replace},
     lock_screen,
     meeting::{MeetingEvent, MeetingView},
     meeting_audio::MeetingAudio,
     meeting_captures::MeetingCaptures,
-    note_filing::{NoteTypeView, SuggestedFolders},
+    note_filing::SuggestedFolders,
     overlays::{Anchor, Overlays},
     record,
     summary::{SummaryEvent, SummaryView},
@@ -120,7 +121,6 @@ pub struct NoteView {
     failed: bool,
     summarizing: bool,
     folders_anchor: Anchor,
-    note_type: Entity<NoteTypeView>,
     suggested: Entity<SuggestedFolders>,
     /// A time of the meeting to show once it is loaded.
     moment: Option<i64>,
@@ -208,13 +208,11 @@ impl NoteView {
         ];
         let recording = recorder(cx).read(cx).holds(&id);
         let heard = recorder(cx).read(cx).hears(&id);
-        let note_type = cx.new(|cx| NoteTypeView::new(id.clone(), overlays.clone(), cx));
         let suggested =
             cx.new(|cx| SuggestedFolders::new(id.clone(), library.clone(), overlays.clone(), cx));
         let mut view = Self {
             id,
             library,
-            note_type,
             suggested,
             state: State::Loading,
             title,
@@ -444,21 +442,24 @@ impl NoteView {
                     let captures = cx.new(|cx| MeetingCaptures::new(id, overlays, cx));
                     pane.update(cx, |pane, cx| pane.set_footer(captures, cx));
                 }
-                let changes = cx.subscribe(&pane, |this, pane, event, cx| match event {
-                    EditorEvent::Changed => {
-                        for open in &mut this.pages {
-                            open.dirty |= open.pane == pane;
+                let changes =
+                    cx.subscribe_in(&pane, window, |this, pane, event, window, cx| match event {
+                        EditorEvent::Changed => {
+                            for open in &mut this.pages {
+                                open.dirty |= open.pane == *pane;
+                            }
+                            this.save_soon(cx);
+                            this.search(cx);
                         }
-                        this.save_soon(cx);
-                        this.search(cx);
-                    }
-                    EditorEvent::OpenLink(url) => cx.open_url(url),
-                    EditorEvent::OpenMention(mention) => open_mention(mention, cx),
-                    EditorEvent::OpenSource { note, ms } => this.open_source(*note, *ms, cx),
-                    EditorEvent::Tagged(tag) => this.file_by_tag(tag.clone(), cx),
-                    EditorEvent::OpenTag(tag) => this.open_tag(tag.clone(), cx),
-                    EditorEvent::AddFiles(files) => this.add_files(pane, files.clone(), cx),
-                });
+                        EditorEvent::OpenLink(url) => cx.open_url(url),
+                        EditorEvent::OpenMention(mention) => open_mention(mention, cx),
+                        EditorEvent::OpenSource { note, ms } => this.open_source(*note, *ms, cx),
+                        EditorEvent::Tagged(tag) => this.file_by_tag(tag.clone(), cx),
+                        EditorEvent::OpenTag(tag) => this.open_tag(tag.clone(), cx),
+                        EditorEvent::AddFiles(files) => {
+                            this.add_files(pane.clone(), files.clone(), window, cx);
+                        }
+                    });
                 self.pages.push(OpenPage {
                     base: page.body.clone(),
                     page,
@@ -765,11 +766,14 @@ impl NoteView {
         }
     }
 
-    /// Copies the files into the note's folder and shows them where the caret is
-    /// then. The note stays alive until that is stored.
-    /// The one with sound becomes the recording of the note. A note that has one
-    /// already keeps it, and the new one becomes a note of its own.
-    fn take_recording(&self, files: Vec<NewFile>, cx: &mut Context<Self>) -> Vec<NewFile> {
+    /// The one with sound becomes the recording of the note, which asks first when
+    /// it has one. While the note is recorded or transcribed, it is another note.
+    fn take_recording(
+        &self,
+        files: Vec<NewFile>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<NewFile> {
         let is_one = |file: &NewFile| matches!(file, NewFile::Stored(path) if is_recording(path));
         if files.iter().filter(|file| is_one(file)).count() != 1 {
             return files;
@@ -779,21 +783,50 @@ impl NoteView {
             return rest;
         };
         let busy = recorder(cx).read(cx).holds(&self.id)
-            || transcriber(cx).read(cx).progress(&self.id).is_some()
-            || self.meeting_view().is_some_and(|view| {
-                let view = view.read(cx);
-                view.has_recording() || !view.transcript().turns.is_empty()
-            });
+            || transcriber(cx).read(cx).progress(&self.id).is_some();
+        let has_one = (self.meeting_view()).is_some_and(|view| view.read(cx).has_recording());
         if busy {
             importer(cx).update(cx, |importer, cx| importer.import(vec![path], None, cx));
+        } else if has_one {
+            self.ask_replace(path, window, cx);
         } else {
             add_recording(self.id.clone(), path, SpeechChoice::default(), cx);
         }
         rest
     }
 
-    fn add_files(&self, pane: Entity<EditorPane>, files: Vec<NewFile>, cx: &mut Context<Self>) {
-        let files = self.take_recording(files, cx);
+    fn ask_replace(&self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let note = self.id.clone();
+        let run = move |_: String, _: &mut Window, cx: &mut App| {
+            add_recording(note.clone(), path.clone(), SpeechChoice::default(), cx);
+            Task::ready(Ok(()))
+        };
+        let dialog = cx.new(|cx| {
+            Dialog::new(
+                tr("Replace the recording of this note?"),
+                tr(
+                    "The file takes its place and is transcribed. The recording it has now is deleted.",
+                ),
+                tr("Replace"),
+                Rc::new(run),
+                cx,
+            )
+            .danger()
+        });
+        self.overlays
+            .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
+    }
+
+    /// Copies the files into the note's folder and shows them where the caret is
+    /// then. The note stays alive until that is stored.
+    fn add_files(
+        &self,
+        pane: Entity<EditorPane>,
+        files: Vec<NewFile>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let files = self.take_recording(files, window, cx);
         if files.is_empty() {
             return;
         }
@@ -1353,14 +1386,7 @@ impl Render for NoteView {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .child(self.render_folders(&folders, window, cx))
-                            .child(self.note_type.clone()),
-                    )
+                    .child(self.render_folders(&folders, window, cx))
                     .child(self.suggested.clone())
                     .child(
                         div()

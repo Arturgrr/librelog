@@ -13615,6 +13615,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "system-contacts"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-contacts",
+ "objc2-foundation",
+ "serde",
+ "specta",
+]
+
+[[package]]
 name = "system-deps"
 version = "6.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14151,14 +14163,11 @@ dependencies = [
 name = "tauri-plugin-contacts"
 version = "0.1.0"
 dependencies = [
- "block2",
  "note-library",
- "objc2",
- "objc2-contacts",
- "objc2-foundation",
  "serde",
  "specta",
  "specta-typescript",
+ "system-contacts",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",

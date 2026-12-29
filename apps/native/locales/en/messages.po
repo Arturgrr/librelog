@@ -351,3 +351,12 @@ msgstr "webhook http url event meeting integration zapier n8n"
 
 msgid "hook script shell command automation"
 msgstr "hook script shell command automation"
+
+msgid "Replace the recording of this note?"
+msgstr "Replace the recording of this note?"
+
+msgid "The file takes its place and is transcribed. The recording it has now is deleted."
+msgstr "The file takes its place and is transcribed. The recording it has now is deleted."
+
+msgid "Choose a day"
+msgstr "Choose a day"

@@ -145,26 +145,6 @@ pub async fn locked_notes(db: &Db) -> anyhow::Result<HashSet<String>> {
     Ok(ids.into_iter().collect())
 }
 
-/// A file kept in a folder, for the assistant to read.
-#[derive(Clone, Debug, sqlx::FromRow)]
-pub struct Material {
-    pub id: String,
-    pub filename: String,
-    pub content_type: String,
-    pub size_bytes: i64,
-    pub relative_path: String,
-}
-
-pub async fn folder_materials(db: &Db, folder: &str) -> anyhow::Result<Vec<Material>> {
-    Ok(sqlx::query_as(
-        "SELECT id, filename, content_type, size_bytes, relative_path FROM folder_attachments
-         WHERE folder_path = ? AND deleted_at IS NULL ORDER BY filename, id",
-    )
-    .bind(folder)
-    .fetch_all(db.pool())
-    .await?)
-}
-
 /// The turns that have one of these words: when, who and what.
 pub async fn read_lines(
     db: &Db,

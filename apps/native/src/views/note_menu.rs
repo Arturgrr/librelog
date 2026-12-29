@@ -7,7 +7,8 @@ use super::{
     export::{ExportDialog, folder},
     meeting::MeetingView,
     menu::MenuItem,
-    note::NoteView,
+    note::{NoteView, NoteViewEvent},
+    note_info::{NoteInfo, NoteInfoEvent},
     transcribe_options::{Source, TranscribeOptions, upload_transcript},
 };
 use crate::{
@@ -103,11 +104,12 @@ impl NoteView {
         let export = item("FileDownloadIcon", tr("Export"), |view, window, cx| {
             view.ask_export(window, cx);
         });
-        items.push(if items.is_empty() {
-            export
-        } else {
-            export.apart()
+        items.push(export.apart());
+        let info = item("Calendar03Icon", tr("Meeting info"), |view, window, cx| {
+            view.open_info(window, cx);
         });
+        let first = items.remove(0).apart();
+        items.splice(0..0, [info, first]);
         let of = recorder(cx).read(cx);
         if of.phase() == Phase::Recording && of.holds(self.id()) {
             let on = preferences(cx).read(cx).settings().is_on(float::SHOWN);
@@ -123,6 +125,22 @@ impl NoteView {
         let position = self.more_anchor.below();
         self.overlays.update(cx, |overlays, cx| {
             overlays.open_menu(items, position, window, cx);
+        });
+    }
+
+    /// When it was, its type and who was there.
+    fn open_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (note, overlays) = (self.id().to_owned(), self.overlays.clone());
+        let info = cx.new(|cx| NoteInfo::new(note, overlays, cx));
+        cx.subscribe(&info, |_, _, event, cx| match event {
+            NoteInfoEvent::OpenContact(contact) => {
+                cx.emit(NoteViewEvent::OpenContact(contact.clone()));
+            }
+        })
+        .detach();
+        let position = self.more_anchor.below();
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.open_at(position, info, window, cx);
         });
     }
 

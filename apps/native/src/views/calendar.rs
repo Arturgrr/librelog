@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use chrono::{Datelike as _, Days, Local, Months, NaiveDate, Weekday};
 use gpui::{
-    App, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Render, Window,
-    div, prelude::*,
+    App, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Render,
+    SharedString, Window, div, prelude::*,
 };
 
 use crate::{
@@ -23,6 +23,9 @@ pub struct Calendar {
     /// The day the arrows are on; its month is the one shown.
     day: NaiveDate,
     pick: Pick,
+    label: SharedString,
+    /// Whether there may be no day.
+    may_clear: bool,
     focus: FocusHandle,
 }
 
@@ -57,8 +60,16 @@ impl Calendar {
             chosen,
             day: chosen.unwrap_or_else(|| Local::now().date_naive()),
             pick: Rc::new(pick),
+            label: tr("Due date"),
+            may_clear: true,
             focus: cx.focus_handle(),
         }
+    }
+
+    /// For something that always has a day.
+    pub fn always(mut self, label: SharedString) -> Self {
+        (self.label, self.may_clear) = (label, false);
+        self
     }
 
     fn choose(&mut self, day: Option<NaiveDate>, window: &mut Window, cx: &mut Context<Self>) {
@@ -130,7 +141,7 @@ impl Render for Calendar {
             div().flex().children(week.map(|day| {
                 let chosen = self.chosen == Some(day);
                 cell()
-                    .id(gpui::SharedString::from(day.to_string()))
+                    .id(SharedString::from(day.to_string()))
                     .a11y_option(crate::i18n::day(day, false), chosen)
                     .rounded(radius::SM)
                     .cursor_pointer()
@@ -159,7 +170,7 @@ impl Render for Calendar {
         floating(window)
             .id("calendar")
             .role(gpui::Role::ListBox)
-            .aria_label(tr("Due date"))
+            .aria_label(self.label.clone())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .p_2()
@@ -195,13 +206,15 @@ impl Render for Calendar {
                                 this.choose(Some(today), window, cx);
                             })),
                     )
-                    .child(
-                        text_button("due-none", tr("No due date"), window)
-                            .flex_1()
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.choose(None, window, cx);
-                            })),
-                    ),
+                    .when(self.may_clear, |view| {
+                        view.child(
+                            text_button("due-none", tr("No due date"), window)
+                                .flex_1()
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.choose(None, window, cx);
+                                })),
+                        )
+                    }),
             )
     }
 }

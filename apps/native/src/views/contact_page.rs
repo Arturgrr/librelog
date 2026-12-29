@@ -1329,6 +1329,7 @@ fn company_choices(
             label: organization_label(organization),
             icon: Some("Building03Icon"),
             depth: 0,
+            folder: None,
             mark: if chosen == Some(&organization.id) {
                 Mark::Chosen
             } else {

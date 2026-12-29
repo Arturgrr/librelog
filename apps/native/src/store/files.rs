@@ -87,7 +87,7 @@ pub async fn add_file(
     })
 }
 
-fn mime_of(name: &str) -> String {
+pub(super) fn mime_of(name: &str) -> String {
     mime_guess::from_path(Path::new(name))
         .first()
         .map(|mime| mime.essence_str().to_owned())

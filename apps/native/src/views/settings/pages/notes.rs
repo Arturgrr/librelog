@@ -18,10 +18,13 @@ use crate::{
     models::For,
     providers::Writes,
     recorder::HoldsComputer,
-    store::load_templates,
+    store::{folders, folders_with_defaults, load_templates},
     ui::{
-        components::{TEXT, TEXT_XS, checkbox, icon_button, text_button, title_or_untitled},
-        theme::theme,
+        a11y::Accessible,
+        components::{
+            TEXT, TEXT_XS, checkbox, folder_line, icon_button, text_button, title_or_untitled,
+        },
+        theme::{radius, theme},
     },
     views::meeting_audio::source_choices,
 };
@@ -164,11 +167,77 @@ fn folders(form: &mut Form) -> Vec<AnyElement> {
             "Put them in folders too, so a folder gathers everything about a subject.",
         )),
     ));
+    let given = starting_folders(form);
     vec![form.section(
         tr("Folders of each note"),
         Some(tr("A note can be in several. Write # in it or use the row under its title. A slash makes a subfolder, as in project/checkout.")),
         rows,
-    )]
+    ), given]
+}
+
+/// The folders whose notes start in others too.
+fn starting_folders(form: &mut Form) -> AnyElement {
+    let given = form.view.kept.folders_given.get_or_insert_with(|| {
+        let given = Live::new(
+            &["folders"],
+            |db| Box::pin(async move { folders_with_defaults(&db).await }),
+            form.cx,
+        );
+        form.cx.observe(&given, |_, _, cx| cx.notify()).detach();
+        given
+    });
+    let given = given.read(form.cx).value();
+    let colors = theme(form.window);
+    let rows = given
+        .iter()
+        .filter(|folder| !folder.folders.is_empty())
+        .enumerate()
+        .map(|(at, folder)| {
+            let path = folder.path.clone();
+            div()
+                .id(SharedString::from(format!("starts-{path}")))
+                .debug_selector(|| format!("starts-{path}"))
+                .a11y_button(path.clone())
+                .when(at > 0, |view| {
+                    view.border_t_1().border_color(colors.border_muted)
+                })
+                .px(px(14.))
+                .py(px(10.))
+                .flex()
+                .items_center()
+                .gap_3()
+                .text_size(TEXT)
+                .cursor_pointer()
+                .hover(|view| view.bg(colors.overlay_hover))
+                .on_click(form.cx.listener(move |_, _, _, cx| {
+                    cx.emit(SettingsEvent::EditFolder(path.clone()));
+                }))
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .truncate()
+                        .child(folders::name(&folder.path).to_owned()),
+                )
+                .children(folder_line(&folder.folders, colors))
+        })
+        .collect::<Vec<_>>();
+    let rows = (!rows.is_empty()).then(|| {
+        div()
+            .rounded(radius::LG)
+            .overflow_hidden()
+            .border_1()
+            .border_color(colors.border_base)
+            .children(rows)
+            .into_any_element()
+    });
+    form.section(
+        tr("Notes that start in other folders"),
+        Some(tr(
+            "A new note in one of these starts in the folders on the right too. Choose them when you edit a folder.",
+        )),
+        rows.into_iter().collect(),
+    )
 }
 
 fn recording(form: &mut Form) -> Vec<AnyElement> {

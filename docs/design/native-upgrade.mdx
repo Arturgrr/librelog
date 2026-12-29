@@ -29,8 +29,8 @@ Only one copy of it opens a folder. Opening it again brings the window of the on
 - Meetings start and end by themselves as in the current app, and what it tells about shows in the app's own cards on every system. The browser extension of Google Meet stays with the current app: a browser knows one host by that name, and it connects to the app that announced itself last, so the preview would take its calls. It can come when this app takes the current one's place, with `plugins/local-api/src/browser_meeting` moved to a crate.
 - The floating bar of a meeting has no tooltips. On Wayland it stays at the bottom of the screen and can't be dragged, and without layer shell the desktop chooses where it goes. Its place on macOS and Windows was only compiled or read, not seen.
 - The app keeps running in the menu bar or the tray after its window is closed, as the settings say. On Linux the title of what records is in the tooltip, not beside the icon.
-- A search in a note doesn't find what is inside a closed toggle, and a note dragged from the list doesn't become a mention of it. Mentions show no icon or picture, and are found by title or name.
-- An audio or video file dropped where a note already has a recording becomes a new note, instead of taking the place of the recording. A picture that is only a link on the web shows as a card.
+- Mentions are found by title or name.
+- An audio or video file dropped where a note already has a recording asks before it takes its place, which the current app does without asking. A picture that is only a link on the web shows as a card.
 - On Linux, where the current app can't ask for the password either, locked notes are listed and can't be opened, and the app can't be locked. Locking hides the main window; the editor of a picture that is open in a window of its own stays.
 - A screen reader reads the interface but not the text of a note.
 - A meeting marked as sensitive keeps its recording for as long as the settings say, as any other.
@@ -40,16 +40,15 @@ Only one copy of it opens a folder. Opening it again brings the window of the on
 - The history of dictations has no player speed.
 - Closing the window while recording finishes the file first. A recording that a crash cut keeps what was written, and is listed on the next start.
 - An automation can't be tried before it is turned on.
-- A folder's page has its notes, tasks and context, and not its materials, captures or dictations. Folder icons don't show.
 - Subscriptions (Claude, ChatGPT, Grok, GitHub Copilot) and Apple Intelligence can't write summaries yet.
 - Talking with the chat isn't there on Windows, and on Linux it needs a voice of the system (`spd-say` or `espeak-ng`). The chat takes no files and has no window of its own for a quick question: the current app shows the files that are added and never sends them, and nothing opens that window. The page that reviews a change to a note takes the place of the note, and leaving it doesn't decline the change, which keeps waiting in the chat. The chat never reads, lists or changes a locked note, open or not.
 - The Mac's own contacts aren't searched. The summary the AI writes of a contact leaves locked notes out.
-- A note has its type beside its folders, and not in a panel with its date and who was there.
+- The **More** menu of a note doesn't have its version history, its documents, **Continue from a previous meeting**, the apps used in the meeting, a window of its own or **Always on Top**. The date of a note is written as text, with a calendar for the day.
 - Coding agents read and change the notes through the app's own local API and MCP server, on ports 47820 and 47821 unless the settings say otherwise, but the screen that runs an agent in a terminal isn't there, nor what opens it: its section in the settings, **Open in Coding Agent** in the menu of a note, and the shortcut that speaks a task. The terminal itself is still in `plugins/agent/src/terminal.rs`, which doesn't need Tauri.
-- The palette of commands has no chat, help or diagnostics, and its shortcut needs Ctrl or ⌘ while something is being written. The tabs that the current app had pinned aren't opened.
+- The palette of commands has no chat, help or diagnostics, and its shortcut needs Ctrl or ⌘ while something is being written. Tabs that an older version left pinned aren't opened: since 0.23 the current app has no tab bar, and nothing in it pins or closes one.
 - The insights use the time zone of the computer.
 - Opening the app again passes on links and not files, as in the current app. On Wayland the window that comes forward may only ask for attention.
-- The list isn't closed by dragging its edge, and the menus of macOS have no zoom.
+- The menus of macOS have no zoom.
 - An update on a Mac needs the app to be in a folder the person can change: it says so instead of asking for an administrator.
 - The settings only have what the native app does. A page or a row of the current app that is missing is of something that isn't there yet: the time zone, the size of the interface, cleaning up after the migration from the files of older versions, and everything of dictation listed above.
 - On native Wayland, the ink and the capsule don't show.

@@ -69,6 +69,7 @@ anlg-semantic-index = { path = "../../crates/semantic-index", package = "semanti
 anlg-settings-core = { path = "../../crates/settings-core", package = "settings-core" }
 anlg-storage = { path = "../../crates/storage", package = "storage" }
 anlg-summary = { path = "../../crates/summary", package = "summary" }
+anlg-system-contacts = { path = "../../crates/system-contacts", package = "system-contacts" }
 anlg-template-app = { path = "../../crates/template-app", package = "template-app" }
 anlg-tiptap = { path = "../../crates/tiptap", package = "tiptap" }
 anlg-transcribe-soniqo = { path = "../../crates/transcribe-soniqo", package = "transcribe-soniqo" }

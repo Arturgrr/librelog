@@ -12,12 +12,14 @@ mod imports;
 mod insights;
 mod intelligence;
 mod learning;
+mod materials;
 mod meetings;
 mod mentions;
 mod met;
 mod note_types;
 mod note_words;
 mod outside_dictations;
+mod participants;
 mod pictures;
 mod presets;
 mod reading;
@@ -84,8 +86,8 @@ pub(crate) use dictation::{excluded_of, shortcuts_of};
 pub use dictations::{
     Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
     RecentDictation, add_dictation_folder, clear_dictations, delete_dictations, dictation_audio,
-    dictation_note, keep_dictation_text, load_dictation, load_dictations, pin_dictation,
-    purge_dictations, recent_dictations, record_dictation, remove_dictation_folder,
+    dictation_note, dictations_in, keep_dictation_text, load_dictation, load_dictations,
+    pin_dictation, purge_dictations, recent_dictations, record_dictation, remove_dictation_folder,
     replace_dictation_text, restore_dictation,
 };
 pub use edits::{
@@ -96,8 +98,9 @@ pub use edits::{
 pub use export::{Export, FileKind, export_note, file_name};
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
-    add_note_folder, create_folder, delete_folder, filed, folder_instructions, folder_paths,
-    just_filed, move_folder, move_note, remove_note_folder, set_folder_instructions,
+    FolderDefaults, add_note_folder, create_folder, delete_folder, filed, folder_defaults,
+    folder_instructions, folder_paths, folders_with_defaults, just_filed, move_folder, move_note,
+    remove_note_folder, set_folder_defaults, set_folder_icon, set_folder_instructions,
 };
 pub use imports::{Import, keep_importing, next_import, set_import, watched_folder};
 pub use insights::{SpokenHistory, load_conversations, load_spoken};
@@ -110,6 +113,7 @@ pub use intelligence::{
 pub use learning::{
     dismissed_terms, learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms,
 };
+pub use materials::{Material, add_material, folder_materials, remove_material};
 pub use meetings::{
     MOST_MEETINGS, MeetingReading, Recorded, last_transcripts, meetings_since, read_meeting,
 };
@@ -122,11 +126,15 @@ pub use note_types::{
 pub use outside_dictations::{
     Blocked, DictationImport, import_dictations, preview_dictation_import,
 };
+pub use participants::{
+    Joining, MeetingInfo, Origin, Participant, add_person, load_meeting_info, only_new,
+    remove_participant, set_note_date,
+};
 pub use pictures::{Picture, pictures_in, pictures_in_text, read_pictures};
 pub use presets::{Preset, preset_in_use, presets, presets_of_layouts, use_preset};
 pub use reading::{
-    Material, NoteReading, SummaryText, folder_materials, locked_notes, memo_page, notes_in_folder,
-    read_lines, read_note, read_transcript, sensitive_notes,
+    NoteReading, SummaryText, locked_notes, memo_page, notes_in_folder, read_lines, read_note,
+    read_transcript, sensitive_notes,
 };
 pub use recordings::{
     Change, change_recording, delete_recording, discard_silence, export_clip, import_recording,
@@ -202,6 +210,8 @@ pub struct NoteItem {
 pub struct Contents {
     pub notes: Vec<NoteItem>,
     pub folders: Vec<String>,
+    /// The folders with an icon that isn't the usual one.
+    pub folder_icons: HashMap<String, TemplateIcon>,
     pub tasks: Vec<Task>,
     pub trash: Vec<TrashedNote>,
     pub owner_id: String,
@@ -488,6 +498,7 @@ pub async fn load(db: &Db) -> anyhow::Result<Contents> {
     Ok(Contents {
         notes,
         folders,
+        folder_icons: folders::icons(db).await?,
         tasks,
         trash: trash::list(db).await?,
         owner_id: owner(db).await?,
@@ -567,6 +578,11 @@ async fn write_note(db: &Db, folder: &str, title: &str, body: &str) -> anyhow::R
     anlg_db_app::insert_owner_session_participant(&mut transaction, &participant, &id, &now)
         .await?;
     transaction.commit().await?;
+    if !folder.is_empty()
+        && let Err(error) = folders::add_default_folders(db, &id, folder).await
+    {
+        tracing::error!(%error, "could not add the folders that the folder gives");
+    }
     Ok(id)
 }
 
