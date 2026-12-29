@@ -33,7 +33,7 @@ use crate::{
     permissions::{self, ThisSystem},
     preferences, providers,
     recorder::{self, HoldsComputer},
-    retention, sharing, startup,
+    retention, screen_history, sharing, startup,
     store::Store,
     summarizer, transcriber,
     tray::{self, Closing},
@@ -230,7 +230,10 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         cx,
     )?;
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    capture::install(capture::computer(&hotkeys, cx), cx)?;
+    {
+        capture::install(capture::computer(&hotkeys, cx), cx)?;
+        screen_history::install(screen_history::computer(&hotkeys, cx), cx)?;
+    }
     cx.set_global(settings::ThisComputer(Arc::new(settings::Desktop(
         Arc::new(ActualAudio),
     ))));

@@ -6273,6 +6273,7 @@ dependencies = [
  "reqwest",
  "resvg 0.46.0",
  "rodio",
+ "screen-history",
  "script-transform",
  "secure-store",
  "semantic-index",
@@ -10699,6 +10700,31 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "screen-history"
+version = "0.1.0"
+dependencies = [
+ "annotate-macos",
+ "capture-engine",
+ "chrono",
+ "dictation-core",
+ "dictation-engine",
+ "image",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "screen-movie",
+ "screen-ocr",
+ "serde",
+ "specta",
+ "sqlx",
+ "thiserror 2.0.27",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "windows 0.62.2",
+ "zbus 5.19.1",
+]
 
 [[package]]
 name = "screen-movie"

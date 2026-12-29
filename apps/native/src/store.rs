@@ -22,6 +22,7 @@ mod pictures;
 mod presets;
 mod reading;
 mod recordings;
+mod separate;
 mod settings;
 mod source_apps;
 mod speech;
@@ -74,12 +75,12 @@ pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
     delete_contact, edit_contact, load_contacts, merge_people, order_pins, set_photo, toggle_pin,
 };
-pub(crate) use dictation::shortcuts_of;
 pub use dictation::{
     Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext,
     PROMPT_ACTION, Prompt, Refining, Script, SoundRules, WAKE_MODELS, WakeWord, dictation_prompts,
     dictation_scripts, wake_model,
 };
+pub(crate) use dictation::{excluded_of, shortcuts_of};
 pub use dictations::{
     Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
     RecentDictation, add_dictation_folder, clear_dictations, delete_dictations, dictation_audio,
@@ -103,7 +104,8 @@ pub use insights::{SpokenHistory, load_conversations, load_spoken};
 pub use intelligence::{
     AssistantModel, AudioWriter, DictationWriters, ModelError, TextModel, Writers, greeting,
     has_assistant_model, has_text_model, hears_audio, http_client, is_cleanup_only,
-    is_local_server, load_assistant, load_writers, text_address, text_takes_no_key,
+    is_local_server, load_assistant, load_recap_writer, load_writers, recaps_stay_here,
+    text_address, text_takes_no_key,
 };
 pub use learning::{learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms};
 pub use meetings::{MOST_MEETINGS, MeetingReading, Recorded, meetings_since, read_meeting};
@@ -123,9 +125,10 @@ pub use reading::{
     read_lines, read_note, read_transcript, sensitive_notes,
 };
 pub use recordings::{
-    delete_recording, import_recording, list_missing_recordings, microphones, recorded_before,
-    recording, settle_recording,
+    Change, change_recording, delete_recording, export_clip, import_recording, is_trimmed,
+    list_missing_recordings, microphones, recorded_before, recording, settle_recording,
 };
+pub use separate::{Unseparated, has_two_voices, load_unseparated};
 pub use settings::{SETTINGS_TABLES, Settings, forget_provider, is_managed_row, set_settings};
 pub use source_apps::{SourceApp, add_source_apps};
 pub use speech::{
@@ -160,8 +163,8 @@ pub use transcript_edit::{
     rewrite_words, speaker_contact, split_turn,
 };
 pub use transcription::{
-    Capture, Saved, has_transcript, import_subtitles, live_transcript, save_transcription,
-    settle_live, text_is_complete,
+    Capture, SEPARATOR, Saved, has_transcript, import_subtitles, live_transcript, save_separation,
+    save_transcription, settle_live, text_is_complete,
 };
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,

@@ -19,7 +19,7 @@ specta-typescript = { workspace = true }
 [dependencies]
 anlg-audio = { workspace = true }
 anlg-dictation-core = { workspace = true }
-anlg-dictation-engine = { workspace = true }
+anlg-dictation-engine = { workspace = true, features = ["tokio"] }
 anlg-dictation-runtime = { workspace = true }
 anlg-managed-policy = { workspace = true }
 anlg-recording-environment = { workspace = true, features = ["tokio"] }

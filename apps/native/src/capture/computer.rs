@@ -6,7 +6,7 @@ use std::{
 
 use anlg_capture_engine::{
     AnnotationCard, CaptureEntry, CaptureEvent, CaptureOutcome, CapturePhase, Error, Folders, Host,
-    RecordingRequest, RecordingStart, ScreenshotRequest, Session, VideoClick,
+    RecordingRequest, RecordingStart, ScreenshotRequest, Session, SystemShortcuts, VideoClick,
 };
 use anlg_capture_runtime::{Phase, ScreenAccess};
 use anlg_global_shortcuts::{ActionShortcut, CaptureShortcuts};
@@ -19,7 +19,7 @@ use gpui::App;
 use image::RgbaImage;
 use tokio::runtime::Handle;
 
-use super::{Answer, Message, Outside};
+use super::{Answer, Message, Outside, SystemKeysWork};
 use crate::{
     dictation::{Desktop as _, ThisComputer, copy_picture},
     hotkeys::Hotkeys,
@@ -358,6 +358,18 @@ impl Outside for Computer {
 
     fn open(&self, path: &Path, cx: &App) {
         cx.open_with_system(path);
+    }
+
+    fn has_system_keys(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    fn system_keys(&self, work: SystemKeysWork) -> Answer<SystemShortcuts> {
+        self.work(move |session| match work {
+            SystemKeysWork::Read => session.system_shortcuts(),
+            SystemKeysWork::Replace => session.replace_system_shortcuts(),
+            SystemKeysWork::Restore => session.restore_system_shortcuts(),
+        })
     }
 
     fn hold(&self, keys: CaptureKeys) {

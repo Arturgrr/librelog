@@ -1,10 +1,10 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use base64::Engine;
 use tauri::Manager;
 
-use crate::memory::{Moment, Recap, Usage};
-use crate::{HistoryStatus, MemorySettings, ReplaySettings, Services};
+use crate::{HistoryStatus, MemorySettings, Moment, Recap, ReplaySettings, ScreenHistory, Usage};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -23,7 +23,7 @@ pub(crate) struct MemoryDay {
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn status<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<HistoryStatus> {
-    Ok(app.state::<Services>().status())
+    Ok(app.state::<Arc<ScreenHistory>>().status())
 }
 
 /// Turns the replay on or off, with what it leaves out. On Linux turning it
@@ -34,7 +34,7 @@ pub(crate) async fn configure_replay<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     settings: ReplaySettings,
 ) -> Result<()> {
-    app.state::<Services>().replay.configure(settings);
+    app.state::<Arc<ScreenHistory>>().replay.configure(settings);
     Ok(())
 }
 
@@ -42,7 +42,7 @@ pub(crate) async fn configure_replay<R: tauri::Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn save_replay<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<PathBuf> {
-    let replay = app.state::<Services>().replay.clone();
+    let replay = app.state::<Arc<ScreenHistory>>().replay.clone();
     replay.save().await.map_err(text)
 }
 
@@ -50,7 +50,7 @@ pub(crate) async fn save_replay<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> 
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn replays_dir<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<PathBuf> {
-    let dir = app.state::<Services>().replay.dir().to_owned();
+    let dir = app.state::<Arc<ScreenHistory>>().replay.dir().to_owned();
     crate::private_dir(&dir).map_err(text)?;
     Ok(dir)
 }
@@ -63,7 +63,7 @@ pub(crate) async fn configure_memory<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     settings: MemorySettings,
 ) -> Result<()> {
-    let memory = app.state::<Services>().memory.clone();
+    let memory = app.state::<Arc<ScreenHistory>>().memory.clone();
     memory.configure(settings);
     memory.prune().await.map_err(text)
 }
@@ -75,7 +75,7 @@ pub(crate) async fn set_memory_paused<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     paused: bool,
 ) -> Result<()> {
-    app.state::<Services>().memory.set_paused(paused);
+    app.state::<Arc<ScreenHistory>>().memory.set_paused(paused);
     Ok(())
 }
 
@@ -88,7 +88,7 @@ pub(crate) async fn search_memory<R: tauri::Runtime>(
     words: String,
     before: Option<i64>,
 ) -> Result<Vec<Moment>> {
-    let memory = app.state::<Services>().memory.clone();
+    let memory = app.state::<Arc<ScreenHistory>>().memory.clone();
     memory.search(&words, before).await.map_err(text)
 }
 
@@ -99,7 +99,7 @@ pub(crate) async fn memory_picture<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     id: i64,
 ) -> Result<Option<String>> {
-    let memory = app.state::<Services>().memory.clone();
+    let memory = app.state::<Arc<ScreenHistory>>().memory.clone();
     let jpeg = memory.picture(id).await.map_err(text)?;
     Ok(jpeg.map(|jpeg| {
         format!(
@@ -119,7 +119,7 @@ pub(crate) async fn memory_day<R: tauri::Runtime>(
     from: i64,
     until: i64,
 ) -> Result<MemoryDay> {
-    let memory = app.state::<Services>().memory.clone();
+    let memory = app.state::<Arc<ScreenHistory>>().memory.clone();
     Ok(MemoryDay {
         moments: memory.between(from, until).await.map_err(text)?,
         recap: memory.recap(&day).await.map_err(text)?,
@@ -129,7 +129,7 @@ pub(crate) async fn memory_day<R: tauri::Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn memory_usage<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Usage> {
-    let memory = app.state::<Services>().memory.clone();
+    let memory = app.state::<Arc<ScreenHistory>>().memory.clone();
     memory.usage().await.map_err(text)
 }
 
@@ -139,7 +139,7 @@ pub(crate) async fn save_recap<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     recap: Recap,
 ) -> Result<()> {
-    let memory = app.state::<Services>().memory.clone();
+    let memory = app.state::<Arc<ScreenHistory>>().memory.clone();
     memory.save_recap(&recap).await.map_err(text)
 }
 
@@ -149,7 +149,7 @@ pub(crate) async fn delete_moment<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     id: i64,
 ) -> Result<()> {
-    let memory = app.state::<Services>().memory.clone();
+    let memory = app.state::<Arc<ScreenHistory>>().memory.clone();
     memory.delete(id).await.map_err(text)
 }
 
@@ -157,6 +157,6 @@ pub(crate) async fn delete_moment<R: tauri::Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn delete_memory<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<()> {
-    let memory = app.state::<Services>().memory.clone();
+    let memory = app.state::<Arc<ScreenHistory>>().memory.clone();
     memory.delete_all().await.map_err(text)
 }

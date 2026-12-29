@@ -77,6 +77,52 @@ fn recorded_at(file: AudioSourceMetadata) -> Option<String> {
     Some(began.to_rfc3339_opts(SecondsFormat::Millis, true))
 }
 
+/// What is done to a recording that was, or is to be, cut.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Change {
+    /// Leaves only what is between two times, in milliseconds. The original is
+    /// kept until the cut is kept or undone.
+    Trim(u64, u64),
+    Keep,
+    Undo,
+}
+
+/// Whether the recording has a cut that was neither kept nor undone.
+pub fn is_trimmed(files: &FsSyncCore, note: &str) -> anyhow::Result<bool> {
+    Ok(audio::untrimmed_path(&files.resolve_session_dir(note)?).is_some())
+}
+
+pub async fn change_recording(
+    db: &Db,
+    files: &FsSyncCore,
+    note: &str,
+    change: Change,
+) -> anyhow::Result<()> {
+    let folder = files.resolve_session_dir(note)?;
+    tokio::task::spawn_blocking(move || match change {
+        Change::Trim(start, end) => audio::trim(&folder, start, end),
+        Change::Keep => audio::keep_trim(&folder),
+        Change::Undo => audio::undo_trim(&folder),
+    })
+    .await??;
+    if change == Change::Keep {
+        return Ok(());
+    }
+    list_recording(db, files, note).await
+}
+
+/// Saves a part of a recording, in milliseconds, as an MP3.
+pub async fn export_clip(
+    files: &FsSyncCore,
+    note: &str,
+    (start, end): (u64, u64),
+    target: PathBuf,
+) -> anyhow::Result<()> {
+    let folder = files.resolve_session_dir(note)?;
+    tokio::task::spawn_blocking(move || audio::export_clip(&folder, start, end, &target)).await??;
+    Ok(())
+}
+
 /// Deletes the recording of a note and keeps its text.
 pub async fn delete_recording(db: &Db, files: &FsSyncCore, note: &str) -> anyhow::Result<()> {
     let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;

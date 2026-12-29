@@ -4,7 +4,7 @@
 use anlg_dictation_core::context::{
     ContextExclusions, DenyReason, WindowFacts, decide_context, is_browser, known_exclusion,
 };
-use tauri_plugin_dictation::front_place;
+use anlg_dictation_engine::front_place;
 
 /// Why nothing is kept for now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]

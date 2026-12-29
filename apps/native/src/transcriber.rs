@@ -14,7 +14,7 @@ use anlg_fs_sync_core::{FsSyncCore, audio};
 use anlg_known_voices::{Voices, known_speakers_for_session};
 use anlg_meeting_runtime::SummaryMode;
 use anlg_transcription_core::listener2::{
-    BatchEvent, BatchParams, BatchRuntime, KnownSpeaker, run_batch,
+    BatchEvent, BatchParams, BatchProvider, BatchRuntime, KnownSpeaker, run_batch,
 };
 use anyhow::Context as _;
 use futures::{
@@ -42,6 +42,8 @@ pub enum TranscriberEvent {
     /// The first model failed and another one goes on.
     Fallback(SharedString),
     Failed(SharedString),
+    /// The recording has one voice, so its transcript was left as it was.
+    OneVoice,
     /// The note has its transcript, and may need a summary of it.
     Done {
         note: String,
@@ -70,6 +72,8 @@ pub struct Hearing {
     /// Becomes the recording of the note first.
     pub file: Option<AudioFile>,
     pub choice: SpeechChoice,
+    /// Tells the voices of this transcript apart, and hears no words.
+    pub separate: Option<String>,
 }
 
 /// One recording that is being transcribed.
@@ -78,6 +82,8 @@ struct Job {
     progress: f32,
     /// Its file is still being read.
     importing: bool,
+    /// Only its voices are being told apart.
+    separating: bool,
     waiting: Vec<oneshot::Sender<bool>>,
     stopped: Arc<AtomicBool>,
     _work: Task<()>,
@@ -149,6 +155,12 @@ enum Failure {
     Stopped,
     #[error("could not read {0}: {1}")]
     Import(String, anyhow::Error),
+    #[error("the recording is gone")]
+    NoRecording,
+    #[error("one voice")]
+    OneVoice,
+    #[error("could not separate the voices: {0}")]
+    Separation(String),
     #[error("no speech")]
     NoSpeech,
     #[error(transparent)]
@@ -164,7 +176,12 @@ enum Failure {
 impl Failure {
     fn text(&self) -> Option<SharedString> {
         Some(match self {
-            Self::Stopped => return None,
+            Self::Stopped | Self::OneVoice => return None,
+            Self::NoRecording => tr("Recording not found. It may have been deleted."),
+            Self::Separation(reason) => {
+                let reason: String = reason.trim().chars().take(LONGEST_REASON).collect();
+                format!("{}: {reason}", tr("Speakers could not be separated")).into()
+            }
             Self::NoSpeech => tr("No speech was detected in the audio."),
             Self::Import(name, error) => {
                 let reason: String = error.to_string().chars().take(LONGEST_REASON).collect();
@@ -265,6 +282,20 @@ impl Transcriber {
         self.jobs.get(note).is_some_and(|job| job.importing)
     }
 
+    /// Whether only the voices of the note are being told apart.
+    pub fn is_separating(&self, note: &str) -> bool {
+        self.jobs.get(note).is_some_and(|job| job.separating)
+    }
+
+    /// Tells the voices of a note's only transcript apart, in place.
+    pub fn separate(&mut self, note: String, transcript: String, cx: &mut Context<Self>) {
+        let hearing = Hearing {
+            separate: Some(transcript),
+            ..Hearing::default()
+        };
+        self.hear(note, hearing, cx);
+    }
+
     /// Tells once the recording of a note is not being transcribed any more, and
     /// whether the note has its transcript.
     pub fn ended(&mut self, note: &str) -> oneshot::Receiver<bool> {
@@ -293,7 +324,7 @@ impl Transcriber {
             stopped: stopped.clone(),
             steps,
         });
-        let importing = hearing.file.is_some();
+        let (importing, separating) = (hearing.file.is_some(), hearing.separate.is_some());
         let store = cx.global::<Store>();
         let (db, files, keys) = (store.db(), store.files(), self.keys.clone());
         let (here, voices) = (models::here(cx), voiceprints::voices(cx));
@@ -316,10 +347,11 @@ impl Transcriber {
             })
         };
         let of = note.clone();
-        let summary = hearing
-            .capture
-            .as_ref()
-            .map_or(Some(SummaryMode::IfEmpty), |capture| capture.summary(true));
+        let summary = match &hearing.capture {
+            _ if separating => None,
+            Some(capture) => capture.summary(true),
+            None => Some(SummaryMode::IfEmpty),
+        };
         let work = cx.spawn(async move |this, cx| {
             while let Some(step) = taken.next().await {
                 let heard = this.update(cx, |this: &mut Self, cx| this.heard(&of, step, cx));
@@ -340,6 +372,7 @@ impl Transcriber {
                         note: of.clone(),
                         summary,
                     }),
+                    Some(Failure::OneVoice) => cx.emit(TranscriberEvent::OneVoice),
                     Some(failure) => {
                         tracing::warn!(%failure, "a recording was not transcribed");
                         if let Some(text) = failure.text() {
@@ -360,6 +393,7 @@ impl Transcriber {
             Job {
                 progress: 0.,
                 importing,
+                separating,
                 waiting: Vec::new(),
                 stopped,
                 _work: work,
@@ -415,6 +449,7 @@ async fn transcribe(
         capture,
         file,
         choice,
+        separate,
     }: Hearing,
 ) -> Result<(), Failure> {
     if let Some(file) = file {
@@ -442,6 +477,10 @@ async fn transcribe(
     })
     .await
     .context("look for the recording")??;
+    if let Some(transcript) = separate {
+        let (path, _) = recorded.ok_or(Failure::NoRecording)?;
+        return tell_apart(db, voices, link, note, &transcript, path).await;
+    }
     let Some((path, length)) = recorded else {
         return Err(Failure::Stopped);
     };
@@ -457,20 +496,7 @@ async fn transcribe(
     let speech = store::load_speech(db, &keys, note, &choice)
         .await
         .map_err(Failure::Setup)?;
-    let whose = match voices {
-        Some(voices) => Whose {
-            known: known_speakers_for_session(voices, note)
-                .await
-                .into_iter()
-                .map(|speaker| KnownSpeaker {
-                    id: speaker.id,
-                    embedding: speaker.embedding,
-                })
-                .collect(),
-            only_mine: voiceprints::only_mine(voices, db, "meeting_own_voice_only").await,
-        },
-        None => Whose::default(),
-    };
+    let whose = Whose::expected(db, voices, note).await;
     let isolated = capture.as_ref().is_some_and(|capture| capture.isolated);
     let recording = path.to_string_lossy().into_owned();
     let (used, heard) = hear_with_any(
@@ -499,6 +525,77 @@ struct Whose {
     known: Vec<KnownSpeaker>,
     /// Leaves out who else the microphone hears.
     only_mine: bool,
+}
+
+impl Whose {
+    async fn expected(db: &Db, voices: Option<&Voices>, note: &str) -> Self {
+        let Some(voices) = voices else {
+            return Self::default();
+        };
+        let known = known_speakers_for_session(voices, note).await.into_iter();
+        Self {
+            known: known
+                .map(|speaker| KnownSpeaker {
+                    id: speaker.id,
+                    embedding: speaker.embedding,
+                })
+                .collect(),
+            only_mine: voiceprints::only_mine(voices, db, "meeting_own_voice_only").await,
+        }
+    }
+}
+
+/// Labels the words that a transcript has with who says them.
+async fn tell_apart(
+    db: &Db,
+    voices: Option<&Voices>,
+    link: &Arc<Link>,
+    note: &str,
+    transcript: &str,
+    recording: PathBuf,
+) -> Result<(), Failure> {
+    let of = store::load_unseparated(db, note, transcript).await?;
+    let Some(of) = of else {
+        return Err(Failure::Stopped);
+    };
+    let whose = Whose::expected(db, voices, note).await;
+    let params = BatchParams {
+        session_id: note.to_owned(),
+        provider: BatchProvider::LocalDiarization,
+        file_path: recording.to_string_lossy().into_owned(),
+        model: Some(store::SEPARATOR.into()),
+        base_url: String::new(),
+        api_key: String::new(),
+        languages: Vec::new(),
+        keywords: Vec::new(),
+        keyword_boost: Default::default(),
+        num_speakers: of.speakers,
+        min_speakers: None,
+        max_speakers: None,
+        known_speakers: whose.known,
+        diarize_words: of.for_model(),
+        noise_cleanup: of.noise_cleanup,
+        own_voice_only: whose.only_mine,
+    };
+    let answer = run_batch(link.clone(), params).await;
+    if link.is_cancelled() {
+        return Err(Failure::Stopped);
+    }
+    let answer = answer.map_err(|error| Failure::Separation(error.to_string()))?;
+    let heard = anlg_transcript::batch_response_words(&answer.response);
+    if !store::has_two_voices(&heard) {
+        return Err(Failure::OneVoice);
+    }
+    match store::save_separation(db, note, &of, &heard).await? {
+        Saved::Yes(saved) => {
+            if let (Some(voices), Some(saved)) = (voices, saved) {
+                voiceprints::learn(voices, db, note, saved, &recording, false).await;
+            }
+            Ok(())
+        }
+        Saved::NothingNew => Err(Failure::NoSpeech),
+        Saved::MuchLess => Err(Failure::MuchLess),
+    }
 }
 
 /// Hears a recording with the model of the settings, or with the other one when

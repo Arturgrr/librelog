@@ -264,6 +264,7 @@ fn every_row_of_the_index_is_on_its_page(cx: &mut TestAppContext) {
     // What makes the rows that depend on others show.
     let on = [
         ("capture_enabled", Value::from(true)),
+        ("screen_memory_enabled", true.into()),
         ("dictation_cleanup", true.into()),
         ("dictation_context", true.into()),
         ("dictation_voice_edit", true.into()),
@@ -537,4 +538,30 @@ fn mcp_servers_are_added_imported_and_turned_on(cx: &mut TestAppContext) {
     until(it.cx, "it to ask always", |_| {
         (servers()[0]["ask"] == "always").then_some(())
     });
+}
+
+#[gpui::test]
+fn the_screen_memory_and_the_replay_have_their_parts_of_the_captures(cx: &mut TestAppContext) {
+    let mut it = opened(cx);
+    it.go_to("enable-replay");
+    assert!(it.cx.debug_bounds("show-replays").is_none());
+    it.click("switch-enable-replay");
+    it.wait_for("replay_enabled", true.into());
+    it.cx.run_until_parked();
+    assert!(it.cx.debug_bounds("show-replays").is_some());
+
+    it.go_to("enable-screen-memory");
+    assert!(it.cx.debug_bounds("field-left-out-apps").is_none());
+    it.click("switch-enable-screen-memory");
+    it.wait_for("screen_memory_enabled", true.into());
+    for row in [
+        "screen-memory-daily-recap",
+        "screen-memory-any-browser",
+        "screen-memory-keep-days",
+        "screen-memory-max-size",
+        "replay-shortcut",
+        "screen-memory-shortcut",
+    ] {
+        it.go_to(row);
+    }
 }

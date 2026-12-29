@@ -44,6 +44,7 @@ mod picker;
 mod place_picker;
 mod record;
 pub(crate) mod saver;
+pub(crate) mod screen_memory;
 pub mod settings;
 mod shell;
 mod speaker_picker;

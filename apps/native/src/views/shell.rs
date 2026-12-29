@@ -30,6 +30,7 @@ use super::{
     onboarding::{Onboarding, SetupEvent},
     overlays::{Action, Overlays},
     record,
+    screen_memory::{Runs, ScreenMemoryPage, indicator},
     settings::{AskedPlace, Page, Place, SettingsEvent, SettingsView, learn_spelling},
     summary,
     tasks::{TasksEvent, TasksPage, due_count},
@@ -51,6 +52,7 @@ use crate::{
     models::{ModelsEvent, models},
     preferences::{NotStored, preferences},
     recorder::{Phase, RecorderEvent, recorder},
+    screen_history::{self, HistoryNews, screen_history},
     store::{self, Store, folder_counts, folders},
     summarizer::{SummarizerEvent, summarizer},
     transcriber::{TranscriberEvent, transcriber},
@@ -124,6 +126,7 @@ enum Screen {
     Folder(String),
     Contacts,
     Automations,
+    Memory,
     Templates,
     Insights,
     Trash,
@@ -205,6 +208,7 @@ pub struct Shell {
     templates: Entity<TemplatesView>,
     insights: Entity<InsightsPage>,
     automations: Entity<AutomationsView>,
+    screen_memory: Entity<ScreenMemoryPage>,
     settings: Entity<SettingsView>,
     chat: Entity<ChatView>,
     /// The first setup, over everything else.
@@ -248,6 +252,7 @@ impl Shell {
         let templates = cx.new(|cx| TemplatesView::new(library.clone(), overlays.clone(), cx));
         let insights = cx.new(|_| InsightsPage::new(overlays.clone()));
         let automated = cx.new(|cx| AutomationsView::new(library.clone(), overlays.clone(), cx));
+        let screen_memory = cx.new(ScreenMemoryPage::new);
         let settings = cx.new(|cx| SettingsView::new(overlays.clone(), cx));
         let shell = cx.weak_entity();
         let looking = move |cx: &App| {
@@ -309,6 +314,7 @@ impl Shell {
             }),
             cx.subscribe(&settings, |this, _, event, cx| match event {
                 SettingsEvent::OpenTemplates => this.show(Screen::Templates, cx),
+                SettingsEvent::OpenScreenMemory => this.show(Screen::Memory, cx),
             }),
             cx.observe_global_in::<AskedPlace>(window, |this, window, cx| {
                 if let Some(place) = AskedPlace::take(cx) {
@@ -334,6 +340,14 @@ impl Shell {
                 this.overlays.update(cx, |overlays, cx| match event {
                     TranscriberEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
                     TranscriberEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
+                    TranscriberEvent::OneVoice => {
+                        let text = format!(
+                            "{}. {}",
+                            tr("Only one voice was found"),
+                            tr("The transcript was not changed.")
+                        );
+                        overlays.say(text.into(), None, cx);
+                    }
                     TranscriberEvent::Done { .. } | TranscriberEvent::Dictated { .. } => {}
                 });
             }),
@@ -423,6 +437,25 @@ impl Shell {
                     .update(cx, |overlays, cx| overlays.say(text.clone(), None, cx));
             }));
         }
+        if let Some(history) = screen_history(cx) {
+            subscriptions.push(cx.observe(&history, |_, _, cx| cx.notify()));
+            subscriptions.push(cx.subscribe(&history, |this, history, news, cx| {
+                let HistoryNews::Notice(toast) = news else {
+                    return;
+                };
+                let actions = toast.acts.iter().cloned().map(|act| {
+                    let (name, history) = (screen_history::act_name(&act), history.clone());
+                    let action: Action = Rc::new(move |_, cx| {
+                        history.update(cx, |history, cx| history.act(act.clone(), cx));
+                    });
+                    (name, action)
+                });
+                let actions = actions.collect();
+                this.overlays.update(cx, |overlays, cx| {
+                    overlays.offer(toast.text.clone(), toast.failed, actions, cx);
+                });
+            }));
+        }
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |this, cx| this.may_close(window, cx))
@@ -450,6 +483,7 @@ impl Shell {
             templates,
             insights,
             automations: automated,
+            screen_memory,
             settings,
             chat,
             setup: None,
@@ -936,6 +970,10 @@ impl Shell {
         if screen != Screen::Insights {
             self.insights.update(cx, |insights, _| insights.leave());
         }
+        self.screen_memory.update(cx, |page, cx| match screen {
+            Screen::Memory => page.enter(cx),
+            _ => page.leave(cx),
+        });
         self.changelog = None;
         if screen == Screen::Captures {
             self.captures.update(cx, |captures, cx| captures.load(cx));
@@ -1477,7 +1515,7 @@ impl Shell {
                                 "Camera01Icon",
                                 self.screen == Screen::Captures,
                             ),
-                            None,
+                            indicator(Runs::Replay, window, cx),
                             window,
                             cx.listener(|this, _, _, cx| this.show(Screen::Captures, cx)),
                         )
@@ -1545,7 +1583,20 @@ impl Shell {
                         None,
                         window,
                         cx.listener(|this, _, _, cx| this.show(Screen::Automations, cx)),
-                    )),
+                    ))
+                    .children(screen_history(cx).map(|_| {
+                        nav_row(
+                            row(
+                                "nav-screen-memory",
+                                tr("Screen memory"),
+                                "Clock01Icon",
+                                self.screen == Screen::Memory,
+                            ),
+                            indicator(Runs::Memory, window, cx),
+                            window,
+                            cx.listener(|this, _, _, cx| this.show(Screen::Memory, cx)),
+                        )
+                    })),
             )
             .child(nav_row(
                 row(
@@ -1754,6 +1805,7 @@ impl Render for Shell {
             (Screen::Insights, _) => self.insights.clone().into_any_element(),
             (Screen::Tasks, _) => self.tasks.clone().into_any_element(),
             (Screen::Trash, _) => self.trash.clone().into_any_element(),
+            (Screen::Memory, _) => self.screen_memory.clone().into_any_element(),
             (Screen::Dictations, _) => self.dictations.clone().into_any_element(),
             (Screen::Captures, _) => self.captures.clone().into_any_element(),
             (Screen::Contacts, _) => self.contacts.clone().into_any_element(),

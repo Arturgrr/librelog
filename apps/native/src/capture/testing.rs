@@ -5,14 +5,14 @@ use std::{
 
 use anlg_capture_engine::{
     AnnotationCard, CaptureEntry, CaptureEvent, CaptureKind, CaptureOutcome, RecordingOutput,
-    RecordingRequest, RecordingStart, ScreenshotRequest, VideoClick,
+    RecordingRequest, RecordingStart, ScreenshotRequest, SystemShortcuts, VideoClick,
 };
 use anlg_capture_runtime::{Phase, ScreenAccess};
 use futures::{FutureExt as _, channel::mpsc::UnboundedSender, future::BoxFuture};
 use gpui::App;
 use image::RgbaImage;
 
-use super::{Answer, Message, Outside};
+use super::{Answer, Message, Outside, SystemKeysWork};
 use crate::store::CaptureKeys;
 
 /// What a made up computer has and what was done to it.
@@ -44,6 +44,10 @@ pub struct Desk {
     pub opened: Vec<PathBuf>,
     pub settings_opened: usize,
     pub held: Vec<CaptureKeys>,
+    /// The shortcuts of the system, where it has any.
+    pub system_keys: Option<SystemShortcuts>,
+    /// The system keeps one on, whatever the app does.
+    pub stubborn: bool,
     folder: Option<PathBuf>,
     messages: Option<UnboundedSender<Message>>,
 }
@@ -74,6 +78,8 @@ impl Default for Desk {
             opened: Vec::new(),
             settings_opened: 0,
             held: Vec::new(),
+            system_keys: None,
+            stubborn: false,
             folder: None,
             messages: None,
         }
@@ -384,6 +390,33 @@ impl Outside for FakeOutside {
 
     fn open(&self, path: &Path, _: &App) {
         self.desk().opened.push(path.to_owned());
+    }
+
+    fn has_system_keys(&self) -> bool {
+        self.desk().system_keys.is_some()
+    }
+
+    fn system_keys(&self, work: SystemKeysWork) -> Answer<SystemShortcuts> {
+        self.now(|it| {
+            if let Some(why) = it.refuses.clone() {
+                return Err(why);
+            }
+            let on = match work {
+                SystemKeysWork::Read => None,
+                SystemKeysWork::Replace => Some(false),
+                SystemKeysWork::Restore => Some(true),
+            };
+            let keys = it.system_keys.as_mut().ok_or("There are none.")?;
+            if let Some(on) = on {
+                *keys = SystemShortcuts {
+                    area: on,
+                    fullscreen: on,
+                    options: on || it.stubborn,
+                    replaced: !on,
+                };
+            }
+            Ok(*keys)
+        })
     }
 
     fn hold(&self, keys: CaptureKeys) {

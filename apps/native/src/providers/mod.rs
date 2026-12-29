@@ -872,6 +872,8 @@ pub enum Writes {
     Fallback,
     /// The chat.
     Assistant,
+    /// The recaps of the screen memory.
+    Recap,
 }
 
 impl Writes {
@@ -881,6 +883,7 @@ impl Writes {
             Self::Cleanup => "dictation_cleanup",
             Self::Fallback => "summary_fallback",
             Self::Assistant => "assistant_llm",
+            Self::Recap => "screen_memory_recap",
         }
     }
 }

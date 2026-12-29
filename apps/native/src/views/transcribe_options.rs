@@ -274,7 +274,7 @@ pub fn add_recording(note: String, path: PathBuf, choice: SpeechChoice, cx: &mut
             dates_note: true,
         }),
         choice,
-        capture: None,
+        ..Hearing::default()
     };
     transcriber(cx).update(cx, |transcriber, cx| transcriber.hear(note, hearing, cx));
 }

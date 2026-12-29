@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use tauri_plugin_capture::recorder::{
+use anlg_capture_engine::recorder::{
     Cancel, Cast, CastRequest, CastSession, Desktop, Encoder, Gst, INSTALL_BASE, Process, Source,
     Tools, encoders, finish, pipe, wait,
 };
@@ -92,7 +92,7 @@ pub(super) fn start(dir: &Path, run: &CancellationToken) -> Result<Arc<dyn Recor
     let (asking, over) = (cancel.clone(), run.clone());
     let done = CancellationToken::new();
     let _done = done.clone().drop_guard();
-    tauri::async_runtime::spawn(async move {
+    tokio::spawn(async move {
         tokio::select! {
             () = over.cancelled() => asking.cancel(),
             () = done.cancelled() => {}
@@ -236,7 +236,7 @@ fn write_with(
         .map_err(|error| error.to_string())?;
     drop(read);
     let mut into = std::fs::File::from(write);
-    let mut feed = || -> Result<(), String> {
+    let feed = || -> Result<(), String> {
         let mut shown = first;
         let mut next = 1;
         let ticks = (length.as_millis() as u64 * u64::from(FPS))

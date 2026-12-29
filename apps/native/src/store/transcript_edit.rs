@@ -5,8 +5,8 @@ use std::{
 
 use anlg_db_core::Db;
 use anlg_transcript::{
-    IdentityScope, SegmentKey, materialize_live_transcript, normalize_stored_transcript,
-    parse_stored_speaker_hints, render_input_from_stored,
+    IdentityScope, SegmentKey, StoredTranscriptWord, materialize_live_transcript,
+    normalize_stored_transcript, parse_stored_speaker_hints, render_input_from_stored,
 };
 use anyhow::Context as _;
 use gpui::Image;
@@ -377,6 +377,18 @@ impl Stored {
         self.assign(&part, human, Reach::Words, false);
         true
     }
+}
+
+/// The words of a transcript that can be read.
+pub(super) async fn words(
+    connection: &mut SqliteConnection,
+    transcript: &str,
+) -> anyhow::Result<Vec<StoredTranscriptWord>> {
+    let stored = read(connection, transcript).await?;
+    let words = stored.words.into_iter();
+    Ok(words
+        .filter_map(|word| serde_json::from_value(word).ok())
+        .collect())
 }
 
 async fn read(connection: &mut SqliteConnection, transcript: &str) -> anyhow::Result<Stored> {

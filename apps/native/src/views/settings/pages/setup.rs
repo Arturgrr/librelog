@@ -2,11 +2,14 @@
 
 use gpui::{AnyElement, div, prelude::*, px};
 
-use super::super::{
-    ai::Picks,
-    form::Form,
-    keys::{DICTATION, Mode, SHORTCUTS, Shortcut, read},
-    recorder::keycaps,
+use super::{
+    super::{
+        ai::Picks,
+        form::Form,
+        keys::{DICTATION, Mode, SHORTCUTS, Shortcut, read},
+        recorder::keycaps,
+    },
+    system_keys,
 };
 use crate::{
     i18n::tr, models::For, permissions::asks_for_screen, ui::theme::theme,
@@ -127,11 +130,11 @@ fn explanation(form: &mut Form) -> AnyElement {
 }
 
 pub fn capture(form: &mut Form) -> Vec<AnyElement> {
-    let mut rows = vec![form.switch(
+    let mut rows = vec![system_keys::captures(
+        form,
         "setup-captures",
         tr("Turn on screenshots and recordings"),
-        "capture_enabled",
-        Some(tr("You can change this later in Settings › Captures.")),
+        tr("You can change this later in Settings › Captures."),
     )];
     if !form.settings.is_on("capture_enabled") {
         return rows;
@@ -141,6 +144,7 @@ pub fn capture(form: &mut Form) -> Vec<AnyElement> {
     }
     let first = ["capture_shortcut_area", "capture_shortcut_record"];
     rows.push(form.shortcuts(SHORTCUTS.iter().filter(|it| first.contains(&it.key))));
+    rows.extend(system_keys::switch(form));
     if cfg!(target_os = "linux") {
         rows.push(form.note(tr(
             "Your desktop asks before each capture, in its own dialog.",

@@ -235,6 +235,51 @@ pub async fn load_assistant(db: &Db, keys: &Keys) -> Result<AssistantModel, Mode
     .context("look for the model")?
 }
 
+/// The model of the recaps of the screen. What is on it goes only where the
+/// person chose, so no other model takes its place.
+pub async fn load_recap_writer(db: &Db, keys: &Keys) -> Result<AssistantModel, ModelError> {
+    let settings = Settings::load(db).await?;
+    let keys = keys.clone();
+    tokio::task::spawn_blocking(move || {
+        let choice = recap_choice(&settings).ok_or(ModelError::NotSetUp)?;
+        let main = (
+            settings.text("current_llm_provider"),
+            settings.text("current_llm_model"),
+        );
+        let effort = (choice == main)
+            .then(|| chosen(&settings.text("current_llm_reasoning_effort")))
+            .flatten();
+        let model = reach(&settings, &keys, &choice, effort)?;
+        let http = client(&settings, std::iter::once(&model))?;
+        Ok(AssistantModel { model, http })
+    })
+    .await
+    .context("look for the model")?
+}
+
+fn recap_choice(settings: &Settings) -> Option<(String, String)> {
+    let text = |what: &str| settings.text(&format!("screen_memory_recap_{what}"));
+    Some((text("provider"), text("model"))).filter(|(provider, model)| {
+        !settings.is_on("intelligence_disabled")
+            && !provider.is_empty()
+            && !model.is_empty()
+            && !is_cleanup_only(model)
+    })
+}
+
+/// Whether the recaps have a model that keeps what it is told on this computer.
+/// None without a model.
+pub fn recaps_stay_here(settings: &Settings) -> Option<bool> {
+    let (provider, model) = recap_choice(settings)?;
+    let saved = settings.provider("llm", &provider);
+    let address = saved
+        .and_then(|saved| saved.get("base_url")?.as_str())
+        .map(str::trim)
+        .filter(|address| !address.is_empty())
+        .or(text_address(&provider));
+    Some(provider == BUILT_IN || runs_here(&provider, &model, address.unwrap_or_default()))
+}
+
 /// Whether the assistant has a model, without asking for its key.
 pub fn has_assistant_model(settings: &Settings) -> bool {
     !settings.is_on("intelligence_disabled") && !assistant_choice(settings).1.is_empty()

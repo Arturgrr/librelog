@@ -1,0 +1,52 @@
+[package]
+name = "screen-history"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[features]
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = [
+  "anlg-capture-engine/async-io",
+  "anlg-dictation-engine/async-io",
+  "zbus/async-io",
+]
+tokio = [
+  "anlg-capture-engine/tokio",
+  "anlg-dictation-engine/tokio",
+  "zbus/tokio",
+]
+
+[dependencies]
+anlg-dictation-core = { workspace = true }
+anlg-dictation-engine = { workspace = true }
+anlg-screen-ocr = { workspace = true, features = ["window"] }
+chrono = { workspace = true }
+image = { workspace = true, features = ["jpeg"] }
+serde = { workspace = true, features = ["derive"] }
+specta = { workspace = true, features = ["derive"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The replay records with the portal and the GStreamer runner of captures.
+anlg-capture-engine = { workspace = true }
+# Whether the session is locked, from logind.
+zbus = { version = "5", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+anlg-annotate-macos = { workspace = true }
+objc2-core-foundation = { workspace = true, features = ["CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { workspace = true, features = ["CGSession"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+anlg-screen-movie = { workspace = true }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_StationsAndDesktops"] }

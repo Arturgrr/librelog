@@ -11,6 +11,7 @@ use crate::{
     i18n::{fill, tr},
     preferences::preferences,
     recorder::{Phase, recorder},
+    screen_history::screen_history,
     sharing,
     store::Store,
     views::{
@@ -224,6 +225,11 @@ impl Shell {
             (tr("Contacts"), "UsersIcon", Screen::Contacts),
             (tr("Note templates"), "FileTextIcon", Screen::Templates),
             (tr("Automations"), "ZapIcon", Screen::Automations),
+        ]);
+        if screen_history(cx).is_some() {
+            screens.push((tr("Screen memory"), "Clock01Icon", Screen::Memory));
+        }
+        screens.extend([
             (tr("Insights"), "ChartLineData01Icon", Screen::Insights),
             (tr("Trash"), "TrashIcon", Screen::Trash),
             (tr("Settings"), "Settings02Icon", Screen::Settings),

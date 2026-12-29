@@ -296,6 +296,22 @@ pub const SHORTCUTS: &[Shortcut] = &[
         description: || tr("Records an animated GIF. Press it again to stop."),
     },
     Shortcut {
+        key: "replay_shortcut",
+        id: "replay-shortcut",
+        group: Group::Captures,
+        kind: Kind::Action,
+        switch: None,
+        description: || tr("Saves the last 15 seconds as a video, in any app."),
+    },
+    Shortcut {
+        key: "screen_memory_shortcut",
+        id: "screen-memory-shortcut",
+        group: Group::Captures,
+        kind: Kind::Action,
+        switch: None,
+        description: || tr("Pauses the screen memory, or resumes it."),
+    },
+    Shortcut {
         key: "annotate_shortcut",
         id: "annotate-shortcut",
         group: Group::Annotate,
@@ -361,7 +377,11 @@ impl Shortcut {
         match self.group {
             Group::General | Group::Meetings => None,
             Group::Dictation => Some("dictation_enabled"),
-            Group::Captures => Some("capture_enabled"),
+            Group::Captures => match self.key {
+                "replay_shortcut" => Some("replay_enabled"),
+                "screen_memory_shortcut" => Some("screen_memory_enabled"),
+                _ => Some("capture_enabled"),
+            },
             Group::Annotate => Some("annotate_enabled"),
         }
     }

@@ -2,6 +2,7 @@ mod chosen;
 mod edits;
 mod menu;
 mod moments;
+mod trim;
 mod versions;
 mod voices;
 mod words;
@@ -52,7 +53,7 @@ pub(super) const WAVE: f32 = 24.;
 pub(super) const JUMP: Duration = Duration::from_secs(5);
 
 pub enum MeetingEvent {
-    RecordingDeleted,
+    RecordingChanged,
 }
 
 /// What was said in a meeting, and its recording.
@@ -356,6 +357,17 @@ impl MeetingView {
         }
     }
 
+    fn stop_playing(&self, cx: &mut Context<Self>) {
+        self.with_player(cx, Player::stop);
+    }
+
+    /// Another file took the place of the recording, maybe with its name.
+    fn recording_changed(&mut self, cx: &mut Context<Self>) {
+        (self.player, self._player) = (None, None);
+        cx.emit(MeetingEvent::RecordingChanged);
+        cx.notify();
+    }
+
     fn play_from(&self, time: i64, cx: &mut Context<Self>) {
         let place = Duration::from_millis(time.max(0) as u64);
         self.with_player(cx, |player, cx| player.play_from(place, cx));
@@ -504,7 +516,7 @@ impl MeetingView {
                 if !succeeded(work).await {
                     return Err(tr("Could not delete the recording."));
                 }
-                let _ = view.update(cx, |_, cx| cx.emit(MeetingEvent::RecordingDeleted));
+                let _ = view.update(cx, |_, cx| cx.emit(MeetingEvent::RecordingChanged));
                 Ok(())
             })
         };
@@ -681,9 +693,11 @@ impl MeetingView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = theme(window);
-        let importing = transcriber(cx).read(cx).is_importing(&self.note);
-        let label = if importing {
+        let work = transcriber(cx).read(cx);
+        let label = if work.is_importing(&self.note) {
             tr("Importing audio...")
+        } else if work.is_separating(&self.note) {
+            tr("Separating speakers...")
         } else {
             tr("Transcribing…")
         };

@@ -10,11 +10,16 @@ use anlg_transcript::{
     BatchTranscriptPromotion, BatchTranscriptWord, ChannelProfile, StoredSpeakerHint,
     StoredTranscriptWord,
 };
-use anlg_transcription_core::listener2::parse_subtitle_from_path;
+use anlg_transcription_core::listener2::{BatchProvider, parse_subtitle_from_path};
 use serde_json::json;
 use uuid::Uuid;
 
-use super::{LiveSpeech, Speech, SpeechModel, now, owner, speech::load_spelling};
+use super::{
+    LiveSpeech, Speech, SpeechModel, now, owner, separate::Unseparated, speech::load_spelling,
+};
+
+/// What tells voices apart, as the current app names it.
+pub const SEPARATOR: &str = "local-diarization";
 
 /// The part of a note's recording that was just recorded, in milliseconds since
 /// 1970.
@@ -111,18 +116,11 @@ pub async fn text_is_complete(db: &Db, note: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Writes what a model heard into the note. All the recording takes the place of
-/// what the note had, which stays as an earlier version; a `capture` is added
-/// to it.
-pub async fn save_transcription(
-    db: &Db,
-    note: &str,
-    model: &SpeechModel,
-    speech: &Speech,
+/// What was heard as a transcript keeps it: its words, and who says each.
+fn stored(
     heard: &[BatchTranscriptWord],
-    capture: Option<Capture>,
-) -> anyhow::Result<Saved> {
-    let provider = model.provider.to_string();
+    provider: &str,
+) -> anyhow::Result<(Vec<StoredTranscriptWord>, Vec<StoredSpeakerHint>)> {
     let (mut words, mut hints) = (Vec::new(), Vec::new());
     for word in heard {
         let id = Uuid::new_v4().to_string();
@@ -149,6 +147,71 @@ pub async fn save_transcription(
             metadata: Some(serde_json::to_string(&word.metadata)?.into()),
         });
     }
+    Ok((words, hints))
+}
+
+/// Puts who says each word in the place of a transcript, which keeps its words.
+pub async fn save_separation(
+    db: &Db,
+    note: &str,
+    of: &Unseparated,
+    heard: &[BatchTranscriptWord],
+) -> anyhow::Result<Saved> {
+    let provider = BatchProvider::LocalDiarization.to_string();
+    let (mut words, mut hints) = stored(heard, &provider)?;
+    let ids = of.keep_words(&mut words);
+    for hint in &mut hints {
+        if let Some(id) = hint.word_id.as_ref().and_then(|id| ids.get(id)) {
+            hint.word_id = Some(id.clone());
+        }
+    }
+    let (vocabulary, fuzzy) = load_spelling(db).await?;
+    let request = SaveBatchTranscriptRequest {
+        session_id: note.to_owned(),
+        transcript_id: Some(Uuid::new_v4().to_string()),
+        owner_user_id: owner(db).await?,
+        created_at: now(),
+        started_at: of.started_at,
+        memo: String::new(),
+        provider,
+        model: SEPARATOR.into(),
+        words,
+        hints,
+        promotion: BatchTranscriptPromotion::CurrentCapture {
+            audio_offset_ms: 0.,
+            replace_transcript_id: Some(of.transcript.clone()),
+            started_at: of.started_at,
+        },
+        mark_audio_complete: true,
+        vocabulary,
+        fuzzy,
+        keep_version: false,
+    };
+    save(db, request).await
+}
+
+async fn save(db: &Db, request: SaveBatchTranscriptRequest) -> anyhow::Result<Saved> {
+    let saved = save_batch_transcript(db.pool(), request).await;
+    Ok(match saved.map_err(anyhow::Error::msg)? {
+        SaveBatchTranscriptOutcome::Saved { transcript_id } => Saved::Yes(transcript_id),
+        SaveBatchTranscriptOutcome::EmptyCurrentCapture => Saved::NothingNew,
+        SaveBatchTranscriptOutcome::Truncated => Saved::MuchLess,
+    })
+}
+
+/// Writes what a model heard into the note. All the recording takes the place of
+/// what the note had, which stays as an earlier version; a `capture` is added
+/// to it.
+pub async fn save_transcription(
+    db: &Db,
+    note: &str,
+    model: &SpeechModel,
+    speech: &Speech,
+    heard: &[BatchTranscriptWord],
+    capture: Option<Capture>,
+) -> anyhow::Result<Saved> {
+    let provider = model.provider.to_string();
+    let (words, hints) = stored(heard, &provider)?;
     let has_transcript = has_transcript(db, note, None).await?;
     let started_at = match &capture {
         Some(capture) if has_transcript => capture.began,
@@ -180,19 +243,11 @@ pub async fn save_transcription(
         fuzzy: speech.fuzzy,
         keep_version: true,
     };
-    let saved = save_batch_transcript(db.pool(), request).await;
-    match saved.map_err(anyhow::Error::msg)? {
-        SaveBatchTranscriptOutcome::Saved {
-            transcript_id: saved,
-        } => {
-            if let (Some(transcript), Some(capture)) = (&saved, capture) {
-                end_meeting(db, note, transcript, capture.ended).await?;
-            }
-            Ok(Saved::Yes(saved))
-        }
-        SaveBatchTranscriptOutcome::EmptyCurrentCapture => Ok(Saved::NothingNew),
-        SaveBatchTranscriptOutcome::Truncated => Ok(Saved::MuchLess),
+    let saved = save(db, request).await?;
+    if let (Saved::Yes(Some(transcript)), Some(capture)) = (&saved, capture) {
+        end_meeting(db, note, transcript, capture.ended).await?;
     }
+    Ok(saved)
 }
 
 /// Adds a transcript that was written elsewhere, from a file of subtitles. Says

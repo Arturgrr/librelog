@@ -58,6 +58,8 @@ mod chat;
 mod filing;
 #[path = "screens/life.rs"]
 mod life;
+#[path = "screens/screen_memory.rs"]
+mod screen_memory;
 
 /// How far down the list the locked note is.
 const LOCKED: f32 = 440.;
@@ -151,6 +153,7 @@ fn main() {
         .unwrap();
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         capture::install(|_, messages| screen.listen(messages), cx).unwrap();
+        screen_memory::install(cx);
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
         meaning::testing::put_model(cx.global::<Store>().profile());
@@ -203,6 +206,7 @@ fn main() {
             Ok("chat") => Some(chat::pages as Part),
             Ok("filing") => Some(filing::pages as Part),
             Ok("automations") => Some(automations::pages as Part),
+            Ok("memory") => Some(screen_memory::pages as Part),
             _ => None,
         };
         if let Some(part) = part {
@@ -243,7 +247,7 @@ fn main() {
         press(&mut cx, window, "escape");
         right_click(&mut cx, window, 650., 24.);
         picture(&mut cx, "transcript-menu");
-        press(&mut cx, window, "down down down down down down enter");
+        press(&mut cx, window, "down down down down down down down enter");
         picture(&mut cx, "transcript-voices");
         press(&mut cx, window, "escape");
         click(&mut cx, window, 650., 24.);
@@ -254,6 +258,10 @@ fn main() {
         picture(&mut cx, "note-more");
         press(&mut cx, window, "up enter");
         picture(&mut cx, "note-export");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 1176., 24.);
+        press(&mut cx, window, "up up up enter");
+        picture(&mut cx, "recording-trim");
         press(&mut cx, window, "escape");
         click(&mut cx, window, 650., 24.);
         cx.update(|cx| {
