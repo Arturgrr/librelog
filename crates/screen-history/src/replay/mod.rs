@@ -65,7 +65,7 @@ pub struct ReplayStatus {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Debug, serde::Deserialize, specta::Type)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplaySettings {
     pub enabled: bool,
@@ -130,7 +130,7 @@ impl Replay {
             state.status = ReplayStatus::default();
             drop(state);
             // The last reference stops the capture, which may block.
-            tauri::async_runtime::spawn_blocking(move || drop(recorder));
+            tokio::task::spawn_blocking(move || drop(recorder));
         } else {
             let run = CancellationToken::new();
             state.run = Some((run.clone(), None));
@@ -139,14 +139,14 @@ impl Replay {
                 ..Default::default()
             };
             drop(state);
-            tauri::async_runtime::spawn(self.clone().keep(run));
+            tokio::spawn(self.clone().keep(run));
         }
         (self.changed)();
     }
 
     async fn keep(self: Arc<Self>, run: CancellationToken) {
         let (dir, cancel) = (self.dir.clone(), run.clone());
-        let started = tauri::async_runtime::spawn_blocking(move || start(&dir, &cancel))
+        let started = tokio::task::spawn_blocking(move || start(&dir, &cancel))
             .await
             .map_err(|error| error.to_string())
             .and_then(|started| started);
@@ -225,7 +225,7 @@ impl Replay {
             }
         };
         let dir = self.dir.clone();
-        tauri::async_runtime::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             crate::private_dir(&dir)?;
             let name = chrono::Local::now().format("replay-%Y-%m-%d-%H-%M-%S");
             recorder

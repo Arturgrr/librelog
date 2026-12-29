@@ -26,8 +26,19 @@ fn the_menu_follows_what_the_app_does() {
         locked: true,
         shortcuts_paused: true,
         private: true,
+        replay: true,
+        memory: Some(Memory {
+            is_on: false,
+            paused: true,
+        }),
     });
-    for label in ["Pause Meeting", "Capture Area", "Resume Shortcuts"] {
+    for label in [
+        "Pause Meeting",
+        "Capture Area",
+        "Save the Last 15 Seconds",
+        "Resume Screen Memory",
+        "Resume Shortcuts",
+    ] {
         assert!(labels(&busy).contains(&label), "{label}");
     }
     assert!(busy.contains(&Item::action("start", "Start a new meeting").enabled(false)));
@@ -52,6 +63,18 @@ fn the_icon_tells_the_time_of_a_recording() {
     assert_eq!(
         look(&Facts::default(), Duration::ZERO, 0).tooltip,
         "Librelog"
+    );
+    let memory = Facts {
+        replay: true,
+        memory: Some(Memory {
+            is_on: true,
+            paused: false,
+        }),
+        ..Facts::default()
+    };
+    assert_eq!(
+        look(&memory, Duration::ZERO, 0).tooltip,
+        "Librelog · Screen memory is on"
     );
     let facts = Facts {
         recording: Some(Recording {

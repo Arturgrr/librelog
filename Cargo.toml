@@ -136,7 +136,7 @@ anlg-desktop-portal = { path = "crates/desktop-portal", package = "desktop-porta
 anlg-detect = { path = "crates/detect", package = "detect" }
 anlg-device-monitor = { path = "crates/device-monitor", package = "device-monitor" }
 anlg-dictation-core = { path = "crates/dictation-core", package = "dictation-core" }
-anlg-dictation-engine = { path = "crates/dictation-engine", package = "dictation-engine" }
+anlg-dictation-engine = { path = "crates/dictation-engine", package = "dictation-engine", default-features = false }
 anlg-dictation-runtime = { path = "crates/dictation-runtime", package = "dictation-runtime" }
 anlg-dictation-sounds = { path = "crates/dictation-sounds", package = "dictation-sounds" }
 anlg-dictation-ui-macos = { path = "crates/dictation-ui-macos", package = "dictation-ui-macos" }
@@ -187,6 +187,7 @@ anlg-portable = { path = "crates/portable", package = "portable" }
 anlg-pyannote-local = { path = "crates/pyannote-local", package = "pyannote-local" }
 anlg-recording-environment = { path = "crates/recording-environment", package = "recording-environment", default-features = false }
 anlg-resampler = { path = "crates/resampler", package = "resampler" }
+anlg-screen-history = { path = "crates/screen-history", package = "screen-history", default-features = false }
 anlg-screen-movie = { path = "crates/screen-movie", package = "screen-movie" }
 anlg-screen-ocr = { path = "crates/screen-ocr", package = "screen-ocr" }
 anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }

@@ -58,6 +58,8 @@ mod chat;
 mod filing;
 #[path = "screens/life.rs"]
 mod life;
+#[path = "screens/screen_memory.rs"]
+mod screen_memory;
 
 /// How far down the list the locked note is.
 const LOCKED: f32 = 440.;
@@ -151,6 +153,7 @@ fn main() {
         .unwrap();
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         capture::install(|_, messages| screen.listen(messages), cx).unwrap();
+        screen_memory::install(cx);
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
         meaning::testing::put_model(cx.global::<Store>().profile());
@@ -203,6 +206,7 @@ fn main() {
             Ok("chat") => Some(chat::pages as Part),
             Ok("filing") => Some(filing::pages as Part),
             Ok("automations") => Some(automations::pages as Part),
+            Ok("memory") => Some(screen_memory::pages as Part),
             _ => None,
         };
         if let Some(part) = part {

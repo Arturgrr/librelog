@@ -25,6 +25,7 @@ use crate::{
     main_window,
     preferences::preferences,
     recorder::{Phase, recorder},
+    screen_history::{MemoryPhase, ReplayPhase, screen_history},
     store::{self, RecentDictation, Store},
     views::settings::{Page, open_settings},
 };
@@ -68,6 +69,10 @@ struct Facts {
     /// `None` hides them.
     dictations: Option<Vec<(String, String)>>,
     captures: Option<Vec<(String, String)>>,
+    /// The replay runs, or holds back for now.
+    replay: bool,
+    /// None while it is off.
+    memory: Option<Memory>,
     shortcuts_paused: bool,
     private: bool,
     locked: bool,
@@ -79,6 +84,13 @@ struct Recording {
     /// Something is wrong with it.
     degraded: bool,
     title: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Memory {
+    is_on: bool,
+    /// By the person, and not by what is in front.
+    paused: bool,
 }
 
 /// What it reads from the database.
@@ -147,6 +159,9 @@ pub fn install(
                     this.list_captures(cx);
                 }
             }));
+        }
+        if let Some(history) = screen_history(cx) {
+            subscriptions.push(cx.observe(&history, |this, _, cx| this.refresh(cx)));
         }
         cx.spawn(async move |this, cx| {
             while let Some(id) = picked.next().await {
@@ -299,6 +314,8 @@ impl TrayIcon {
         let kept = self.kept.read(cx).value();
         let locked = is_app_locked(cx);
         let title = kept.title.trim();
+        let history = screen_history(cx).map(|history| history.read(cx).status().clone());
+        let memory = history.as_ref().map(|it| &it.memory);
         let is_named = !title.is_empty()
             && !UNTITLED.contains(&&*title.to_lowercase())
             && title != &*tr("Untitled");
@@ -319,6 +336,15 @@ impl TrayIcon {
                 let entries = self.captures.iter().filter(|_| !locked);
                 entries.map(|it| (it.id.clone(), named(it))).collect()
             }),
+            replay: history
+                .as_ref()
+                .is_some_and(|it| matches!(it.replay.phase, ReplayPhase::On | ReplayPhase::Held)),
+            memory: memory
+                .filter(|it| matches!(it.phase, MemoryPhase::On | MemoryPhase::Held))
+                .map(|it| Memory {
+                    is_on: it.phase == MemoryPhase::On,
+                    paused: it.paused,
+                }),
             shortcuts_paused: cx
                 .try_global::<RecordableKeys>()
                 .is_some_and(|keys| keys.0.paused()),
@@ -422,6 +448,16 @@ impl TrayIcon {
             "pause" => recorder(cx).update(cx, |recorder, cx| recorder.toggle_pause(cx)),
             "area" => take(Action::Screenshot(Mode::Area), cx),
             "record" => take(Action::Record(Output::Mp4), cx),
+            "replay" => {
+                if let Some(history) = screen_history(cx) {
+                    history.read(cx).save_replay();
+                }
+            }
+            "memory" => {
+                if let Some(history) = screen_history(cx) {
+                    history.read(cx).toggle_pause();
+                }
+            }
             "dictionary" => show_settings(Page::Dictionary, cx),
             "shortcuts" => self.pause_shortcuts(cx),
             "private" => {
@@ -574,6 +610,14 @@ fn look(facts: &Facts, elapsed: Duration, frame: usize) -> Look {
         if facts.private {
             tooltip = format!("{tooltip} · {}", tr("Privacy Mode"));
         }
+        let runs = match facts.memory {
+            Some(Memory { is_on: true, .. }) => Some(tr("Screen memory is on")),
+            Some(_) => Some(tr("Screen memory is paused")),
+            None => facts.replay.then(|| tr("Replay is on")),
+        };
+        if let Some(runs) = runs {
+            tooltip = format!("{tooltip} · {runs}");
+        }
         return Look {
             tooltip,
             ..Look::default()
@@ -640,6 +684,17 @@ fn menu(facts: &Facts) -> Vec<Item> {
         menu.push(action("area", tr("Capture Area")));
         menu.push(action("record", tr("Record Screen")));
         menu.push(recent("capture", tr("Recent captures"), nothing, captures));
+    }
+    if facts.replay {
+        menu.push(action("replay", tr("Save the Last 15 Seconds")));
+    }
+    if let Some(memory) = facts.memory {
+        let label = if memory.paused {
+            tr("Resume Screen Memory")
+        } else {
+            tr("Pause Screen Memory")
+        };
+        menu.push(action("memory", label));
     }
     menu.push(action("dictionary", tr("Add to Dictionary…")));
     menu.push(action(

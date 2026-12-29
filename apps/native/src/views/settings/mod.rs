@@ -303,6 +303,7 @@ fn ask(place: Place, cx: &mut App) {
 #[derive(Clone, Debug)]
 pub enum SettingsEvent {
     OpenTemplates,
+    OpenScreenMemory,
 }
 
 struct Reveal {

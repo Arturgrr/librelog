@@ -6,6 +6,7 @@ mod dictations;
 mod filing;
 mod imports;
 mod life;
+mod screen_memory;
 mod transcripts;
 mod tray;
 mod writing;
@@ -59,6 +60,11 @@ struct OnCalls(crate::calls::testing::FakeOutside);
 
 impl gpui::Global for OnCalls {}
 
+/// The screen that the replay and the memory of a test see.
+struct History(crate::screen_history::testing::FakeOutside);
+
+impl gpui::Global for History {}
+
 /// The made up keychain of a test.
 struct Vault(providers::testing::FakeVault);
 
@@ -104,6 +110,9 @@ pub(super) fn open(
         screen.keeps_in(store.profile().join("captures"));
         crate::capture::install(|_, messages| screen.listen(messages), cx).unwrap();
         cx.set_global(Screen(screen));
+        let history = crate::screen_history::testing::FakeOutside::default();
+        crate::screen_history::install(|_, messages| history.listen(messages), cx).unwrap();
+        cx.set_global(History(history));
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
         assistant::install(keys.clone(), cx).unwrap();

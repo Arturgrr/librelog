@@ -7,17 +7,37 @@ use super::super::{
     form::{Form, chosen, set},
     keys::{Group, SHORTCUTS},
 };
-use crate::{capture, i18n::tr, ui::components::text_button};
+use crate::{capture, i18n::tr, screen_history::screen_history, ui::components::text_button};
 
 const LINUX: bool = cfg!(target_os = "linux");
 
 pub fn page(form: &mut Form) -> Content {
     let title = tr("Captures");
+    match form.view.part {
+        Some("replay") if screen_history(form.cx).is_some() => {
+            let rows = super::screen_history::replay(form);
+            return Content {
+                parts: parts(form),
+                ..Content::new(title, rows)
+            };
+        }
+        Some("memory") if screen_history(form.cx).is_some() => {
+            let rows = super::screen_history::memory(form);
+            return Content {
+                parts: parts(form),
+                ..Content::new(title, rows)
+            };
+        }
+        _ => {}
+    }
     if !capture::available() {
         let text = tr(
             "Screenshots and screen recordings are available in the macOS and Linux apps downloaded from the website.",
         );
-        return Content::new(title, vec![form.note(text)]);
+        return Content {
+            parts: parts(form),
+            ..Content::new(title, vec![form.note(text)])
+        };
     }
     let body = match form.view.part {
         Some("images") => {
@@ -31,13 +51,20 @@ pub fn page(form: &mut Form) -> Content {
         _ => general(form),
     };
     Content {
-        parts: vec![
-            ("general", tr("General")),
-            ("images", tr("Images")),
-            ("recordings", tr("Recordings")),
-        ],
+        parts: parts(form),
         ..Content::new(title, body)
     }
+}
+
+fn parts(form: &Form) -> Vec<(&'static str, SharedString)> {
+    let mut parts = vec![("general", tr("General"))];
+    if capture::available() {
+        parts.extend([("images", tr("Images")), ("recordings", tr("Recordings"))]);
+    }
+    if screen_history(form.cx).is_some() {
+        parts.extend([("replay", tr("Replay")), ("memory", tr("Screen memory"))]);
+    }
+    parts
 }
 
 fn general(form: &mut Form) -> Vec<AnyElement> {
@@ -55,7 +82,7 @@ fn general(form: &mut Form) -> Vec<AnyElement> {
     if form.settings.is_on("capture_enabled") {
         let shortcuts: Vec<_> = SHORTCUTS
             .iter()
-            .filter(|shortcut| shortcut.group == Group::Captures)
+            .filter(|it| it.group == Group::Captures && it.key.starts_with("capture_"))
             .collect();
         body.push(super::shortcuts::group(form, tr("Shortcuts"), shortcuts));
         let after = after(form);

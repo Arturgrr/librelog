@@ -343,71 +343,106 @@ pub fn excluded(stored: &str) -> Option<[Vec<String>; 2]> {
     Some([list("apps")?, list("websites")?])
 }
 
+/// A list of apps and websites to leave out, and what it says.
+pub(in crate::views::settings::pages) struct LeftOut {
+    pub key: &'static str,
+    /// Where the links find it, and what its fields are called.
+    pub row: &'static str,
+    pub fields: [&'static str; 3],
+    pub title: SharedString,
+    pub about: SharedString,
+    pub unreadable: SharedString,
+    pub apps: SharedString,
+    pub websites: SharedString,
+}
+
+impl LeftOut {
+    pub fn draw(self, form: &mut Form) -> AnyElement {
+        let key = self.key;
+        let stored = excluded(&form.settings.text(key));
+        let unreadable = stored.is_none();
+        let [apps, websites] = stored.unwrap_or_default();
+        let store = move |index: usize| {
+            move |lines: Vec<String>, cx: &mut App| {
+                let mut next = excluded(&chosen(cx).text(key)).unwrap_or_default();
+                next[index] = lines;
+                let [apps, websites] = next;
+                let value = json!({ "apps": apps, "websites": websites });
+                set(key, value.to_string(), cx);
+            }
+        };
+        let title = div()
+            .text_size(px(14.))
+            .font_weight(MEDIUM)
+            .mb_1()
+            .child(self.title);
+        let about = form.note(self.about);
+        let [app_field, website_field, picks] = self.fields;
+        let field = form.lines(
+            app_field,
+            &apps,
+            FieldLook::new(self.apps.clone(), tr("One app name or bundle ID per line")),
+            MOST_LINES,
+            store(0),
+        );
+        let picker = open_apps(form, picks, move |app, cx| {
+            let mut apps = excluded(&chosen(cx).text(key)).unwrap_or_default()[0].clone();
+            if !apps.iter().any(|other| other.eq_ignore_ascii_case(app)) {
+                apps.push(app.to_owned());
+                store(0)(apps, cx);
+            }
+        });
+        let field = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(field)
+            .children(picker);
+        let apps = form.labelled_field(self.apps, None, field);
+        let field = form.lines(
+            website_field,
+            &websites,
+            FieldLook::new(
+                self.websites.clone(),
+                tr("One domain per line, like bank.example"),
+            ),
+            MOST_LINES,
+            store(1),
+        );
+        let websites = form.labelled_field(self.websites, None, field);
+        let trouble = unreadable.then(|| {
+            div()
+                .text_color(theme(form.window).danger)
+                .child(self.unreadable)
+        });
+        let view = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(div().child(title).child(about))
+            .children(trouble)
+            .child(apps)
+            .child(websites);
+        form.found(self.row, view)
+    }
+}
+
 fn exclusions(form: &mut Form) -> AnyElement {
-    const KEY: &str = "dictation_context_exclusions";
-    let stored = excluded(&form.settings.text(KEY));
-    let unreadable = stored.is_none();
-    let [apps, websites] = stored.unwrap_or_default();
-    let store = |index: usize| {
-        move |lines: Vec<String>, cx: &mut App| {
-            let mut next = excluded(&chosen(cx).text(KEY)).unwrap_or_default();
-            next[index] = lines;
-            let [apps, websites] = next;
-            let value = json!({ "apps": apps, "websites": websites });
-            set(KEY, value.to_string(), cx);
-        }
-    };
-    let title = div()
-        .text_size(px(14.))
-        .font_weight(MEDIUM)
-        .mb_1()
-        .child(tr("Apps and websites dictation never reads"));
-    let about = form.note(tr("Dictation reads the text around the cursor to fit what it types, and reads fields and windows for the options above. It never reads the apps and websites listed here."));
-    let label = tr("Never read these apps");
-    let field = form.lines(
-        "excluded-apps",
-        &apps,
-        FieldLook::new(label.clone(), tr("One app name or bundle ID per line")),
-        MOST_LINES,
-        store(0),
-    );
-    let picker = open_apps(form, "excluded", move |app, cx| {
-        let mut apps = excluded(&chosen(cx).text(KEY)).unwrap_or_default()[0].clone();
-        if !apps.iter().any(|other| other.eq_ignore_ascii_case(app)) {
-            apps.push(app.to_owned());
-            store(0)(apps, cx);
-        }
-    });
-    let field = div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(field)
-        .children(picker);
-    let apps = form.labelled_field(label, None, field);
-    let label = tr("Never read these websites");
-    let field = form.lines(
-        "excluded-websites",
-        &websites,
-        FieldLook::new(label.clone(), tr("One domain per line, like bank.example")),
-        MOST_LINES,
-        store(1),
-    );
-    let websites = form.labelled_field(label, None, field);
-    let trouble = unreadable.then(|| {
-        div().text_color(theme(form.window).danger).child(tr(
+    let list = LeftOut {
+        key: "dictation_context_exclusions",
+        row: "dictation-exclusions",
+        fields: ["excluded-apps", "excluded-websites", "excluded"],
+        title: tr("Apps and websites dictation never reads"),
+        about: tr(
+            "Dictation reads the text around the cursor to fit what it types, and reads fields and windows for the options above. It never reads the apps and websites listed here.",
+        ),
+        unreadable: tr(
             "Your exclusions could not be read, so no window is read until you save them again.",
-        ))
-    });
-    let view = div()
-        .flex()
-        .flex_col()
-        .gap_3()
-        .child(div().child(title).child(about))
-        .children(trouble)
-        .child(apps)
-        .child(websites);
-    form.found("dictation-exclusions", view)
+        ),
+        apps: tr("Never read these apps"),
+        websites: tr("Never read these websites"),
+    };
+    list.draw(form)
 }
 
 fn prompts(form: &mut Form) -> AnyElement {

@@ -70,12 +70,12 @@ pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
     delete_contact, edit_contact, load_contacts, merge_people, order_pins, set_photo, toggle_pin,
 };
-pub(crate) use dictation::shortcuts_of;
 pub use dictation::{
     Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext,
     PROMPT_ACTION, Prompt, Refining, Script, SoundRules, WAKE_MODELS, WakeWord, dictation_prompts,
     dictation_scripts, wake_model,
 };
+pub(crate) use dictation::{excluded_of, shortcuts_of};
 pub use dictations::{
     Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
     RecentDictation, add_dictation_folder, clear_dictations, delete_dictations, dictation_audio,
@@ -99,7 +99,8 @@ pub use insights::{SpokenHistory, load_conversations, load_spoken};
 pub use intelligence::{
     AssistantModel, AudioWriter, DictationWriters, ModelError, TextModel, Writers, greeting,
     has_assistant_model, has_text_model, hears_audio, http_client, is_cleanup_only,
-    is_local_server, load_assistant, load_writers, text_address, text_takes_no_key,
+    is_local_server, load_assistant, load_recap_writer, load_writers, recaps_stay_here,
+    text_address, text_takes_no_key,
 };
 pub use learning::{learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms};
 pub use meetings::{MOST_MEETINGS, MeetingReading, Recorded, meetings_since, read_meeting};

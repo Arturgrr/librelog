@@ -29,6 +29,7 @@ pub mod preferences;
 pub mod providers;
 pub mod recorder;
 pub mod retention;
+pub mod screen_history;
 pub mod sharing;
 pub mod startup;
 pub mod store;

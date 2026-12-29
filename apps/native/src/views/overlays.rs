@@ -58,7 +58,7 @@ struct Layer {
 struct Notice {
     text: SharedString,
     failed: bool,
-    action: Option<(SharedString, Action)>,
+    actions: Vec<(SharedString, Action)>,
     _timer: Task<()>,
 }
 
@@ -179,10 +179,21 @@ impl Overlays {
         action: Option<(SharedString, Action)>,
         cx: &mut Context<Self>,
     ) {
+        self.offer(text, failed, action.into_iter().collect(), cx);
+    }
+
+    /// A notice with any number of things to do about it.
+    pub fn offer(
+        &mut self,
+        text: SharedString,
+        failed: bool,
+        actions: Vec<(SharedString, Action)>,
+        cx: &mut Context<Self>,
+    ) {
         self.notice = Some(Notice {
             text,
             failed,
-            action,
+            actions,
             _timer: cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(NOTICE_TIME).await;
                 let _ = this.update(cx, |this, cx| {
@@ -288,16 +299,32 @@ impl Overlays {
             .font_weight(MEDIUM)
             .when(notice.failed, |view| view.text_color(colors.danger))
             .child(div().min_w_0().child(notice.text.clone()))
-            .children(notice.action.clone().map(|(label, run)| {
-                text_button("notice-action", label, window)
-                    .flex_shrink_0()
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.notice = None;
-                        cx.notify();
-                        let run = run.clone();
-                        window.defer(cx, move |window, cx| run(window, cx));
-                    }))
-            }))
+            .children(
+                notice
+                    .actions
+                    .iter()
+                    .cloned()
+                    .enumerate()
+                    .map(|(at, (label, run))| {
+                        text_button(
+                            match at {
+                                0 => "notice-action".into(),
+                                _ => SharedString::from(format!("notice-action-{at}")),
+                            },
+                            label,
+                            window,
+                        )
+                        .flex_shrink_0()
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.notice = None;
+                                cx.notify();
+                                let run = run.clone();
+                                window.defer(cx, move |window, cx| run(window, cx));
+                            },
+                        ))
+                    }),
+            )
     }
 }
 

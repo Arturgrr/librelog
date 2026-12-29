@@ -4,7 +4,7 @@ use anlg_db_core::Db;
 use anlg_dictation_core::context::ContextExclusions;
 
 use super::{
-    dictation::{exclusions, shortcuts_of, some, strings},
+    dictation::{excluded_of, shortcuts_of, some, strings},
     settings::Settings,
 };
 
@@ -87,7 +87,7 @@ impl AnnotateChoices {
                 chosen: some(settings.text("microphone_device")),
                 avoid_bluetooth: settings.is_on("dictation_avoid_bluetooth_microphone"),
             },
-            exclusions: exclusions(&settings),
+            exclusions: excluded_of(&settings, "dictation_context_exclusions"),
         })
     }
 

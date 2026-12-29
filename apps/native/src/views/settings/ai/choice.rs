@@ -47,7 +47,7 @@ impl Picks {
     /// What having no choice means, where there can be none.
     fn unset(self) -> Option<SharedString> {
         match self {
-            Self::Speech(For::Notes) | Self::Text(Writes::Notes) => None,
+            Self::Speech(For::Notes) | Self::Text(Writes::Notes | Writes::Recap) => None,
             Self::Speech(_) => Some(tr("Same as notes")),
             Self::Text(Writes::Cleanup) => Some(tr("Same as your AI model")),
             Self::Text(Writes::Assistant) => Some(tr("Same as summaries")),
@@ -63,6 +63,7 @@ impl Picks {
             Self::Text(Writes::Cleanup) => tr("Cleanup model"),
             Self::Text(Writes::Fallback) => tr("Fallback summary model"),
             Self::Text(Writes::Assistant) => tr("Assistant model"),
+            Self::Text(Writes::Recap) => tr("Model that writes recaps"),
         }
     }
 
@@ -85,6 +86,7 @@ impl Picks {
             Self::Text(Writes::Assistant) => {
                 tr("Answers in the chat. It can be different from the one that writes summaries.")
             }
+            Self::Text(Writes::Recap) => tr("From the providers you set up in Intelligence."),
             Self::Text(Writes::Fallback) => tr(
                 "When the summary model fails, this one writes the summary and the title, and the note says so.",
             ),

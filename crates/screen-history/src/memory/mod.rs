@@ -170,7 +170,7 @@ fn jpeg(picture: image::RgbaImage) -> Result<Vec<u8>, String> {
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    tauri::async_runtime::spawn_blocking(work).await.ok()
+    tokio::task::spawn_blocking(work).await.ok()
 }
 
 impl Memory {
@@ -229,7 +229,7 @@ impl Memory {
             let run = CancellationToken::new();
             state.run = Some(run.clone());
             state.status.phase = MemoryPhase::On;
-            tauri::async_runtime::spawn(self.clone().keep(run));
+            tokio::spawn(self.clone().keep(run));
         }
         drop(state);
         (self.changed)();

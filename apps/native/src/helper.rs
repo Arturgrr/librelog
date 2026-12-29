@@ -53,6 +53,20 @@ impl Helper {
         answer(&http, &model, brief).await
     }
 
+    /// What the model chosen for the recaps of the screen writes, and its name.
+    pub async fn recap(&self, brief: &mut Brief) -> Result<(String, String), Failure> {
+        let writer = store::load_recap_writer(&self.db, &self.keys)
+            .await
+            .map_err(Failure::Setup)?;
+        let model = self.here.reach(&writer.model).await?;
+        brief.most_tokens = model.answer_limit();
+        let text = ask(&writer.http, &model, brief, |text| {
+            Some(text.trim().to_owned())
+        });
+        let name = format!("{}/{}", model.model.provider, model.model.model);
+        Ok((text.await?, name))
+    }
+
     pub async fn text(&self, brief: &Brief) -> Result<String, Failure> {
         let (http, model) = self.model().await?;
         ask(&http, &model, brief, |text| Some(text.trim().to_owned())).await

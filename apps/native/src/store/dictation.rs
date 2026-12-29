@@ -448,7 +448,7 @@ impl DictationChoices {
             reads_screen_terms: open && on("dictation_screen_vocabulary"),
             reads_pictures: on("dictation_context_ocr"),
             screen_languages: strings(&settings, "spoken_languages"),
-            exclusions: exclusions(&settings),
+            exclusions: excluded_of(&settings, "dictation_context_exclusions"),
             modes: settings
                 .list("dictation_modes")
                 .into_iter()
@@ -786,8 +786,9 @@ fn output_rules(settings: &Settings, languages: &[String]) -> OutputRules {
     }
 }
 
-pub(super) fn exclusions(settings: &Settings) -> Option<ContextExclusions> {
-    let Some(stored) = some(settings.text("dictation_context_exclusions")) else {
+/// The apps and websites in the list of a setting. None when it can't be read.
+pub(crate) fn excluded_of(settings: &Settings, key: &str) -> Option<ContextExclusions> {
+    let Some(stored) = some(settings.text(key)) else {
         return Some(ContextExclusions::default());
     };
     #[derive(Deserialize)]

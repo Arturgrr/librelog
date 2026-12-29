@@ -1,92 +1,29 @@
-//! The screen history: the replay (the last seconds of the screen, held in
-//! memory and saved with a shortcut) and the screen memory (pictures of the
-//! window in front every few seconds, searchable by the text in them). Both
-//! are off until turned on, run only on this computer, and ask
-//! [`watch`] about the window in front before they keep anything.
+//! The commands and events of `anlg_screen_history`: the replay and the screen
+//! memory.
 
 mod commands;
-mod error;
-mod lock;
-mod memory;
-mod replay;
-mod watch;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-pub use error::*;
+pub use anlg_screen_history::*;
 
 use tauri::Manager;
 use tauri_specta::Event;
 
-pub use memory::{MemoryPhase, MemorySettings, MemoryStatus};
-pub use replay::{ReplayPhase, ReplaySettings, ReplayStatus};
-pub use watch::Hold;
-
 const PLUGIN_NAME: &str = "screen-history";
-
-/// Where both stand.
-#[derive(Clone, Debug, serde::Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoryStatus {
-    pub replay: ReplayStatus,
-    pub memory: MemoryStatus,
-}
 
 /// Sent whenever one of them starts, stops, holds or fails.
 #[derive(Clone, Debug, serde::Serialize, specta::Type, tauri_specta::Event)]
 pub struct HistoryChanged(pub HistoryStatus);
 
-struct Services {
-    replay: Arc<replay::Replay>,
-    memory: Arc<memory::Memory>,
-}
-
-impl Services {
-    fn status(&self) -> HistoryStatus {
-        HistoryStatus {
-            replay: self.replay.status(),
-            memory: self.memory.status(),
-        }
-    }
-}
-
 /// Stops both, for an app that is quitting: what the replay holds is gone.
 pub async fn shutdown<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let Some(services) = app.try_state::<Services>() else {
+    let Some(history) = app.try_state::<Arc<ScreenHistory>>() else {
         return;
     };
-    let (replay, memory) = (services.replay.clone(), services.memory.clone());
-    memory.stop();
-    let _ = tauri::async_runtime::spawn_blocking(move || replay.stop()).await;
-}
-
-/// `dir`, only for this person to open.
-fn private_dir(dir: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
-}
-
-/// A new file only for this person to read.
-fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    options.open(path)
-}
-
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    create_private(path)?.write_all(bytes)
+    let history = history.inner().clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || history.stop()).await;
 }
 
 fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
@@ -124,16 +61,11 @@ pub fn init(root: Option<PathBuf>) -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 Some(root) => root,
                 None => app.path().app_data_dir()?,
             };
-            let changed = || {
-                let app = app.clone();
-                move || {
-                    let _ = HistoryChanged(app.state::<Services>().status()).emit(&app);
-                }
-            };
-            app.manage(Services {
-                replay: Arc::new(replay::Replay::new(root.join("replays"), changed())),
-                memory: Arc::new(memory::Memory::new(root.join("screen-memory"), changed())),
-            });
+            let handle = app.clone();
+            app.manage(Arc::new(ScreenHistory::new(&root, move || {
+                let status = handle.state::<Arc<ScreenHistory>>().status();
+                let _ = HistoryChanged(status).emit(&handle);
+            })));
             Ok(())
         })
         .build()

@@ -12,6 +12,7 @@ pub mod notifications;
 pub mod outside;
 mod permissions;
 pub mod privacy;
+mod screen_history;
 pub mod servers;
 pub mod setup;
 pub mod shortcuts;
@@ -22,7 +23,7 @@ use std::{collections::HashMap, rc::Rc};
 use gpui::{AnyView, Entity};
 
 use super::{ai::ModelChoice, computer::Looking};
-use crate::{library::Live, store::Templates};
+use crate::{library::Live, store::Templates, views::screen_memory::Watched};
 
 /// What a page keeps while it is open.
 #[derive(Default)]
@@ -41,6 +42,7 @@ pub struct Kept {
     pub servers: servers::Kept,
     pub draft: Option<Draft>,
     pub storage: storage::Kept,
+    pub memory: Option<Entity<Watched>>,
     /// The permissions are read while this is kept.
     pub permissions: Option<Rc<()>>,
     /// The page of the models, which is one of its own.

@@ -1,4 +1,4 @@
-mod ai;
+pub(super) mod ai;
 mod history;
 mod lists;
 mod presets;
