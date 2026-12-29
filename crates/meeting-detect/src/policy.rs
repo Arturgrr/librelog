@@ -255,7 +255,13 @@ mod tests {
 
     #[test]
     fn test_should_track_app_applies_categories_then_user_overrides() {
-        let cases: [(HashSet<String>, HashSet<String>, &[&str], bool); 6] = [
+        type Case = (
+            HashSet<String>,
+            HashSet<String>,
+            &'static [&'static str],
+            bool,
+        );
+        let cases: [Case; 6] = [
             (HashSet::new(), HashSet::new(), &["us.zoom.xos"], true),
             (
                 HashSet::new(),
