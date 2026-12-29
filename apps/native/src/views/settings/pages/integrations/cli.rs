@@ -242,8 +242,7 @@ fn teach(
 fn skills(form: &mut Form) -> AnyElement {
     let kept = &form.view.kept.integrations;
     let (skills, teaching) = (kept.skills.clone(), kept.teaching);
-    let here: Vec<_> = skills.into_iter().filter(|skill| skill.detected).collect();
-    let can = !here.is_empty() && !teaching;
+    let can = !skills.is_empty() && !teaching;
     let anchor = form
         .view
         .anchors
@@ -267,15 +266,18 @@ fn skills(form: &mut Form) -> AnyElement {
                     let _ = view.update(cx, |view, cx| teach(agents, view, cx));
                 }
             };
-            let all = here.iter().map(|skill| skill.agent).collect();
-            let mut items = vec![MenuItem::choice(
-                tr("Install to all agents"),
-                false,
-                teach(all),
-            )];
-            for (at, skill) in here.iter().enumerate() {
+            let all: Vec<_> = skills
+                .iter()
+                .filter(|skill| skill.detected)
+                .map(|skill| skill.agent)
+                .collect();
+            let nobody = all.is_empty();
+            let mut items =
+                vec![MenuItem::choice(tr("Install to all agents"), false, teach(all)).off(nobody)];
+            for (at, skill) in skills.iter().enumerate() {
                 let name = skill.display_name.clone().into();
-                let item = MenuItem::choice(name, skill.installed, teach(vec![skill.agent]));
+                let item = MenuItem::choice(name, skill.installed, teach(vec![skill.agent]))
+                    .off(!skill.detected);
                 items.push(if at == 0 { item.apart() } else { item });
             }
             overlays.update(cx, |it, cx| it.open_menu(items, at.below(), window, cx));

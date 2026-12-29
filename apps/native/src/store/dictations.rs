@@ -250,6 +250,22 @@ pub fn dictation_audio(folder: &Path, name: &str) -> anyhow::Result<PathBuf> {
     )?)
 }
 
+/// Shorter ones say more of how a model starts than of how fast it is.
+const SHORTEST_SAMPLE: i64 = 3000;
+
+/// The recording of the last dictation that has one, and its seconds.
+pub async fn last_kept_dictation(db: &Db) -> anyhow::Result<Option<(String, f64)>> {
+    let last: Option<(String, i64)> = sqlx::query_as(
+        "SELECT audio_path, duration_ms FROM dictation_history
+         WHERE audio_path IS NOT NULL AND audio_path <> '' AND duration_ms >= ?
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(SHORTEST_SAMPLE)
+    .fetch_optional(db.pool())
+    .await?;
+    Ok(last.map(|(audio, length)| (audio, length as f64 / 1000.)))
+}
+
 /// Saves a dictation, unless the settings say that it is not to be. One without
 /// text, or that was cancelled, is only saved with its recording, to transcribe
 /// it later.

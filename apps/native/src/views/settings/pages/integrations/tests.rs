@@ -51,6 +51,7 @@ fn the_command_is_installed_and_its_config_and_skill_given(cx: &mut TestAppConte
     let mut it = opened(cx);
     let computer = computer(&mut it);
     computer.computer().skills = vec![(SkillAgent::ClaudeCode, false), (SkillAgent::Codex, true)];
+    computer.computer().missing = vec![SkillAgent::Cursor];
     part(&mut it, "agents");
     shown(&mut it, "copy-mcp");
     until(it.cx, "the command that is missing", |cx| {
@@ -73,7 +74,10 @@ fn the_command_is_installed_and_its_config_and_skill_given(cx: &mut TestAppConte
         (on_clipboard(cx) == mcp_config(command)).then_some(())
     });
     it.click("add-skill");
-    it.cx.simulate_keystrokes("down enter");
+    // One that isn't here is listed, and can't be chosen.
+    it.click("menu-3");
+    assert!(it.cx.debug_bounds("menu-3").is_some());
+    it.cx.simulate_keystrokes("up up up enter");
     until(it.cx, "the skills", |_| {
         let all = computer.computer().skills.iter().all(|(_, on)| *on);
         all.then_some(())

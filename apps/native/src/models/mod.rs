@@ -1,3 +1,4 @@
+pub mod benchmarks;
 mod computer;
 mod here;
 pub mod pick;

@@ -116,9 +116,7 @@ impl NoteView {
             export.apart()
         });
         // An agent is given no sensitive note.
-        if !self.sensitive {
-            items.push(code);
-        }
+        items.push(code.off(self.sensitive));
         let position = self.more_anchor.below();
         self.overlays.update(cx, |overlays, cx| {
             overlays.open_menu(items, position, window, cx);

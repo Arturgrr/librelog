@@ -84,8 +84,8 @@ pub(crate) use dictation::{excluded_of, shortcuts_of};
 pub use dictations::{
     Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
     RecentDictation, add_dictation_folder, clear_dictations, delete_dictations, dictation_audio,
-    dictation_note, keep_dictation_text, load_dictation, load_dictations, pin_dictation,
-    purge_dictations, recent_dictations, record_dictation, remove_dictation_folder,
+    dictation_note, keep_dictation_text, last_kept_dictation, load_dictation, load_dictations,
+    pin_dictation, purge_dictations, recent_dictations, record_dictation, remove_dictation_folder,
     replace_dictation_text, restore_dictation,
 };
 pub use edits::{

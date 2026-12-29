@@ -1,8 +1,12 @@
 use std::{
-    sync::{Arc, atomic::AtomicBool},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
+use anlg_dictation_engine::history;
 use gpui::{
     AnyView, AppContext as _, ClipboardItem, Context, Modifiers, Render, TestAppContext,
     VisualTestContext, Window, div, prelude::*, px, size,
@@ -11,14 +15,14 @@ use serde_json::{Value, json};
 
 use super::{IntelligencePage, OtherModelsPage, TranscriptionPage};
 use crate::{
-    audio::testing::FakeSound,
+    audio::testing::{FakeSound, serve_speech, write_call},
     models::{
         self, Model,
-        testing::{FakeComputer, SPEECH, TEXT, serve_files},
+        testing::{FakeComputer, SPEECH, TEXT, heard_here, serve_files},
     },
     providers::{
         self,
-        testing::{FakeVault, serve_provider},
+        testing::{FakeVault, serve_provider, serve_pull},
     },
     recorder,
     store::{self, Keys, Settings, Store},
@@ -396,4 +400,109 @@ fn the_small_models_are_turned_on(cx: &mut TestAppContext) {
     open.until("the setting", |it| {
         it.settings().is_on("meeting_noise_cleanup").then_some(())
     });
+}
+
+#[gpui::test]
+fn ollama_downloads_a_model(cx: &mut TestAppContext) {
+    let gate = Arc::new(AtomicBool::new(false));
+    let address = serve_pull(gate.clone()).unwrap();
+    let mut open = open(&[], IntelligencePage::new, cx);
+    // `open` keeps from asking the one of this computer.
+    let row = json!({ "base_url": address, "api_key": "" });
+    open.store.block_on(|db| async move {
+        store::set_setting(&db, "ai_provider:llm:ollama", row)
+            .await
+            .unwrap();
+    });
+    open.click("provider-ollama");
+    open.until("the address", |it| {
+        it.cx.update(|_, cx| {
+            let providers = providers::providers(cx).read(cx);
+            let connection = providers.connection(providers::Kind::Text, "ollama")?;
+            (connection.address == address).then_some(())
+        })
+    });
+    fn pulled(it: &mut Open) -> Option<(u8, Option<Result<(), String>>)> {
+        it.cx.update(|_, cx| {
+            let pull = providers::providers(cx).read(cx).pulled()?;
+            let ended = pull.ended.clone();
+            Some((
+                pull.percent,
+                ended.map(|it| it.map_err(|why| why.to_string())),
+            ))
+        })
+    }
+    // One that doesn't exist.
+    open.type_in("pull-model", "nothing");
+    open.click("pull");
+    let ended = open.until("the refusal", |it| pulled(it)?.1);
+    assert_eq!(
+        ended,
+        Err("pull model manifest: file does not exist".into())
+    );
+    // One that is stopped half way.
+    open.click("pull-qwen3:4b");
+    open.until("half of it", |it| (pulled(it)? == (50, None)).then_some(()));
+    open.click("cancel-pull");
+    assert_eq!(pulled(&mut open), None);
+    gate.store(true, Ordering::Relaxed);
+    open.click("pull-qwen3:4b");
+    assert_eq!(open.until("the model", |it| pulled(it)?.1), Ok(()));
+    open.click("model-qwen3:4b");
+    open.chose(&[
+        ("current_llm_provider", "ollama"),
+        ("current_llm_model", "qwen3:4b"),
+    ]);
+}
+
+#[gpui::test]
+fn the_models_here_are_compared_and_timed(cx: &mut TestAppContext) {
+    let settings = [
+        ("local_stt_speed_test", true.into()),
+        ("ai_language", "en".into()),
+        ("current_stt_provider", "gguf".into()),
+        ("current_stt_model", "gguf-parakeet-ultra".into()),
+    ];
+    let mut open = open(&settings, TranscriptionPage::new, cx);
+    let heard = heard_here("hello");
+    open.computer.shelf().speech = Some(serve_speech(move || (200, heard.clone())).unwrap());
+    open.click("provider-gguf");
+    open.click("download-gguf-whisper-tiny");
+    open.until("the table", |it| it.cx.debug_bounds("compare"));
+    assert!(
+        open.cx
+            .debug_bounds("compared-gguf-parakeet-ultra")
+            .is_some()
+    );
+    open.chose(&[("current_stt_model", "gguf-whisper-tiny")]);
+    open.store.block_on(|db| async move {
+        let other = "gguf-parakeet-ultra".into();
+        store::set_setting(&db, "current_stt_model", other)
+            .await
+            .unwrap();
+    });
+    open.chose(&[("current_stt_model", "gguf-parakeet-ultra")]);
+    // Nothing was dictated yet.
+    let said = |it: &mut Open, what: &'static str| it.until(what, |it| it.cx.debug_bounds(what));
+    open.until("the button", |it| {
+        let here = it.computer.shelf().here.contains(&Model::Speech(SPEECH));
+        here.then_some(())
+    });
+    open.click("speed-test");
+    said(&mut open, "speed-trouble");
+    let folder = history::directory(&crate::identity::own_files(open.store.profile()));
+    std::fs::create_dir_all(&folder).unwrap();
+    write_call(&folder.join("6f1d9f1e-6a0b-4c2e-9d57-0d7c1c1f7a10.wav"), 4).unwrap();
+    open.store.block_on(|db| async move {
+        sqlx::query(
+            "INSERT INTO dictation_history (id, created_at, audio_path, duration_ms)
+             VALUES ('a', '2026-01-01T00:00:00Z', '6f1d9f1e-6a0b-4c2e-9d57-0d7c1c1f7a10.wav', 4000)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+    });
+    open.click("speed-test");
+    open.click("use-suggested");
+    open.chose(&[("current_stt_model", "gguf-whisper-tiny")]);
 }

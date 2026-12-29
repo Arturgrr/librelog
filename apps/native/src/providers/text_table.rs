@@ -381,7 +381,7 @@ pub const TEXT: &[Provider] = &[
         ],
         about: Some(|| {
             tr(
-                "- Ensure Ollama is **running** (`ollama serve`)\n- Download a model with `ollama pull qwen3:4b`",
+                "- Ensure Ollama is **running** (`ollama serve`)\n- Download a model below, or run `ollama pull qwen3:4b`",
             )
         }),
     },

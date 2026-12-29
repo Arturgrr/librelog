@@ -2,7 +2,10 @@ use std::{
     collections::HashMap,
     io::{self, BufRead as _, BufReader, Read as _, Write as _},
     net::{TcpListener, TcpStream},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use serde_json::{Value, json};
@@ -122,5 +125,69 @@ fn answer(
         "HTTP/1.1 {status} Answer\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n\
          connection: close\r\n\r\n{body}",
         body.len(),
+    )
+}
+
+/// An Ollama that gives a model once `open` says so, or never.
+pub fn serve_pull(open: Arc<AtomicBool>) -> io::Result<String> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}/v1", listener.local_addr()?);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let open = open.clone();
+            std::thread::spawn(move || give(stream, &open));
+        }
+    });
+    Ok(address)
+}
+
+fn give(mut stream: TcpStream, open: &AtomicBool) -> io::Result<()> {
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let (mut first, mut length) = (String::new(), 0);
+    reader.read_line(&mut first)?;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line)? == 0 || line.trim().is_empty() {
+            break;
+        }
+        if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+            length = value.trim().parse().unwrap_or(0);
+        }
+    }
+    let mut body = String::new();
+    reader.take(length).read_to_string(&mut body)?;
+    let has = open.load(Ordering::Relaxed);
+    let whole = |body: Value| {
+        let body = body.to_string();
+        format!(
+            "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    };
+    if !first.contains("/api/pull") {
+        let models = if has {
+            vec![json!({ "name": "qwen3:4b" })]
+        } else {
+            vec![]
+        };
+        let answer = json!({ "models": models, "capabilities": ["completion", "tools"] });
+        return stream.write_all(whole(answer).as_bytes());
+    }
+    stream.write_all(b"HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n")?;
+    if !body.contains("qwen3:4b") {
+        let error = json!({ "error": "pull model manifest: file does not exist" });
+        return writeln!(stream, "{error}");
+    }
+    let layer = |digest: &str, completed: u32| json!({ "status": "pulling", "digest": digest, "total": 100, "completed": completed });
+    writeln!(stream, "{}", json!({ "status": "pulling manifest" }))?;
+    writeln!(stream, "{}\n{}", layer("a", 100), layer("b", 0))?;
+    while !open.load(Ordering::Relaxed) {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    writeln!(
+        stream,
+        "{}\n{}",
+        layer("b", 100),
+        json!({ "status": "success" })
     )
 }

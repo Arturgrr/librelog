@@ -4,6 +4,7 @@
 mod check;
 mod list;
 mod names;
+mod pull;
 mod speech_table;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
@@ -36,6 +37,7 @@ use crate::{
 pub use check::is_checked_later;
 pub use list::{Listed, Listing, Reason, sees_by_name};
 pub use names::text_model_name;
+pub use pull::Pull;
 use speech_table::SPEECH;
 use text_table::TEXT;
 
@@ -264,6 +266,8 @@ pub struct Providers {
     /// Gone once no screen shows the providers.
     shown: Weak<()>,
     watch: Task<()>,
+    /// The model that Ollama downloads, or did last.
+    pull: Option<Pull>,
 }
 
 impl EventEmitter<ProvidersEvent> for Providers {}
@@ -309,6 +313,7 @@ pub fn providers(cx: &mut App) -> Entity<Providers> {
             connections: HashMap::new(),
             shown: Weak::new(),
             watch: Task::ready(()),
+            pull: None,
         }
     });
     cx.global_mut::<Installed>().entity = Some(providers.clone());

@@ -603,7 +603,7 @@ async fn answer_of(request: reqwest::RequestBuilder) -> anyhow::Result<Value> {
 }
 
 /// What a provider says went wrong, in one line.
-fn reason_in(body: &str) -> String {
+pub(super) fn reason_in(body: &str) -> String {
     let answer: Option<Value> = serde_json::from_str(body).ok();
     let said = answer.as_ref().map(|answer| {
         [

@@ -19,6 +19,8 @@ pub struct Computer {
     pub cli_installed: bool,
     /// The agents that are used here, and whether they have the skill.
     pub skills: Vec<(SkillAgent, bool)>,
+    /// The ones that are not.
+    pub missing: Vec<SkillAgent>,
 }
 
 /// A computer that touches nothing of the one it runs on.
@@ -84,7 +86,13 @@ impl Outside for FakeOutside {
     fn keep_cli(&self) {}
 
     fn skills(&self) -> Result<Vec<SkillAgentStatus>, String> {
-        Ok(self.computer().skills.iter().copied().map(skill).collect())
+        let computer = self.computer();
+        let missing = computer.missing.iter().map(|agent| SkillAgentStatus {
+            detected: false,
+            ..skill((*agent, false))
+        });
+        let here = computer.skills.iter().copied().map(skill);
+        Ok(here.chain(missing).collect())
     }
 
     fn install_skill(&self, agent: SkillAgent) -> Result<SkillAgentStatus, String> {

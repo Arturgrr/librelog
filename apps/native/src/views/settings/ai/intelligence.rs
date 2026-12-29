@@ -1,3 +1,5 @@
+mod pull;
+
 use std::rc::Rc;
 
 use anlg_local_llm::{Fit, LlmModel, ServerState, UnavailableReason};
@@ -106,6 +108,8 @@ pub struct IntelligencePage {
     greeting: Option<Greeting>,
     /// Was just connected, and waits for its models to be the one in use.
     connected: Option<&'static str>,
+    /// The name of a model for Ollama to download.
+    pulling: Entity<TextInput>,
     _shown: Rc<()>,
 }
 
@@ -125,6 +129,19 @@ impl IntelligencePage {
         })
         .detach();
         let shown = providers.update(cx, |providers, cx| providers.show(cx));
+        let pulling = cx.new(|cx| {
+            TextInput::new(tr("Model name, like qwen3:4b"), cx)
+                .inline()
+                .text_size(TEXT)
+                .label(tr("Ollama model name"))
+        });
+        cx.subscribe(&pulling, |this, input, event, cx| {
+            if matches!(event, InputEvent::Submitted) {
+                let typed = input.read(cx).buffer.text.clone();
+                this.pull(&typed, cx);
+            }
+        })
+        .detach();
         let mut page = Self {
             embedded: false,
             providers,
@@ -143,6 +160,7 @@ impl IntelligencePage {
             advanced: false,
             greeting: None,
             connected: None,
+            pulling,
             _shown: shown,
         };
         page.follow(cx);
@@ -660,6 +678,9 @@ impl IntelligencePage {
                     .filter(|_| provider.id != APPLE)
                     .map(|form| kit::section(tr("Connection"), None, window).child(form)),
             )
+            .when(provider.id == "ollama", |view| {
+                view.child(self.render_pull(window, cx))
+            })
             .map(|view| {
                 if provider.id == "builtin" {
                     view.child(self.render_builtin(chosen, settings, window, cx))

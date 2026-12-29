@@ -1,3 +1,6 @@
+mod compare;
+mod speed;
+
 use std::{collections::HashMap, path::PathBuf, rc::Rc};
 
 use anlg_local_stt_engine::{
@@ -10,6 +13,7 @@ use gpui::{
 };
 use serde_json::json;
 
+use self::speed::SpeedTest;
 use super::{
     choice::{ModelChoice, Picks, speech_name},
     connection::ConnectionForm,
@@ -143,6 +147,7 @@ pub struct TranscriptionPage {
     file: Option<CustomSttModelInfo>,
     engine: Anchor,
     unload: Anchor,
+    speed: SpeedTest,
     _shown: Rc<()>,
 }
 
@@ -185,6 +190,7 @@ impl TranscriptionPage {
             file: None,
             engine: Anchor::default(),
             unload: Anchor::default(),
+            speed: SpeedTest::default(),
         };
         page.read(cx);
         page
@@ -768,6 +774,11 @@ impl TranscriptionPage {
                     tr("Load the model when Librelog opens"),
                     tr("So the first dictation or meeting does not wait for it."),
                 ))
+                .child(toggle(
+                    "local_stt_speed_test",
+                    tr("Speed test"),
+                    tr("Experimental. Times the downloaded models on your latest dictation and suggests the one that keeps up on this computer."),
+                ))
             })
     }
 
@@ -988,11 +999,18 @@ impl TranscriptionPage {
             .children(connection.map(|form| {
                 kit::section(tr("Connection"), None, window).child(form)
             }))
+            .when(provider.id == "gguf" && usable, |view| {
+                view.children(self.render_compare(entry, chosen, window))
+            })
             .child(self.render_models(entry, chosen, settings, window, cx))
             .when(runs_files, |view| {
                 view.children(self.render_found(provider, window, cx))
                     .children(self.render_engine(settings, window, cx))
             })
+            .when(
+                provider.id == "gguf" && usable && settings.is_on("local_stt_speed_test"),
+                |view| view.child(self.render_speed(entry, chosen, window, cx)),
+            )
             .when(usable, |view| {
                 view.child(kit::faint(
                     tr("Live shows text while the meeting happens. After recording transcribes once the recording ends."),

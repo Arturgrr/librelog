@@ -17,6 +17,8 @@ pub struct MenuItem {
     /// Whether it is the one in use, for a choice between a few.
     chosen: bool,
     danger: bool,
+    /// It is listed and can't be chosen.
+    off: bool,
     /// The first of a group, after a line.
     apart: bool,
     /// What the items from this one on are about.
@@ -35,6 +37,7 @@ impl MenuItem {
             icon: Some(icon),
             chosen: false,
             danger: false,
+            off: false,
             apart: false,
             heading: None,
             run: std::rc::Rc::new(run),
@@ -52,6 +55,11 @@ impl MenuItem {
             chosen,
             ..Self::new("", label, run)
         }
+    }
+
+    pub fn off(mut self, off: bool) -> Self {
+        self.off = off;
+        self
     }
 
     pub fn danger(mut self) -> Self {
@@ -95,6 +103,9 @@ impl Menu {
     }
 
     fn run(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.items[index].off {
+            return;
+        }
         let run = self.items[index].run.clone();
         cx.emit(DismissEvent);
         // After the menu is gone and the focus is back where it was.
@@ -150,6 +161,7 @@ impl Render for Menu {
                         .rounded(radius::SM)
                         .cursor_pointer()
                         .text_color(text)
+                        .when(item.off, |view| view.opacity(0.5).cursor_default())
                         .when(self.selected == Some(index), |view| {
                             view.bg(colors.overlay_hover)
                         })
