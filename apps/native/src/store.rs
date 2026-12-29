@@ -9,6 +9,7 @@ pub mod folders;
 mod imports;
 mod intelligence;
 mod mentions;
+mod note_words;
 mod recordings;
 mod settings;
 mod speech;

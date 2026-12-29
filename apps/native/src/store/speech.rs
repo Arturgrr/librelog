@@ -14,7 +14,10 @@ use anyhow::Context as _;
 use owhisper_interface::KeywordBoost;
 use serde_json::Value;
 
-use super::settings::Settings;
+use super::{
+    note_words::{company_of, words_of},
+    settings::Settings,
+};
 use crate::models::LocalSpeech;
 
 /// Finds the key of a provider, saved as `stt:deepgram`. Slow: it can ask the
@@ -573,9 +576,32 @@ async fn keywords(
         .rev()
         .filter(|_| strength != "off")
         .map(|entry| entry.term.clone());
-    let mut keywords = distinct(people.into_iter().chain(terms));
+    let said = words_of(&written(db, note).await?);
+    let mut keywords = distinct(people.into_iter().chain(terms).chain(said));
     keywords.truncate(MOST_KEYWORDS);
     Ok((keywords, chosen(&strength), speakers))
+}
+
+/// What the person wrote in the note, and its title.
+async fn written(db: &Db, note: &str) -> anyhow::Result<String> {
+    let row: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT sessions.title, session_documents.body FROM sessions
+         LEFT JOIN session_documents ON session_documents.id = sessions.id
+           AND session_documents.kind = 'note' AND session_documents.deleted_at IS NULL
+         WHERE sessions.id = ? AND sessions.deleted_at IS NULL",
+    )
+    .bind(note)
+    .fetch_optional(db.pool())
+    .await?;
+    let Some((title, body)) = row else {
+        return Ok(String::new());
+    };
+    let body = body.unwrap_or_default();
+    let text = match serde_json::from_str::<Value>(&body) {
+        Ok(document) => anlg_tiptap::tiptap_json_to_md(&document).unwrap_or_default(),
+        Err(_) => body,
+    };
+    Ok(format!("{text}\n{title}"))
 }
 
 /// The choice that a setting names, or the default one.
@@ -822,6 +848,9 @@ async fn people(db: &Db, note: &str) -> anyhow::Result<(Vec<String>, Option<u32>
             names.push(person.display_name.clone());
         }
         places.push(person.organization_name.clone());
+        if person.human_id != person.owner_user_id {
+            places.extend(company_of(&person.email));
+        }
     }
     voices.retain(|id| !id.is_empty());
     names.append(&mut places);
@@ -1021,6 +1050,11 @@ mod tests {
                 ],
             )
             .await;
+            sqlx::query("UPDATE sessions SET title = 'Plano da Aurora' WHERE id = ?")
+                .bind(&note)
+                .execute(db.pool())
+                .await
+                .unwrap();
             // Without a key it is as if it was never chosen.
             assert!(matches!(load(no_keys()).await, Err(SpeechError::NotSetUp)));
 
@@ -1036,7 +1070,7 @@ mod tests {
                 .collect();
             assert_eq!(languages, ["pt", "en"]);
             assert_eq!(speech.fallback.unwrap().address, "http://localhost:9/v1");
-            assert_eq!(speech.keywords, ["Ana Lima", "Librelog"]);
+            assert_eq!(speech.keywords, ["Ana Lima", "Librelog", "Aurora"]);
             assert_eq!(speech.keyword_boost, KeywordBoost::Strong);
             assert_eq!(speech.fuzzy, FuzzySensitivity::Low);
             assert_eq!(speech.vocabulary[0].sounds_like, ["livre log"]);
