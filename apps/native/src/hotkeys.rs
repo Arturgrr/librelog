@@ -3,7 +3,11 @@
 
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc},
+    sync::{
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::Duration,
 };
 
@@ -133,6 +137,13 @@ pub trait Recordable: Send + Sync {
     /// Gives every key back, or takes them again.
     fn let_go(&self, on: bool) -> BoxFuture<'static, ()>;
     fn check(&self, kind: Kind, shortcut: &str) -> Result<(), String>;
+    /// Gives every key back until the person wants them again.
+    fn pause(&self, _on: bool) -> BoxFuture<'static, ()> {
+        std::future::ready(()).boxed()
+    }
+    fn paused(&self) -> bool {
+        false
+    }
 }
 
 pub struct RecordableKeys(pub Arc<dyn Recordable>);
@@ -141,15 +152,16 @@ impl Global for RecordableKeys {}
 
 impl Recordable for Hotkeys {
     fn let_go(&self, on: bool) -> BoxFuture<'static, ()> {
-        let answers: Vec<_> = lock(&self.holders)
-            .iter()
-            .map(|holder| {
-                let (done, answer) = oneshot::channel();
-                holder(on, done);
-                answer
-            })
-            .collect();
-        futures::future::join_all(answers).map(|_| ()).boxed()
+        self.hold(on || self.paused())
+    }
+
+    fn pause(&self, on: bool) -> BoxFuture<'static, ()> {
+        self.paused.store(on, Ordering::Relaxed);
+        self.hold(on)
+    }
+
+    fn paused(&self) -> bool {
+        self.paused.load(Ordering::Relaxed)
     }
 
     fn check(&self, kind: Kind, shortcut: &str) -> Result<(), String> {
@@ -173,10 +185,23 @@ pub struct Hotkeys {
     pub shortcuts: Shortcuts,
     listeners: Listeners,
     holders: Mutex<Vec<Holder>>,
+    paused: AtomicBool,
     actions: tokio::sync::Mutex<BTreeMap<&'static str, Vec<ActionShortcut>>>,
 }
 
 impl Hotkeys {
+    fn hold(&self, on: bool) -> BoxFuture<'static, ()> {
+        let answers: Vec<_> = lock(&self.holders)
+            .iter()
+            .map(|holder| {
+                let (done, answer) = oneshot::channel();
+                holder(on, done);
+                answer
+            })
+            .collect();
+        futures::future::join_all(answers).map(|_| ()).boxed()
+    }
+
     pub fn new(cx: &App) -> Arc<Self> {
         let keys = (!uses_portal())
             .then(GlobalHotKeyManager::new)
@@ -202,6 +227,7 @@ impl Hotkeys {
             shortcuts: Shortcuts::new(host, cx.global::<Store>().runtime()),
             listeners,
             holders: Mutex::default(),
+            paused: AtomicBool::new(false),
             actions: Default::default(),
         })
     }

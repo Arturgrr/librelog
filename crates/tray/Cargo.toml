@@ -1,0 +1,30 @@
+[package]
+name = "tray"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[features]
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = ["anlg-desktop-portal/async-io", "ashpd/async-io"]
+tokio = ["anlg-desktop-portal/tokio", "ashpd/tokio"]
+# An icon of its own, for an app without Tauri.
+own = ["async-io", "dep:ksni", "dep:muda", "dep:png", "dep:tray-icon"]
+
+[dependencies]
+png = { version = "0.18", optional = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+unicode-width = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+anlg-desktop-portal = { workspace = true }
+ashpd = { workspace = true, features = ["settings"] }
+futures-util = { workspace = true }
+ksni = { version = "0.3.6", default-features = false, features = ["async-io", "blocking"], optional = true }
+tokio = { workspace = true, features = ["time"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+muda = { version = "0.20", default-features = false, optional = true }
+tray-icon = { version = "0.25.1", default-features = false, optional = true }

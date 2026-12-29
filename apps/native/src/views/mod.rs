@@ -42,5 +42,5 @@ mod tests;
 mod trash;
 
 pub use shell::{
-    NewNote, OpenSettings, Quit, Search, Shell, ToggleSidebar, bind_keys, set_up_again,
+    Left, NewNote, OpenSettings, Quit, Search, Shell, ToggleSidebar, bind_keys, set_up_again,
 };

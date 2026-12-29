@@ -45,6 +45,34 @@ pub static ENTRIES: &[Entry] = &[
         title: || tr("First setup"),
         keywords: || tr("onboarding welcome start again redo restart setup permissions tutorial"),
     },
+    #[cfg(target_os = "macos")]
+    Entry {
+        id: "show-in-dock",
+        page: Page::General,
+        part: None,
+        title: || tr("Show app in Dock"),
+        keywords: || tr("dock icon hide"),
+    },
+    Entry {
+        id: "show-tray-icon",
+        page: Page::General,
+        part: None,
+        title: || tr("Show tray icon"),
+        keywords: || tr("menu bar tray icon"),
+    },
+    Entry {
+        id: "start-in-tray",
+        page: Page::General,
+        part: None,
+        title: || {
+            if cfg!(target_os = "macos") {
+                tr("Open in the menu bar only")
+            } else {
+                tr("Open in the tray only")
+            }
+        },
+        keywords: || tr("tray background hidden window launch quietly"),
+    },
     Entry {
         id: "main-language",
         page: Page::General,

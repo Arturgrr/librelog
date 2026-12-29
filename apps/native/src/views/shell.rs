@@ -11,6 +11,7 @@ use gpui::{
 use super::{
     captures::CapturesView,
     contacts::{ContactsEvent, ContactsView},
+    dialog::Dialog,
     dictations::{DictationsEvent, DictationsView},
     folder_page::{FolderPage, FolderPageEvent},
     folders::{Dragged, FolderDrag, NoteDrag},
@@ -40,6 +41,7 @@ use crate::{
     store::{self, Store, folder_counts, folders},
     summarizer::{SummarizerEvent, summarizer},
     transcriber::{TranscriberEvent, transcriber},
+    tray::{self, Closing},
     ui::{
         a11y::Accessible,
         components::{
@@ -110,6 +112,13 @@ fn first_screen(cx: &App) -> Screen {
         .into_iter()
         .find(|(known, _)| *known == name)
         .map_or(Screen::Tasks, |(_, screen)| screen)
+}
+
+/// Where the window was when it was put away.
+pub struct Left {
+    screen: Screen,
+    note: Option<String>,
+    reading: bool,
 }
 
 /// The window: the sidebar, the list of notes and what is open.
@@ -290,27 +299,7 @@ impl Shell {
                 });
             }),
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
-            cx.on_app_quit(|this, cx| {
-                let writes = this
-                    .note
-                    .as_ref()
-                    .map(|note| note.update(cx, |note, cx| note.last_writes(cx)))
-                    .unwrap_or_default();
-                let context = this.save_context(cx);
-                let contact = this.contacts.update(cx, |contacts, cx| contacts.save(cx));
-                let template = this
-                    .templates
-                    .update(cx, |templates, cx| templates.save(cx));
-                this.settings
-                    .update(cx, |settings, cx| settings.store_fields(cx));
-                let preferences = preferences(cx).update(cx, |it, cx| it.stored(cx));
-                async move {
-                    preferences.await;
-                    futures::future::join_all(writes).await;
-                    futures::future::join_all(context.into_iter().chain(contact).chain(template))
-                        .await;
-                }
-            }),
+            cx.on_app_quit(|this, cx| this.last_writes(cx)),
         ];
         if let Some(calls) = calls(cx) {
             subscriptions.push(cx.observe(&calls, |this: &mut Self, _, cx| {
@@ -363,6 +352,20 @@ impl Shell {
     /// the note can't be, the window stays and says so, and closes the next time.
     fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         // Closed again while waiting: the next start finishes the file.
+        match tray::closing(cx) {
+            Closing::Ends => {}
+            Closing::Minimizes => {
+                window.minimize_window();
+                return false;
+            }
+            Closing::Hides => {
+                let stored = self.note_is_stored(window, cx);
+                if stored {
+                    self.put_away(cx);
+                }
+                return stored;
+            }
+        }
         if recorder(cx).read(cx).phase() != Phase::Idle && !self.closing {
             self.closing = true;
             self.overlays.update(cx, |overlays, cx| {
@@ -411,6 +414,12 @@ impl Shell {
             .detach();
             return false;
         }
+        self.note_is_stored(window, cx)
+    }
+
+    /// Whether the open note has nothing to store. Otherwise the window closes
+    /// by itself once it is.
+    fn note_is_stored(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(note) = self.note.clone().filter(|note| note.read(cx).unsaved(cx)) else {
             return true;
         };
@@ -419,13 +428,93 @@ impl Shell {
             return true;
         }
         let save = note.update(cx, |note, cx| note.save(cx));
-        cx.spawn_in(window, async move |_, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             if save.await {
-                let _ = cx.update(|window, _| window.remove_window());
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if tray::closing(cx) == Closing::Hides {
+                        this.put_away(cx);
+                    }
+                    window.remove_window();
+                });
             }
         })
         .detach();
         false
+    }
+
+    /// What was typed and is not stored yet.
+    fn last_writes(&mut self, cx: &mut Context<Self>) -> impl Future<Output = ()> + use<> {
+        let writes = self
+            .note
+            .as_ref()
+            .map(|note| note.update(cx, |note, cx| note.last_writes(cx)))
+            .unwrap_or_default();
+        let context = self.save_context(cx);
+        let contact = self.contacts.update(cx, |contacts, cx| contacts.save(cx));
+        let template = self
+            .templates
+            .update(cx, |templates, cx| templates.save(cx));
+        self.settings
+            .update(cx, |settings, cx| settings.store_fields(cx));
+        let preferences = preferences(cx).update(cx, |it, cx| it.stored(cx));
+        async move {
+            preferences.await;
+            futures::future::join_all(writes).await;
+            futures::future::join_all(context.into_iter().chain(contact).chain(template)).await;
+        }
+    }
+
+    /// The window goes and the app stays.
+    fn put_away(&mut self, cx: &mut Context<Self>) {
+        let writes = self.last_writes(cx);
+        cx.background_spawn(writes).detach();
+        let left = Left {
+            screen: self.screen.clone(),
+            note: self.note.as_ref().map(|note| note.read(cx).id().to_owned()),
+            reading: self.reading,
+        };
+        main_window::keep_place(left, cx);
+    }
+
+    /// As it was before it was put away.
+    pub fn come_back(&mut self, left: Left, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(left.screen, cx);
+        if let Some(note) = left.note {
+            self.open_note(note, false, window, cx);
+            self.reading = left.reading;
+        }
+    }
+
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.may_close(window, cx) {
+            window.remove_window();
+        }
+    }
+
+    pub fn say(&mut self, text: SharedString, failed: bool, cx: &mut Context<Self>) {
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.show_notice(text, failed, None, cx);
+        });
+    }
+
+    /// Without the tray, the app stops running in the background.
+    pub fn ask_to_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let app = |text| fill(text, "app", "Librelog");
+        let run = |_: String, _: &mut Window, cx: &mut App| {
+            main_window::quit(cx);
+            gpui::Task::ready(Ok(()))
+        };
+        let dialog = cx.new(|cx| {
+            Dialog::new(
+                app(tr("Quit {app} Completely?")),
+                app(tr("{app} will stop running in the background.")),
+                tr("Quit Completely"),
+                Rc::new(run),
+                cx,
+            )
+        });
+        self.overlays
+            .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
     }
 
     /// Shows the setup in place of the whole window.
@@ -1228,9 +1317,12 @@ impl Shell {
         .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))
     }
 
+    /// On macOS the app stays in the menu bar.
     fn quit(&mut self, _: &Quit, window: &mut Window, cx: &mut Context<Self>) {
-        if self.may_close(window, cx) {
-            window.remove_window();
+        if cfg!(target_os = "macos") {
+            self.close(window, cx);
+        } else {
+            main_window::quit(cx);
         }
     }
 

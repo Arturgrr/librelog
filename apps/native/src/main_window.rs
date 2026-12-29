@@ -4,13 +4,20 @@ use std::rc::Rc;
 
 use gpui::{App, Context, Global, Window, WindowHandle};
 
-use crate::views::Shell;
+use crate::{
+    recorder::recorder,
+    views::{Left, Shell},
+};
 
 type Open = Rc<dyn Fn(&mut App) -> anyhow::Result<WindowHandle<Shell>>>;
 
 pub struct MainWindow {
     window: Option<WindowHandle<Shell>>,
     open: Option<Open>,
+    /// Closing it ends the app now, tray or not.
+    quitting: bool,
+    /// Where it was when it was put away.
+    left: Option<Left>,
 }
 
 impl Global for MainWindow {}
@@ -23,6 +30,8 @@ pub fn install(
     cx.set_global(MainWindow {
         window: None,
         open: Some(Rc::new(open)),
+        quitting: false,
+        left: None,
     });
 }
 
@@ -32,6 +41,8 @@ pub fn follow(window: WindowHandle<Shell>, cx: &mut App) {
     cx.set_global(MainWindow {
         window: Some(window),
         open: None,
+        quitting: false,
+        left: None,
     });
 }
 
@@ -89,4 +100,56 @@ pub fn is_away(cx: &mut App) -> bool {
                 .ok()
         })
         .is_none_or(|active| !active)
+}
+
+/// Whether it has to be opened again.
+pub fn is_closed(cx: &App) -> bool {
+    let main = cx.try_global::<MainWindow>();
+    main.is_some_and(|main| main.open.is_some()) && window(cx).is_none()
+}
+
+/// Whether the window that just closed was this one.
+pub fn was_closed(cx: &mut App) -> bool {
+    let is_gone = cx
+        .try_global::<MainWindow>()
+        .is_some_and(|it| it.window.is_some())
+        && window(cx).is_none();
+    if is_gone {
+        cx.global_mut::<MainWindow>().window = None;
+    }
+    is_gone
+}
+
+pub fn is_quitting(cx: &App) -> bool {
+    cx.try_global::<MainWindow>().is_some_and(|it| it.quitting)
+}
+
+pub fn keep_place(left: Left, cx: &mut App) {
+    if cx.has_global::<MainWindow>() {
+        cx.global_mut::<MainWindow>().left = Some(left);
+    }
+}
+
+pub fn take_place(cx: &mut App) -> Option<Left> {
+    cx.try_global::<MainWindow>()?.left.as_ref()?;
+    cx.global_mut::<MainWindow>().left.take()
+}
+
+/// Ends the app, after what records is stored.
+pub fn quit(cx: &mut App) {
+    if cx.has_global::<MainWindow>() {
+        cx.global_mut::<MainWindow>().quitting = true;
+    }
+    if let Some(window) = window(cx) {
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |shell, window, cx| shell.close(window, cx));
+        });
+        return;
+    }
+    let finished = recorder(cx).update(cx, |recorder, cx| recorder.finish(cx));
+    cx.spawn(async move |cx| {
+        finished.await;
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
 }

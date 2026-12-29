@@ -8,6 +8,7 @@ use crate::{
     i18n::{self, language_code, language_name, tr},
     recorder::{Phase, recorder},
     startup,
+    tray::is_out_of_sight,
     ui::{components::text_button, tooltip::tooltip},
     views,
 };
@@ -34,6 +35,7 @@ pub fn page(form: &mut Form) -> Content {
         ],
     )];
     opening.extend(start_at_login(form));
+    opening.extend(tray(form));
     opening.push(set_up_again(form));
     let region = vec![
         main_language(form),
@@ -55,6 +57,35 @@ pub fn page(form: &mut Form) -> Content {
         form.section(tr("Data and network"), None, network),
     ];
     Content::new(tr("General"), body)
+}
+
+fn tray(form: &mut Form) -> Vec<AnyElement> {
+    let mut rows = Vec::new();
+    #[cfg(target_os = "macos")]
+    rows.push(form.toggle(
+        "show-in-dock",
+        "show_app_in_dock",
+        Some(tr(
+            "Show Librelog in the Dock and app switcher while its window is open.",
+        )),
+    ));
+    let out_of_sight = is_out_of_sight(form.cx);
+    let text = if cfg!(target_os = "macos") {
+        Some(tr(
+            "Open Librelog from the menu bar, where it keeps running after you close the window.",
+        ))
+    } else {
+        out_of_sight.then(|| tr("GNOME shows tray icons only with the AppIndicator extension. Until it's on, closing the window minimizes Librelog instead of hiding it. To quit Librelog, press Control + Q."))
+    };
+    rows.push(form.toggle("show-tray-icon", "show_tray_icon", text));
+    if form.settings.is_on("show_tray_icon") && !out_of_sight {
+        rows.push(form.toggle(
+            "start-in-tray",
+            "start_in_tray",
+            Some(tr("Librelog starts without opening its window. Open it from the icon when you need it.")),
+        ));
+    }
+    rows
 }
 
 fn set_up_again(form: &mut Form) -> AnyElement {

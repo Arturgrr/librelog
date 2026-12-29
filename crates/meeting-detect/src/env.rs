@@ -19,6 +19,12 @@ pub mod test_support {
         detect_enabled: Arc<AtomicBool>,
     }
 
+    impl Default for TestEnv {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
     impl TestEnv {
         pub fn new() -> Self {
             Self {

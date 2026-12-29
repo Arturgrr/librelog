@@ -59,6 +59,7 @@ anlg-transcribe-soniqo = { path = "../../crates/transcribe-soniqo", package = "t
 anlg-transcribe-speechanalyzer = { path = "../../crates/transcribe-speechanalyzer", package = "transcribe-speechanalyzer" }
 anlg-transcript = { path = "../../crates/transcript", package = "transcript" }
 anlg-transcription-core = { path = "../../crates/transcription-core", package = "transcription-core" }
+anlg-tray = { path = "../../crates/tray", package = "tray", default-features = false, features = ["own"] }
 anyhow = "1"
 arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
 base64 = "0.22"
@@ -111,6 +112,8 @@ anlg-dictation-ui-macos = { path = "../../crates/dictation-ui-macos", package = 
 anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "local-stt-engine", features = ["gguf-metal"] }
 anlg-permissions = { path = "../../crates/permissions", package = "permissions", features = ["private-tcc"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["runtime_shaders"] }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder", "NSRunningApplication"] }
 
 [features]
 default = ["gguf"]

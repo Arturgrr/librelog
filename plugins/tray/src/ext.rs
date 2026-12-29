@@ -16,10 +16,12 @@ use tauri::{
 
 use tauri_plugin_windows::WindowsPluginExt;
 
-use crate::{
-    title::{format_elapsed, menu_bar_title},
-    tray_icon::{RECORDING_FRAMES, TrayIconState},
+use anlg_tray::{
+    icons::RECORDING as RECORDING_FRAMES,
+    title::{RecordingClock, format_elapsed, menu_bar_title},
 };
+
+use crate::tray_icon::TrayIconState;
 
 #[cfg(target_os = "macos")]
 use crate::menu_items::{
@@ -45,8 +47,7 @@ static ANIMATION_TASK: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 static MENU_BAR_TITLE: Mutex<Option<String>> = Mutex::new(None);
 static MENU_BAR_TOOLTIP: Mutex<Option<String>> = Mutex::new(None);
 static RECORDING_TITLE: Mutex<Option<String>> = Mutex::new(None);
-static RECORDING_CLOCK: Mutex<crate::title::RecordingClock> =
-    Mutex::new(crate::title::RecordingClock::new());
+static RECORDING_CLOCK: Mutex<RecordingClock> = Mutex::new(RecordingClock::new());
 static TITLE_TIMER_TASK: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 // muda 0.17 stores a raw MenuChild pointer on each NSMenuItem. Replacing the
 // tray menu while it is still visible frees those items and crashes on click

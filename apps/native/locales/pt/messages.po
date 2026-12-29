@@ -204,3 +204,6 @@ msgstr "{seconds} s"
 
 msgid "{minutes} min"
 msgstr "{minutes} min"
+
+msgid "GNOME shows tray icons only with the AppIndicator extension. Until it's on, closing the window minimizes Librelog instead of hiding it. To quit Librelog, press Control + Q."
+msgstr "O GNOME só mostra ícones na bandeja com a extensão AppIndicator. Até ela ser ativada, fechar a janela minimiza o Librelog em vez de escondê-lo. Para sair do Librelog, pressione Control + Q."

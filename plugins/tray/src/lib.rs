@@ -2,11 +2,8 @@ mod commands;
 mod ext;
 mod feedback;
 mod labels;
-#[cfg(target_os = "linux")]
-mod linux_theme;
 mod macos_position;
 mod menu_items;
-mod title;
 mod tray_icon;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,7 +35,12 @@ pub fn init(enable_updates: bool) -> tauri::plugin::TauriPlugin<tauri::Wry> {
             #[cfg(target_os = "linux")]
             {
                 ext::watch_tray_host(app);
-                linux_theme::watch(app);
+                // The first icon already takes the colour of the panel.
+                anlg_tray::linux_theme::guess();
+                let handle = app.clone();
+                tauri::async_runtime::spawn(anlg_tray::linux_theme::watch(move || {
+                    let _ = ext::refresh_tray_icon(&handle);
+                }));
             }
             if updates_enabled() {
                 setup_update_listeners(app);

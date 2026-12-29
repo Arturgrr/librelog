@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use ashpd::desktop::settings::{ColorScheme, Settings};
 use futures_util::StreamExt;
-use tauri::AppHandle;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glyph {
@@ -113,44 +112,45 @@ fn current(scheme: Option<ColorScheme>) -> Glyph {
     )
 }
 
-/// On KDE, picks the glyph now from Plasma's config, then follows the
-/// portal's colour scheme, which a global theme switch also changes.
-/// Elsewhere the glyph stays white.
-pub fn watch(app: &AppHandle<tauri::Wry>) {
+/// What the settings files say, before the desktop is asked.
+pub fn guess() {
+    if is_kde() {
+        store(current(None));
+    }
+}
+
+/// Follows the panel, until the desktop stops telling. `changed` is called when
+/// the glyph has to be drawn again.
+pub async fn watch(changed: impl Fn()) {
     if !is_kde() {
         return;
     }
-    store(current(None));
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let settings = tokio::time::timeout(Duration::from_millis(1_500), async {
-            let connection = anlg_desktop_portal::connection().await.ok()?;
-            Settings::with_connection(connection).await.ok()
-        })
+    let apply = |glyph| {
+        if store(glyph) {
+            tracing::info!(?glyph, "tray_glyph_follows_the_panel");
+            changed();
+        }
+    };
+    let settings = tokio::time::timeout(Duration::from_millis(1_500), async {
+        let connection = anlg_desktop_portal::connection().await.ok()?;
+        Settings::with_connection(connection).await.ok()
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some(settings) = settings else {
+        return;
+    };
+    let scheme = tokio::time::timeout(Duration::from_millis(1_500), settings.color_scheme())
         .await
         .ok()
-        .flatten();
-        let Some(settings) = settings else {
-            return;
-        };
-        let scheme = tokio::time::timeout(Duration::from_millis(1_500), settings.color_scheme())
-            .await
-            .ok()
-            .and_then(Result::ok);
-        apply(&app, current(scheme));
-        let Ok(mut changes) = settings.receive_color_scheme_changed().await else {
-            return;
-        };
-        while let Some(scheme) = changes.next().await {
-            apply(&app, current(Some(scheme)));
-        }
-    });
-}
-
-fn apply(app: &AppHandle<tauri::Wry>, glyph: Glyph) {
-    if store(glyph) {
-        tracing::info!(?glyph, "tray_glyph_follows_the_panel");
-        let _ = crate::ext::refresh_tray_icon(app);
+        .and_then(Result::ok);
+    apply(current(scheme));
+    let Ok(mut changes) = settings.receive_color_scheme_changed().await else {
+        return;
+    };
+    while let Some(scheme) = changes.next().await {
+        apply(current(Some(scheme)));
     }
 }
 

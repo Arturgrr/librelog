@@ -7,8 +7,8 @@ use std::{
 use anlg_audio_actual::ActualAudio;
 use anyhow::{Context as _, bail};
 use gpui::{
-    App, AppContext as _, Bounds, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowHandle,
-    WindowOptions, point, px, size,
+    App, AppContext as _, Bounds, Menu, MenuItem, QuitMode, TitlebarOptions, WindowBounds,
+    WindowHandle, WindowOptions, point, px, size,
 };
 
 use crate::{
@@ -17,7 +17,7 @@ use crate::{
     calls, capture,
     chime::Speaker,
     dictation::{self, GlobalKeys, ThisComputer, hud},
-    finished,
+    dock, finished,
     hotkeys::{Hotkeys, RecordableKeys},
     i18n::tr,
     lock::Locks,
@@ -26,6 +26,7 @@ use crate::{
     preferences, providers, recorder, startup,
     store::Store,
     summarizer, transcriber,
+    tray::{self, Closing},
     ui::{assets::Assets, theme::load_fonts},
     views::{
         OpenSettings, Quit, Shell, bind_keys,
@@ -51,14 +52,16 @@ pub fn run(args: impl Iterator<Item = OsString>) -> anyhow::Result<()> {
     let profile = profile(args, &data)?;
     std::fs::create_dir_all(&profile).with_context(|| format!("create {}", profile.display()))?;
     let store = Store::open(&profile)?;
-    gpui_platform::application()
+    let app = gpui_platform::application()
         .with_assets(Assets)
-        .run(move |cx| {
-            if let Err(error) = start(store, cx) {
-                tracing::error!(%error, "could not open the window");
-                cx.quit();
-            }
-        });
+        .with_quit_mode(QuitMode::Explicit);
+    app.on_reopen(|cx| main_window::show(|_, _, _| {}, cx));
+    app.run(move |cx| {
+        if let Err(error) = start(store, cx) {
+            tracing::error!(%error, "could not open the window");
+            cx.quit();
+        }
+    });
     Ok(())
 }
 
@@ -138,15 +141,29 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     menu.items.push(MenuItem::action(tr("Quit Librelog"), Quit));
     cx.set_menus(vec![menu]);
     main_window::install(open_window, cx);
-    let main = main_window::open(cx)?.context("the window has no way to open")?;
+    // Before the tray, for the menu bar brings the window back.
+    let settings = preferences::preferences(cx).read(cx).settings();
+    let start_hidden = settings.is_on("start_in_tray")
+        && settings.is_on("show_tray_icon")
+        && !onboarding::is_needed(cx);
+    tray::install(tray::of_the_computer, cx);
+    #[cfg(target_os = "linux")]
+    tray::follow_the_desktop(cx);
+    if !start_hidden {
+        main_window::open(cx)?;
+        cx.activate(true);
+    }
+    dock::follow(cx);
     // The indicator of dictation is a window too, and does not keep the app open.
-    cx.on_window_closed(move |cx, closed| {
-        if closed == main.window_id() {
-            cx.quit();
+    cx.on_window_closed(|cx, _| {
+        if main_window::was_closed(cx) {
+            if tray::closing(cx) == Closing::Ends {
+                cx.quit();
+            }
+            dock::follow(cx);
         }
     })
     .detach();
-    cx.activate(true);
     Ok(())
 }
 
@@ -163,12 +180,15 @@ fn open_window(cx: &mut App) -> anyhow::Result<WindowHandle<Shell>> {
         app_id: Some(APP_ID.into()),
         ..Default::default()
     };
+    let left = main_window::take_place(cx);
     let set_up = onboarding::is_needed(cx);
     cx.open_window(options, |window, cx| {
         cx.new(|cx| {
             let mut shell = Shell::new(window, cx);
             if set_up {
                 shell.set_up(false, window, cx);
+            } else if let Some(left) = left {
+                shell.come_back(left, window, cx);
             }
             shell
         })

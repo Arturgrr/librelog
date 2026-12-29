@@ -35,6 +35,7 @@ use super::{
 };
 use crate::{
     i18n::tr,
+    main_window,
     notices::notices,
     preferences::preferences,
     ui::{
@@ -207,11 +208,16 @@ pub fn record_shortcut(row: &str, cx: &mut App) {
 }
 
 fn ask_for(page: Page, row: Option<&str>, record: bool, cx: &mut App) {
-    cx.set_global(AskedPlace(Some(Place {
+    let place = Place {
         page: row.and_then(index::find).map_or(page, |entry| entry.page),
         row: row.map(str::to_owned),
         record,
-    })));
+    };
+    if main_window::is_closed(cx) {
+        main_window::show(move |_, _, cx| cx.set_global(AskedPlace(Some(place))), cx);
+    } else {
+        cx.set_global(AskedPlace(Some(place)));
+    }
 }
 
 #[derive(Clone, Debug)]
