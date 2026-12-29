@@ -25,9 +25,12 @@ pub struct Panel {
 
 impl Panel {
     pub fn new(answer: Entity<Answer>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let pane = cx.new(|cx| EditorPane::new(store::text_page(""), window, cx).read_only());
-        cx.observe(&answer, |this: &mut Self, answer, cx| {
-            let body: Arc<str> = store::text_page(&answer.read(cx).text);
+        // A page has something in it.
+        let page = |text: &str| store::text_page(if text.is_empty() { " " } else { text });
+        let first = page(&answer.read(cx).text);
+        let pane = cx.new(|cx| EditorPane::new(first, window, cx).read_only());
+        cx.observe(&answer, move |this: &mut Self, answer, cx| {
+            let body: Arc<str> = page(&answer.read(cx).text);
             this.pane.update(cx, |pane, cx| pane.set_body(body, cx));
             cx.notify();
         })

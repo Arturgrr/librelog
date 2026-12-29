@@ -6,7 +6,7 @@ use crate::{
     i18n::tr,
     ui::{
         a11y::Accessible,
-        components::{TEXT_XS, field, icon_button, primary_button},
+        components::{TEXT, TEXT_XS, field, icon_button, primary_button},
         input::{InputEvent, TextInput},
         theme::theme,
     },
@@ -21,7 +21,10 @@ pub struct Panel {
 impl Panel {
     pub fn new(draft: Entity<Draft>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            TextInput::new(tr("Dictate or type another change"), cx).label(tr("Another change"))
+            TextInput::new(tr("Dictate or type another change"), cx)
+                .inline()
+                .text_size(TEXT)
+                .label(tr("Another change"))
         });
         cx.subscribe(&input, |this: &mut Self, input, event, cx| {
             if matches!(event, InputEvent::Submitted) {

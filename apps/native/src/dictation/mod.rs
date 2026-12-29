@@ -461,6 +461,43 @@ impl Dictation {
         cx.defer(move |cx| windows::show_answer(answer, cx));
     }
 
+    /// Opens each of its windows, for the pictures.
+    #[cfg(feature = "test-support")]
+    pub fn open_windows(&mut self, cx: &mut Context<Self>) {
+        let answer = cx.new(|_| {
+            Answer::given(
+                "O que quer dizer este erro?",
+                "O arquivo **não existe** nesse caminho.\n\n- Confira o nome\n- Rode `ls` na pasta",
+            )
+        });
+        cx.defer(move |cx| windows::show_answer(answer, cx));
+        let choices = self.choices.clone().expect("dictation is on");
+        self.open_draft(
+            Edit {
+                draft: "Você poderia me mandar o texto até sexta, por favor?".into(),
+                instruction: "deixa mais educado".into(),
+                field: Some(Arc::new(insertion::field::DictationField {
+                    selection: Some("me manda o texto até sexta".into()),
+                    ..Default::default()
+                })),
+                refining: choices.refining_in(None, None),
+                writers: choices.writers.clone(),
+                exclusions: None,
+                return_to: None,
+            },
+            cx,
+        );
+        self.offered.clear();
+        self.offer_language("en".into(), cx);
+        let db = self.desk.db.clone();
+        cx.defer(move |cx| windows::pick(db, None, cx));
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn windows(cx: &mut App) -> Vec<(&'static str, gpui::AnyWindowHandle)> {
+        windows::all(cx)
+    }
+
     fn open_draft(&mut self, edit: Edit, cx: &mut Context<Self>) {
         let (desk, runtime) = (self.desk.clone(), self.runtime.handle().clone());
         let draft = cx.new(|_| Draft::new(desk, runtime, edit));

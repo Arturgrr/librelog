@@ -357,6 +357,7 @@ fn main() {
         transcribe_with(&mut cx, "openai_compatible");
         dictation(&mut cx, appearance, out);
         settings(&mut cx, window, picture);
+        dictation_windows(&mut cx, appearance, out);
         capture_editor(&mut cx, appearance, out);
         #[cfg(target_os = "linux")]
         over_the_screen(&mut cx, appearance, out);
@@ -402,12 +403,28 @@ fn settings(
         let prompts =
             r#"[{"id":"p","name":"Email","prompt":"Write a short email.","shortcut":""}]"#;
         let terms = r#"["Librelog","Ana Prado"]"#;
+        let scripts = r#"[
+            {"id":"s","name":"Setas","source":"export default (text: string) => text;","enabled":true},
+            {"id":"t","name":"Enviar","source":"export default async (text: string) => { await fetch('https://example.com', { method: 'POST', body: text }); return text; };","enabled":true}
+        ]"#;
+        let presets = r#"[
+            {"id":"a","language":"pt","provider":"openai_compatible","model":"whisper","modelLabel":"Whisper"},
+            {"id":"b","language":"en","provider":"deepgram","model":"nova-3","modelLabel":"Nova 3"}
+        ]"#;
+        let suggested = r#"{"terms":["Kubernetes"],"dismissed":[]}"#;
         preferences(cx).update(cx, |it, cx| {
             it.set(
                 [
                     ("dictation_modes", modes.into()),
                     ("dictation_cleanup_prompts", prompts.into()),
                     ("personalization_dictionary_terms", terms.into()),
+                    ("dictation_scripts", scripts.into()),
+                    ("dictation_presets", presets.into()),
+                    ("dictation_dictionary_suggestions", suggested.into()),
+                    ("dictation_enabled", true.into()),
+                    ("dictation_voice_commands", true.into()),
+                    ("dictation_voice_edit", true.into()),
+                    ("dictation_assistant_name", "Ana".into()),
                     ("dictation_cleanup", true.into()),
                 ],
                 cx,
@@ -453,6 +470,13 @@ fn settings(
             Page::Dictation,
             Some("spoken-mode-switch"),
         ),
+        (
+            "dictation-scripts",
+            Page::Dictation,
+            Some("dictation-scripts"),
+        ),
+        ("dictation-presets", Page::Dictation, Some("voice-commands")),
+        ("dictation-answers", Page::Dictation, Some("answer-panel")),
         ("dictation-history", Page::Dictation, Some("keep-audio")),
         ("transcription", Page::Transcription, None),
         ("intelligence", Page::Intelligence, None),
@@ -827,6 +851,25 @@ fn dictation(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
 }
 
 /// The editor of a captured picture, on one of the pictures of before.
+fn dictation_windows(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
+    let run = |cx: &mut HeadlessAppContext, sql: &'static str| {
+        let store = cx.update(|cx| cx.global::<Store>().clone());
+        store
+            .block_on(|db| async move { sqlx::raw_sql(sql).execute(db.pool()).await })
+            .unwrap();
+    };
+    run(cx, DICTATIONS);
+    cx.update(|cx| dictation::dictation(cx).update(cx, |it, cx| it.open_windows(cx)));
+    settle(cx);
+    for (name, window) in cx.update(dictation::Dictation::windows) {
+        let file = format!("dictation-{name}-{}.png", appearance.name());
+        capture(cx, window, &out.join(file));
+        cx.update_window(window, |_, window, _| window.remove_window())
+            .unwrap();
+    }
+    run(cx, "DELETE FROM dictation_history;");
+}
+
 fn capture_editor(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
     let source = Source {
         path: out.join("tasks-light.png"),

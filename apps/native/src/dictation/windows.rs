@@ -41,6 +41,20 @@ impl Global for Open {}
 
 type Place = fn(&mut Open) -> &mut Option<AnyWindowHandle>;
 
+#[cfg(feature = "test-support")]
+pub(super) fn all(cx: &mut App) -> Vec<(&'static str, AnyWindowHandle)> {
+    let open = cx.default_global::<Open>();
+    [
+        ("picker", &mut open.picker),
+        ("answer", &mut open.answer),
+        ("draft", &mut open.draft),
+        ("offer", &mut open.offer),
+    ]
+    .into_iter()
+    .filter_map(|(name, window)| Some((name, window.take()?)))
+    .collect()
+}
+
 fn close(place: Place, cx: &mut App) {
     if let Some(window) = place(cx.default_global::<Open>()).take() {
         cx.defer(move |cx| {

@@ -13,7 +13,7 @@ use crate::{
     store::{self, Dictation, DictationQuery},
     ui::{
         a11y::Accessible,
-        components::{TEXT_XS, field},
+        components::{TEXT, TEXT_XS, field},
         input::{InputEvent, TextInput},
         theme::{radius, theme},
     },
@@ -44,7 +44,10 @@ impl Picker {
         cx: &mut Context<Self>,
     ) -> Self {
         let search = cx.new(|cx| {
-            TextInput::new(tr("Search your dictations"), cx).label(tr("Search your dictations"))
+            TextInput::new(tr("Search your dictations"), cx)
+                .inline()
+                .text_size(TEXT)
+                .label(tr("Search your dictations"))
         });
         cx.subscribe(&search, |this: &mut Self, _, event, cx| {
             if matches!(event, InputEvent::Changed) {

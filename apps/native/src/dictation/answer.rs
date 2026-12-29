@@ -91,6 +91,17 @@ impl Answer {
         }
     }
 
+    /// One that was given already, for the pictures.
+    #[cfg(feature = "test-support")]
+    pub(super) fn given(question: &str, text: &str) -> Self {
+        Self {
+            question: question.to_owned().into(),
+            text: text.into(),
+            status: Status::Done,
+            work: Task::ready(()),
+        }
+    }
+
     pub fn stop(&mut self, cx: &mut Context<Self>) {
         if self.status == Status::Answering {
             self.work = Task::ready(());
