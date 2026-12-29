@@ -13,6 +13,7 @@ use super::{
     picker::{FolderChoices, Picker, folder_choices},
     task_list::folder_chip,
     template_page::add_chip,
+    video::{PaneEvent, VideoPane},
 };
 use crate::{
     annotate::{self, annotate},
@@ -29,6 +30,9 @@ use crate::{
     },
 };
 
+/// The longest side of a video on the page, on the denser screens.
+const LARGEST: u32 = 1920;
+
 /// A capture or an annotation, with what can be done with it.
 pub struct CapturePage {
     item: Item,
@@ -39,6 +43,8 @@ pub struct CapturePage {
     /// What was said, which can be selected.
     narration: Entity<TextInput>,
     folder_anchor: Anchor,
+    /// Playing, instead of its still.
+    playing: Option<(Entity<VideoPane>, Subscription)>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -74,6 +80,7 @@ impl CapturePage {
                 pictures,
                 narration,
                 folder_anchor: Anchor::default(),
+                playing: None,
                 _subscriptions: subscriptions,
             };
             page.show(item, cx);
@@ -94,20 +101,38 @@ impl CapturePage {
             self.narration
                 .update(cx, |input, cx| input.set_text(text, cx));
         }
-        self.item = item;
-        let path = self.picture().to_owned();
+        let before = std::mem::replace(&mut self.item, item);
+        if video_of(&before) != video_of(&self.item) {
+            self.playing = None;
+        }
+        let shown = [Some(self.picture()), self.still()];
+        let shown = shown.map(|path| path.map(Path::new).map(Path::to_owned));
         self.pictures.update(cx, |pictures, cx| {
-            pictures.keep(|other| other == Path::new(&path), cx);
+            pictures.keep(|other| shown.iter().flatten().any(|path| path == other), cx);
         });
         cx.notify();
     }
 
-    /// The file that is drawn. GPUI has no player, so a video shows a still.
+    /// The file that is drawn. A video shows a still until it plays.
     fn picture(&self) -> &str {
         match &self.item {
             Item::Annotation(annotation) => &annotation.contact_sheet,
             Item::Capture(capture) if capture.kind == CaptureKind::Video => &capture.thumbnail_path,
             Item::Capture(capture) => &capture.path,
+        }
+    }
+
+    /// What stands for the video of an annotation.
+    fn still(&self) -> Option<&str> {
+        match &self.item {
+            Item::Annotation(annotation) => {
+                let first = annotation
+                    .video
+                    .is_some()
+                    .then(|| annotation.frames.first());
+                first.flatten().map(String::as_str)
+            }
+            Item::Capture(_) => None,
         }
     }
 
@@ -179,10 +204,28 @@ impl CapturePage {
         }
     }
 
-    fn play(&self, path: &str, cx: &mut Context<Self>) {
-        if let Err(why) = captures(cx).read(cx).open(Path::new(path), cx) {
-            self.say_failed(why, cx);
+    fn play(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let file = Path::new(path);
+        if !file.exists() {
+            self.say_failed(tr("The file is no longer available."), cx);
+            return;
         }
+        let label = type_of(&self.item);
+        let pane = cx.new(|cx| VideoPane::new(file, label, LARGEST, window, cx));
+        let path = path.to_owned();
+        let heard = cx.subscribe(&pane, move |this, _, event, cx| {
+            let PaneEvent::Failed(why) = event;
+            this.playing = None;
+            match captures(cx).read(cx).open(Path::new(&path), cx) {
+                Ok(()) => this
+                    .overlays
+                    .update(cx, |overlays, cx| overlays.say(why.clone(), None, cx)),
+                Err(why) => this.say_failed(why, cx),
+            }
+            cx.notify();
+        });
+        self.playing = Some((pane, heard));
+        cx.notify();
     }
 
     fn ask_delete(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -280,7 +323,7 @@ impl CapturePage {
             copy.on_click(cx.listener(|this, _, _, cx| this.copy(cx)))
                 .into_any_element(),
         ];
-        if entry.kind == CaptureKind::Screenshot {
+        if captures(cx).read(cx).may_edit(entry.kind) {
             let entry = entry.clone();
             actions.push(
                 button("capture-edit", tr("Edit"), "PencilEdit01Icon", window)
@@ -373,18 +416,36 @@ impl CapturePage {
             )
     }
 
+    /// The video of an annotation, under what was made of it.
+    fn render_video(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let Item::Annotation(annotation) = &self.item else {
+            return None;
+        };
+        let video = annotation.video.clone()?;
+        let still = self.still().unwrap_or_default().to_owned();
+        Some(self.render_frame(&still, Some(video), window, cx))
+    }
+
     fn render_picture(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let video = match &self.item {
+            Item::Capture(_) => video_of(&self.item).map(str::to_owned),
+            Item::Annotation(_) => None,
+        };
+        self.render_frame(self.picture(), video, window, cx)
+    }
+
+    fn render_frame(
+        &self,
+        path: &str,
+        video: Option<String>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = theme(window);
-        let path = Path::new(self.picture());
+        let path = Path::new(path);
         let shown = self
             .pictures
             .update(cx, |pictures, cx| pictures.get(path, cx));
-        let video = match &self.item {
-            Item::Capture(capture) if capture.kind == CaptureKind::Video => {
-                Some(capture.path.clone())
-            }
-            _ => None,
-        };
         let highest = window.viewport_size().height * 0.7;
         let frame = div()
             .w_full()
@@ -397,6 +458,22 @@ impl CapturePage {
             .border_1()
             .border_color(colors.border_base)
             .bg(colors.layer_2);
+        if video.is_some()
+            && let Some((pane, _)) = &self.playing
+        {
+            let still = shown.picture().map(|picture| picture.size(0));
+            let still = still.map(|size| size.width.0 as f32 / size.height.0 as f32);
+            let shape = pane.read(cx).shape(cx).or(still).unwrap_or(16. / 9.);
+            return frame
+                .child(
+                    div()
+                        .w_full()
+                        .max_h(highest)
+                        .aspect_ratio(shape)
+                        .child(pane.clone()),
+                )
+                .into_any_element();
+        }
         let frame = match shown {
             Shown::Picture(picture) => {
                 let size = picture.size(0);
@@ -442,12 +519,22 @@ impl CapturePage {
         };
         frame
             .when_some(video, |view, path| {
-                view.child(
-                    play_button("capture-play")
-                        .on_click(cx.listener(move |this, _, _, cx| this.play(&path, cx))),
-                )
+                view.child(play_button("capture-play").on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        this.play(&path, window, cx);
+                    },
+                )))
             })
             .into_any_element()
+    }
+}
+
+fn video_of(item: &Item) -> Option<&str> {
+    match item {
+        Item::Annotation(annotation) => annotation.video.as_deref(),
+        Item::Capture(capture) => {
+            (capture.kind == CaptureKind::Video).then_some(capture.path.as_str())
+        }
     }
 }
 
@@ -520,6 +607,7 @@ impl Render for CapturePage {
                 view.child(self.render_folders(window, cx))
             })
             .child(self.render_picture(window, cx))
+            .children(self.render_video(window, cx))
             .children(narration)
     }
 }

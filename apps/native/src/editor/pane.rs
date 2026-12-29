@@ -173,6 +173,13 @@ impl EditorPane {
         pane
     }
 
+    /// Asks the web for the pictures that are only links to it. A text that a
+    /// model wrote shows them as cards: the address could tell what it read.
+    pub fn with_web_pictures(mut self) -> Self {
+        self.pictures.asks_the_web = true;
+        self
+    }
+
     /// Only shows its text.
     pub fn read_only(mut self) -> Self {
         self.read_only = true;

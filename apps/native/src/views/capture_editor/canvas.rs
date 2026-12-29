@@ -74,7 +74,10 @@ impl CaptureEditor {
             .filter(|layer| !layer.doc.marks.is_empty());
         let backdrop = editor.backdrop_layer(density);
         let picture = match doc.backdrop.image.as_deref().filter(|_| !cropping) {
-            Some(path) => match self.backdrop_picture(path, cx) {
+            Some(path) => match self
+                .panel
+                .update(cx, |panel, cx| panel.read_picture(path, cx))
+            {
                 Some(picture) => picture,
                 None => return,
             },

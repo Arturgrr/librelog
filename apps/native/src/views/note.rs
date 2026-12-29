@@ -409,7 +409,14 @@ impl NoteView {
                 open.page = page;
                 self.pages.push(open);
             } else if page.kind == PageKind::Note || page.has_text(&self.stored_title) {
-                let pane = cx.new(|cx| EditorPane::new(page.body.clone(), window, cx));
+                let pane = cx.new(|cx| {
+                    let pane = EditorPane::new(page.body.clone(), window, cx);
+                    if page.kind == PageKind::Note {
+                        pane.with_web_pictures()
+                    } else {
+                        pane
+                    }
+                });
                 let id = self.id.clone();
                 let suggestions = Rc::new(move |asked: Suggest, cx: &mut App| {
                     let id = id.clone();

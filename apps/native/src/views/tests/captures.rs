@@ -1,9 +1,14 @@
 use super::*;
 use crate::capture::{CaptureKind, testing::FakeOutside as FakeScreen};
+use crate::video::{Problem, testing::FakeMovies};
 use anlg_capture_engine::CaptureEvent;
 
 fn screen(cx: &mut VisualTestContext) -> FakeScreen {
     cx.update(|_, cx| cx.global::<Screen>().0.clone())
+}
+
+fn movies(cx: &mut VisualTestContext) -> FakeMovies {
+    cx.update(|_, cx| cx.global::<FakeMovies>().clone())
 }
 
 fn wait_for_list(shell: &Entity<Shell>, cx: &mut VisualTestContext, titles: &[&str]) {
@@ -42,13 +47,15 @@ fn captures_are_found_copied_filed_and_deleted(cx: &mut TestAppContext) {
 
     click(cx, "capture-0");
     click(cx, "capture-play");
-    assert_eq!(
-        screen.desk().opened,
-        [std::path::PathBuf::from(&video.path)]
-    );
+    until(cx, "the video", |cx| cx.debug_bounds("video-controls"));
+    assert_eq!(movies(cx).reel().path, std::path::Path::new(&video.path));
+    assert!(movies(cx).reel().plays && screen.desk().opened.is_empty());
     assert!(cx.debug_bounds("capture-edit").is_none());
 
     click(cx, "capture-1");
+    until(cx, "the video to end with its page", |cx| {
+        movies(cx).reel().closed.then_some(())
+    });
     click(cx, "capture-picture");
     click(cx, "capture-copy");
     until(cx, "the copy", |_| {
@@ -83,6 +90,56 @@ fn captures_are_found_copied_filed_and_deleted(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_video_is_played_with_the_keys_and_the_pointer(cx: &mut TestAppContext) {
+    let (_folder, _store, shell, cx) = open(cx);
+    screen(cx).takes(CaptureKind::Video, "Demo", 1_000);
+    click(cx, "nav-captures");
+    wait_for_list(&shell, cx, &["Demo"]);
+    click(cx, "capture-0");
+    click(cx, "capture-play");
+    until(cx, "some of it", |cx| {
+        (movies(cx).reel().position > Duration::from_secs(1)).then_some(())
+    });
+    cx.simulate_keystrokes("space");
+    let stopped = movies(cx).reel();
+    assert!(!stopped.plays);
+    cx.simulate_keystrokes("right m");
+    let moved = movies(cx).reel();
+    assert_eq!(moved.position, stopped.position + Duration::from_secs(5));
+    assert_eq!(moved.volume, 0.);
+    click(cx, "video-mute");
+    assert_eq!(movies(cx).reel().volume, 1.);
+    let line = cx.debug_bounds("video-place").unwrap();
+    cx.simulate_click(line.center(), Modifiers::none());
+    let half = movies(cx).reel().position;
+    assert!(half.abs_diff(Duration::from_secs(5)) < Duration::from_millis(100));
+
+    // At its end it stops, and starts over.
+    cx.simulate_keystrokes("space");
+    until(cx, "its end", |cx| (!movies(cx).reel().plays).then_some(()));
+    assert_eq!(movies(cx).reel().position, Duration::from_secs(10));
+    click(cx, "video-play");
+    assert!(movies(cx).reel().position < Duration::from_secs(9));
+}
+
+#[gpui::test]
+fn a_video_that_cant_be_decoded_opens_in_the_players_of_the_system(cx: &mut TestAppContext) {
+    let (_folder, _store, shell, cx) = open(cx);
+    let screen = screen(cx);
+    let video = screen.takes(CaptureKind::Video, "Demo", 1_000);
+    *movies(cx).problem.borrow_mut() = Some(Problem::Lacking("no decoder".into()));
+    click(cx, "nav-captures");
+    wait_for_list(&shell, cx, &["Demo"]);
+    click(cx, "capture-0");
+    click(cx, "capture-play");
+    until(cx, "the other player", |_| {
+        (screen.desk().opened == [std::path::PathBuf::from(&video.path)]).then_some(())
+    });
+    assert!(cx.debug_bounds("video").is_none());
+    assert!(cx.debug_bounds("capture-play").is_some());
+}
+
+#[gpui::test]
 fn a_capture_without_its_file_says_so(cx: &mut TestAppContext) {
     let (_folder, _store, shell, cx) = open(cx);
     let screen = screen(cx);
@@ -111,8 +168,9 @@ fn the_captures_of_a_meeting_are_in_its_note_until_they_are_removed(cx: &mut Tes
     }
     until(cx, "both", |cx| cx.debug_bounds("meeting-capture-1"));
     click(cx, "meeting-capture-play-0");
+    until(cx, "the video", |cx| cx.debug_bounds("video-controls"));
     // Its own copy, in the folder of the note.
-    let copy = screen.desk().opened.remove(0);
+    let copy = movies(cx).reel().path;
     assert!(copy != std::path::Path::new(&video.path));
     assert_eq!(std::fs::read(&copy).unwrap(), b"a video");
 

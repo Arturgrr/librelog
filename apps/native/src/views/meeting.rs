@@ -480,23 +480,9 @@ impl MeetingView {
     }
 
     fn open_rates(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(player) = &self.player else {
-            return;
-        };
-        let chosen = player.read(cx).rate();
-        let items = RATES
-            .into_iter()
-            .map(|rate| {
-                let player = player.downgrade();
-                MenuItem::choice(rate_label(rate), rate == chosen, move |_, cx| {
-                    let _ = player.update(cx, |player, cx| player.set_rate(rate, cx));
-                })
-            })
-            .collect();
-        let position = self.rates.below();
-        self.overlays.update(cx, |overlays, cx| {
-            overlays.open_menu(items, position, window, cx);
-        });
+        if let Some(player) = &self.player {
+            open_rates(player, &self.rates, &self.overlays, window, cx);
+        }
     }
 
     pub fn ask_delete(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -626,28 +612,8 @@ impl MeetingView {
                     .child(format!("{}/{}", clock(position), clock(total))),
             )
             .child(
-                div()
-                    .id("rate")
-                    .debug_selector(|| "rate".into())
-                    .a11y_button(tr("Playback speed"))
-                    .aria_value(rate_label(player.rate()))
-                    .relative()
-                    .h_6()
-                    .px(px(6.))
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .rounded(radius::MD)
-                    .border_1()
-                    .border_color(colors.border_base)
-                    .font_family(MONO)
-                    .text_size(TEXT_XS)
-                    .text_color(colors.text_muted)
-                    .cursor_pointer()
-                    .hover(|view| view.bg(colors.overlay_hover))
-                    .on_click(cx.listener(|this, _, window, cx| this.open_rates(window, cx)))
-                    .child(rate_label(player.rate()))
-                    .child(self.rates.track()),
+                rate_button(player.rate(), &self.rates, window)
+                    .on_click(cx.listener(|this, _, window, cx| this.open_rates(window, cx))),
             )
             .child(self.render_wave(player, part, window, cx))
     }
@@ -1066,6 +1032,60 @@ fn round_check(on: bool, colors: Theme) -> impl IntoElement {
 pub(super) fn clock(time: Duration) -> String {
     let seconds = time.as_secs();
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// Offers the speeds of a player under its button.
+pub(super) fn open_rates(
+    player: &Entity<Player>,
+    button: &Anchor,
+    overlays: &Entity<Overlays>,
+    window: &mut Window,
+    cx: &mut gpui::App,
+) {
+    let chosen = player.read(cx).rate();
+    let items = RATES
+        .into_iter()
+        .map(|rate| {
+            let player = player.downgrade();
+            MenuItem::choice(rate_label(rate), rate == chosen, move |_, cx| {
+                let _ = player.update(cx, |player, cx| player.set_rate(rate, cx));
+            })
+        })
+        .collect();
+    let position = button.below();
+    overlays.update(cx, |overlays, cx| {
+        overlays.open_menu(items, position, window, cx);
+    });
+}
+
+/// How fast a player goes, to press for [`open_rates`].
+pub(super) fn rate_button(
+    rate: f32,
+    anchor: &Anchor,
+    window: &Window,
+) -> gpui::Stateful<gpui::Div> {
+    let colors = theme(window);
+    div()
+        .id("rate")
+        .debug_selector(|| "rate".into())
+        .a11y_button(tr("Playback speed"))
+        .aria_value(rate_label(rate))
+        .relative()
+        .h_6()
+        .px(px(6.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .rounded(radius::MD)
+        .border_1()
+        .border_color(colors.border_base)
+        .font_family(MONO)
+        .text_size(TEXT_XS)
+        .text_color(colors.text_muted)
+        .cursor_pointer()
+        .hover(|view| view.bg(colors.overlay_hover))
+        .child(rate_label(rate))
+        .child(anchor.track())
 }
 
 fn rate_label(rate: f32) -> SharedString {

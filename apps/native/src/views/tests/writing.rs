@@ -1,8 +1,14 @@
+use std::{cell::RefCell, rc::Rc};
+
+use futures::FutureExt as _;
 use gpui::{TestAppContext, VisualTestContext};
 use serde_json::{Value, json};
 
 use super::{body, click, contents, make_folders, open, until, write_note};
-use crate::store::{self, ContactKind, Store};
+use crate::{
+    store::{self, ContactKind, Store},
+    web_pictures::WebPictures,
+};
 
 const REPLACE: &str = if cfg!(target_os = "macos") {
     "cmd-h"
@@ -98,4 +104,50 @@ fn what_is_found_in_a_note_is_replaced(cx: &mut TestAppContext) {
     });
     assert_eq!(text["content"][1]["content"][0]["text"], "1 more");
     assert_eq!(bar.read_with(cx, |bar, _| bar.total()), 0);
+}
+
+#[gpui::test]
+fn a_picture_of_the_web_is_asked_for_and_is_a_card_when_it_cant_be(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let note = write_note(cx, &store, &shell, "Weekly", "x");
+    wait_for_text(cx, &store, &note, |text| text.to_string().contains("\"x\""));
+    let show = |cx: &mut VisualTestContext, src: &str| {
+        let text = json!({"type": "doc", "content": [{"type": "image", "attrs": {"src": src}}]});
+        let mut page = body(&store, &note);
+        let base = std::mem::replace(&mut page.body, text.to_string().into());
+        store
+            .block_on(|db| async move { store::save_page(&db, page, base).await })
+            .unwrap();
+        until(cx, "the text", |cx| {
+            shell
+                .read_with(cx, |shell, cx| shell.open_text(cx))
+                .filter(|text| text.contains(src))
+        });
+    };
+    let asked = Rc::<RefCell<Vec<String>>>::default();
+    let heard = asked.clone();
+    cx.update(|_, cx| {
+        cx.set_global(WebPictures(Rc::new(move |address, _| {
+            heard.borrow_mut().push(address.to_string());
+            let found = address.path() == "/a.png";
+            async move {
+                anyhow::ensure!(found, "nothing there");
+                let mut png = std::io::Cursor::new(Vec::new());
+                image::RgbaImage::new(40, 20).write_to(&mut png, image::ImageFormat::Png)?;
+                Ok(png.into_inner())
+            }
+            .boxed()
+        })));
+    });
+    show(cx, "https://example.com/a.png");
+    until(cx, "its shape", |cx| {
+        let shown = cx.debug_bounds("note-image")?.size;
+        ((shown.width / shown.height - 2.).abs() < 0.02).then_some(())
+    });
+    show(cx, "https://example.com/gone.png");
+    until(cx, "the card", |cx| cx.debug_bounds("note-file"));
+    show(cx, "http://example.com/a.png");
+    until(cx, "the other card", |cx| cx.debug_bounds("note-file"));
+    let wanted = ["https://example.com/a.png", "https://example.com/gone.png"];
+    assert_eq!(*asked.borrow(), wanted);
 }

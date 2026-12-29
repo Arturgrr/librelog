@@ -11,6 +11,7 @@ use super::{
     captures::say_if_failed,
     dictation_page::date_of,
     overlays::Overlays,
+    video::{PaneEvent, VideoPane},
 };
 use crate::{
     capture::captures,
@@ -36,7 +37,15 @@ pub struct MeetingCaptures {
     overlays: Entity<Overlays>,
     /// Being taken off.
     removing: Vec<String>,
+    /// The one that plays.
+    playing: Option<Playing>,
     _subscriptions: [Subscription; 2],
+}
+
+struct Playing {
+    id: String,
+    pane: Entity<VideoPane>,
+    _heard: Subscription,
 }
 
 fn label_of(kind: CaptureKind) -> SharedString {
@@ -67,6 +76,10 @@ impl MeetingCaptures {
                 let (list, files) = &*attached;
                 this.removing
                     .retain(|id| list.iter().any(|capture| capture.id == *id));
+                this.playing = this
+                    .playing
+                    .take()
+                    .filter(|playing| list.iter().any(|capture| capture.id == playing.id));
                 this.pictures.update(cx, |pictures, cx| {
                     pictures.keep(|path| files.values().any(|file| file == path), cx);
                 });
@@ -80,6 +93,7 @@ impl MeetingCaptures {
             pictures,
             overlays,
             removing: Vec::new(),
+            playing: None,
             _subscriptions: subscriptions,
         }
     }
@@ -87,6 +101,40 @@ impl MeetingCaptures {
     fn open(&self, path: &std::path::Path, cx: &mut Context<Self>) {
         let opened = captures(cx).read(cx).open(path, cx);
         self.say(opened, cx);
+    }
+
+    /// Plays a video in its tile, or stops the one that plays there.
+    fn play(
+        &mut self,
+        id: String,
+        label: SharedString,
+        path: &std::path::Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.playing.take().is_some_and(|playing| playing.id == id) {
+            cx.notify();
+            return;
+        }
+        let pane = cx.new(|cx| VideoPane::new(path, label, 2 * LARGEST, window, cx));
+        let path = path.to_owned();
+        let heard = cx.subscribe(&pane, move |this, _, event, cx| {
+            let PaneEvent::Failed(why) = event;
+            this.playing = None;
+            match captures(cx).read(cx).open(&path, cx) {
+                Ok(()) => this
+                    .overlays
+                    .update(cx, |overlays, cx| overlays.say(why.clone(), None, cx)),
+                Err(why) => this.say(Err(why), cx),
+            }
+            cx.notify();
+        });
+        self.playing = Some(Playing {
+            id,
+            pane,
+            _heard: heard,
+        });
+        cx.notify();
     }
 
     fn reveal(&self, path: &std::path::Path, cx: &mut Context<Self>) {
@@ -161,7 +209,32 @@ impl MeetingCaptures {
             )
         };
         let has_file = path.is_some();
-        let (opened, revealed, played) = (path.clone(), path.clone(), path);
+        let pane = self.playing.as_ref();
+        let pane = pane.filter(|playing| playing.id == capture.id);
+        let pane = pane.map(|playing| playing.pane.clone());
+        let film = if video {
+            path.clone()
+        } else {
+            let kept = capture.video_id.as_ref();
+            kept.and_then(|id| files.get(id)).cloned()
+        };
+        let (opened, revealed) = (path.clone(), path);
+        let (id, name) = (capture.id.clone(), label.clone());
+        let mut play = film.map(|film| {
+            cx.listener(move |this, _: &gpui::ClickEvent, window, cx| {
+                this.play(id.clone(), name.clone(), &film, window, cx);
+            })
+        });
+        let over = if video { play.take() } else { None };
+        // An annotation shows what was made of its video.
+        let beside = play.map(|play| {
+            let (label, icon) = if pane.is_some() {
+                (tr("Close"), "Cancel01Icon")
+            } else {
+                (tr("Play"), "PlayIcon")
+            };
+            action("play", label, icon).on_click(play)
+        });
         let open = usable(
             action("open", tr("Open"), "ExternalLinkIcon"),
             has_file,
@@ -207,7 +280,7 @@ impl MeetingCaptures {
                     .overflow_hidden()
                     .rounded(radius::MD)
                     .bg(colors.muted)
-                    .when_some(shown, |view, picture| {
+                    .when_some(shown.filter(|_| pane.is_none()), |view, picture| {
                         view.child(
                             img(picture)
                                 .id(SharedString::from(format!("meeting-picture-{at}")))
@@ -219,11 +292,13 @@ impl MeetingCaptures {
                                 .object_fit(ObjectFit::Contain),
                         )
                     })
-                    .when_some(played.filter(|_| video), |view, path| {
-                        view.child(
+                    .map(|view| match (pane, over) {
+                        (Some(pane), _) => view.child(pane),
+                        (None, Some(play)) => view.child(
                             play_button(SharedString::from(format!("meeting-capture-play-{at}")))
-                                .on_click(cx.listener(move |this, _, _, cx| this.open(&path, cx))),
-                        )
+                                .on_click(play),
+                        ),
+                        (None, None) => view,
                     }),
             )
             .child(
@@ -242,6 +317,7 @@ impl MeetingCaptures {
                             .flex_shrink_0()
                             .opacity(0.)
                             .group_hover(group, |view| view.opacity(1.))
+                            .children(beside)
                             .child(open)
                             .child(reveal)
                             .child(remove),

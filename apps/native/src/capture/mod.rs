@@ -29,7 +29,7 @@ use std::{
 pub use anlg_annotate_engine::Listed;
 use anlg_capture_engine::{
     self as engine, AnnotationCard, AnnotationCardAction, CaptureEvent, CaptureOutcome,
-    RecordingStart,
+    RecordingStart, VideoEdit, VideoExport, VideoProject,
 };
 pub use anlg_capture_engine::{CaptureEntry, CaptureKind};
 pub use anlg_capture_runtime::Phase;
@@ -45,11 +45,15 @@ use anlg_note_library::captures::{
 };
 use futures::{
     FutureExt as _, StreamExt as _,
-    channel::mpsc::{UnboundedSender, unbounded},
+    channel::{
+        mpsc::{UnboundedSender, unbounded},
+        oneshot,
+    },
     future::BoxFuture,
 };
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task, WindowHandle,
+    AnyWindowHandle, App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString,
+    Task,
 };
 use tokio::runtime::{Handle, Runtime};
 
@@ -65,7 +69,10 @@ use crate::{
     i18n::tr,
     recorder::{self, recorder},
     store::{self, CaptureChoices, CaptureKeys, SETTINGS_TABLES, Store},
-    views::capture_editor::{self, EditorWindow, Source, Target, open_editor_window},
+    views::{
+        capture_editor::{self, Source, Target, open_editor_window},
+        video_editor::open_video_window,
+    },
 };
 
 /// The settings are looked at again this long after a change.
@@ -131,7 +138,7 @@ pub struct Captures {
     /// what was attached just before.
     copies: UnboundedSender<Work>,
     attaching: HashSet<String>,
-    editors: HashMap<String, WindowHandle<EditorWindow>>,
+    editors: HashMap<String, AnyWindowHandle>,
     loading: Task<()>,
     _messages: Task<()>,
 }
@@ -366,13 +373,80 @@ impl Captures {
         });
     }
 
-    /// Opens a screenshot in the editor, or shows the window that has it.
+    /// Whether a capture has an editor here.
+    pub fn may_edit(&self, kind: CaptureKind) -> bool {
+        match kind {
+            CaptureKind::Screenshot => true,
+            CaptureKind::Video => self.outside.edits_videos(),
+            CaptureKind::Gif => false,
+        }
+    }
+
+    pub fn choices(&self) -> Option<&CaptureChoices> {
+        self.choices.as_deref()
+    }
+
+    pub fn video_project(&self, id: String, cx: &App) -> Task<Result<VideoProject, SharedString>> {
+        self.ask(self.outside.video_project(id), cx)
+    }
+
+    pub fn save_video_edit(
+        &self,
+        id: String,
+        edit: VideoEdit,
+        cx: &App,
+    ) -> Task<Result<(), SharedString>> {
+        self.ask(self.outside.save_video_edit(id, edit), cx)
+    }
+
+    /// Goes on, and shows in the library, also if nobody waits for it anymore.
+    pub fn export_video(
+        &self,
+        id: String,
+        request: VideoExport,
+        cx: &Context<Self>,
+    ) -> Task<Result<Option<CaptureEntry>, SharedString>> {
+        let made = self.ask(self.outside.export_video(id, request), cx);
+        let (tell, told) = oneshot::channel();
+        cx.spawn(async move |this, cx| {
+            let made = made.await;
+            if matches!(made, Ok(Some(_))) {
+                let _ = this.update(cx, |_, cx| cx.emit(CaptureNews::Changed { edited: None }));
+            }
+            let _ = tell.send(made);
+        })
+        .detach();
+        cx.background_spawn(async move {
+            told.await
+                .unwrap_or_else(|error| Err(error.to_string().into()))
+        })
+    }
+
+    pub fn export_progress(&self, cx: &App) -> Task<Result<Option<f64>, SharedString>> {
+        self.ask(self.outside.export_progress(), cx)
+    }
+
+    pub fn cancel_export(&self, cx: &App) -> Task<Result<(), SharedString>> {
+        self.ask(self.outside.cancel_export(), cx)
+    }
+
+    pub fn close_card(&self, id: String) {
+        let closed = self.outside.close_card(id);
+        self.say_if_failed(closed);
+    }
+
+    /// Opens a capture in its editor, or shows the window that has it.
     pub fn edit(&mut self, entry: CaptureEntry, cx: &mut Context<Self>) -> anyhow::Result<()> {
         if let Some(editor) = self.editors.get(&entry.id)
             && editor
                 .update(cx, |_, window, _| window.activate_window())
                 .is_ok()
         {
+            return Ok(());
+        }
+        if entry.kind == CaptureKind::Video {
+            let editor = open_video_window(&entry, cx)?;
+            self.editors.insert(entry.id, editor.into());
             return Ok(());
         }
         let close_after_copy = self
@@ -392,7 +466,7 @@ impl Captures {
             .unwrap_or_else(|error| Task::ready(Err(error.to_string().into())))
         });
         let editor = open_editor_window(source, target, cx)?;
-        self.editors.insert(entry.id, editor);
+        self.editors.insert(entry.id, editor.into());
         Ok(())
     }
 

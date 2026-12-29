@@ -5,7 +5,8 @@ use std::{
 
 use anlg_capture_engine::{
     AnnotationCard, CaptureEntry, CaptureEvent, CaptureKind, CaptureOutcome, RecordingOutput,
-    RecordingRequest, RecordingStart, ScreenshotRequest, SystemShortcuts, VideoClick,
+    RecordingRequest, RecordingStart, ScreenshotRequest, SystemShortcuts, VideoClick, VideoEdit,
+    VideoExport, VideoProject,
 };
 use anlg_capture_runtime::{Phase, ScreenAccess};
 use futures::{FutureExt as _, channel::mpsc::UnboundedSender, future::BoxFuture};
@@ -36,6 +37,13 @@ pub struct Desk {
     pub pictures: Vec<(u32, u32)>,
     pub exported: Vec<PathBuf>,
     pub clicks: Vec<VideoClick>,
+    pub edits_videos: bool,
+    /// What a recording keeps beside its movie, whichever it is.
+    pub project: Option<VideoProject>,
+    pub edits: Vec<VideoEdit>,
+    pub exports: Vec<VideoExport>,
+    /// How far an export is, which goes on until this is none or it is cancelled.
+    pub exporting: Option<f64>,
     pub annotations: Vec<AnnotationCard>,
     pub meeting: Option<String>,
     pub attached: Vec<(String, bool)>,
@@ -70,6 +78,11 @@ impl Default for Desk {
             pictures: Vec::new(),
             exported: Vec::new(),
             clicks: Vec::new(),
+            edits_videos: false,
+            project: None,
+            edits: Vec::new(),
+            exports: Vec::new(),
+            exporting: None,
             annotations: Vec::new(),
             meeting: None,
             attached: Vec::new(),
@@ -355,6 +368,66 @@ impl Outside for FakeOutside {
 
     fn clicks(&self, _: String) -> Answer<Vec<VideoClick>> {
         self.now(|it| Ok(it.clicks.clone()))
+    }
+
+    fn edits_videos(&self) -> bool {
+        self.desk().edits_videos
+    }
+
+    fn video_project(&self, id: String) -> Answer<VideoProject> {
+        self.now(|it| {
+            let found = it.taken.iter().find(|entry| entry.id == id).cloned();
+            let entry = found.ok_or(NOT_LISTED)?;
+            Ok(match it.project.clone() {
+                Some(project) => VideoProject { entry, ..project },
+                None => VideoProject {
+                    entry,
+                    clicks: it.clicks.clone(),
+                    keys: Vec::new(),
+                    parts: Default::default(),
+                    camera_moves: Vec::new(),
+                    edit: it.edits.last().cloned(),
+                },
+            })
+        })
+    }
+
+    fn save_video_edit(&self, _: String, edit: VideoEdit) -> Answer<()> {
+        self.done(|it| it.edits.push(edit))
+    }
+
+    fn export_video(&self, _: String, request: VideoExport) -> Answer<Option<CaptureEntry>> {
+        let this = self.clone();
+        async move {
+            let cancelled = this.desk().cancelled;
+            this.desk().exports.push(request);
+            while this.desk().exporting.is_some() && this.desk().cancelled == cancelled {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            let mut desk = this.desk();
+            if let Some(why) = desk.refuses.clone() {
+                return Err(why);
+            }
+            if desk.cancelled > cancelled {
+                return Ok(None);
+            }
+            let name = format!("Export {}", desk.exports.len());
+            Ok(Some(desk.take(
+                CaptureKind::Video,
+                &name,
+                4_000,
+                RgbaImage::new,
+            )))
+        }
+        .boxed()
+    }
+
+    fn export_progress(&self) -> Answer<Option<f64>> {
+        self.now(|it| Ok(it.exporting))
+    }
+
+    fn cancel_export(&self) -> Answer<()> {
+        self.done(|it| it.cancelled += 1)
     }
 
     fn show_annotation(&self, card: AnnotationCard) -> Answer<()> {

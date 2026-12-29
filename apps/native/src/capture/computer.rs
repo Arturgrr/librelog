@@ -7,6 +7,7 @@ use std::{
 use anlg_capture_engine::{
     AnnotationCard, CaptureEntry, CaptureEvent, CaptureOutcome, CapturePhase, Error, Folders, Host,
     RecordingRequest, RecordingStart, ScreenshotRequest, Session, SystemShortcuts, VideoClick,
+    VideoEdit, VideoExport, VideoProject,
 };
 use anlg_capture_runtime::{Phase, ScreenAccess};
 use anlg_global_shortcuts::{ActionShortcut, CaptureShortcuts};
@@ -314,6 +315,30 @@ impl Outside for Computer {
 
     fn clicks(&self, id: String) -> Answer<Vec<VideoClick>> {
         self.work(move |session| Ok(session.video_project(&id)?.clicks))
+    }
+
+    fn edits_videos(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    fn video_project(&self, id: String) -> Answer<VideoProject> {
+        self.work(move |session| session.video_project(&id))
+    }
+
+    fn save_video_edit(&self, id: String, edit: VideoEdit) -> Answer<()> {
+        self.work(move |session| session.save_video_edit(&id, Some(edit)))
+    }
+
+    fn export_video(&self, id: String, request: VideoExport) -> Answer<Option<CaptureEntry>> {
+        self.work(move |session| session.export_video(&id, request))
+    }
+
+    fn export_progress(&self) -> Answer<Option<f64>> {
+        self.work(|session| Ok(session.export_progress()))
+    }
+
+    fn cancel_export(&self) -> Answer<()> {
+        self.work(|session| session.cancel_export())
     }
 
     fn show_annotation(&self, card: AnnotationCard) -> Answer<()> {

@@ -250,6 +250,8 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         Arc::new(ActualAudio),
     ))));
     cx.set_global(Speaker::of_the_computer());
+    crate::video::install(cx);
+    crate::web_pictures::install(cx);
     meeting_shortcut::install(&hotkeys, cx);
     notices::install(Box::new(notices::Corner::default()), cx);
     calls::install(Arc::new(calls::ThisComputer::default()), cx)?;

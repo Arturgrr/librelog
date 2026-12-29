@@ -360,3 +360,12 @@ msgstr "Please close this window and try again."
 
 msgid "Returning to Librelog to finish connecting."
 msgstr "Returning to Librelog to finish connecting."
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "The video can't be played here, so it opened in your video player."
+msgstr "The video can't be played here, so it opened in your video player."
+
+msgid "This computer can't decode the video, so it opened in your video player. To play videos here, install GStreamer and its H.264 decoder."
+msgstr "This computer can't decode the video, so it opened in your video player. To play videos here, install GStreamer and its H.264 decoder."

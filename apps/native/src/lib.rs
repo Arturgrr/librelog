@@ -47,6 +47,8 @@ pub mod transcriber;
 pub mod tray;
 pub mod ui;
 pub mod updates;
+pub mod video;
 pub mod view_state;
 pub mod views;
 pub mod voiceprints;
+pub mod web_pictures;

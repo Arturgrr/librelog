@@ -36,9 +36,9 @@ impl Default for Backdrop {
 }
 
 /// The full shadow: shares of the output's shorter side, and its opacity.
-pub(crate) const SHADOW_BLUR: f64 = 0.06;
-pub(crate) const SHADOW_DROP: f64 = 0.02;
-pub(crate) const SHADOW_ALPHA: f64 = 0.6;
+pub const SHADOW_BLUR: f64 = 0.06;
+pub const SHADOW_DROP: f64 = 0.02;
+pub const SHADOW_ALPHA: f64 = 0.6;
 
 impl Backdrop {
     pub fn is_shown(&self) -> bool {
@@ -110,7 +110,7 @@ pub fn aspect_ratio(aspect: &str) -> Option<f64> {
 }
 
 /// The smallest box of shape `aspect` that holds a size.
-fn shaped(width: f64, height: f64, aspect: &str) -> (f64, f64) {
+pub fn shaped(width: f64, height: f64, aspect: &str) -> (f64, f64) {
     match aspect_ratio(aspect) {
         None => (width, height),
         Some(ratio) if ratio > width / height => (height * ratio, height),

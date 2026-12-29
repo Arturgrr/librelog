@@ -153,6 +153,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "RepeatIcon",
     "RocketIcon",
     "RotateCcwIcon",
+    "ScissorIcon",
     "Search01Icon",
     "Settings02Icon",
     "Share08Icon",
@@ -195,6 +196,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "Wrench01Icon",
     "XIcon",
     "ZapIcon",
+    "ZoomInIcon",
 ];
 
 macro_rules! marks {

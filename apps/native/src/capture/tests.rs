@@ -311,6 +311,24 @@ fn the_buttons_of_a_card_open_the_editor_and_the_file(cx: &mut TestAppContext) {
     let toast = open.toast();
     assert_eq!(toast.text, "This one is no longer in your captures.");
     assert_eq!(open.cx.windows().len(), 1);
+
+    let may = |open: &Open| {
+        [
+            CaptureKind::Screenshot,
+            CaptureKind::Video,
+            CaptureKind::Gif,
+        ]
+        .map(|kind| open.captures.read_with(open.cx, |it, _| it.may_edit(kind)))
+    };
+    assert_eq!(may(&open), [true, false, false]);
+    open.outside.desk().edits_videos = true;
+    assert_eq!(may(&open), [true, true, false]);
+    let movies = crate::video::testing::FakeMovies::default();
+    open.cx.update(|cx| movies.install(cx));
+    press(&open, &video.id, CardActionKind::Edit);
+    open.until("the editor of the video", |open| {
+        (open.cx.windows().len() == 2 && movies.reel().path == *video.path).then_some(())
+    });
 }
 
 #[gpui::test]

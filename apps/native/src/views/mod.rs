@@ -60,6 +60,8 @@ pub(crate) mod tests;
 mod transcribe_options;
 mod trash;
 mod updates;
+mod video;
+pub mod video_editor;
 
 pub(crate) use dictation_page::written_date;
 pub(crate) use diff::{Diff, render_diff};

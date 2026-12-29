@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use anlg_capture_engine::{
     AnnotationCard, CaptureEntry, CaptureOutcome, RecordingRequest, RecordingStart,
-    ScreenshotRequest, SystemShortcuts, VideoClick,
+    ScreenshotRequest, SystemShortcuts, VideoClick, VideoEdit, VideoExport, VideoProject,
 };
 use anlg_capture_runtime::{Phase, ScreenAccess};
 use futures::future::BoxFuture;
@@ -40,6 +40,16 @@ pub trait Outside: Send + Sync {
     fn export(&self, to: PathBuf, png: Vec<u8>) -> Answer<()>;
     /// Where the person clicked while a video recorded.
     fn clicks(&self, id: String) -> Answer<Vec<VideoClick>>;
+
+    /// Whether recordings can be edited here, which needs the exporter of macOS.
+    fn edits_videos(&self) -> bool;
+    fn video_project(&self, id: String) -> Answer<VideoProject>;
+    fn save_video_edit(&self, id: String, edit: VideoEdit) -> Answer<()>;
+    /// Writes the edited recording as another capture; none if it was cancelled.
+    fn export_video(&self, id: String, request: VideoExport) -> Answer<Option<CaptureEntry>>;
+    /// From 0 to 1; none while there is nothing to tell.
+    fn export_progress(&self) -> Answer<Option<f64>>;
+    fn cancel_export(&self) -> Answer<()>;
 
     fn show_annotation(&self, card: AnnotationCard) -> Answer<()>;
     /// The note of the meeting that is being recorded, for the pin of the cards.

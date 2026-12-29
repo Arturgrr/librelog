@@ -114,6 +114,7 @@ const names = [
   "QuotesIcon",
   "RocketIcon",
   "RotateCcwIcon",
+  "ScissorIcon",
   "Search01Icon",
   "Settings02Icon",
   "ShieldCheckIcon",
@@ -147,6 +148,7 @@ const names = [
   "Wrench01Icon",
   "XIcon",
   "ZapIcon",
+  "ZoomInIcon",
 ];
 
 const escape = (value) =>

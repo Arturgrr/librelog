@@ -79,6 +79,7 @@ anlg-transcript = { path = "../../crates/transcript", package = "transcript" }
 anlg-transcription-core = { path = "../../crates/transcription-core", package = "transcription-core" }
 anlg-tray = { path = "../../crates/tray", package = "tray", default-features = false, features = ["own"] }
 anlg-update-files = { path = "../../crates/update-files", package = "update-files" }
+anlg-video-player = { path = "../../crates/video-player", package = "video-player" }
 alacritty_terminal = { version = "0.26", default-features = false }
 anyhow = "1"
 arboard = { version = "=3.6.1", features = ["wayland-data-control"] }

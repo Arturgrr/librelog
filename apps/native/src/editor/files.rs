@@ -9,8 +9,8 @@ use std::{
 use gpui::{
     AnyElement, App, Bounds, ClipboardEntry, ClipboardItem, Context, DispatchPhase, ExternalPaths,
     ImageFormat, ImageSource, ImgResourceLoader, MouseButton, MouseDownEvent, MouseMoveEvent,
-    Pixels, PlatformInput, RenderImage, Resource, SharedString, Window, canvas, div, prelude::*,
-    px,
+    Pixels, PlatformInput, RenderImage, Resource, SharedString, Task, Window, canvas, div,
+    prelude::*, px,
 };
 use serde_json::{Map, Value, json};
 
@@ -26,10 +26,14 @@ use crate::{
     ui::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, icon, icon_button},
+        pictures::read_bytes,
         theme::{MEDIUM, radius, theme},
     },
+    web_pictures::{self, WebPictures},
 };
 
+/// The longest side of a picture of the web, in pixels.
+const LARGEST_OF_THE_WEB: u32 = 2400;
 const DEFAULT_WIDTH: f64 = 80.;
 const MIN_WIDTH: Pixels = px(120.);
 
@@ -61,6 +65,22 @@ pub(super) struct Pictures {
     /// How wide each one is, and the most it can be.
     widths: HashMap<u64, (Pixels, Pixels)>,
     drawn: HashMap<PathBuf, Arc<RenderImage>>,
+    pub asks_the_web: bool,
+    /// The ones of the web, by their address.
+    web: HashMap<String, WebPicture>,
+}
+
+enum WebPicture {
+    Asked(#[allow(dead_code, reason = "it stops when it is dropped")] Task<()>),
+    Shown(Arc<RenderImage>),
+    Missing,
+}
+
+/// Where a picture comes from.
+enum Source {
+    File(PathBuf),
+    /// None while it is asked for.
+    Web(Option<Arc<RenderImage>>),
 }
 
 impl Pictures {
@@ -84,6 +104,11 @@ impl Pictures {
             ImageSource::from(path).remove_asset(cx);
             let _ = window.drop_image(picture);
         }
+        for (_, picture) in self.web.drain() {
+            if let WebPicture::Shown(picture) = picture {
+                let _ = window.drop_image(picture);
+            }
+        }
     }
 
     fn draw(&mut self, path: &Path, window: &mut Window, cx: &mut App) -> Option<f32> {
@@ -91,8 +116,12 @@ impl Pictures {
         let picture = window.use_asset::<ImgResourceLoader>(&resource, cx)?.ok()?;
         let size = picture.size(0);
         self.drawn.insert(path.to_owned(), picture);
-        (size.height.0 > 0).then(|| size.width.0 as f32 / size.height.0 as f32)
+        ratio(size)
     }
+}
+
+fn ratio(size: gpui::Size<gpui::DevicePixels>) -> Option<f32> {
+    (size.height.0 > 0).then(|| size.width.0 as f32 / size.height.0 as f32)
 }
 
 /// Files copied from a folder, or a picture copied from somewhere. Text that
@@ -279,9 +308,13 @@ impl EditorPane {
         let path = text(node, "attachmentId")
             .and_then(|id| self.files.get(id))
             .cloned();
-        let picture = path.as_ref().filter(|_| node.kind() == "image").cloned();
+        let picture = match &path {
+            _ if node.kind() != "image" => None,
+            Some(path) => Some(Source::File(path.clone())),
+            None => self.web_picture(node, cx),
+        };
         let content = match picture {
-            Some(path) => self.render_picture(node, position, path, window, cx),
+            Some(source) => self.render_picture(node, position, source, window, cx),
             None => self.render_card(node, position, path, window, cx),
         };
         let inset = if place == RowPlace::Cell { 0. } else { 12. };
@@ -297,17 +330,61 @@ impl EditorPane {
         )
     }
 
+    /// None for one that isn't on the web, or doesn't come from it.
+    fn web_picture(&mut self, node: &NodeRef, cx: &mut Context<Self>) -> Option<Source> {
+        let src = text(node, "src").filter(|_| self.pictures.asks_the_web)?;
+        match self.pictures.web.get(src) {
+            Some(WebPicture::Asked(_)) => return Some(Source::Web(None)),
+            Some(WebPicture::Shown(picture)) => return Some(Source::Web(Some(picture.clone()))),
+            Some(WebPicture::Missing) => return None,
+            None => {}
+        }
+        let address = web_pictures::address(src)?;
+        let fetch = cx.try_global::<WebPictures>()?.0.clone();
+        let fetched = fetch(address, cx);
+        let src = src.to_owned();
+        let kept = src.clone();
+        let asked = cx.spawn(async move |this, cx| {
+            let read = cx.background_spawn(async move {
+                let bytes = fetched.await?;
+                read_bytes(&bytes, LARGEST_OF_THE_WEB)
+            });
+            let picture = match read.await {
+                Ok(picture) => WebPicture::Shown(picture),
+                Err(error) => {
+                    tracing::debug!(%error, "a picture of the web can't be shown");
+                    WebPicture::Missing
+                }
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.pictures.web.insert(kept, picture);
+                cx.notify();
+            });
+        });
+        self.pictures.web.insert(src, WebPicture::Asked(asked));
+        Some(Source::Web(None))
+    }
+
     fn render_picture(
         &mut self,
         node: &NodeRef,
         position: usize,
-        path: PathBuf,
+        source: Source,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = theme(window);
         let id = node.id;
-        let ratio = self.pictures.draw(&path, window, cx);
+        let (shape, shown) = match source {
+            Source::File(path) => {
+                let shape = self.pictures.draw(&path, window, cx);
+                (shape, Some(gpui::img(path)))
+            }
+            Source::Web(picture) => (
+                picture.as_ref().and_then(|picture| ratio(picture.size(0))),
+                picture.map(gpui::img),
+            ),
+        };
         let title = parse_image_title_metadata(text(node, "title"));
         let percent = node
             .attr("editorWidth")
@@ -425,7 +502,7 @@ impl EditorPane {
                         Some(width) => view.w(width),
                         None => view.w(gpui::relative(percent as f32 / 100.)),
                     })
-                    .map(|view| match ratio {
+                    .map(|view| match shape {
                         Some(ratio) => view.aspect_ratio(ratio),
                         None => view.h(px(160.)),
                     })
@@ -446,13 +523,16 @@ impl EditorPane {
                             cx.notify();
                         }),
                     )
-                    .child(
-                        gpui::img(path)
+                    .when(shown.is_none(), |view| {
+                        view.rounded(radius::MD).bg(colors.card)
+                    })
+                    .children(shown.map(|picture| {
+                        picture
                             .size_full()
                             .rounded(radius::MD)
                             .bg(colors.card)
-                            .object_fit(gpui::ObjectFit::Contain),
-                    )
+                            .object_fit(gpui::ObjectFit::Contain)
+                    }))
                     .when(hovered || selected, |view| {
                         view.child(
                             div()
