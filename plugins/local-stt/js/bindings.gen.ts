@@ -457,8 +457,7 @@ export type GgufModel =
   | "gguf-cohere-transcribe-2"
   | "gguf-cohere-transcribe-2-nano"
   | "gguf-gigaam-multilingual-v2"
-  | "gguf-fluid-speech-pro"
-  | "gguf-ribbon-1";
+  | "gguf-fluid-speech-pro";
 export type LocalModel =
   SoniqoModel | AppleSpeechModel | WhisperModel | GgufModel;
 export type ServerInfo = {
