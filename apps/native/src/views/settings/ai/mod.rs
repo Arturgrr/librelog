@@ -11,7 +11,7 @@ mod other;
 mod tests;
 mod transcription;
 
-pub use choice::{ModelChoice, Picks, speech_offers};
+pub use choice::{ModelChoice, Picks, speech_offers, text_offers};
 pub use intelligence::IntelligencePage;
 pub use kit::{matches, select_button};
 pub use other::OtherModelsPage;

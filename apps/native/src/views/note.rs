@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 use super::{
     find::{Find, FindBar, FindEvent, Query, Replace},
     meeting::{MeetingEvent, MeetingView},
+    meeting_audio::MeetingAudio,
     meeting_captures::MeetingCaptures,
     overlays::{Anchor, Overlays},
     record,
@@ -101,6 +102,7 @@ pub struct NoteView {
     spot: Spot,
     find: Option<(Entity<FindBar>, Subscription)>,
     summary_anchor: Anchor,
+    audio: Entity<MeetingAudio>,
     recording: bool,
     /// And what is said in it is being written.
     heard: bool,
@@ -137,6 +139,7 @@ impl NoteView {
                 .label(tr("Session title"))
         });
         title.update(cx, |title, _| title.set_editor_keys(true));
+        let audio = cx.new(|_| MeetingAudio::new(id.clone(), overlays.clone()));
         let summary = cx.new(|cx| SummaryView::new(id.clone(), overlays.clone(), window, cx));
         let subscriptions = [
             cx.subscribe(&summary, |this, _, event, cx| {
@@ -191,6 +194,7 @@ impl NoteView {
             spot: Spot::Page,
             find: None,
             summary_anchor: Anchor::default(),
+            audio,
             recording,
             heard,
             overlays,
@@ -1134,6 +1138,7 @@ impl Render for NoteView {
                             .child(tr("Try again")),
                     )
                 })
+                .child(self.audio.clone())
                 .child(record::controls(&self.id, &self.overlays, window, cx))
                 .child(
                     icon_button("note-more", tr("More"), "MoreHorizontalIcon", window)

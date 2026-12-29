@@ -107,19 +107,6 @@ impl Dialog {
         }
     }
 
-    /// Says something above what is typed.
-    pub fn describe(mut self, description: SharedString) -> Self {
-        self.description = Some(description);
-        self
-    }
-
-    pub fn placeholder(self, text: SharedString, cx: &mut Context<Self>) -> Self {
-        if let Some(input) = &self.input {
-            input.update(cx, |input, _| input.set_placeholder(text));
-        }
-        self
-    }
-
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.work.is_some() {
             return;

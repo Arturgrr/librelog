@@ -55,6 +55,8 @@ pub struct Ask {
     pub template: Option<String>,
     /// What the person wants different this time.
     pub instruction: String,
+    /// The provider and the model for this time, instead of the chosen one.
+    pub model: Option<(String, String)>,
     /// Writes a few sentences when little was said, which is refused otherwise.
     pub brief: bool,
     /// Nobody asked for it: a meeting ended.
@@ -337,6 +339,8 @@ pub struct SummaryState {
     pub said: Length,
     /// A model was chosen to write with.
     pub has_model: bool,
+    /// The one of this meeting's summaries, or an empty one for the settings'.
+    pub language: String,
     /// The ones that say something.
     pub pages: HashMap<String, Freshness>,
 }
@@ -362,11 +366,36 @@ pub async fn load_summary_states(db: &Db, note: &str) -> anyhow::Result<SummaryS
             (id, freshness(&metadata, &document, &title, &signature))
         })
         .collect();
+    let language: Option<String> = sqlx::query_scalar(
+        "SELECT json_extract(metadata_json, '$.summaryLanguage') FROM sessions
+         WHERE id = ? AND deleted_at IS NULL AND json_valid(metadata_json)
+           AND json_type(metadata_json, '$.summaryLanguage') = 'text'",
+    )
+    .bind(note)
+    .fetch_optional(db.pool())
+    .await?;
     Ok(SummaryState {
         said: said.length(),
+        language: language.unwrap_or_default(),
         has_model: super::has_text_model(db).await?,
         pages,
     })
+}
+
+/// Keeps the language of a meeting's summaries, or none to follow the settings.
+pub async fn set_summary_language(db: &Db, note: &str, language: &str) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE sessions SET metadata_json = CASE
+           WHEN NOT json_valid(metadata_json) THEN json_object('summaryLanguage', ?2)
+           WHEN ?2 = '' THEN json_remove(metadata_json, '$.summaryLanguage')
+           ELSE json_set(metadata_json, '$.summaryLanguage', ?2) END
+         WHERE id = ?1 AND deleted_at IS NULL",
+    )
+    .bind(note)
+    .bind(language)
+    .execute(db.pool())
+    .await?;
+    Ok(())
 }
 
 /// Keeps a summary as it is, although its transcript changed or the fallback

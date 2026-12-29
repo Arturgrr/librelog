@@ -186,6 +186,7 @@ fn open_with<'a>(
         cx.set_global(store.clone());
         models::install(computer.found(), cx).unwrap();
         let none: store::Keys = Arc::new(|_| Ok(None));
+        crate::preferences::install(cx).unwrap();
         recorder::install(Arc::new(FakeSound { works: true }), none.clone(), cx).unwrap();
         let desk = Arc::new(desktop.clone());
         install(

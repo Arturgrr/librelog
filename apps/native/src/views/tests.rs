@@ -763,6 +763,50 @@ fn a_meeting_is_recorded_paused_and_stopped_from_another_note(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn a_recording_holds_the_computer_and_takes_the_sound_that_was_picked(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let held = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let told = held.clone();
+    cx.update(|_, cx| {
+        cx.set_global(crate::recorder::HoldsComputer(Arc::new(move |pause| {
+            told.lock()
+                .unwrap()
+                .push(if pause { "paused" } else { "awake" });
+            let told = told.clone();
+            Box::new(move || told.lock().unwrap().push("released"))
+        })));
+        crate::preferences::preferences(cx).update(cx, |preferences, cx| {
+            preferences.set(
+                [("meeting_pause_media", true)].map(|(k, v)| (k, v.into())),
+                cx,
+            );
+        });
+    });
+    let note = write_note(cx, &store, &shell, "First", "a");
+    let pick = |cx: &mut VisualTestContext, source: &str| {
+        cx.update(|_, cx| {
+            let recorder = crate::recorder::recorder(cx);
+            recorder.update(cx, |it, cx| {
+                it.choose_source(note.clone(), source.into(), cx)
+            });
+        });
+    };
+    let source = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| crate::recorder::recorder(cx).read(cx).source_of(&note, cx))
+    };
+    pick(cx, "app:call");
+    assert_eq!(source(cx), "app:call");
+    click(cx, "record");
+    wait_for_phase(cx, Phase::Recording);
+    assert_eq!(source(cx), "app:call");
+    assert_eq!(*held.lock().unwrap(), ["paused"]);
+    click(cx, "record-stop");
+    wait_for_phase(cx, Phase::Idle);
+    assert_eq!(*held.lock().unwrap(), ["paused", "released"]);
+    assert_eq!(source(cx), "");
+}
+
+#[gpui::test]
 fn a_microphone_that_does_not_open_leaves_no_recording_behind(cx: &mut TestAppContext) {
     let (_folder, store, shell, cx) = open(cx);
     cx.update(|_, cx| {
@@ -1135,15 +1179,22 @@ fn a_meeting_is_summarized_and_written_again_with_what_is_asked(cx: &mut TestApp
     let tab = until(cx, "the page", |cx| cx.debug_bounds("page-summary"));
     cx.simulate_click(tab.center(), Modifiers::default());
     menu(cx, "down down enter");
-    until(cx, "the question", |cx| cx.debug_bounds("dialog"));
+    until(cx, "the question", |cx| cx.debug_bounds("summary-options"));
     cx.simulate_input("in Spanish");
+    click(cx, "summary-language");
+    cx.simulate_input("Spanish");
     cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    click(cx, "summary-go");
     until(cx, "the new summary", |_| {
         summary_of(&store, &note)
             .contains("El lanzamiento")
             .then_some(())
     });
     assert!(!summary_of(&store, &note).contains("Ana sends"));
+    let of = note.clone();
+    let state = store.block_on(|db| async move { store::load_summary_states(&db, &of).await });
+    assert_eq!(state.unwrap().language, "es");
 }
 
 #[gpui::test]

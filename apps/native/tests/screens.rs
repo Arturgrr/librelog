@@ -1,6 +1,7 @@
 //! Draws the main screens to `LIBRELOG_SCREENS_DIR`, in dark and in light. Does
 //! nothing without it. Needs a graphics driver; a software one is enough.
 
+use anlg_audio::{SpeakerSourceKind, SpeakerSourceOption};
 use std::{
     path::Path,
     rc::Rc,
@@ -364,6 +365,11 @@ impl Computer for Desk {
                 microphones: vec!["Built-in".into(), "Headset".into()],
                 speakers: vec!["Speakers".into()],
                 apps: vec!["Terminal".into(), "Slack".into()],
+                sources: vec![SpeakerSourceOption {
+                    kind: SpeakerSourceKind::App,
+                    id: "com.example.call".into(),
+                    name: "Call".into(),
+                }],
                 opened: Some(("Built-in".into(), 2)),
             }
         }
@@ -403,6 +409,8 @@ fn settings(
         ("appearance", Page::Appearance, None),
         ("shortcuts", Page::Shortcuts, None),
         ("notes", Page::Notes, None),
+        ("notes-voices", Page::Notes, Some("remember-speakers")),
+        ("notes-files", Page::Notes, Some("watched-folder")),
         ("notes-recording", Page::Notes, Some("microphone-priority")),
         ("dictation", Page::Dictation, None),
         ("dictation-voice", Page::Dictation, Some("stop-on-silence")),

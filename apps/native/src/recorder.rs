@@ -35,6 +35,10 @@ use crate::{
     voiceprints,
 };
 
+mod sound;
+
+pub use sound::{HoldsComputer, source_key};
+
 const TICK: Duration = Duration::from_millis(500);
 /// How long the recording waits for the live transcription's key, which the
 /// person may have to allow.
@@ -60,6 +64,8 @@ pub enum RecorderEvent {
     Recorded { note: String, capture: Capture },
     /// And this one has all its text already.
     Transcribed { note: String, capture: Capture },
+    /// Something changed by itself and is fine.
+    News(SharedString),
     /// Something the person has to know.
     Trouble(SharedString),
 }
@@ -77,7 +83,8 @@ enum Event {
     Saved(i64),
     Level(u16),
     Paused(bool),
-    Ready,
+    /// With the microphone that is heard.
+    Ready(Option<String>),
     Trouble(String),
 }
 
@@ -213,8 +220,8 @@ impl ListenerRuntime for Link {
     }
 
     fn emit_progress(&self, event: SessionProgressEvent) {
-        if matches!(event, SessionProgressEvent::AudioReady { .. }) {
-            self.send(Event::Ready);
+        if let SessionProgressEvent::AudioReady { device, .. } = event {
+            self.send(Event::Ready(device));
         }
     }
 
@@ -429,6 +436,7 @@ pub struct Recorder {
     unsaved: Vec<FinalizedWord>,
     guessed: Vec<PartialWord>,
     saved_through: i64,
+    sound: sound::Sound,
     /// Asked to stop while it was starting.
     stop_wanted: bool,
     waiting: Vec<oneshot::Sender<()>>,
@@ -503,6 +511,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
         unsaved: Vec::new(),
         guessed: Vec::new(),
         saved_through: 0,
+        sound: sound::Sound::default(),
         stop_wanted: false,
         waiting: Vec::new(),
         ticks: Task::ready(()),
@@ -517,6 +526,7 @@ pub fn install(audio: Arc<dyn AudioProvider>, keys: Keys, cx: &mut App) -> anyho
             }
         }),
     });
+    recorder.update(cx, Recorder::follow_the_choices);
     cx.set_global(Recording(recorder));
     Ok(())
 }
@@ -602,6 +612,7 @@ impl Recorder {
         self.incomplete = false;
         self.stop_wanted = false;
         self.saved_through = 0;
+        self.take_the_computer(cx);
         cx.notify();
 
         let (engine, began) = (self.engine.clone(), self.began);
@@ -621,10 +632,7 @@ impl Recorder {
             } else {
                 let connected =
                     tokio::task::spawn_blocking(move || audio.list_mic_devices()).await?;
-                order
-                    .into_iter()
-                    .find(|name| connected.contains(name))
-                    .or(chosen)
+                sound::first_connected(&order, &connected).or(chosen)
             };
             let live = engine.listen(&note, began).await;
             let only_mine = match &voices {
@@ -657,6 +665,7 @@ impl Recorder {
                     recorder.phase = Phase::Recording;
                     recorder.since = (!recorder.paused).then(Instant::now);
                     recorder.tick(cx);
+                    recorder.watch_the_microphone(cx);
                     if recorder.stop_wanted {
                         recorder.stop(cx);
                     }
@@ -742,13 +751,13 @@ impl Recorder {
         }
     }
 
+    fn source(&self) -> Option<ActorRef<SourceMsg>> {
+        let name = SourceActor::name(self.note.as_ref()?);
+        Some(ractor::registry::where_is(name)?.into())
+    }
+
     fn send_mute(&self) {
-        let source = self
-            .note
-            .as_ref()
-            .and_then(|note| ractor::registry::where_is(SourceActor::name(note)));
-        if let Some(source) = source {
-            let source: ActorRef<SourceMsg> = source.into();
+        if let Some(source) = self.source() {
             let _ = source.cast(SourceMsg::SetMicMute(self.muted));
         }
     }
@@ -795,8 +804,13 @@ impl Recorder {
             }
             Event::Paused(paused) => self.set_paused(paused, cx),
             // A source that started again doesn't know of it.
-            Event::Ready if self.muted => self.send_mute(),
-            Event::Ready => {}
+            Event::Ready(device) => {
+                self.sound.microphone = device.or(self.sound.microphone.take());
+                if self.muted {
+                    self.send_mute();
+                }
+            }
+            Event::Trouble(code) if self.heard_of_the_source(&code, cx) => {}
             Event::Trouble(code) => {
                 self.incomplete |= code.starts_with("audio_storage_");
                 if let Some(text) = trouble(&code) {
@@ -911,6 +925,7 @@ impl Recorder {
     fn rest(&mut self, cx: &mut Context<Self>) {
         self.phase = Phase::Idle;
         self.note = None;
+        self.leave_the_computer(cx);
         self.live = None;
         self.unsaved.clear();
         self.guessed.clear();

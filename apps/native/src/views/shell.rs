@@ -229,10 +229,11 @@ impl Shell {
             }),
             cx.observe(&recorder(cx), |_, _, cx| cx.notify()),
             cx.subscribe(&recorder(cx), |this, _, event, cx| {
-                if let RecorderEvent::Trouble(text) = event {
-                    this.overlays
-                        .update(cx, |overlays, cx| overlays.say_failed(text.clone(), cx));
-                }
+                this.overlays.update(cx, |overlays, cx| match event {
+                    RecorderEvent::Trouble(text) => overlays.say_failed(text.clone(), cx),
+                    RecorderEvent::News(text) => overlays.say(text.clone(), None, cx),
+                    _ => {}
+                });
             }),
             cx.subscribe(&transcriber(cx), |this, _, event, cx| {
                 this.overlays.update(cx, |overlays, cx| match event {

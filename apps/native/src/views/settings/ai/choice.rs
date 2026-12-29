@@ -153,6 +153,19 @@ pub fn speech_offers(
         .collect()
 }
 
+/// The models that can write a summary, as `speech_offers`.
+pub fn text_offers(
+    providers: &Providers,
+    models: &Models,
+    cx: &App,
+) -> Vec<(String, String, SharedString)> {
+    let settings = providers.settings(cx);
+    offers(Picks::Text(Writes::Notes), providers, &settings, models)
+        .into_iter()
+        .map(|it| (it.provider, it.model, it.label.into()))
+        .collect()
+}
+
 fn offers(picks: Picks, providers: &Providers, settings: &Settings, models: &Models) -> Vec<Offer> {
     let kind = picks.kind();
     let mut offers = Vec::new();

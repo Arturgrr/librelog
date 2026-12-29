@@ -79,6 +79,7 @@ fn open<'a, V: Render>(
         cx.set_global(store.clone());
         let keys: Keys = Arc::new(|_| Ok(None));
         models::install(computer.found(), cx).unwrap();
+        crate::preferences::install(cx).unwrap();
         recorder::install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
         transcriber::install(keys, cx).unwrap();
         providers::install(Arc::new(vault.clone()), cx);
@@ -114,8 +115,19 @@ impl Open<'_> {
     }
 
     fn click(&mut self, id: &'static str) {
-        let at = self.until(id, |it| it.cx.debug_bounds(id)).center();
-        self.cx.simulate_click(at, Modifiers::default());
+        let (mut last, mut still) = (None, 0);
+        // What was just stored can still move the rows.
+        let at = self.until(id, |it| {
+            let now = it.cx.debug_bounds(id);
+            still = if now.is_some() && last == now {
+                still + 1
+            } else {
+                0
+            };
+            last = now;
+            now.filter(|_| still > 10)
+        });
+        self.cx.simulate_click(at.center(), Modifiers::default());
     }
 
     /// Waits until the settings have these values.

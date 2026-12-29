@@ -85,7 +85,7 @@ pub use speech::{
 pub use summary::{
     Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,
     is_untitled, keep_summary, list_promised, load_summary_states, prepare_summary, save_summary,
-    summary_template, text_page,
+    set_summary_language, summary_template, text_page,
 };
 pub use tasks::{
     Place, Task, TaskEdit, add_task, delete_task, move_task, remove_task_folder, set_task_done,

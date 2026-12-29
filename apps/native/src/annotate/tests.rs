@@ -65,6 +65,7 @@ fn open<'a>(
     let annotate = cx.update(|cx| {
         cx.set_global(store.clone());
         let keys: store::Keys = Arc::new(|_| Ok(None));
+        crate::preferences::install(cx).unwrap();
         recorder::install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
         install(keys, |_, messages| outside.listen(messages), cx).unwrap();
         let (annotate, toasts) = (annotate(cx), toasts.clone());

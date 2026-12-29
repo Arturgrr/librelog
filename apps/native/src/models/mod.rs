@@ -659,7 +659,7 @@ impl Models {
         };
         let db = cx.global::<Store>().db();
         runtime.spawn(async move {
-            if let Ok(writers) = store::load_writers(&db, &keys).await
+            if let Ok(writers) = store::load_writers(&db, &keys, None).await
                 && let Some(model) = writers.model.local
             {
                 here.warm_text(model);

@@ -585,7 +585,7 @@ async fn summarize(
     let draft = store::prepare_summary(db, note, ask)
         .await
         .map_err(|refusal| Box::new((None, Failure::Refused(refusal))))?;
-    match write(db, keys, here, &draft, news).await {
+    match write(db, keys, here, ask.model.clone(), &draft, news).await {
         Ok(()) => Ok(()),
         Err(failure) => Err(Box::new((draft.promise, failure))),
     }
@@ -595,10 +595,11 @@ async fn write(
     db: &Db,
     keys: &Keys,
     here: &Here,
+    model: Option<(String, String)>,
     draft: &Draft,
     news: &Sender,
 ) -> Result<(), Failure> {
-    let writers = store::load_writers(db, keys)
+    let writers = store::load_writers(db, keys, model)
         .await
         .map_err(Failure::Setup)?;
     let page = &draft.document.id;
@@ -1057,7 +1058,19 @@ mod tests {
                 summarize(&db, &keys, &Here::nothing(), NOTE, &Ask::default(), &news).await;
             assert!(written.is_ok());
             let state = store::load_summary_states(&db, NOTE).await.unwrap();
-            let page = state.pages.into_values().next().unwrap();
+            let page = state.pages.values().next().unwrap().clone();
+            // Asked for this time, it is no fallback.
+            let ask = Ask {
+                page: state.pages.keys().next().cloned(),
+                model: Some(("litellm".into(), SPARE.into())),
+                ..Ask::default()
+            };
+            let (quiet, _) = mpsc::unbounded();
+            let written = summarize(&db, &keys, &Here::nothing(), NOTE, &ask, &quiet).await;
+            assert!(written.is_ok());
+            let again = store::load_summary_states(&db, NOTE).await.unwrap();
+            let again = again.pages.into_values().next().unwrap();
+            assert_eq!(again.fallback_model, None);
             page.fallback_model
         });
         assert_eq!(fallback.as_deref(), Some(SPARE));

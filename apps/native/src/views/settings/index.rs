@@ -634,6 +634,28 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("diarization speakers voices live labels who is speaking"),
     },
     Entry {
+        id: "meeting-audio-source",
+        page: Page::Notes,
+        part: Some("recording"),
+        title: || tr("Meeting audio"),
+        keywords: || tr("system audio app output device source speaker record only one app"),
+    },
+    #[cfg(target_os = "macos")]
+    Entry {
+        id: "macos-system-audio",
+        page: Page::Notes,
+        part: Some("recording"),
+        title: || tr("System audio capture"),
+        keywords: || tr("ScreenCaptureKit Core Audio mute silent system sound mac"),
+    },
+    Entry {
+        id: "meeting-pause-media",
+        page: Page::Notes,
+        part: Some("recording"),
+        title: || tr("Pause media while recording"),
+        keywords: || tr("music spotify pause media playback"),
+    },
+    Entry {
         id: "microphone-priority",
         page: Page::Notes,
         part: Some("recording"),

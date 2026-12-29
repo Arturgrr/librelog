@@ -138,7 +138,12 @@ pub struct Writers {
     pub http: reqwest::Client,
 }
 
-pub async fn load_writers(db: &Db, keys: &Keys) -> Result<Writers, ModelError> {
+/// `this_time` is the provider and the model to use instead of the chosen one.
+pub async fn load_writers(
+    db: &Db,
+    keys: &Keys,
+    this_time: Option<(String, String)>,
+) -> Result<Writers, ModelError> {
     let settings = Arc::new(Settings::load(db).await?);
     let keys = keys.clone();
     tokio::task::spawn_blocking(move || {
@@ -146,9 +151,12 @@ pub async fn load_writers(db: &Db, keys: &Keys) -> Result<Writers, ModelError> {
             return Err(ModelError::Off);
         }
         let choice = |provider: &str, model: &str| (settings.text(provider), settings.text(model));
-        let main = choice("current_llm_provider", "current_llm_model");
+        let chosen_one = choice("current_llm_provider", "current_llm_model");
+        let main = this_time.unwrap_or_else(|| chosen_one.clone());
         let spare = choice("summary_fallback_provider", "summary_fallback_model");
-        let effort = chosen::<Option<Effort>>(&settings.text("current_llm_reasoning_effort"));
+        let effort = (main == chosen_one)
+            .then(|| chosen::<Option<Effort>>(&settings.text("current_llm_reasoning_effort")))
+            .flatten();
         let writes = |model: TextModel| {
             if model.is_cleanup_only() {
                 Err(ModelError::NotSetUp)
@@ -532,7 +540,7 @@ mod tests {
                     set_setting(&db, key, value.clone()).await.unwrap();
                 }
             };
-            let load = async || load_writers(&db, &keys).await;
+            let load = async || load_writers(&db, &keys, None).await;
             assert!(matches!(load().await, Err(ModelError::NotSetUp)));
 
             choose(&[

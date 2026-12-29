@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use gpui::{
-    App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, PathPromptOptions,
-    Render, SharedString, Window, div, prelude::*, px,
+    App, Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle, Focusable,
+    PathPromptOptions, Render, SharedString, Window, div, prelude::*, px,
 };
 
 use super::{
@@ -138,30 +138,8 @@ impl TranscribeOptions {
 
     fn pick_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chosen = self.choice.language.clone();
-        let mut codes = spoken_codes(&preferences(cx).read(cx).settings());
-        for code in LANGUAGES {
-            if !codes.iter().any(|known| known == code) {
-                codes.push((*code).into());
-            }
-        }
-        let choices = move |query: &str, _: &App| {
-            let own = (String::new(), tr("Your languages"));
-            let names = codes.iter().map(|code| (code.clone(), language_name(code)));
-            std::iter::once(own)
-                .chain(names)
-                .filter(|(_, name)| matches(query, &[name]))
-                .map(|(code, label)| Choice {
-                    mark: if code == chosen.clone().unwrap_or_default() {
-                        Mark::Chosen
-                    } else {
-                        Mark::None
-                    },
-                    key: code,
-                    label,
-                    ..Default::default()
-                })
-                .collect()
-        };
+        let codes = spoken_codes(&preferences(cx).read(cx).settings());
+        let choices = language_choices(codes, chosen.unwrap_or_default(), tr("Your languages"));
         let view = cx.weak_entity();
         let pick = move |key: &str, _: &mut Window, cx: &mut App| {
             let _ = view.update(cx, |this, cx| {
@@ -225,6 +203,53 @@ impl TranscribeOptions {
             }
         }
     }
+}
+
+/// The languages to choose from: `none` for no choice, `first` and all the others.
+pub fn language_choices(
+    first: Vec<String>,
+    chosen: String,
+    none: SharedString,
+) -> impl Fn(&str, &App) -> Vec<Choice> + 'static {
+    let mut codes = first;
+    for code in LANGUAGES {
+        if !codes.iter().any(|known| known == code) {
+            codes.push((*code).into());
+        }
+    }
+    move |query, _| {
+        let own = (String::new(), none.clone());
+        let names = codes.iter().map(|code| (code.clone(), language_name(code)));
+        std::iter::once(own)
+            .chain(names)
+            .filter(|(_, name)| matches(query, &[name]))
+            .map(|(code, label)| Choice {
+                mark: if code == chosen {
+                    Mark::Chosen
+                } else {
+                    Mark::None
+                },
+                key: code,
+                label,
+                ..Default::default()
+            })
+            .collect()
+    }
+}
+
+/// A control of a dialog under what it is called.
+pub fn labelled(label: SharedString, control: impl IntoElement, window: &Window) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(
+            div()
+                .text_size(TEXT_XS)
+                .text_color(theme(window).text_muted)
+                .child(label),
+        )
+        .child(control)
 }
 
 fn one_file(prompt: SharedString) -> PathPromptOptions {
@@ -307,19 +332,6 @@ impl Render for TranscribeOptions {
             .language
             .as_deref()
             .map_or_else(|| tr("Your languages"), language_name);
-        let labelled = |label: SharedString, control: gpui::Stateful<gpui::Div>| {
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .text_size(TEXT_XS)
-                        .text_color(colors.text_muted)
-                        .child(label),
-                )
-                .child(control)
-        };
         floating(window)
             .id("transcribe-options")
             .debug_selector(|| "transcribe-options".into())
@@ -355,6 +367,7 @@ impl Render for TranscribeOptions {
                 )
                 .child(self.models.track())
                 .on_click(cx.listener(|this, _, window, cx| this.pick_model(window, cx))),
+                window,
             ))
             .child(labelled(
                 tr("Language to transcribe in"),
@@ -366,6 +379,7 @@ impl Render for TranscribeOptions {
                 )
                 .child(self.languages.track())
                 .on_click(cx.listener(|this, _, window, cx| this.pick_language(window, cx))),
+                window,
             ))
             .child(
                 div()

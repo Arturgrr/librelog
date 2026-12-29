@@ -1,3 +1,4 @@
+use anlg_audio::{SpeakerSourceKind, SpeakerSourceOption};
 use std::sync::{Arc, Mutex};
 
 use anlg_dictation_sounds::SoundSet;
@@ -36,6 +37,11 @@ impl Computer for FakeComputer {
                 microphones: vec!["Desk".into(), "Headset".into()],
                 speakers: vec!["Speakers".into()],
                 apps: vec!["Editor".into()],
+                sources: vec![SpeakerSourceOption {
+                    kind: SpeakerSourceKind::App,
+                    id: "com.example.call".into(),
+                    name: "Call".into(),
+                }],
                 opened: Some(("Desk".into(), 2)),
             }
         }
