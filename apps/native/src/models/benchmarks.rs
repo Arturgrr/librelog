@@ -59,6 +59,8 @@ const fn cer(
     }
 }
 
+// One of them is 3.14.
+#[allow(clippy::approx_constant)]
 const RECORDS: &[Record] = &[
     wer("gguf-whisper-large-v3-turbo", "en", 4.38, FLEURS, HEX_RUN),
     wer("gguf-whisper-large-v3-turbo", "ru", 5.36, FLEURS, HEX_RUN),
