@@ -164,13 +164,14 @@ mod tests {
         );
         assert_eq!(read(one[0].at).len(), 1);
 
-        cx.executor().advance_clock(EVERY);
         until(cx, "the notice", |cx| {
             cx.update(|window, _| window.refresh());
-            cx.debug_bounds("notice-action").map(|_| ())
+            let seen: Option<i64> = flags::get(store.profile(), SEEN);
+            let told = seen == Some(two[1].at);
+            cx.debug_bounds("notice-action")
+                .filter(|_| told)
+                .map(|_| ())
         });
-        let seen: Option<i64> = flags::get(store.profile(), SEEN);
-        assert_eq!(seen, Some(two[1].at));
         let see = cx.debug_bounds("notice-action").unwrap().center();
         cx.simulate_click(see, Modifiers::default());
         until(cx, "the history", |cx| {

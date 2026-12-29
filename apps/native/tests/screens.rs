@@ -213,25 +213,29 @@ fn main() {
         let path = |name: &str| out.join(format!("{name}-{}.png", appearance.name()));
         life::cards(&mut cx, path);
         life::cannot_open(&mut cx, path);
-        if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "life") {
+        let only = std::env::var("LIBRELOG_SCREENS_ONLY").unwrap_or_default();
+        if only == "life" {
             continue;
         }
-        if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "video") {
+        if only == "video" {
+            // Its movies show this picture.
+            click(&mut cx, window, 80., 121.);
+            picture(&mut cx, "tasks");
             video_editor(&mut cx, &screen, appearance, out);
             continue;
         }
-        if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "settings") {
+        if only == "settings" {
             settings(&mut cx, window, picture);
             continue;
         }
-        let part = match std::env::var("LIBRELOG_SCREENS_ONLY").as_deref() {
-            Ok("chat") => Some(chat::pages as Part),
-            Ok("filing") => Some(filing::pages as Part),
-            Ok("automations") => Some(automations::pages as Part),
-            Ok("memory") => Some(screen_memory::pages as Part),
-            Ok("models") => Some(models::pages as Part),
-            Ok("coding") => Some(coding::pages as Part),
-            Ok("integrations") => Some(integrations::pages as Part),
+        let part = match &*only {
+            "chat" => Some(chat::pages as Part),
+            "filing" => Some(filing::pages as Part),
+            "automations" => Some(automations::pages as Part),
+            "memory" => Some(screen_memory::pages as Part),
+            "models" => Some(models::pages as Part),
+            "coding" => Some(coding::pages as Part),
+            "integrations" => Some(integrations::pages as Part),
             _ => None,
         };
         if let Some(part) = part {
@@ -439,6 +443,9 @@ fn main() {
         #[cfg(target_os = "linux")]
         annotation(&mut cx, appearance, out);
         ai::pages(&mut cx, appearance, out);
+        if only == "base" {
+            continue;
+        }
         chat::pages(&mut cx, window, appearance, out);
         filing::pages(&mut cx, window, appearance, out);
         automations::pages(&mut cx, window, appearance, out);
