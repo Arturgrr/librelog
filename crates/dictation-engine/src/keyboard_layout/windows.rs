@@ -12,7 +12,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PCWSTR;
 
-use super::{KeyboardLayout, KeyboardLayoutSupport, KeyboardLayouts, Watch, source_from_window};
+use super::{
+    KeyboardLayout, KeyboardLayoutSupport, KeyboardLayouts, OnMain, Watch, source_from_window,
+};
 
 const LOCALE_NAME_MAX_LENGTH: usize = 85;
 
@@ -134,10 +136,8 @@ fn wide(buffer: &[u16], length: i32) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-pub(super) async fn layouts<R: tauri::Runtime>(
-    _app: &tauri::AppHandle<R>,
-) -> Result<KeyboardLayouts, String> {
-    tauri::async_runtime::spawn_blocking(|| KeyboardLayouts {
+pub(super) async fn layouts(_: OnMain) -> Result<KeyboardLayouts, String> {
+    tokio::task::spawn_blocking(|| KeyboardLayouts {
         support: KeyboardLayoutSupport::Supported,
         layouts: enabled(),
         current: current(),
@@ -146,9 +146,6 @@ pub(super) async fn layouts<R: tauri::Runtime>(
     .map_err(|error| error.to_string())
 }
 
-pub(super) fn watch<R: tauri::Runtime>(
-    _app: &tauri::AppHandle<R>,
-    emit: impl Fn(String) + Send + 'static,
-) -> Result<Watch, String> {
+pub(super) fn watch(_: OnMain, emit: impl Fn(String) + Send + 'static) -> Result<Watch, String> {
     Ok(super::poll(|| Some(current()), emit))
 }

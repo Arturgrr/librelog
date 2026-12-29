@@ -1,7 +1,7 @@
 //! What the shortcuts of dictation do besides dictating.
 
 use std::{
-    sync::{Arc, PoisonError},
+    sync::{Arc, PoisonError, atomic::Ordering},
     time::{Duration, Instant},
 };
 
@@ -9,6 +9,7 @@ use anlg_dictation_core::{RefineReason, SpokenRules, voice_command::VoiceCommand
 use anlg_dictation_engine::{
     hud::HudEvent,
     insertion::{InsertMode, field::FieldRequest},
+    keyboard_layout::KeyboardLayouts,
 };
 use anlg_global_shortcuts::Event as Shortcut;
 use gpui::{Context, SharedString, Task};
@@ -22,6 +23,7 @@ use super::{
     scripts, windows, words,
 };
 use crate::{
+    hotkeys::RecordableKeys,
     i18n::{fill, tr},
     recorder::{Phase, recorder},
     store::{
@@ -42,10 +44,12 @@ pub enum Deed {
 }
 
 /// Which preset to switch to.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum To {
     Next,
     Place(usize),
+    /// The one with this id, unless it is in use.
+    Named(String),
 }
 
 /// What is kept from one dictation to the next.
@@ -66,7 +70,10 @@ impl Dictation {
         match shortcut {
             Shortcut::PasteLast { pick: true } => self.pick(cx),
             Shortcut::PasteLast { pick: false } => self.paste(false, cx),
-            Shortcut::SwitchPreset => self.switch_preset(To::Next, cx),
+            Shortcut::SwitchPreset => {
+                self.layouts.forget();
+                self.switch_preset(To::Next, cx);
+            }
             Shortcut::Action { id } => match &*id {
                 "paste-raw" => self.paste(true, cx),
                 "repeat" => self.repeat(cx),
@@ -127,6 +134,58 @@ impl Dictation {
             self.show(event, cx);
             self.shows = false;
         }
+    }
+
+    /// Pastes the last dictation again, or asks which one to paste, from a menu.
+    pub fn paste_last(&mut self, pick: bool, cx: &mut Context<Self>) {
+        // A pause gives the keys back too, and stops only the keys.
+        let paused = cx
+            .try_global::<RecordableKeys>()
+            .is_some_and(|keys| keys.0.paused());
+        if self.desk.keys_let_go.load(Ordering::Relaxed) && !paused {
+            cx.emit(Dictated::Failed(if pick {
+                tr("Finish recording the shortcut before pasting a dictation.")
+            } else {
+                tr("Finish recording the shortcut before pasting your last dictation.")
+            }));
+            return;
+        }
+        self.act(Shortcut::PasteLast { pick }, cx);
+    }
+
+    /// Switches to a preset that the person chose in a menu.
+    pub fn choose_preset(&mut self, at: usize, cx: &mut Context<Self>) {
+        self.layouts.forget();
+        self.switch_preset(To::Place(at), cx);
+    }
+
+    /// The text that is selected in the app in front, when it may be read.
+    pub fn selected_text(&self, cx: &Context<Self>) -> Task<Option<String>> {
+        let desk = self.desk.clone();
+        let exclusions = self.choices.as_ref().and_then(|it| it.exclusions.clone());
+        let read = self.runtime.spawn(async move {
+            let request = FieldRequest {
+                operation_id: uuid::Uuid::new_v4().to_string(),
+                context: false,
+                selection: true,
+                exclusions,
+                selected_text: false,
+                ocr: false,
+                languages: Vec::new(),
+            };
+            desk.desktop.read_field(request).await.selection
+        });
+        cx.background_executor()
+            .spawn(async move { read.await.ok().flatten() })
+    }
+
+    pub fn keyboard_layouts(&self, cx: &Context<Self>) -> Task<Result<KeyboardLayouts, String>> {
+        let desk = self.desk.clone();
+        let read = self
+            .runtime
+            .spawn(async move { desk.desktop.keyboard_layouts().await });
+        cx.background_executor()
+            .spawn(async move { read.await.map_err(|error| error.to_string()).flatten() })
     }
 
     fn paste(&mut self, as_heard: bool, cx: &mut Context<Self>) {
@@ -683,11 +742,14 @@ async fn switch(
     if presets.len() < 2 {
         return Ok(None);
     }
+    let from = waiting.or_else(|| store::preset_in_use(&settings, &presets));
     let at = match to {
         To::Place(at) => at,
-        To::Next => waiting
-            .or_else(|| store::preset_in_use(&settings, &presets))
-            .map_or(0, |at| (at + 1) % presets.len()),
+        To::Next => from.map_or(0, |at| (at + 1) % presets.len()),
+        To::Named(id) => match presets.iter().position(|preset| preset.id == id) {
+            Some(at) if Some(at) != from => at,
+            _ => return Ok(None),
+        },
     };
     let Some(preset) = presets.get(at).cloned() else {
         return Ok(None);

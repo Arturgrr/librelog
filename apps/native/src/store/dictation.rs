@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+    time::Duration,
+};
 
 use anlg_db_core::Db;
 use anlg_dictation_core::{
@@ -25,7 +29,7 @@ use crate::i18n::tr;
 
 use super::{
     intelligence::DictationWriters,
-    presets::{preset_in_use, presets},
+    presets::{preset_in_use, presets, presets_of_layouts},
     settings::Settings,
     speech::{
         Keys, LiveModel, Speech, SpeechError, chosen, dictation_language, dictation_model,
@@ -276,6 +280,9 @@ pub struct DictationChoices {
     pub sounds: SoundRules,
     pub speech: Result<Speech, Arc<SpeechError>>,
     pub wake: Option<WakeWord>,
+    /// The preset that each keyboard layout switches to, by their ids. `None`
+    /// when a layout changes nothing.
+    pub layouts: Option<BTreeMap<String, String>>,
     /// The words are typed in the field while they are said.
     pub types_live: bool,
     /// Tells what was changed from what was heard.
@@ -418,6 +425,16 @@ impl DictationChoices {
             },
             speech: speech.map_err(Arc::new),
             live,
+            layouts: (on("dictation_preset_keyboard_switch") && presets(&settings).len() > 1).then(
+                || {
+                    let presets = presets_of_layouts(&settings).into_iter();
+                    presets
+                        .filter_map(|(layout, preset)| {
+                            Some((layout, some(preset.as_str()?.to_owned())?))
+                        })
+                        .collect()
+                },
+            ),
             wake: on("dictation_wake_word").then(|| WakeWord {
                 model: wake_model(&settings).into(),
                 phrases: WakePhrases {

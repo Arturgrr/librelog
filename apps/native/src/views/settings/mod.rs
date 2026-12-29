@@ -27,7 +27,7 @@ pub(super) use self::form::{Form, select};
 pub use self::{
     computer::{Computer, Desktop, Found, ThisComputer},
     index::settings_link,
-    pages::dictionary::{learn_spelling, with_more_terms, with_replacement},
+    pages::dictionary::{add_to_dictionary, learn_spelling, with_more_terms, with_replacement},
     pages::general::{choose_main_language, languages},
     pages::integrations::describe as describe_agent_change,
 };
@@ -349,7 +349,7 @@ pub struct SettingsView {
     anchors: HashMap<SharedString, Anchor>,
     recording: Option<Recording>,
     /// Why the last keys pressed can't be the shortcut.
-    refused: Option<(&'static str, SharedString)>,
+    refused: Option<(Slot, SharedString)>,
     /// The keys whose shortcuts are looked for.
     keys_sought: Option<String>,
     /// What the pages keep while they are open.

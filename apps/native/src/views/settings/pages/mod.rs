@@ -57,6 +57,7 @@ pub struct Kept {
     pub models: Option<AnyView>,
     pub imports: imports::Imports,
     pub outside: outside::Outside,
+    pub layouts: dictation::presets::Layouts,
     pub scripts: dictation::scripts::Checked,
     pub voices: known_voices::Listed,
     pub choices: HashMap<&'static str, Entity<ModelChoice>>,

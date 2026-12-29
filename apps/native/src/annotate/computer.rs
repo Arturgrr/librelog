@@ -30,7 +30,7 @@ use super::{
     stopped,
 };
 use crate::{
-    dictation::{Desktop as _, ThisComputer},
+    dictation::copy_text,
     hotkeys::Hotkeys,
     store::{AnnotateKeys, AnnotateMicrophone, Kept},
 };
@@ -357,7 +357,7 @@ impl Outside for Computer {
     }
 
     fn copy(&self, text: String) -> Answer<()> {
-        let copied = ThisComputer.copy(text);
+        let copied = copy_text(text);
         async move { copied.await.map_err(|error| error.to_string()) }.boxed()
     }
 

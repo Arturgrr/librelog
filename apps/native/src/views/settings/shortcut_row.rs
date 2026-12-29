@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyElement, App, Div, SharedString, Stateful, Window, div, prelude::*, px};
 
 use super::{
     form::Form,
@@ -12,6 +12,7 @@ use super::{
         Binding, Bindings, DICTATION, MAX_SHORTCUTS, Mode, Shortcut, conflict, read, sides, usual,
         written,
     },
+    pages::dictation::set_prompt_shortcut,
     recorder::{Slot, in_conflict, keycaps, store_shortcut},
 };
 use crate::{
@@ -59,7 +60,7 @@ impl Form<'_, '_> {
             .view
             .refused
             .as_ref()
-            .filter(|(of, _)| *of == key)
+            .filter(|(slot, _)| matches!(slot, Slot::Of(of, _) if *of == key))
             .map(|(_, problem)| problem.clone());
         let recorded = match self.view.recording.as_ref().map(|recording| recording.slot) {
             Some(Slot::Of(of, index)) if of == key => Some(index),
@@ -82,24 +83,7 @@ impl Form<'_, '_> {
             });
             let id = SharedString::from(format!("add-{key}"));
             chips.push(if at == 0 {
-                div()
-                    .id(id.clone())
-                    .debug_selector(|| id.to_string())
-                    .a11y_button(tr("Add shortcut"))
-                    .h_7()
-                    .px_2()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .rounded(radius::MD)
-                    .text_size(TEXT)
-                    .font_weight(MEDIUM)
-                    .cursor_pointer()
-                    .hover(|view| view.bg(colors.overlay_hover))
-                    .on_click(start)
-                    .child(icon("PlusIcon", px(14.), colors.text_base))
-                    .child(tr("Add shortcut"))
-                    .into_any_element()
+                self.add_shortcut(id).on_click(start).into_any_element()
             } else {
                 icon_button(id, tr("Add another shortcut"), "PlusIcon", self.window)
                     .on_click(start)
@@ -192,6 +176,127 @@ impl Form<'_, '_> {
         self.found(shortcut.id, view)
     }
 
+    /// The one shortcut that a prompt of the cleanup has, or none.
+    pub fn prompt_shortcut(&mut self, at: usize, name: &SharedString, keys: &str) -> AnyElement {
+        let colors = theme(self.window);
+        let slot = Slot::Prompt(at);
+        let title = tr("Shortcut");
+        let is_recorded = self
+            .view
+            .recording
+            .as_ref()
+            .is_some_and(|recording| recording.slot == slot);
+        let start = self.cx.listener(move |view, _, window, cx| {
+            view.record_keys(slot, window, cx);
+        });
+        let chip = if is_recorded {
+            self.recording_chip(&title)
+        } else if keys.is_empty() {
+            self.add_shortcut(format!("add-prompt-{at}").into())
+                .on_click(start)
+                .into_any_element()
+        } else {
+            let written = written(keys);
+            raise(div(), self.window)
+                .h_7()
+                .flex()
+                .items_center()
+                .rounded(radius::MD)
+                .bg(colors.bg_button_neutral)
+                .child(
+                    self.segment(
+                        format!("keys-prompt-{at}"),
+                        fill(tr("Change shortcut {0}"), "0", &written),
+                    )
+                    .px(px(6.))
+                    .on_click(start)
+                    .child(keycaps(keys, self.window)),
+                )
+                .child(
+                    self.segment(
+                        format!("remove-prompt-{at}"),
+                        fill(tr("Remove shortcut {0}"), "0", &written),
+                    )
+                    .px_1()
+                    .on_click(move |_, _, cx| set_prompt_shortcut(at, "", cx))
+                    .child(icon("XIcon", px(13.), colors.icon_muted)),
+                )
+                .into_any_element()
+        };
+        let refused = self.view.refused.as_ref();
+        let refused = refused
+            .filter(|(of, _)| *of == slot)
+            .map(|(_, why)| why.clone());
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap_x_6()
+            .gap_y_2()
+            .child(
+                div()
+                    .min_w(px(208.))
+                    .flex_1()
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .font_weight(MEDIUM)
+                            .child(title),
+                    )
+                    .child(div().mt(px(2.)).text_color(colors.text_muted).child(fill(
+                        tr("Makes {name} the active prompt, or turns it off."),
+                        "name",
+                        name,
+                    )))
+                    .children(refused.map(|text| {
+                        div()
+                            .id(SharedString::from(format!("refused-prompt-{at}")))
+                            .a11y_status(text.clone(), true)
+                            .mt(px(2.))
+                            .text_color(colors.danger)
+                            .child(text)
+                    })),
+            )
+            .child(chip)
+            .into_any_element()
+    }
+
+    fn add_shortcut(&self, id: SharedString) -> Stateful<Div> {
+        let colors = theme(self.window);
+        div()
+            .id(id.clone())
+            .debug_selector(|| id.to_string())
+            .a11y_button(tr("Add shortcut"))
+            .h_7()
+            .px_2()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .rounded(radius::MD)
+            .text_size(TEXT)
+            .font_weight(MEDIUM)
+            .cursor_pointer()
+            .hover(|view| view.bg(colors.overlay_hover))
+            .child(icon("PlusIcon", px(14.), colors.text_base))
+            .child(tr("Add shortcut"))
+    }
+
+    /// A part of what shows a shortcut that can be clicked.
+    fn segment(&self, id: String, label: SharedString) -> Stateful<Div> {
+        let colors = theme(self.window);
+        div()
+            .debug_selector(|| id.clone())
+            .id(SharedString::from(id))
+            .a11y_button(label)
+            .h_7()
+            .flex()
+            .items_center()
+            .cursor_pointer()
+            .hover(|view| view.bg(colors.overlay_hover))
+    }
+
     fn recording_chip(&mut self, title: &SharedString) -> AnyElement {
         let label = fill(tr("New shortcut for {title}"), "title", title);
         self.view
@@ -209,24 +314,13 @@ impl Form<'_, '_> {
         let colors = theme(self.window);
         let key = shortcut.key;
         let name = written(&binding.shortcut);
-        let segment = |id: String, label: SharedString| {
-            div()
-                .debug_selector(|| id.clone())
-                .id(SharedString::from(id))
-                .a11y_button(label)
-                .h_7()
-                .flex()
-                .items_center()
-                .cursor_pointer()
-                .hover(|view| view.bg(colors.overlay_hover))
-        };
         let menu = (shortcut.kind == Kind::Dictation).then(|| {
             let items = binding_menu(shortcut, state, at, binding);
             let anchor_id = SharedString::from(format!("menu-{key}-{at}"));
             let anchor = self.view.anchors.entry(anchor_id).or_default().clone();
             let overlays = self.view.overlays.clone();
             (!items.is_empty()).then(|| {
-                segment(
+                self.segment(
                     format!("mode-{key}-{at}"),
                     fill(tr("Mode for {label}"), "label", &name),
                 )
@@ -255,7 +349,7 @@ impl Form<'_, '_> {
             .rounded(radius::MD)
             .bg(colors.bg_button_neutral)
             .child(
-                segment(
+                self.segment(
                     format!("keys-{key}-{at}"),
                     fill(tr("Change shortcut {0}"), "0", &name),
                 )
@@ -268,7 +362,7 @@ impl Form<'_, '_> {
             )
             .children(menu.flatten())
             .child(
-                segment(
+                self.segment(
                     format!("remove-{key}-{at}"),
                     fill(tr("Remove shortcut {0}"), "0", &name),
                 )

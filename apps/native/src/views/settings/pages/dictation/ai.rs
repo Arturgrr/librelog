@@ -469,7 +469,7 @@ fn prompts(form: &mut Form) -> AnyElement {
     let row = form.row(
         "cleanup-prompts",
         Some(tr(
-            "Your AI model rewrites each dictation as the active prompt says, in place of cleanup, even with Clean up with AI off. Choose it here, or give a mode its own. If the model is slow or fails, your words are typed as you said them.",
+            "Your AI model rewrites each dictation as the active prompt says, in place of cleanup, even with Clean up with AI off. Switch prompts here, with a prompt's shortcut, even while you dictate, or give a mode its own. If the model is slow or fails, your words are typed as you said them.",
         )),
         control,
     );

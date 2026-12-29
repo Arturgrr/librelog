@@ -1,12 +1,13 @@
 use std::collections::HashSet;
 
 use anlg_meeting_import::ImportedVocabulary;
-use gpui::{AnyElement, App, Context, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, App, Context, Global, SharedString, div, prelude::*, px};
 use serde_json::{Value, json};
 
 use super::super::{
-    Content, SettingsView,
+    Content, Page, SettingsView,
     form::{FieldLook, Form, chosen, set, set_all},
+    open_settings,
 };
 use crate::{
     dictation::{dictation, is_installed},
@@ -214,6 +215,27 @@ pub fn with_replacement(
         .collect();
     let value = json!(list).to_string().into();
     Some((("personalization_dictionary_replacements", value), replaced))
+}
+
+/// A term for the page to show ready to be added.
+struct Offered(String);
+
+impl Global for Offered {}
+
+/// One short line of the selected text is worth a term, or nothing is.
+fn term_of(selected: &str) -> String {
+    let text = selected.trim();
+    let term = tidy(text);
+    if text.contains(['\n', '\r']) || term.chars().count() > LONGEST_TERM {
+        return String::new();
+    }
+    term
+}
+
+/// Opens the Dictionary with the selected text where a new term is typed.
+pub fn add_to_dictionary(selected: &str, cx: &mut App) {
+    cx.set_global(Offered(term_of(selected)));
+    open_settings(Page::Dictionary, None, cx);
 }
 
 /// Why the typed terms and spellings can't be kept, if they can't. `editing` is
@@ -553,6 +575,10 @@ fn terms_list(form: &mut Form) -> AnyElement {
         ),
         add_term,
     );
+    if form.cx.try_global::<Offered>().is_some() {
+        let Offered(term) = form.cx.remove_global();
+        form.view.type_in("term", term, form.window, form.cx);
+    }
     let term_field = form.labelled_field(spelled, None, field);
     let field = form.entry(
         "misheard",
@@ -1035,6 +1061,13 @@ mod tests {
         assert!(term_problem(&list, "one, two", "three", None).is_some());
         assert!(term_problem(&list, &"a".repeat(65), "", None).is_some());
         assert!(term_problem(&list, "one", "three", None).is_none());
+    }
+
+    #[test]
+    fn only_a_short_line_is_offered_as_a_term() {
+        assert_eq!(term_of("  Ana   Lima "), "Ana Lima");
+        assert_eq!(term_of("one\ntwo"), "");
+        assert_eq!(term_of(&"a".repeat(65)), "");
     }
 
     #[test]

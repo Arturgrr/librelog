@@ -17,6 +17,7 @@ use gpui::{
 
 use crate::{
     capture::{self, CaptureNews, captures},
+    dictation::{self, dictation},
     dock,
     hotkeys::RecordableKeys,
     i18n::{date_text, fill, time_text, tr},
@@ -26,9 +27,9 @@ use crate::{
     preferences::preferences,
     recorder::{Phase, recorder},
     screen_history::{MemoryPhase, ReplayPhase, screen_history},
-    store::{self, RecentDictation, Store},
+    store::{self, RecentDictation, Store, preset_in_use, presets},
     updates::{Status, updates},
-    views::settings::{Page, open_settings},
+    views::settings::{Page, add_to_dictionary, open_settings},
 };
 
 const DICTATIONS: usize = 5;
@@ -70,6 +71,11 @@ struct Facts {
     /// `None` hides them.
     dictations: Option<Vec<(String, String)>>,
     captures: Option<Vec<(String, String)>>,
+    /// The presets and the one in use, when there is more than one.
+    presets: Option<(Vec<String>, Option<usize>)>,
+    pastes_last: bool,
+    /// The microphone is listened to for the phrase that starts a dictation.
+    wake_word: bool,
     /// The replay runs, or holds back for now.
     replay: bool,
     /// None while it is off.
@@ -168,6 +174,9 @@ pub fn install(
         ];
         if let Some(updates) = updates(cx) {
             subscriptions.push(cx.observe(&updates, |this, _, cx| this.refresh(cx)));
+        }
+        if dictation::is_installed(cx) {
+            subscriptions.push(cx.observe(&dictation(cx), |this, _, cx| this.refresh(cx)));
         }
         if capture::available() {
             subscriptions.push(cx.subscribe(&captures(cx), |this, _, event, cx| {
@@ -352,6 +361,18 @@ impl TrayIcon {
                 let entries = self.captures.iter().filter(|_| !locked);
                 entries.map(|it| (it.id.clone(), named(it))).collect()
             }),
+            presets: Some(presets(&settings))
+                .filter(|list| settings.is_on("dictation_enabled") && list.len() > 1)
+                .map(|list| {
+                    let names = list.iter().map(|preset| preset.label().into());
+                    (names.collect(), preset_in_use(&settings, &list))
+                }),
+            // Elsewhere, clicking the icon takes the focus from the app that
+            // the text would go to.
+            pastes_last: cfg!(target_os = "macos")
+                && settings.is_on("dictation_enabled")
+                && settings.is_on("dictation_paste_last_enabled"),
+            wake_word: dictation::is_installed(cx) && dictation(cx).read(cx).wake_state().listens(),
             replay: history
                 .as_ref()
                 .is_some_and(|it| matches!(it.replay.phase, ReplayPhase::On | ReplayPhase::Held)),
@@ -463,6 +484,15 @@ impl TrayIcon {
             self.open_capture(id, cx);
             return;
         }
+        if let Some(at) = id.strip_prefix("preset:") {
+            if let Ok(at) = at.parse() {
+                dictation(cx).update(cx, |it, cx| it.choose_preset(at, cx));
+            }
+            // The click changed the mark of the item, and the switch may wait.
+            self.menu.clear();
+            self.refresh(cx);
+            return;
+        }
         match id {
             "open" => main_window::show(|_, _, _| {}, cx),
             "start" => start_meeting(cx),
@@ -479,7 +509,13 @@ impl TrayIcon {
                     history.read(cx).toggle_pause();
                 }
             }
-            "dictionary" => show_settings(Page::Dictionary, cx),
+            "paste" => dictation(cx).update(cx, |it, cx| it.paste_last(false, cx)),
+            "paste-one" => dictation(cx).update(cx, |it, cx| it.paste_last(true, cx)),
+            "dictionary" => add_selected_to_dictionary(cx),
+            "wake-word" => {
+                let off = [("dictation_wake_word", false.into())];
+                preferences(cx).update(cx, |it, cx| it.set(off, cx));
+            }
             "shortcuts" => self.pause_shortcuts(cx),
             "private" => {
                 let on = !preferences(cx).read(cx).settings().is_on("privacy_mode");
@@ -581,6 +617,21 @@ fn take(action: Action, cx: &mut App) {
     captures(cx).update(cx, |captures, cx| captures.capture(action, cx));
 }
 
+/// Opens the Dictionary with the text that is selected in the app in front, read
+/// before the window takes the focus from it.
+fn add_selected_to_dictionary(cx: &mut App) {
+    if !dictation::is_installed(cx) {
+        show_settings(Page::Dictionary, cx);
+        return;
+    }
+    let selected = dictation(cx).update(cx, |it, cx| it.selected_text(cx));
+    cx.spawn(async move |cx| {
+        let selected = selected.await.unwrap_or_default();
+        cx.update(|cx| main_window::show(move |_, _, cx| add_to_dictionary(&selected, cx), cx));
+    })
+    .detach();
+}
+
 fn show_settings(page: Page, cx: &mut App) {
     main_window::show(move |_, _, cx| open_settings(page, None, cx), cx);
 }
@@ -652,6 +703,9 @@ fn look(facts: &Facts, elapsed: Duration, frame: usize) -> Look {
             Some(_) => Some(tr("Screen memory is paused")),
             None => facts.replay.then(|| tr("Replay is on")),
         };
+        if facts.wake_word {
+            tooltip = format!("{tooltip} · {}", tr("Listening for Wake Word"));
+        }
         if let Some(runs) = runs {
             tooltip = format!("{tooltip} · {runs}");
         }
@@ -704,6 +758,10 @@ fn menu(facts: &Facts) -> Vec<Item> {
         };
         menu.push(action("pause", label));
     }
+    if facts.pastes_last {
+        menu.push(action("paste", tr("Paste last dictation")));
+        menu.push(action("paste-one", tr("Paste a Dictation…")));
+    }
     if let Some(dictations) = &facts.dictations {
         menu.push(recent(
             "dictation",
@@ -733,6 +791,17 @@ fn menu(facts: &Facts) -> Vec<Item> {
         };
         menu.push(action("memory", label));
     }
+    if let Some((names, used)) = &facts.presets {
+        let items = names.iter().enumerate().map(|(at, name)| Item::Check {
+            id: format!("preset:{at}"),
+            label: name.clone(),
+            on: *used == Some(at),
+        });
+        menu.push(Item::Menu {
+            label: tr("Dictation preset").into(),
+            items: items.collect(),
+        });
+    }
     menu.push(action("dictionary", tr("Add to Dictionary…")));
     menu.push(action(
         "shortcuts",
@@ -747,6 +816,13 @@ fn menu(facts: &Facts) -> Vec<Item> {
         label: tr("Privacy Mode").into(),
         on: facts.private,
     });
+    if facts.wake_word {
+        menu.push(Item::Check {
+            id: "wake-word".into(),
+            label: tr("Listening for Wake Word").into(),
+            on: true,
+        });
+    }
     menu.push(action("settings", tr("Settings")));
     let update = match facts.update {
         Update::Hidden => None,

@@ -406,6 +406,13 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("typed text cleanup rewrite shortcut"),
     },
     Entry {
+        id: "switch-with-keyboard-layout",
+        page: Page::Dictation,
+        part: Some("modes"),
+        title: || tr("Switch with keyboard layout"),
+        keywords: || tr("keyboard layout input source language"),
+    },
+    Entry {
         id: "wake-word",
         page: Page::Dictation,
         part: Some("general"),

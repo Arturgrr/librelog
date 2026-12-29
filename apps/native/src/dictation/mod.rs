@@ -12,6 +12,7 @@ mod desktop;
 mod draft;
 pub mod hud;
 mod job;
+mod layouts;
 mod live;
 mod refine;
 mod scripts;
@@ -49,11 +50,11 @@ use anlg_global_shortcuts::{ShortcutEvent, ShortcutMode};
 use anlg_hooks::user::HookTrigger;
 use futures::{StreamExt as _, channel::mpsc};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
-use tokio::{runtime::Runtime, task::AbortHandle};
+use tokio::{runtime::Runtime, sync::Notify, task::AbortHandle};
 
 pub use actions::{Deed, To};
 pub use control::{Reply, failed};
-pub use desktop::{Desktop, Insertion, ThisComputer, copy_picture};
+pub use desktop::{Desktop, Insertion, ThisComputer, copy_picture, copy_text};
 pub use refine::{Processed, process};
 pub use shortcuts::{GlobalKeys, Hold, Keyboard};
 pub use wake::WakeState;
@@ -75,6 +76,7 @@ use anlg_known_voices::Voices;
 use answer::{Answer, Question};
 use draft::{Draft, Edit, Over};
 use job::{Desk, Elsewhere, Job, Request, run_hook, watch_correction};
+use layouts::Layouts;
 
 /// The settings and the keys are looked at again this long after a change.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -119,6 +121,10 @@ pub enum Message {
     Waits(Option<usize>),
     Command(VoiceCommand),
     Wakes(WakeState),
+    /// The keyboard layout in use.
+    Layout(String),
+    /// The keys were given back, or taken again.
+    LetGo(bool),
     /// The phrase that starts a dictation was said, or the one that ends it.
     Woke(bool),
     /// What the model heard for a term of the Dictionary.
@@ -195,6 +201,7 @@ pub struct Dictation {
     shows: bool,
     muted: Task<()>,
     last: Last,
+    layouts: Layouts,
     /// The languages that were offered since the app started.
     offered: HashSet<String>,
     draft: Option<Entity<Draft>>,
@@ -254,6 +261,8 @@ pub fn install(
         messages: messages.clone(),
         here: models::here(cx),
         meeting: AtomicBool::new(false),
+        keys_let_go: AtomicBool::new(false),
+        look_again: Notify::new(),
         silent_microphone: Mutex::new(None),
         teaching: Mutex::new(None),
         has_draft: AtomicBool::new(false),
@@ -265,7 +274,9 @@ pub fn install(
     let dictation = cx.new(|cx| {
         cx.observe(&recorder(cx), |this: &mut Dictation, recorder, cx| {
             let meets = recorder.read(cx).phase() != Phase::Idle;
-            this.desk.meeting.store(meets, Ordering::Relaxed);
+            if this.desk.meeting.swap(meets, Ordering::Relaxed) != meets {
+                this.desk.look_again.notify_one();
+            }
             this.stop_waiting(cx);
         })
         .detach();
@@ -308,6 +319,7 @@ pub fn install(
             shows: false,
             muted: Task::ready(()),
             last: Last::default(),
+            layouts: Layouts::default(),
             offered: HashSet::new(),
             draft: None,
             waking: None,
@@ -377,6 +389,7 @@ impl Dictation {
         insertion::set_options(choices.insertion.clone());
         set_vad_tuning(choices.detector.0, choices.detector.1);
         self.wait_for_phrase(&choices);
+        self.follow_layouts(choices.layouts.clone().filter(|_| choices.on), cx);
         self.set_microphone(&choices, voiceprints::voices(cx));
         if self.sounds.as_ref() != Some(&choices.sounds) {
             self.sounds = Some(choices.sounds.clone());
@@ -543,6 +556,11 @@ impl Dictation {
                     }
                     cx.notify();
                 }
+            }
+            Message::Layout(id) => self.layout_changed(id, cx),
+            Message::LetGo(on) => {
+                self.desk.keys_let_go.store(on, Ordering::Relaxed);
+                self.desk.look_again.notify_one();
             }
             Message::Woke(starts) => self.woke(starts, cx),
             Message::Taught(term, text) => {

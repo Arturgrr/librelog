@@ -1,6 +1,6 @@
 use std::{
     path::PathBuf,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
@@ -12,6 +12,7 @@ use anlg_dictation_engine::{
         self, DictationInsertion, InsertMode, LiveTypingEnd, SendAfterInsert,
         field::{DictationField, FieldRequest},
     },
+    keyboard_layout::{self, KeyboardLayouts, OnMain, Watch},
     modes,
     return_to_app::{self, ReturnTarget},
     screen_lock,
@@ -20,7 +21,10 @@ use anlg_dictation_engine::{
 };
 use anlg_dictation_sounds::{DictationCue, SoundSet, play_cue};
 use anyhow::Context as _;
-use futures::{FutureExt as _, future::BoxFuture};
+use futures::{FutureExt as _, channel::mpsc::UnboundedSender, future::BoxFuture};
+use gpui::App;
+
+use crate::hotkeys::{Work, main_thread};
 
 /// The longest wait for a sound to start.
 const LONGEST_START: Duration = Duration::from_millis(500);
@@ -74,10 +78,29 @@ pub trait Desktop: Send + Sync {
     fn copy(&self, text: String) -> BoxFuture<'static, anyhow::Result<()>>;
     /// Says whether it plays, once it does.
     fn play(&self, set: SoundSet, cue: DictationCue, volume: f32) -> BoxFuture<'static, bool>;
+    fn keyboard_layouts(&self) -> BoxFuture<'static, Result<KeyboardLayouts, String>>;
+    /// Reports the keyboard layout in use now and after every change, until what
+    /// it gives is dropped.
+    fn watch_layout(&self, report: Box<dyn Fn(String) + Send>) -> Result<Watch, String>;
 }
 
 /// The computer that this runs on.
-pub struct ThisComputer;
+pub struct ThisComputer {
+    main_thread: UnboundedSender<Work>,
+}
+
+impl ThisComputer {
+    pub fn new(cx: &App) -> Self {
+        Self {
+            main_thread: main_thread(cx),
+        }
+    }
+
+    fn on_main(&self) -> OnMain {
+        let send = self.main_thread.clone();
+        Arc::new(move |work| send.unbounded_send(work).map_err(|error| error.to_string()))
+    }
+}
 
 /// Kept from one copy to the next: on Linux what was copied goes away with it.
 static CLIPBOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
@@ -111,6 +134,10 @@ pub fn copy_picture(picture: image::RgbaImage) -> anyhow::Result<()> {
         bytes: picture.into_raw().into(),
     };
     use_clipboard(|clipboard| clipboard.set_image(picture))
+}
+
+pub async fn copy_text(text: String) -> anyhow::Result<()> {
+    with_clipboard(move |clipboard| clipboard.set_text(text)).await
 }
 
 impl Desktop for ThisComputer {
@@ -211,7 +238,7 @@ impl Desktop for ThisComputer {
     }
 
     fn copy(&self, text: String) -> BoxFuture<'static, anyhow::Result<()>> {
-        with_clipboard(move |clipboard| clipboard.set_text(text)).boxed()
+        copy_text(text).boxed()
     }
 
     fn play(&self, set: SoundSet, cue: DictationCue, volume: f32) -> BoxFuture<'static, bool> {
@@ -224,6 +251,14 @@ impl Desktop for ThisComputer {
             plays.is_ok_and(|plays| plays.is_some())
         }
         .boxed()
+    }
+
+    fn keyboard_layouts(&self) -> BoxFuture<'static, Result<KeyboardLayouts, String>> {
+        keyboard_layout::layouts(self.on_main()).boxed()
+    }
+
+    fn watch_layout(&self, report: Box<dyn Fn(String) + Send>) -> Result<Watch, String> {
+        keyboard_layout::watch(self.on_main(), report)
     }
 }
 

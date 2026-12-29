@@ -971,3 +971,48 @@ fn another_program_gets_the_text_of_the_dictation_it_began(cx: &mut TestAppConte
     it.until_done();
     assert_eq!(it.status().outcome, DictationOutcome::Cancelled);
 }
+
+#[gpui::test]
+fn the_keyboard_layout_switches_the_preset(cx: &mut TestAppContext) {
+    let mut settings = settings("unused");
+    let preset = |id: &str, model: &str| json!({ "id": id, "language": id, "provider": "openai_compatible", "model": model });
+    let presets = json!([preset("en", "whisper"), preset("pt", "whisper-pt")]);
+    let links = json!({ "us": "en", "br": "pt" });
+    settings.extend([
+        ("dictation_presets", presets.to_string().into()),
+        ("dictation_preset_keyboard_switch", true.into()),
+        (
+            "dictation_preset_keyboard_layouts",
+            links.to_string().into(),
+        ),
+    ]);
+    let mut it = open(settings, always(), cx);
+    it.desktop.change_layout("us");
+    it.cx.run_until_parked();
+    it.desktop.change_layout("br");
+    let model = |it: &mut Open| {
+        let settings = it
+            .store
+            .block_on(|db| async move { store::Settings::load(&db).await });
+        settings.unwrap().text("dictation_preset_active")
+    };
+    it.until("the preset", |it| model(it) == "pt");
+}
+
+#[gpui::test]
+fn the_phrase_is_not_waited_for_while_the_keys_are_let_go(cx: &mut TestAppContext) {
+    let computer = FakeComputer::default();
+    computer.shelf().phrase = Some(String::new());
+    let mut settings = settings("unused");
+    settings.push(("dictation_wake_word", true.into()));
+    let mut it = open_with(computer, settings, now_and_then(), cx);
+    let state = |it: &mut Open| {
+        it.dictation
+            .read_with(it.cx, |dictation, _| dictation.wake_state().clone())
+    };
+    it.until("the microphone", |it| state(it) == WakeState::Listening);
+    it.desktop.let_go(true);
+    it.until("the pause", |it| state(it) == WakeState::Paused);
+    it.desktop.let_go(false);
+    it.until("the microphone", |it| state(it) == WakeState::Listening);
+}

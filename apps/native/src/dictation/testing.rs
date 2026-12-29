@@ -8,6 +8,7 @@ use anlg_dictation_engine::{
         DictationInsertion, InsertMode, LiveTypingEnd,
         field::{DictationField, FieldRequest},
     },
+    keyboard_layout::{KeyboardLayout, KeyboardLayoutSupport, KeyboardLayouts, Watch},
     return_to_app::ReturnTarget,
     target_app::TargetApp,
 };
@@ -34,7 +35,9 @@ pub struct Computer {
     pub ran: Vec<VoiceCommand>,
     pub sends_cancelled: usize,
     pub held: Vec<Hold>,
+    pub layout: String,
     messages: Option<UnboundedSender<Message>>,
+    tell_layout: Option<Box<dyn Fn(String) + Send>>,
 }
 
 /// A computer that touches nothing of the one it runs on.
@@ -55,6 +58,21 @@ impl FakeDesktop {
     pub fn press(&self, event: anlg_global_shortcuts::Event) {
         if let Some(messages) = &self.computer().messages {
             let _ = messages.unbounded_send(Message::Shortcut(event));
+        }
+    }
+
+    /// The keys were given back, or taken again.
+    pub fn let_go(&self, on: bool) {
+        if let Some(messages) = &self.computer().messages {
+            let _ = messages.unbounded_send(Message::LetGo(on));
+        }
+    }
+
+    pub fn change_layout(&self, id: &str) {
+        let mut computer = self.computer();
+        computer.layout = id.into();
+        if let Some(tell) = &computer.tell_layout {
+            tell(id.into());
         }
     }
 
@@ -192,5 +210,30 @@ impl Desktop for FakeDesktop {
             it.sounds.push(cue);
             true
         })
+    }
+
+    fn keyboard_layouts(&self) -> BoxFuture<'static, Result<KeyboardLayouts, String>> {
+        self.now(|it| {
+            Ok(KeyboardLayouts {
+                support: KeyboardLayoutSupport::Supported,
+                layouts: [("us", "English (US)"), ("br", "Portuguese (Brazil)")]
+                    .map(|(id, name)| KeyboardLayout {
+                        id: id.into(),
+                        name: name.into(),
+                    })
+                    .into(),
+                current: Some(it.layout.clone()),
+            })
+        })
+    }
+
+    fn watch_layout(&self, report: Box<dyn Fn(String) + Send>) -> Result<Watch, String> {
+        let mut computer = self.computer();
+        report(computer.layout.clone());
+        computer.tell_layout = Some(report);
+        let all = self.clone();
+        Ok(Watch::new(move || {
+            all.computer().tell_layout = None;
+        }))
     }
 }

@@ -220,7 +220,7 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     dictation::install(
         Arc::new(ActualAudio),
         transcriber::keys_of_the_computer(),
-        Arc::new(ThisComputer),
+        Arc::new(ThisComputer::new(cx)),
         |runtime, messages| GlobalKeys::new(&hotkeys, runtime, messages),
         cx,
     )?;

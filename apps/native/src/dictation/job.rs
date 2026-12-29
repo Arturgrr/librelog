@@ -42,6 +42,7 @@ use futures::{
 };
 use gpui::SharedString;
 use owhisper_interface::ListenParams;
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -122,6 +123,10 @@ pub struct Desk {
     pub here: Here,
     /// A meeting is being recorded.
     pub meeting: AtomicBool,
+    /// The shortcuts are paused, or one is being recorded.
+    pub keys_let_go: AtomicBool,
+    /// What keeps the phrase from being listened to may have changed.
+    pub look_again: Notify,
     /// A chosen microphone that heard nothing, passed over until another one is
     /// chosen.
     pub silent_microphone: Mutex<Option<String>>,

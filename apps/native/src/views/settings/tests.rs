@@ -8,9 +8,12 @@ use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use serde_json::{Value, json};
 
 use super::{
-    AskedPlace, Computer, Found, Page, Place, SettingsView, ThisComputer, index, open_settings,
-    pages::{assistant::add_skill, servers::import},
-    record_shortcut, settings_link,
+    AskedPlace, Computer, Found, Page, Place, SettingsView, ThisComputer, add_to_dictionary, index,
+    open_settings,
+    pages::{assistant::add_skill, dictation::set_prompt_shortcut, servers::import},
+    record_shortcut,
+    recorder::Slot,
+    settings_link,
 };
 use crate::{
     assistant::{SavedPrompt, Skill, servers::testing::echo},
@@ -272,6 +275,10 @@ fn every_row_of_the_index_is_on_its_page(cx: &mut TestAppContext) {
         ("dictation_history_keep_audio", true.into()),
         ("dictation_send_after_paste", "all".into()),
         ("dictation_sounds", true.into()),
+        (
+            "dictation_presets",
+            r#"[{"id":"a","language":"en","provider":"p","model":"m"},{"id":"b","language":"pt","provider":"p","model":"n"}]"#.into(),
+        ),
         ("dictation_warm_microphone", false.into()),
         ("dictation_hud_position", "bottom".into()),
         ("automatic_updates", true.into()),
@@ -326,6 +333,54 @@ fn every_row_of_the_index_is_on_its_page(cx: &mut TestAppContext) {
         }
     }
     assert_eq!(missing, [""; 0]);
+}
+
+#[gpui::test]
+fn a_prompt_gets_a_shortcut_of_its_own(cx: &mut TestAppContext) {
+    let mut it = opened(cx);
+    let prompts = r#"[{"id":"p1","name":"Email","prompt":"As an email","shortcut":""}]"#;
+    let key = "dictation_cleanup_prompts";
+    it.store
+        .block_on(|db| async move { set_setting(&db, key, prompts.into()).await })
+        .unwrap();
+    it.go_to("cleanup-prompts");
+    until(it.cx, "the prompt", |cx| {
+        cx.debug_bounds("add-prompt-0").map(|_| ())
+    });
+    let view = it.view.clone();
+    it.cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.record_keys(Slot::Prompt(0), window, cx));
+    });
+    it.cx.run_until_parked();
+    it.cx.simulate_keystrokes("ctrl-q");
+    it.view
+        .read_with(it.cx, |view, _| assert!(view.refused.is_some()));
+    it.cx.simulate_keystrokes("ctrl-alt-e");
+    let of = |store: &Store| {
+        let list = stored(store, key).unwrap_or_default();
+        let list: Vec<Value> = serde_json::from_str(list.as_str().unwrap_or("[]")).unwrap();
+        list[0]["shortcut"].as_str().unwrap_or_default().to_owned()
+    };
+    let store = it.store.clone();
+    let keys = until(it.cx, "the shortcut", |_| {
+        Some(of(&store)).filter(|keys| !keys.is_empty())
+    });
+    assert!(keys.ends_with("KeyE"), "{keys}");
+    it.cx.update(|_, cx| set_prompt_shortcut(0, "", cx));
+    until(it.cx, "no shortcut", |_| {
+        of(&store).is_empty().then_some(())
+    });
+}
+
+#[gpui::test]
+fn the_selected_text_is_offered_as_a_term(cx: &mut TestAppContext) {
+    let it = opened(cx);
+    it.cx.update(|_, cx| add_to_dictionary(" Ana  Lima ", cx));
+    it.cx.run_until_parked();
+    it.view.read_with(it.cx, |view, cx| {
+        assert_eq!(view.page, Page::Dictionary);
+        assert_eq!(view.typed_in("term", cx), "Ana Lima");
+    });
 }
 
 #[gpui::test]

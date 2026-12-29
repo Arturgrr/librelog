@@ -155,6 +155,16 @@ impl SettingsView {
         cx.notify();
     }
 
+    /// Puts `text` in a field, for the person to go on from it.
+    pub fn type_in(&mut self, id: &str, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(field) = self.fields.get(id) {
+            field.input.update(cx, |input, cx| {
+                input.set_text(text, cx);
+                input.focus_at_end(window, cx);
+            });
+        }
+    }
+
     fn typed(&mut self, id: &SharedString, event: &InputEvent, cx: &mut Context<Self>) {
         let Some(field) = self.fields.get_mut(id) else {
             return;

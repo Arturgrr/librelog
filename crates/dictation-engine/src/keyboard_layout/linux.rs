@@ -6,7 +6,7 @@ use x11rb::protocol::xkb::{self, ConnectionExt as _, NameDetail};
 use x11rb::protocol::xproto::{Atom, ConnectionExt as _};
 use x11rb::rust_connection::RustConnection;
 
-use super::{Changes, KeyboardLayout, KeyboardLayoutSupport, KeyboardLayouts, Watch};
+use super::{Changes, KeyboardLayout, KeyboardLayoutSupport, KeyboardLayouts, OnMain, Watch};
 
 /// The core keyboard (`XkbUseCoreKbd`).
 const CORE_KEYBOARD: xkb::DeviceSpec = 0x0100;
@@ -27,11 +27,9 @@ fn session() -> Session {
     }
 }
 
-pub(super) async fn layouts<R: tauri::Runtime>(
-    _app: &tauri::AppHandle<R>,
-) -> Result<KeyboardLayouts, String> {
+pub(super) async fn layouts(_: OnMain) -> Result<KeyboardLayouts, String> {
     Ok(match session() {
-        Session::X11 => tauri::async_runtime::spawn_blocking(|| {
+        Session::X11 => tokio::task::spawn_blocking(|| {
             Xkb::connect().map_or_else(
                 || KeyboardLayouts::unsupported(KeyboardLayoutSupport::Unavailable),
                 |mut xkb| KeyboardLayouts {
@@ -60,10 +58,7 @@ pub(super) async fn layouts<R: tauri::Runtime>(
     })
 }
 
-pub(super) fn watch<R: tauri::Runtime>(
-    _app: &tauri::AppHandle<R>,
-    emit: impl Fn(String) + Send + 'static,
-) -> Result<Watch, String> {
+pub(super) fn watch(_: OnMain, emit: impl Fn(String) + Send + 'static) -> Result<Watch, String> {
     match session() {
         Session::X11 => {
             let mut xkb = None;
@@ -78,7 +73,7 @@ pub(super) fn watch<R: tauri::Runtime>(
             ))
         }
         Session::Kde => {
-            let task = tauri::async_runtime::spawn(async move {
+            let task = tokio::spawn(async move {
                 if let Err(error) = kde::watch(emit).await {
                     tracing::debug!(%error, "stopped watching KDE's keyboard layout");
                 }

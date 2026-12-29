@@ -93,6 +93,7 @@ fn status(form: &mut Form, chosen: &str) -> AnyElement {
         WakeState::Off => tr("Not listening while dictation is off."),
         WakeState::InMeeting => tr("Paused while a meeting records."),
         WakeState::Locked => tr("Paused while the screen is locked."),
+        WakeState::Paused => tr("Paused with your shortcuts."),
         WakeState::Starting => tr("Starting to listen…"),
         WakeState::Listening => tr("Listening for your phrase now."),
         WakeState::Failed(why) => fill(tr("Can't listen: {0}"), "0", &why),

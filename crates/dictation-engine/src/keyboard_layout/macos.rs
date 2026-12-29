@@ -5,7 +5,7 @@ use std::ffi::{CStr, c_char, c_void};
 use std::ptr;
 use std::sync::Mutex;
 
-use super::{Changes, KeyboardLayout, KeyboardLayoutSupport, KeyboardLayouts, Watch};
+use super::{Changes, KeyboardLayout, KeyboardLayoutSupport, KeyboardLayouts, OnMain, Watch};
 
 type Ref = *const c_void;
 
@@ -131,15 +131,12 @@ unsafe fn enabled() -> Vec<KeyboardLayout> {
     }
 }
 
-pub(super) async fn layouts<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-) -> Result<KeyboardLayouts, String> {
+pub(super) async fn layouts(on_main: OnMain) -> Result<KeyboardLayouts, String> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
-    app.run_on_main_thread(move || {
+    on_main(Box::new(move || {
         // SAFETY: on the main thread.
         let _ = sender.send(unsafe { (enabled(), current()) });
-    })
-    .map_err(|error| error.to_string())?;
+    }))?;
     let (layouts, current) = receiver.await.map_err(|error| error.to_string())?;
     Ok(KeyboardLayouts {
         support: KeyboardLayoutSupport::Supported,
@@ -174,13 +171,13 @@ unsafe extern "C" fn changed(_: Ref, _: *mut c_void, _: Ref, _: Ref, _: Ref) {
     unsafe { report() };
 }
 
-pub(super) fn watch<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
+pub(super) fn watch(
+    on_main: OnMain,
     emit: impl Fn(String) + Send + 'static,
 ) -> Result<Watch, String> {
     *OBSERVER.lock().unwrap_or_else(|error| error.into_inner()) =
         Some((Box::new(emit), Changes::default()));
-    app.run_on_main_thread(|| {
+    on_main(Box::new(|| {
         // SAFETY: on the main thread; the token is a static's address, and
         // the observer is removed before another is added.
         unsafe {
@@ -194,15 +191,13 @@ pub(super) fn watch<R: tauri::Runtime>(
             );
             report();
         }
-    })
-    .map_err(|error| error.to_string())?;
-    let app = app.clone();
+    }))?;
     Ok(Watch::new(move || {
         OBSERVER
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        let _ = app.run_on_main_thread(|| {
+        let _ = on_main(Box::new(|| {
             // SAFETY: on the main thread, with the token it was added with.
             unsafe {
                 CFNotificationCenterRemoveObserver(
@@ -212,6 +207,6 @@ pub(super) fn watch<R: tauri::Runtime>(
                     ptr::null(),
                 );
             }
-        });
+        }));
     }))
 }
