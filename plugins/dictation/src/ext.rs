@@ -1,4 +1,4 @@
-use crate::{error::Error, events::HudEvent, handler::Handler};
+use crate::{HudEvent, error::Error, handler::Handler};
 
 pub struct Dictation<'a, R: tauri::Runtime, M: tauri::Manager<R>> {
     manager: &'a M,

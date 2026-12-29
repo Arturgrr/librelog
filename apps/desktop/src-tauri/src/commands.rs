@@ -1,8 +1,9 @@
-use crate::{
-    AppExt,
-    agent_skills::{SkillAgent, SkillAgentStatus},
-    embedded_cli::EmbeddedCliStatus,
+use anlg_agent_setup::{
+    cli::EmbeddedCliStatus,
+    skills::{SkillAgent, SkillAgentStatus},
 };
+
+use crate::AppExt;
 
 const STAGING_BUNDLE_ID: &str = "com.arturgrr.librelog.staging";
 
@@ -158,7 +159,7 @@ pub async fn list_skill_agents() -> Result<Vec<SkillAgentStatus>, String> {
         return Ok(Vec::new());
     }
 
-    crate::agent_skills::list()
+    anlg_agent_setup::skills::list()
 }
 
 #[tauri::command]
@@ -168,5 +169,5 @@ pub async fn install_agent_skill(agent: SkillAgent) -> Result<SkillAgentStatus, 
         return Err("Agent skill installation is unavailable in the Mac App Store build.".into());
     }
 
-    crate::agent_skills::install(agent)
+    anlg_agent_setup::skills::install(agent)
 }

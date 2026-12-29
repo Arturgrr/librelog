@@ -9,28 +9,18 @@ links = "tauri-plugin-contacts"
 description = ""
 
 [dependencies]
-anlg-db-app = { workspace = true }
+anlg-note-library = { workspace = true }
+anlg-system-contacts = { workspace = true }
 
 tauri = { workspace = true, features = ["test"] }
 tauri-plugin-db = { workspace = true }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 
-chrono = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
-serde_json = { workspace = true }
-specta = { workspace = true, features = ["chrono"] }
-sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "sqlite-unbundled", "macros"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-block2 = { workspace = true }
-objc2 = { workspace = true }
-objc2-contacts = { workspace = true }
-objc2-foundation = { workspace = true }
+specta = { workspace = true }
 
 [build-dependencies]
 tauri-plugin = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
-anlg-db-core = { workspace = true }
 specta-typescript = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt"] }

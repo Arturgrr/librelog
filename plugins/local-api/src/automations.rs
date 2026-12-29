@@ -87,3 +87,21 @@ pub(crate) async fn dispatch_automations(
 ) -> Result<Option<Vec<AutomationEffect>>, String> {
     Ok(state.with(|automation| automation.dispatch(executor, &Local::now(), events)))
 }
+
+/// Keeps the folder with the meetings' Markdown files, once the database is ready.
+pub(crate) fn follow_mirror<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    tauri::async_runtime::spawn(async move {
+        let runtime = loop {
+            if let Some(runtime) = app.try_state::<tauri_plugin_db::ManagedState>() {
+                break runtime.inner().clone();
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        if let Err(error) = runtime.wait_until_ready().await {
+            tracing::error!(%error, "markdown mirror waiting for the database failed");
+            return;
+        }
+        let changes = runtime.subscribe_changes();
+        anlg_meeting_files::follow(runtime.pool().clone(), changes).await;
+    });
+}

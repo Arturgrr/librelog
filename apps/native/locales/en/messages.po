@@ -1,0 +1,380 @@
+msgid "Bold"
+msgstr "Bold"
+
+msgid "Italic"
+msgstr "Italic"
+
+msgid "Underline"
+msgstr "Underline"
+
+msgid "Strikethrough"
+msgstr "Strikethrough"
+
+msgid "Code"
+msgstr "Code"
+
+msgid "Table"
+msgstr "Table"
+
+msgid "Could not save the note. What you wrote is still here."
+msgstr "Could not save the note. What you wrote is still here."
+
+msgid "Could not open the note."
+msgstr "Could not open the note."
+
+msgid "Could not create the note."
+msgstr "Could not create the note."
+
+msgid "Librelog can't confirm on this computer that it's you, so this note stays locked."
+msgstr "Librelog can't confirm on this computer that it's you, so this note stays locked."
+
+msgid "Pick a note from the list, or start a new one."
+msgstr "Pick a note from the list, or start a new one."
+
+msgid "Use the light theme"
+msgstr "Use the light theme"
+
+msgid "Use the dark theme"
+msgstr "Use the dark theme"
+
+msgid "Remove {path}"
+msgstr "Remove {path}"
+
+msgid "Previous month"
+msgstr "Previous month"
+
+msgid "Next month"
+msgstr "Next month"
+
+msgid "Could not delete the note."
+msgstr "Could not delete the note."
+
+msgid "Could not restore the note."
+msgstr "Could not restore the note."
+
+msgid "Could not save the context."
+msgstr "Could not save the context."
+
+msgid "Remove the company"
+msgstr "Remove the company"
+
+msgid "Could not save the contact."
+msgstr "Could not save the contact."
+
+msgid "Could not delete the contact."
+msgstr "Could not delete the contact."
+
+msgid "The notes they are in stay."
+msgstr "The notes they are in stay."
+
+msgid "Its people stay."
+msgstr "Its people stay."
+
+msgid "No contacts yet."
+msgstr "No contacts yet."
+
+msgid "Could not save the template."
+msgstr "Could not save the template."
+
+msgid "Could not delete the template."
+msgstr "Could not delete the template."
+
+msgid "The summaries made with it stay."
+msgstr "The summaries made with it stay."
+
+msgid "The summary format is too long."
+msgstr "The summary format is too long."
+
+msgid "Could not save the note."
+msgstr "Could not save the note."
+
+msgid "Image"
+msgstr "Image"
+
+msgid "Could not play the recording."
+msgstr "Could not play the recording."
+
+msgid "Could not delete the recording."
+msgstr "Could not delete the recording."
+
+msgid "The recording is deleted from this computer. The transcript stays."
+msgstr "The recording is deleted from this computer. The transcript stays."
+
+msgid "Playback speed"
+msgstr "Playback speed"
+
+msgid "The recording stopped by itself. What it had until then is in the note."
+msgstr "The recording stopped by itself. What it had until then is in the note."
+
+msgid "The microphone can't be heard. The computer's sound is still recorded."
+msgstr "The microphone can't be heard. The computer's sound is still recorded."
+
+msgid "The computer's sound can't be heard. Your microphone is still recorded."
+msgstr "The computer's sound can't be heard. Your microphone is still recorded."
+
+msgid "Nothing can be heard right now. Check your microphone."
+msgstr "Nothing can be heard right now. Check your microphone."
+
+msgid "Saving the recording before closing."
+msgstr "Saving the recording before closing."
+
+msgid "Nothing was recorded."
+msgstr "Nothing was recorded."
+
+msgid "No transcription provider is set up, so only the sound was kept."
+msgstr "No transcription provider is set up, so only the sound was kept."
+
+msgid "{model} doesn't run in this app yet, so only the sound was kept."
+msgstr "{model} doesn't run in this app yet, so only the sound was kept."
+
+msgid "Transcribe"
+msgstr "Transcribe"
+
+msgid "What is written during the meeting is only right for your main language. Transcribe the recording again to get the others."
+msgstr "What is written during the meeting is only right for your main language. Transcribe the recording again to get the others."
+
+msgid "Could not reach the AI model."
+msgstr "Could not reach the AI model."
+
+msgid "The AI provider didn't accept the key. Check it in the settings."
+msgstr "The AI provider didn't accept the key. Check it in the settings."
+
+msgid "The limit or the credit of your AI provider account was reached."
+msgstr "The limit or the credit of your AI provider account was reached."
+
+msgid "The meeting is too long for this AI model. Choose one that reads more."
+msgstr "The meeting is too long for this AI model. Choose one that reads more."
+
+msgid "{model} doesn't run in this app yet. Choose another AI model."
+msgstr "{model} doesn't run in this app yet. Choose another AI model."
+
+msgid "No summary yet"
+msgstr "No summary yet"
+
+msgid "Writing the summary…"
+msgstr "Writing the summary…"
+
+msgid "The focused field changed. The text is in the history of your dictations."
+msgstr "The focused field changed. The text is in the history of your dictations."
+
+msgid "The text could not be typed. It is in the history of your dictations."
+msgstr "The text could not be typed. It is in the history of your dictations."
+
+msgid "Release the shortcut's keys for the text to be typed. It is in the history of your dictations."
+msgstr "Release the shortcut's keys for the text to be typed. It is in the history of your dictations."
+
+msgid "The text can hold {date}, {time}, {weekday} and {newline}, filled in when you dictate."
+msgstr "The text can hold {date}, {time}, {weekday} and {newline}, filled in when you dictate."
+
+msgid "Use a color such as #2563eb."
+msgstr "Use a color such as #2563eb."
+
+msgid "Add an open app"
+msgstr "Add an open app"
+
+msgid "Your AI model rewrites each dictation as the active prompt says, in place of cleanup, even with Clean up with AI off. Choose it here, or give a mode its own. If the model is slow or fails, your words are typed as you said them."
+msgstr "Your AI model rewrites each dictation as the active prompt says, in place of cleanup, even with Clean up with AI off. Choose it here, or give a mode its own. If the model is slow or fails, your words are typed as you said them."
+
+msgid "Write {{vocabulary}} where your Dictionary's terms should go. Without it, they are listed after your prompt."
+msgstr "Write {{vocabulary}} where your Dictionary's terms should go. Without it, they are listed after your prompt."
+
+msgid "- Ensure Ollama is **running** (`ollama serve`)\n- Download a model with `ollama pull qwen3:4b`"
+msgstr "- Ensure Ollama is **running** (`ollama serve`)\n- Download a model with `ollama pull qwen3:4b`"
+
+msgid "- Runs a model on this computer with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.\n- Download a model below. It loads with the first summary, which can take a minute, and unloads after 5 idle minutes.\n- Very long meetings are read in parts, or need more memory."
+msgstr "- Runs a model on this computer with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.\n- Download a model below. It loads with the first summary, which can take a minute, and unloads after 5 idle minutes.\n- Very long meetings are read in parts, or need more memory."
+
+msgid "Download an open speech model and run it with transcribe.cpp on this computer, so audio never leaves it. It transcribes after the recording. Models download from Hugging Face only when you ask, under the license shown with each."
+msgstr "Download an open speech model and run it with transcribe.cpp on this computer, so audio never leaves it. It transcribes after the recording. Models download from Hugging Face only when you ask, under the license shown with each."
+
+msgid "From the Librelog you already use"
+msgstr "From the Librelog you already use"
+
+msgid "The models that write summaries and clean up dictation."
+msgstr "The models that write summaries and clean up dictation."
+
+msgid "To stop a recording, press its shortcut again or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
+msgstr "To stop a recording, press its shortcut again or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
+
+msgid "Run a model on this computer or use an API key. It’s the same list as Settings › Intelligence."
+msgstr "Run a model on this computer or use an API key. It’s the same list as Settings › Intelligence."
+
+msgid "{seconds} sec"
+msgstr "{seconds} sec"
+
+msgid "{minutes} min"
+msgstr "{minutes} min"
+
+msgid "GNOME shows tray icons only with the AppIndicator extension. Until it's on, closing the window minimizes Librelog instead of hiding it. To quit Librelog, press Control + Q."
+msgstr "GNOME shows tray icons only with the AppIndicator extension. Until it's on, closing the window minimizes Librelog instead of hiding it. To quit Librelog, press Control + Q."
+
+msgid "Could not branch this chat."
+msgstr "Could not branch this chat."
+
+msgid "The AI model could not answer."
+msgstr "The AI model could not answer."
+
+msgid "This conversation is too long for this AI model. Choose one that reads more."
+msgstr "This conversation is too long for this AI model. Choose one that reads more."
+
+msgid "A skill holds at most {0} characters."
+msgstr "A skill holds at most {0} characters."
+
+msgid "The file is empty."
+msgstr "The file is empty."
+
+msgid "Answers in the chat. It can be different from the one that writes summaries."
+msgstr "Answers in the chat. It can be different from the one that writes summaries."
+
+msgid "See what the chat would change in a summary and accept it. When off, changes are made at once and can be undone."
+msgstr "See what the chat would change in a summary and accept it. When off, changes are made at once and can be undone."
+
+msgid "In the text"
+msgstr "In the text"
+
+msgid "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
+msgstr "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
+
+msgid "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."
+msgstr "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."
+
+msgid "export folder pdf markdown text org download"
+msgstr "export folder pdf markdown text org download"
+
+msgid "Suggestions"
+msgstr "Suggestions"
+
+msgid "Edit by voice"
+msgstr "Edit by voice"
+
+msgid "Answer"
+msgstr "Answer"
+
+msgid "Paste a dictation"
+msgstr "Paste a dictation"
+
+msgid "The AI model did not answer in time."
+msgstr "The AI model did not answer in time."
+
+msgid "{app} is open and uses the same notes. Quit it completely and try again."
+msgstr "{app} is open and uses the same notes. Quit it completely and try again."
+
+msgid "Your notes were last opened by a newer version of Librelog, which this one can't follow. Install the newer version."
+msgstr "Your notes were last opened by a newer version of Librelog, which this one can't follow. Install the newer version."
+
+msgid "The database of your notes can't be opened: {why}"
+msgstr "The database of your notes can't be opened: {why}"
+
+msgid "The file {file} can't be read: {why}"
+msgstr "The file {file} can't be read: {why}"
+
+msgid "How the window was left is from a newer version of Librelog. Install the newer version."
+msgstr "How the window was left is from a newer version of Librelog. Install the newer version."
+
+msgid "The keys of your providers can't be read: {why}"
+msgstr "The keys of your providers can't be read: {why}"
+
+msgid "Recordings that were cut short and wait to be recovered: {count}. Open the previous version, which finishes them, and come back."
+msgstr "Recordings that were cut short and wait to be recovered: {count}. Open the previous version, which finishes them, and come back."
+
+msgid "There isn't room for a copy of your notes: it needs {needed} and there are {free} free."
+msgstr "There isn't room for a copy of your notes: it needs {needed} and there are {free} free."
+
+msgid "A copy of your notes could not be saved first: {why}"
+msgstr "A copy of your notes could not be saved first: {why}"
+
+msgid "Stopped. What was already copied stays, and copying again brings the rest."
+msgstr "Stopped. What was already copied stays, and copying again brings the rest."
+
+msgid "Bring your Librelog library"
+msgstr "Bring your Librelog library"
+
+msgid "copy import notes previous app library preview"
+msgstr "copy import notes previous app library preview"
+
+msgid "Adds a copy of the notes, recordings, captures, dictations and settings of the Librelog on this computer. The original is only read, and nothing you have here is changed or deleted."
+msgstr "Adds a copy of the notes, recordings, captures, dictations and settings of the Librelog on this computer. The original is only read, and nothing you have here is changed or deleted."
+
+msgid "Copying your library…"
+msgstr "Copying your library…"
+
+msgid "Copy my library"
+msgstr "Copy my library"
+
+msgid "Everything from your library is already here."
+msgstr "Everything from your library is already here."
+
+msgid "Not copied:"
+msgstr "Not copied:"
+
+msgid "Librelog can't open your notes"
+msgstr "Librelog can't open your notes"
+
+msgid "Nothing was changed. Your notes are as you left them."
+msgstr "Nothing was changed. Your notes are as you left them."
+
+msgid "Get another version"
+msgstr "Get another version"
+
+msgid "Open the release page"
+msgstr "Open the release page"
+
+msgid "Librelog looks for new versions and tells you. This copy came from a package, so you install each one yourself."
+msgstr "Librelog looks for new versions and tells you. This copy came from a package, so you install each one yourself."
+
+msgid "check new version release upgrade"
+msgstr "check new version release upgrade"
+
+msgid "upgrade version automatic update"
+msgstr "upgrade version automatic update"
+
+msgid "upgrade version automatic restart countdown update"
+msgstr "upgrade version automatic restart countdown update"
+
+msgid "command line terminal cli install tool agent"
+msgstr "command line terminal cli install tool agent"
+
+msgid "mcp config claude desktop codex cursor agent bundle"
+msgstr "mcp config claude desktop codex cursor agent bundle"
+
+msgid "skill claude code codex cursor opencode install teach"
+msgstr "skill claude code codex cursor opencode install teach"
+
+msgid "agent permission access folders read write mcp"
+msgstr "agent permission access folders read write mcp"
+
+msgid "api openai endpoint token port server transcription developer"
+msgstr "api openai endpoint token port server transcription developer"
+
+msgid "webhook http url event meeting integration zapier n8n"
+msgstr "webhook http url event meeting integration zapier n8n"
+
+msgid "hook script shell command automation"
+msgstr "hook script shell command automation"
+
+msgid "Connected successfully"
+msgstr "Connected successfully"
+
+msgid "Please close this window and try again."
+msgstr "Please close this window and try again."
+
+msgid "Returning to Librelog to finish connecting."
+msgstr "Returning to Librelog to finish connecting."
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "The video can't be played here, so it opened in your video player."
+msgstr "The video can't be played here, so it opened in your video player."
+
+msgid "This computer can't decode the video, so it opened in your video player. To play videos here, install GStreamer and its H.264 decoder."
+msgstr "This computer can't decode the video, so it opened in your video player. To play videos here, install GStreamer and its H.264 decoder."
+
+msgid "Replace the recording of this note?"
+msgstr "Replace the recording of this note?"
+
+msgid "The file takes its place and is transcribed. The recording it has now is deleted."
+msgstr "The file takes its place and is transcribed. The recording it has now is deleted."
+
+msgid "Choose a day"
+msgstr "Choose a day"

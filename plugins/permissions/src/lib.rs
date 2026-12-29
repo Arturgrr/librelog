@@ -1,14 +1,10 @@
-mod assistant;
 mod commands;
 mod error;
 mod ext;
-mod guidance;
-mod models;
 
+pub use anlg_permissions::{Permission, PermissionGuidance, PermissionStatus, SettingsGuidance};
 pub use error::*;
 pub use ext::*;
-pub use guidance::{PermissionGuidance, SettingsGuidance};
-pub use models::*;
 
 const PLUGIN_NAME: &str = "permissions";
 

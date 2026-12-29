@@ -92,10 +92,15 @@ anlg-aec = { path = "crates/aec", package = "aec" }
 anlg-afconvert = { path = "crates/afconvert", package = "afconvert" }
 anlg-agent-access = { path = "crates/agent-access", package = "agent-access" }
 anlg-agent-core = { path = "crates/agent-core", package = "agent-core" }
+anlg-agent-setup = { path = "crates/agent-setup", package = "agent-setup" }
+anlg-agent-terminal = { path = "crates/agent-terminal", package = "agent-terminal" }
 anlg-ai-task-runtime = { path = "crates/ai-task-runtime", package = "ai-task-runtime" }
 anlg-annotate-core = { path = "crates/annotate-core", package = "annotate-core" }
+anlg-annotate-engine = { path = "crates/annotate-engine", package = "annotate-engine" }
 anlg-annotate-macos = { path = "crates/annotate-macos", package = "annotate-macos" }
+anlg-annotate-runtime = { path = "crates/annotate-runtime", package = "annotate-runtime" }
 anlg-app-intents-macos = { path = "crates/app-intents-macos", package = "app-intents-macos" }
+anlg-apple-foundation = { path = "crates/apple-foundation", package = "apple-foundation" }
 anlg-apple-todo = { path = "crates/apple-todo", package = "apple-todo" }
 anlg-askama-utils = { path = "crates/askama-utils", package = "askama-utils" }
 anlg-audacity = { path = "crates/audacity", package = "audacity" }
@@ -107,6 +112,7 @@ anlg-audio-interface = { path = "crates/audio-interface", package = "audio-inter
 anlg-audio-mime = { path = "crates/audio-mime", package = "audio-mime" }
 anlg-audio-mock = { path = "crates/audio-mock", package = "audio-mock" }
 anlg-audio-norm = { path = "crates/audio-norm", package = "audio-norm" }
+anlg-audio-retention = { path = "crates/audio-retention", package = "audio-retention" }
 anlg-audio-snapshot = { path = "crates/audio-snapshot", package = "audio-snapshot" }
 anlg-audio-sync = { path = "crates/audio-sync", package = "audio-sync" }
 anlg-audio-utils = { path = "crates/audio-utils", package = "audio-utils" }
@@ -115,6 +121,9 @@ anlg-backup = { path = "crates/backup", package = "backup" }
 anlg-buffer = { path = "crates/buffer", package = "buffer" }
 anlg-bundle = { path = "crates/bundle", package = "bundle" }
 anlg-capture-core = { path = "crates/capture-core", package = "capture-core" }
+anlg-capture-editor = { path = "crates/capture-editor", package = "capture-editor" }
+anlg-capture-engine = { path = "crates/capture-engine", package = "capture-engine", default-features = false }
+anlg-capture-runtime = { path = "crates/capture-runtime", package = "capture-runtime" }
 anlg-claude = { path = "crates/claude", package = "claude" }
 anlg-cli-process = { path = "crates/cli-process", package = "cli-process" }
 anlg-codex = { path = "crates/codex", package = "codex" }
@@ -126,11 +135,13 @@ anlg-db-execute = { path = "crates/db-execute", package = "db-execute" }
 anlg-db-migrate = { path = "crates/db-migrate", package = "db-migrate" }
 anlg-db-reactive = { path = "crates/db-reactive", package = "db-reactive" }
 anlg-denoise = { path = "crates/denoise", package = "denoise" }
-anlg-desktop-portal = { path = "crates/desktop-portal", package = "desktop-portal" }
+anlg-desktop-portal = { path = "crates/desktop-portal", package = "desktop-portal", default-features = false }
 anlg-detect = { path = "crates/detect", package = "detect" }
 anlg-device-monitor = { path = "crates/device-monitor", package = "device-monitor" }
 anlg-dictation-core = { path = "crates/dictation-core", package = "dictation-core" }
+anlg-dictation-engine = { path = "crates/dictation-engine", package = "dictation-engine", default-features = false }
 anlg-dictation-runtime = { path = "crates/dictation-runtime", package = "dictation-runtime" }
+anlg-dictation-sounds = { path = "crates/dictation-sounds", package = "dictation-sounds" }
 anlg-dictation-ui-macos = { path = "crates/dictation-ui-macos", package = "dictation-ui-macos" }
 anlg-download-interface = { path = "crates/download-interface", package = "download-interface" }
 anlg-embedding = { path = "crates/embedding", package = "embedding" }
@@ -141,21 +152,32 @@ anlg-fs-format = { path = "crates/fs-format", package = "fs-format" }
 anlg-fs-sync-core = { path = "crates/fs-sync-core", package = "fs-sync-core" }
 anlg-gbnf = { path = "crates/gbnf", package = "gbnf" }
 anlg-gguf-model = { path = "crates/gguf-model", package = "gguf-model" }
+anlg-global-shortcuts = { path = "crates/global-shortcuts", package = "global-shortcuts" }
 anlg-hooks = { path = "crates/hooks", package = "hooks" }
 anlg-host = { path = "crates/host", package = "host" }
 anlg-intercept = { path = "crates/intercept", package = "intercept" }
+anlg-known-voices = { path = "crates/known-voices", package = "known-voices" }
 anlg-language = { path = "crates/language", package = "language" }
 anlg-listener-core = { path = "crates/listener-core", package = "listener-core" }
 anlg-listener2-core = { path = "crates/listener2-core", package = "listener2-core" }
+anlg-llm-client = { path = "crates/llm-client", package = "llm-client" }
+anlg-local-api = { path = "crates/local-api", package = "local-api" }
+anlg-local-auth = { path = "crates/local-auth", package = "local-auth" }
 anlg-local-llm = { path = "crates/local-llm", package = "local-llm" }
 anlg-local-model = { path = "crates/local-model", package = "local-model" }
 anlg-local-stt-core = { path = "crates/local-stt-core", package = "local-stt-core" }
+anlg-local-stt-engine = { path = "crates/local-stt-engine", package = "local-stt-engine" }
 anlg-managed-policy = { path = "crates/managed-policy", package = "managed-policy" }
 anlg-mcp-client = { path = "crates/mcp-client", package = "mcp-client" }
+anlg-meeting-detect = { path = "crates/meeting-detect", package = "meeting-detect", default-features = false }
+anlg-meeting-files = { path = "crates/meeting-files", package = "meeting-files" }
 anlg-meeting-import = { path = "crates/meeting-import", package = "meeting-import" }
 anlg-meeting-runtime = { path = "crates/meeting-runtime", package = "meeting-runtime" }
+anlg-meeting-transcripts = { path = "crates/meeting-transcripts", package = "meeting-transcripts" }
 anlg-model-downloader = { path = "crates/model-downloader", package = "model-downloader" }
 anlg-mp3 = { path = "crates/mp3", package = "mp3" }
+anlg-note-library = { path = "crates/note-library", package = "note-library" }
+anlg-note-summaries = { path = "crates/note-summaries", package = "note-summaries" }
 anlg-notification = { path = "crates/notification", package = "notification" }
 anlg-notification-interface = { path = "crates/notification-interface", package = "notification-interface" }
 anlg-observability = { path = "crates/observability", package = "observability" }
@@ -163,19 +185,25 @@ anlg-onnx = { path = "crates/onnx", package = "onnx" }
 anlg-opencode = { path = "crates/opencode", package = "opencode" }
 anlg-openrouter = { path = "crates/openrouter", package = "openrouter" }
 anlg-overlay-kit = { path = "crates/overlay-kit", package = "overlay-kit" }
+anlg-permissions = { path = "crates/permissions", package = "permissions" }
 anlg-pii = { path = "crates/pii", package = "pii" }
 anlg-portable = { path = "crates/portable", package = "portable" }
 anlg-pyannote-local = { path = "crates/pyannote-local", package = "pyannote-local" }
-anlg-recording-environment = { path = "crates/recording-environment", package = "recording-environment" }
+anlg-read-aloud = { path = "crates/read-aloud", package = "read-aloud" }
+anlg-recording-environment = { path = "crates/recording-environment", package = "recording-environment", default-features = false }
 anlg-resampler = { path = "crates/resampler", package = "resampler" }
+anlg-screen-history = { path = "crates/screen-history", package = "screen-history", default-features = false }
 anlg-screen-movie = { path = "crates/screen-movie", package = "screen-movie" }
 anlg-screen-ocr = { path = "crates/screen-ocr", package = "screen-ocr" }
 anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }
+anlg-secure-store = { path = "crates/secure-store", package = "secure-store" }
+anlg-semantic-index = { path = "crates/semantic-index", package = "semantic-index" }
 anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
 anlg-settings-core = { path = "crates/settings-core", package = "settings-core" }
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }
 anlg-storage = { path = "crates/storage", package = "storage" }
 anlg-summary = { path = "crates/summary", package = "summary" }
+anlg-system-contacts = { path = "crates/system-contacts", package = "system-contacts" }
 anlg-tcc = { path = "crates/tcc", package = "tcc" }
 anlg-template-app = { path = "crates/template-app", package = "template-app" }
 anlg-template-app-legacy = { path = "crates/template-app-legacy", package = "template-app-legacy" }
@@ -189,12 +217,15 @@ anlg-transcribe-soniqo = { path = "crates/transcribe-soniqo", package = "transcr
 anlg-transcribe-speechanalyzer = { path = "crates/transcribe-speechanalyzer", package = "transcribe-speechanalyzer" }
 anlg-transcript = { path = "crates/transcript", package = "transcript" }
 anlg-transcription-core = { path = "crates/transcription-core", package = "transcription-core" }
+anlg-tray = { path = "crates/tray", package = "tray", default-features = false }
+anlg-update-files = { path = "crates/update-files", package = "update-files" }
 anlg-user-error = { path = "crates/user-error", package = "user-error" }
 anlg-vad = { path = "crates/vad", package = "vad" }
 anlg-vad-masking = { path = "crates/vad-masking", package = "vad-masking" }
+anlg-video-player = { path = "crates/video-player", package = "video-player" }
 anlg-virtual-mic = { path = "crates/virtual-mic", package = "virtual-mic" }
 anlg-voiceprint = { path = "crates/voiceprint", package = "voiceprint" }
-anlg-wayland-input = { path = "crates/wayland-input", package = "wayland-input" }
+anlg-wayland-input = { path = "crates/wayland-input", package = "wayland-input", default-features = false }
 anlg-whisper = { path = "crates/whisper", package = "whisper" }
 anlg-whisper-local-model = { path = "crates/whisper-local-model", package = "whisper-local-model" }
 anlg-ws-client = { path = "crates/ws-client", package = "ws-client" }

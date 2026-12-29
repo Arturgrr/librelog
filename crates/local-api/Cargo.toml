@@ -1,0 +1,38 @@
+[package]
+name = "local-api"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Meeting webhooks, the local transcription API and the MCP server over HTTP, without Tauri"
+
+[features]
+# Lets the events go to the windows of the Tauri app.
+tauri-event = ["dep:tauri-specta"]
+
+[dependencies]
+anlg-agent-access = { workspace = true }
+anlg-audio-utils = { workspace = true }
+anlg-db-app = { workspace = true }
+anlg-meeting-files = { workspace = true }
+
+axum = { workspace = true, features = ["multipart"] }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+futures-util = { workspace = true }
+hmac = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
+rodio = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
+tauri-specta = { workspace = true, optional = true, features = ["derive"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+anlg-db-core = { workspace = true }

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use crate::{
-    events::HudEvent,
+    HudEvent,
     ext::DictationPluginExt,
     level::{LevelSource, LevelUpdate},
     microphone::MicrophoneChoice,
@@ -16,26 +16,6 @@ use crate::{
 #[specta::specta]
 pub(crate) async fn check_insertion() -> Result<(), String> {
     crate::insertion::check().await
-}
-
-/// The most a dictation or paste-last inserts: hours of speech, well within what a paste or an
-/// Accessibility edit takes at once.
-const MAX_INSERT_BYTES: usize = 2_000_000;
-
-fn insertable(text: &str) -> Result<(), String> {
-    if text.contains('\0') {
-        return Err("Dictation text contains an unsupported NUL character".into());
-    }
-    if text.is_empty() {
-        return Err("Dictation text is empty".into());
-    }
-    if text.len() > MAX_INSERT_BYTES {
-        return Err(
-            "This dictation is too long to insert. Copy your last dictation from Settings > Dictation."
-                .into(),
-        );
-    }
-    Ok(())
 }
 
 /// How every insertion from now on puts its text in: the method, the apps where a line break is
@@ -51,7 +31,7 @@ pub(crate) fn set_dictation_insertion(options: crate::insertion::InsertionOption
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn insert_text(text: String) -> Result<(), String> {
-    insertable(&text)?;
+    crate::insertion::insertable(&text)?;
     crate::insertion::insert(text).await
 }
 
@@ -63,7 +43,7 @@ pub(crate) async fn insert_text_into(
     text: String,
     return_to: crate::return_to_app::ReturnTarget,
 ) -> Result<(), String> {
-    insertable(&text)?;
+    crate::insertion::insertable(&text)?;
     crate::insertion::insert_into(text, return_to).await
 }
 
@@ -83,7 +63,7 @@ pub(crate) async fn insert_dictation(
     send: Option<crate::insertion::SendAfterInsert>,
     return_to: Option<crate::return_to_app::ReturnTarget>,
 ) -> Result<crate::insertion::DictationInsertion, String> {
-    insertable(&text)?;
+    crate::insertion::insertable(&text)?;
     crate::insertion::insert_dictation(text, mode, exclusions, send, return_to).await
 }
 
@@ -164,7 +144,7 @@ pub(crate) async fn paste_into_place(
     place: crate::front_place::FrontPlace,
 ) -> Result<(), String> {
     for text in &texts {
-        insertable(text)?;
+        crate::insertion::insertable(text)?;
     }
     crate::front_place::paste(texts, place).await
 }
@@ -207,6 +187,12 @@ pub(crate) async fn hud<R: tauri::Runtime>(
     app.dictation().hud(event).await.map_err(|e| e.to_string())
 }
 
+fn recording_updates(
+    channel: tauri::ipc::Channel<crate::preview::RecordingUpdate>,
+) -> crate::preview::Updates {
+    Arc::new(move |update| channel.send(update).is_ok())
+}
+
 /// Records for in-app dictation, from the same microphone as system-wide
 /// dictation: without a chosen one, a Bluetooth default gives way to a wired
 /// one unless `avoid_bluetooth_microphone` is false. `updates` hears when the
@@ -234,7 +220,7 @@ pub(crate) async fn start_recording<R: tauri::Runtime>(
             microphone_device,
             owner,
             Feedback {
-                updates: Some(updates),
+                updates: Some(recording_updates(updates)),
                 ..Feedback::default()
             },
         )
@@ -485,7 +471,7 @@ pub(crate) async fn detect_dictation_language(
     text: String,
     candidates: Vec<String>,
 ) -> Option<String> {
-    crate::language::dictation_language(&text, &candidates)
+    anlg_dictation_engine::language::dictation_language(&text, &candidates)
 }
 
 /// When the start cue began and stopped playing, in milliseconds since the
@@ -540,7 +526,7 @@ pub(crate) async fn start_voice_turn<R: tauri::Runtime>(
             microphone_device,
             owner,
             Feedback {
-                updates: Some(updates),
+                updates: Some(recording_updates(updates)),
                 silence_stop: Some(std::time::Duration::from_millis(silence_ms.into())),
                 voice_turn: Some(crate::voice_turn::VoiceTurn { without_echo }),
                 ..Feedback::default()
@@ -592,7 +578,7 @@ pub(crate) async fn start_system_recording<R: tauri::Runtime>(
             Feedback {
                 preview,
                 pieces,
-                updates: Some(updates),
+                updates: Some(recording_updates(updates)),
                 meter: Some(meter),
                 environment,
                 pressed_at: timing.pressed_at_ms.and_then(epoch_ms),
@@ -780,6 +766,15 @@ pub(crate) async fn running_apps() -> Vec<crate::target_app::TargetApp> {
     crate::target_app::running().await
 }
 
+fn history_directory<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|data_dir| crate::history::directory(&data_dir))
+        .map_err(|error| error.to_string())
+}
+
 /// Moves a finished recording into the dictation history and returns its
 /// file name there; the temporary recording is gone afterwards.
 #[tauri::command]
@@ -789,7 +784,7 @@ pub(crate) async fn keep_history_audio<R: tauri::Runtime>(
     id: String,
     file_path: String,
 ) -> Result<String, String> {
-    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    let directory = history_directory(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         crate::history::keep(&directory, &id, file_path, |path| {
             app.state::<Recorder>().discard(path)
@@ -806,7 +801,7 @@ pub(crate) async fn history_audio_path<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     file_name: String,
 ) -> Result<String, String> {
-    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    let directory = history_directory(&app)?;
     crate::history::resolve(&directory, &file_name)
         .map(|path| path.to_string_lossy().into_owned())
         .map_err(|error| error.to_string())
@@ -820,24 +815,12 @@ pub(crate) async fn copy_history_audio<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     file_name: String,
 ) -> Result<(), String> {
-    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    let directory = history_directory(&app)?;
     let path =
         crate::history::resolve(&directory, &file_name).map_err(|error| error.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || copy_file(&path))
+    tauri::async_runtime::spawn_blocking(move || crate::insertion::copy_file(&path))
         .await
         .map_err(|error| error.to_string())?
-}
-
-#[cfg(target_os = "linux")]
-fn copy_file(path: &std::path::Path) -> Result<(), String> {
-    crate::insertion::copy_file(path)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn copy_file(path: &std::path::Path) -> Result<(), String> {
-    arboard::Clipboard::new()
-        .and_then(|mut clipboard| clipboard.set().file_list(&[path]))
-        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -846,7 +829,7 @@ pub(crate) async fn delete_history_audio<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     file_names: Vec<String>,
 ) -> Result<(), String> {
-    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    let directory = history_directory(&app)?;
     crate::history::delete(&directory, &file_names).map_err(|error| error.to_string())
 }
 
@@ -857,7 +840,7 @@ pub(crate) async fn prune_history_audio<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     referenced: Vec<String>,
 ) -> Result<(), String> {
-    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    let directory = history_directory(&app)?;
     tauri::async_runtime::spawn_blocking(move || crate::history::prune(&directory, &referenced))
         .await
         .map_err(|error| error.to_string())?
@@ -976,8 +959,8 @@ pub(crate) async fn finish_dictation_output(
 #[specta::specta]
 pub(crate) async fn check_dictation_script(
     source: String,
-) -> Result<crate::scripts::ScriptCheck, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::scripts::check(&source))
+) -> Result<anlg_script_transform::chain::ScriptCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || anlg_script_transform::chain::check(&source))
         .await
         .map_err(|error| error.to_string())
 }
@@ -988,12 +971,14 @@ pub(crate) async fn check_dictation_script(
 #[specta::specta]
 pub(crate) async fn run_dictation_scripts(
     text: String,
-    scripts: Vec<crate::scripts::DictationScript>,
+    scripts: Vec<anlg_script_transform::chain::DictationScript>,
     context: anlg_script_transform::ScriptContext,
-) -> Result<crate::scripts::ScriptsOutcome, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::scripts::run(text, &scripts, &context))
-        .await
-        .map_err(|error| error.to_string())
+) -> Result<anlg_script_transform::chain::ScriptsOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        anlg_script_transform::chain::run(text, &scripts, &context)
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// What to type once the model call from `prepare_dictation_refinement` settled.
@@ -1082,23 +1067,6 @@ pub(crate) async fn kept_dictation_text(
     anlg_dictation_core::corrections::kept_text(&start, &now)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_long_dictation_inserts_and_only_an_empty_or_huge_one_is_refused() {
-        assert!(insertable(&"palavra ".repeat(50_000)).is_ok());
-        assert_eq!(insertable(""), Err("Dictation text is empty".into()));
-        assert!(
-            insertable(&"a".repeat(MAX_INSERT_BYTES + 1))
-                .unwrap_err()
-                .contains("too long to insert")
-        );
-        assert!(insertable("a\0b").is_err());
-    }
-}
-
 /// Takes `inserted`, the last dictation typed, back out of the focused field, only while it
 /// still sits right before the caret with nothing selected.
 #[tauri::command]
@@ -1138,7 +1106,7 @@ pub(crate) async fn parse_voice_command(
 pub(crate) async fn run_voice_command(
     command: anlg_dictation_core::voice_command::VoiceCommand,
 ) -> Result<(), String> {
-    crate::voice_command::run(command).await
+    anlg_dictation_engine::voice_command::run(command).await
 }
 
 /// The microphone dictation records from while a laptop's lid is closed; `None` for the usual.
@@ -1156,7 +1124,7 @@ pub(crate) async fn history_audio_over_limit<R: tauri::Runtime>(
     newest_first: Vec<String>,
     max_bytes: u64,
 ) -> Result<Vec<String>, String> {
-    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    let directory = history_directory(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         crate::history::over_limit(&directory, &newest_first, max_bytes)
     })
@@ -1172,7 +1140,7 @@ pub(crate) async fn export_history_audio<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     destination: String,
 ) -> Result<u32, String> {
-    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    let directory = history_directory(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         crate::history::export_zip(&directory, std::path::Path::new(&destination))
     })

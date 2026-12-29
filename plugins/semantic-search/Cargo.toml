@@ -12,14 +12,13 @@ description = ""
 tauri-plugin = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
-anlg-db-app = { workspace = true }
 specta-typescript = { workspace = true }
 
 [dependencies]
 anlg-agent-access = { workspace = true }
 anlg-db-core = { workspace = true }
 anlg-model-downloader = { workspace = true, features = ["specta"] }
-anlg-text-embedding = { workspace = true }
+anlg-semantic-index = { workspace = true }
 
 tauri = { workspace = true, features = ["test"] }
 tauri-plugin-db = { workspace = true }
@@ -27,6 +26,5 @@ tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 
 serde = { workspace = true }
 specta = { workspace = true }
-sqlx = { workspace = true, features = ["sqlite"] }
-tokio = { workspace = true, features = ["rt", "macros", "sync", "time"] }
+tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }

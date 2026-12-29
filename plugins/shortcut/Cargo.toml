@@ -11,29 +11,15 @@ tauri-plugin = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
 specta-typescript = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 [dependencies]
+anlg-global-shortcuts = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
 specta = { workspace = true }
+tauri = { workspace = true, features = ["test"] }
 tauri-plugin-global-shortcut = { workspace = true }
-thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 tracing = { workspace = true }
 
-tauri = { workspace = true, features = ["test"] }
-tauri-specta = { workspace = true, features = ["derive", "typescript"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-anlg-shortcut-macos = { workspace = true }
-
 [target.'cfg(target_os = "linux")'.dependencies]
-anlg-desktop-portal = { workspace = true }
-anlg-wayland-input = { workspace = true }
-ashpd = { workspace = true, features = ["tokio", "global_shortcuts"] }
-futures-util = { workspace = true }
-x11rb = { version = "0.13", features = ["xinput"] }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+anlg-desktop-portal = { workspace = true, features = ["tokio"] }

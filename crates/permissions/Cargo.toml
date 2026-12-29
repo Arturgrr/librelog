@@ -1,0 +1,43 @@
+[package]
+name = "permissions"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+anlg-audio = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+specta = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[target."cfg(target_os = \"macos\")".dependencies]
+anlg-overlay-kit = { workspace = true }
+anlg-tcc = { workspace = true, optional = true }
+block2 = { workspace = true }
+macos-accessibility-client = { workspace = true }
+objc2 = { workspace = true }
+objc2-app-kit = { workspace = true }
+objc2-av-foundation = { workspace = true }
+objc2-core-foundation = { workspace = true }
+objc2-core-graphics = { workspace = true }
+objc2-event-kit = { workspace = true, features = ["EKEventStore", "EKTypes", "block2"] }
+objc2-foundation = { workspace = true, features = [
+  "NSArray",
+  "NSBundle",
+  "NSData",
+  "NSDictionary",
+  "NSGeometry",
+  "NSObjCRuntime",
+  "NSObject",
+  "NSString",
+  "NSThread",
+  "NSTimer",
+  "NSURL",
+  "NSValue",
+] }
+objc2-quartz-core = { workspace = true }
+
+[features]
+default = []
+private-tcc = ["dep:anlg-tcc"]

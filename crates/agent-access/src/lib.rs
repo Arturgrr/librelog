@@ -40,7 +40,9 @@ pub use meeting_import::{
 };
 pub use recording_link::{ImportRecordingLinkInput, import_recording_link};
 mod subtitles;
-pub use subtitles::{SubtitleFormat, cue_text, escape_vtt, render_subtitles};
+pub use subtitles::{
+    SubtitleFormat, SubtitleTurn, cue_text, escape_vtt, render_subtitles, subtitles,
+};
 mod speakers;
 pub use speakers::{
     ListMeetingSpeakersInput, MeetingSpeaker, MeetingSpeakerInput, MeetingSpeakers,

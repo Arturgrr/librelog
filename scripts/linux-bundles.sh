@@ -332,7 +332,9 @@ dnf install -y --setopt=install_weak_deps=False desktop-file-utils cpio >/dev/nu
 # mounted folder would be root's, and the runner could not remove them.
 mkdir -p /tmp/entries/rpm
 ln -s /entries/deb /tmp/entries/deb
-(cd /tmp/entries/rpm && rpm2cpio "$rpm" | cpio -id --quiet ".$DESKTOP_FILE" ".$HIDDEN_DESKTOP_FILE")
+# Not in a pipe: cpio can end first, and rpm2cpio then fails.
+rpm2cpio "$rpm" >/tmp/rpm.cpio
+(cd /tmp/entries/rpm && cpio -id --quiet ".$DESKTOP_FILE" ".$HIDDEN_DESKTOP_FILE" </tmp/rpm.cpio)
 # Exactly one launcher per package: the reverse-DNS entry, valid and shown;
 # the bundler's, named after the product, hidden and claiming no window.
 for package in deb rpm; do

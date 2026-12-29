@@ -20,6 +20,7 @@ tokio = { workspace = true, features = ["macros", "rt"] }
 [dependencies]
 anlg-db-app = { workspace = true }
 anlg-fs-sync-core = { workspace = true }
+anlg-note-library = { workspace = true }
 tauri-plugin-db = { workspace = true }
 tauri-plugin-settings = { workspace = true }
 
@@ -31,5 +32,4 @@ sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "sqlite-unbund
 specta = { workspace = true, features = ["serde_json"] }
 tauri = { workspace = true, features = ["test"] }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
-tracing = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }

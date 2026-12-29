@@ -1,0 +1,57 @@
+[package]
+name = "annotate-engine"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[features]
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = ["anlg-capture-engine/async-io", "anlg-desktop-portal/async-io"]
+tokio = ["anlg-capture-engine/tokio", "anlg-desktop-portal/tokio"]
+# Reads TCC's private Screen Recording answer, which tells never-asked from
+# denied; only for builds outside the App Store.
+private-tcc = ["dep:anlg-tcc"]
+
+[dependencies]
+anlg-annotate-core = { workspace = true }
+anlg-annotate-macos = { workspace = true }
+anlg-audio = { workspace = true }
+anlg-audio-device = { workspace = true }
+anlg-managed-policy = { workspace = true }
+
+futures-util = { workspace = true }
+hound = { workspace = true }
+image = { workspace = true, features = ["jpeg"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The recorder of the screen and what runs GStreamer.
+anlg-capture-engine = { workspace = true }
+# Whether the desktop reports the shortcut's release.
+anlg-desktop-portal = { workspace = true }
+image = { workspace = true, features = ["png"] }
+# The overlay's input shape, confirmed with the X server, and XTest, which hands
+# a scroll the overlay caught to the app underneath.
+x11rb = { version = "0.13", features = ["shape", "xtest"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+anlg-screen-movie = { workspace = true }
+image = { workspace = true, features = ["png"] }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+anlg-tcc = { workspace = true, optional = true }
+libc = "0.2"
+objc2 = { workspace = true }
+objc2-foundation = { workspace = true, features = ["NSProcessInfo", "NSString"] }

@@ -5,7 +5,10 @@ edition = "2024"
 license.workspace = true
 
 [features]
-default = []
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = ["zbus/async-io"]
+tokio = ["zbus/tokio"]
 # Pausing a browser on macOS sends commands through the private MediaRemote
 # framework and checks System Audio Recording consent through private TCC.
 macos-private-api = []
@@ -30,7 +33,7 @@ objc2-foundation = { workspace = true, features = ["NSArray", "NSDictionary", "N
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tokio = { workspace = true, features = ["rt", "time"] }
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "5", default-features = false }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, features = ["Foundation", "Foundation_Collections", "Media_Control", "Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Power", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"] }

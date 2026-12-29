@@ -1,10 +1,9 @@
-mod audio_locks;
 mod commands;
 mod ext;
 pub mod runtime;
 
+pub use anlg_audio_retention::SessionAudioLocks;
 pub use anlg_fs_sync_core::*;
-pub use audio_locks::SessionAudioLocks;
 pub use ext::*;
 
 const PLUGIN_NAME: &str = "fs-sync";

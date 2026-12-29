@@ -19,6 +19,7 @@ specta-typescript = { workspace = true }
 
 [dependencies]
 anlg-intercept = { workspace = true }
+anlg-tray = { workspace = true, features = ["tokio"] }
 
 tauri = { workspace = true, features = ["tray-icon", "image-png"] }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
@@ -35,12 +36,9 @@ serde = { workspace = true, features = ["derive"] }
 specta = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
-unicode-width = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-anlg-desktop-portal = { workspace = true }
-ashpd = { workspace = true, features = ["settings", "tokio"] }
-futures-util = { workspace = true }
+anlg-desktop-portal = { workspace = true, features = ["tokio"] }
 libloading = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]

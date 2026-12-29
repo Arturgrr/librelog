@@ -5,7 +5,7 @@
 //! writes the same cues.
 
 use crate::MeetingExport;
-use crate::transcript_render::transcript_turns;
+use crate::transcript_render::{Turn, transcript_turns};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SubtitleFormat {
@@ -141,9 +141,29 @@ fn split_turn(words: Vec<Word>) -> Vec<Vec<Word>> {
     )
 }
 
-/// One cue per speaker turn, timed from the meeting's first transcript.
-/// Turns longer than 7 seconds or two lines split at sentence ends; each
-/// cue starts with its speaker's name unless `speakers` is false.
+/// What one speaker said, with every word's text, start and end. A word's text
+/// carries the space before it.
+pub struct SubtitleTurn {
+    pub speaker: Option<String>,
+    pub text: String,
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub words: Vec<(String, i64, i64)>,
+}
+
+impl From<Turn> for SubtitleTurn {
+    fn from(turn: Turn) -> Self {
+        Self {
+            speaker: turn.speaker,
+            text: turn.text,
+            start_ms: turn.start_ms,
+            end_ms: turn.end_ms,
+            words: turn.words,
+        }
+    }
+}
+
+/// The meeting's subtitles, timed from its first transcript.
 pub fn render_subtitles(export: &MeetingExport, format: SubtitleFormat, speakers: bool) -> String {
     let base = export
         .transcripts
@@ -151,7 +171,20 @@ pub fn render_subtitles(export: &MeetingExport, format: SubtitleFormat, speakers
         .map(|transcript| transcript.started_at_ms)
         .min()
         .unwrap_or(0);
-    let cues = transcript_turns(export)
+    let turns = transcript_turns(export).into_iter().map(SubtitleTurn::from);
+    subtitles(turns.collect(), base, format, speakers)
+}
+
+/// One cue per speaker turn, timed from `base`. Turns longer than 7 seconds or
+/// two lines split at sentence ends; each cue starts with its speaker's name
+/// unless `speakers` is false.
+pub fn subtitles(
+    turns: Vec<SubtitleTurn>,
+    base: i64,
+    format: SubtitleFormat,
+    speakers: bool,
+) -> String {
+    let cues = turns
         .into_iter()
         .flat_map(|turn| {
             let words = turn

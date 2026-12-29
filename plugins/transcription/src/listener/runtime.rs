@@ -286,7 +286,7 @@ impl ListenerRuntime for TauriRuntime {
                 if (!delta.new_words.is_empty() || !delta.replaced_ids.is_empty())
                     && let Some(registry) = self
                         .app
-                        .try_state::<crate::live_journal::LiveJournalRegistry>()
+                        .try_state::<anlg_meeting_transcripts::LiveJournalRegistry>()
                 {
                     registry.append(session_id, delta.as_ref().clone());
                 }

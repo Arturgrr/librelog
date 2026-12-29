@@ -191,6 +191,6 @@ pub async fn mark_session_audio_absent(
     Ok(())
 }
 
-fn session_audio_attachment_id(session_id: &str) -> String {
+pub fn session_audio_attachment_id(session_id: &str) -> String {
     format!("{SESSION_AUDIO_ATTACHMENT_PREFIX}{session_id}")
 }

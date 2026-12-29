@@ -115,6 +115,11 @@ pub(crate) fn remove_fillers(text: &str, tags: &[String]) -> String {
     fillers::apply(text, tags, &[])
 }
 
+/// Whether a word of a transcript is only a hesitation in one of the languages of `tags`.
+pub fn is_hesitation(word: &str, tags: &[String]) -> bool {
+    !word.trim().is_empty() && remove_fillers(word.trim(), tags).trim().is_empty()
+}
+
 impl SpokenRules {
     fn languages(&self) -> Vec<Language> {
         known_languages(&self.languages)
@@ -258,6 +263,16 @@ mod tests {
             symbols: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_word_is_a_hesitation_only_in_its_language() {
+        let tags = |tag: &str| [tag.to_owned()];
+        assert!(is_hesitation(" Hã,", &tags("pt-BR")));
+        assert!(is_hesitation("um", &tags("en")));
+        assert!(!is_hesitation("um", &tags("pt")));
+        assert!(!is_hesitation("em", &tags("pt")));
+        assert!(!is_hesitation("", &tags("pt")));
     }
 
     #[test]

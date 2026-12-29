@@ -1,5 +1,3 @@
-mod agent_skills;
-mod agents;
 mod appearance;
 #[cfg(target_os = "linux")]
 mod autostart;
@@ -458,7 +456,7 @@ pub fn main() {
             {
                 use tauri_plugin_settings::SettingsPluginExt;
                 if let Ok(base) = app_handle.settings().vault_base()
-                    && let Err(e) = agents::write_agents_file(base.as_std_path())
+                    && let Err(e) = anlg_agent_setup::write_agents_file(base.as_std_path())
                 {
                     tracing::error!("failed to write AGENTS.md: {}", e);
                 }

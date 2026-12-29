@@ -1,7 +1,6 @@
 mod commands;
-mod foundation_models;
 
-pub use foundation_models::{
+pub use anlg_apple_foundation::{
     FoundationModelAvailability, FoundationModelRequest, FoundationModelResponse,
 };
 

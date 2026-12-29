@@ -252,7 +252,7 @@ impl AutomationEvent {
 }
 
 impl AutomationEffect {
-    pub(crate) fn run(&self) -> u32 {
+    pub fn run(&self) -> u32 {
         match self {
             Self::ExportStarter { run, .. }
             | Self::ReadWorkflows { run, .. }

@@ -17,6 +17,7 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "time"] }
 
 [dependencies]
+anlg-audio-retention = { workspace = true }
 anlg-fs-sync-core = { workspace = true, features = ["tauri-event"] }
 
 serde_json = { workspace = true }

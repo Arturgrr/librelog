@@ -1,0 +1,45 @@
+[package]
+name = "capture-engine"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[features]
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = ["anlg-desktop-portal/async-io", "ashpd/async-io"]
+tokio = ["anlg-desktop-portal/tokio", "ashpd/tokio"]
+# Turning macOS's own screenshot shortcuts off runs `defaults import`; only
+# for builds outside the App Store.
+system-shortcuts = []
+
+[dependencies]
+anlg-annotate-macos = { workspace = true }
+anlg-capture-core = { workspace = true }
+base64 = { workspace = true }
+image = { workspace = true, features = ["gif", "jpeg", "png"] }
+plist = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+anlg-desktop-portal = { workspace = true }
+ashpd = { workspace = true, features = ["screencast", "screenshot"] }
+futures-util = { workspace = true }
+gif = "0.14"
+libc = "0.2"
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+url = { workspace = true }
+wl-clipboard-rs = "0.9"
+x11rb = "0.13"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { workspace = true, features = ["NSError", "NSFileManager", "NSString", "NSURL"] }

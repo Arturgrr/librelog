@@ -1,6 +1,8 @@
 use tauri::Manager;
 
-use crate::{DetectPluginExt, ScreenShareSamplerState, ax_worker::AxWorker};
+use anlg_meeting_detect::AxWorker;
+
+use crate::{DetectPluginExt, ScreenShareSamplerState};
 
 fn intersect_mic_active_bundle_ids(
     requested_bundle_ids: &[String],

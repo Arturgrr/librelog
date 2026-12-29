@@ -5,6 +5,9 @@ edition = "2024"
 license.workspace = true
 
 [dependencies]
+anlg-askama-utils = { workspace = true }
+anlg-template-app = { workspace = true }
 regex = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 specta = { workspace = true, features = ["derive"] }

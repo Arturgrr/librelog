@@ -80,6 +80,7 @@ tauri-plugin-updater2 = { workspace = true }
 tauri-plugin-window-state = { workspace = true }
 tauri-plugin-windows = { workspace = true }
 
+anlg-agent-setup = { workspace = true }
 anlg-audio-actual = { workspace = true }
 anlg-audio-mock = { workspace = true, optional = true }
 anlg-db-app = { workspace = true }
@@ -134,13 +135,12 @@ tauri-plugin-local-stt = { workspace = true, features = ["gguf-vulkan"] }
 tauri-plugin-local-stt = { workspace = true, features = ["gguf-vulkan"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-anlg-desktop-portal = { workspace = true }
+anlg-desktop-portal = { workspace = true, features = ["tokio"] }
 # Must match tao's gtk 0.18.
 gdk = "0.18"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
-windows-registry = "0.5.3"
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -1,13 +1,12 @@
-use std::sync::Arc;
-
-use anlg_annotate_core::retention::Preset;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use anlg_annotate_engine::overlay::{Overlay, Pane};
+use anlg_annotate_engine::{
+    Annotate, CapsuleLabels, Error, Finalized, InkMode, Listed, Microphone, Retention,
+    StartOptions, Started, Status, Stopped, TranscriptInput, VideoImport,
+};
 use tauri::Manager;
 
-use crate::audio::Microphone;
-use crate::bundle::{Finalized, TranscriptInput};
-use crate::events::Stopped;
-use crate::session::{CapsuleLabels, Session, StartOptions, Started, Status, VideoImport};
-use crate::{Error, blocking_native};
+use crate::events::AnnotateSurface;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -15,8 +14,8 @@ fn text(error: Error) -> String {
     error.to_string()
 }
 
-fn session<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Arc<Session> {
-    app.state::<Arc<Session>>().inner().clone()
+fn annotate<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Annotate {
+    app.state::<Annotate>().inner().clone()
 }
 
 /// `granted`, `denied`, `not_determined` or `needs_restart` (granted, but
@@ -26,10 +25,7 @@ fn session<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Arc<Session> {
 pub(crate) async fn screen_recording<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<String> {
-    let native = session(&app).native().clone();
-    blocking_native(move || native.probe_screen_recording())
-        .await
-        .map_err(text)
+    annotate(&app).screen_recording().await.map_err(text)
 }
 
 /// Shows the system prompt, which macOS shows once.
@@ -38,8 +34,8 @@ pub(crate) async fn screen_recording<R: tauri::Runtime>(
 pub(crate) async fn request_screen_recording<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<bool> {
-    let native = session(&app).native().clone();
-    blocking_native(move || native.request_screen_recording())
+    annotate(&app)
+        .request_screen_recording()
         .await
         .map_err(text)
 }
@@ -49,8 +45,8 @@ pub(crate) async fn request_screen_recording<R: tauri::Runtime>(
 pub(crate) async fn open_screen_recording_settings<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<()> {
-    let native = session(&app).native().clone();
-    blocking_native(move || native.open_screen_recording_settings())
+    annotate(&app)
+        .open_screen_recording_settings()
         .await
         .map_err(text)
 }
@@ -71,11 +67,9 @@ pub(crate) async fn start<R: tauri::Runtime>(
     labels: Option<CapsuleLabels>,
     options: Option<StartOptions>,
 ) -> Result<Started> {
-    anlg_managed_policy::check(anlg_managed_policy::Feature::Annotate)
-        .map_err(|error| format!("Show was {error}."))?;
     let microphone = narrate.unwrap_or(true).then(|| {
         let audio = app
-            .state::<Arc<dyn anlg_audio::AudioProvider>>()
+            .state::<std::sync::Arc<dyn anlg_audio::AudioProvider>>()
             .inner()
             .clone();
         Microphone::new(
@@ -84,7 +78,7 @@ pub(crate) async fn start<R: tauri::Runtime>(
             avoid_bluetooth_microphone.unwrap_or(true),
         )
     });
-    session(&app)
+    annotate(&app)
         .start(microphone, labels, options.unwrap_or_default())
         .await
         .map_err(text)
@@ -98,16 +92,14 @@ pub(crate) async fn import_video<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     video: VideoImport,
 ) -> Result<Stopped> {
-    anlg_managed_policy::check(anlg_managed_policy::Feature::Annotate)
-        .map_err(|error| format!("Show was {error}."))?;
-    session(&app).import(video).await.map_err(text)
+    annotate(&app).import(video).await.map_err(text)
 }
 
 /// Stops the screen and the microphone; the recording waits for `finalize`.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn stop<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Stopped> {
-    session(&app).stop().await.map_err(text)
+    annotate(&app).stop().await.map_err(text)
 }
 
 /// Writes the bundle of the stopped recording `id`. `transcript` is null when
@@ -119,27 +111,14 @@ pub(crate) async fn finalize<R: tauri::Runtime>(
     id: String,
     transcript: Option<TranscriptInput>,
 ) -> Result<Finalized> {
-    session(&app).finalize(&id, transcript).await.map_err(text)
+    annotate(&app).finalize(&id, transcript).await.map_err(text)
 }
 
 /// Throws away the recording, or the stopped one waiting for `finalize`.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn cancel<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<()> {
-    session(&app).cancel().await.map_err(text)
-}
-
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
-)]
-#[serde(rename_all = "camelCase")]
-pub enum InkMode {
-    #[default]
-    Off,
-    /// The pointer inks as it moves: while the shortcut is held.
-    Hover,
-    /// The pointer inks while its button is down.
-    Drag,
+    annotate(&app).cancel().await.map_err(text)
 }
 
 #[tauri::command]
@@ -148,33 +127,20 @@ pub(crate) async fn set_ink_mode<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     mode: InkMode,
 ) -> Result<()> {
-    let mode = match mode {
-        InkMode::Off => "off",
-        InkMode::Hover => "hover",
-        InkMode::Drag => "drag",
-    };
-    session(&app).set_ink_mode(mode).map_err(text)
+    annotate(&app).set_ink_mode(mode).map_err(text)
 }
 
 /// Drawing on or off, as the capsule's pen: what the pen shortcut does.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn toggle_pen<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<()> {
-    session(&app).toggle_pen().map_err(text)
+    annotate(&app).toggle_pen().map_err(text)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn status<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Status> {
-    Ok(session(&app).status())
-}
-
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum Retention {
-    Week,
-    Month,
-    Forever,
+    Ok(annotate(&app).status())
 }
 
 /// Sets how long annotations are kept and applies it now; it is applied again
@@ -185,13 +151,7 @@ pub(crate) async fn set_retention<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     retention: Retention,
 ) -> Result<()> {
-    let session = session(&app);
-    session.set_retention(match retention {
-        Retention::Week => Preset::Week,
-        Retention::Month => Preset::Month,
-        Retention::Forever => Preset::Forever,
-    });
-    session.run_retention().await;
+    annotate(&app).set_retention(retention).await;
     Ok(())
 }
 
@@ -199,9 +159,10 @@ pub(crate) async fn set_retention<R: tauri::Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn annotations_dir<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<String> {
-    let root = session(&app).root().to_path_buf();
-    crate::session::ensure_root(&root).map_err(|error| text(error.into()))?;
-    Ok(root.to_string_lossy().into_owned())
+    annotate(&app)
+        .annotations_dir()
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .map_err(text)
 }
 
 /// The newest finished annotation.
@@ -210,29 +171,19 @@ pub(crate) async fn annotations_dir<R: tauri::Runtime>(app: tauri::AppHandle<R>)
 pub(crate) async fn latest<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Option<Finalized>> {
-    let root = session(&app).root().to_path_buf();
-    tauri::async_runtime::spawn_blocking(move || crate::bundle::latest(&root))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(text)
+    annotate(&app).latest().await.map_err(text)
 }
 
 /// Every finished annotation, newest first, for the history.
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn list<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-) -> Result<Vec<crate::bundle::Listed>> {
-    let root = session(&app).root().to_path_buf();
-    tauri::async_runtime::spawn_blocking(move || crate::bundle::list(&root))
-        .await
-        .map_err(|error| error.to_string())
+pub(crate) async fn list<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Vec<Listed>> {
+    annotate(&app).list().await.map_err(text)
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-fn overlay<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Arc<crate::overlay::Overlay>> {
-    app.try_state::<Arc<crate::overlay::Overlay>>()
-        .map(|overlay| overlay.inner().clone())
+fn overlay<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<std::sync::Arc<Overlay>> {
+    annotate(app).overlay().cloned()
 }
 
 /// Only the overlay's and capsule's own windows may speak for them.
@@ -244,8 +195,8 @@ fn from<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, labels: &[&str]) ->
     }
 }
 
-const INK: &str = "annotate-ink";
-const CAPSULE: &str = "annotate-capsule";
+pub(crate) const INK: &str = "annotate-ink";
+pub(crate) const CAPSULE: &str = "annotate-capsule";
 
 /// What the ink overlay and capsule show on Linux and Windows; null while
 /// nothing records there, and always on macOS.
@@ -254,11 +205,11 @@ const CAPSULE: &str = "annotate-capsule";
 pub(crate) async fn surface<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     window: tauri::WebviewWindow<R>,
-) -> Result<Option<crate::events::AnnotateSurface>> {
+) -> Result<Option<AnnotateSurface>> {
     from(&window, &[INK, CAPSULE])?;
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     if let Some(overlay) = overlay(&app) {
-        return Ok(overlay.surface());
+        return Ok(overlay.surface().map(AnnotateSurface::from));
     }
     let _ = app;
     Ok(None)
@@ -274,7 +225,11 @@ pub(crate) async fn surface_ready<R: tauri::Runtime>(
     from(&window, &[INK, CAPSULE])?;
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     if let Some(overlay) = overlay(&app) {
-        overlay.loaded(window.label());
+        overlay.loaded(if window.label() == INK {
+            Pane::Ink
+        } else {
+            Pane::Capsule
+        });
     }
     let _ = app;
     Ok(())

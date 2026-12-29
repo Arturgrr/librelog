@@ -4,6 +4,7 @@ mod event;
 mod naming;
 mod runner;
 mod shell;
+pub mod user;
 
 pub use config::{HookDefinition, HooksConfig};
 pub use error::{Error, Result};

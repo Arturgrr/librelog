@@ -87,10 +87,11 @@ impl Manager {
 
     async fn peer(&self, config: &McpServerConfig) -> Result<Peer<RoleClient>> {
         let mut connections = self.connections.lock().await;
-        if let Some(connection) = connections.get(&config.id) {
-            if connection.config == *config && !connection.service.is_closed() {
-                return Ok(connection.service.peer().clone());
-            }
+        if let Some(connection) = connections.get(&config.id)
+            && connection.config == *config
+            && !connection.service.is_closed()
+        {
+            return Ok(connection.service.peer().clone());
         }
         if let Some(stale) = connections.remove(&config.id) {
             let _ = stale.service.cancel().await;

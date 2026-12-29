@@ -11,20 +11,13 @@ description = ""
 [build-dependencies]
 tauri-plugin = { workspace = true, features = ["build"] }
 
-[target.'cfg(target_os = "macos")'.build-dependencies]
-swift-rs = { workspace = true, features = ["build"] }
-
 [dev-dependencies]
 specta-typescript = { workspace = true }
 
 [dependencies]
+anlg-apple-foundation = { workspace = true, features = ["specta"] }
+
 tauri = { workspace = true, features = ["test"] }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 
-serde = { workspace = true }
-serde_json = { workspace = true }
 specta = { workspace = true }
-tokio = { workspace = true, features = ["rt"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-swift-rs = { workspace = true }

@@ -1,0 +1,21 @@
+[package]
+name = "agent-setup"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Installs what coding agents need from the app: the CLI, the skill and the guide in the data folder"
+
+[dependencies]
+anlg-portable = { workspace = true }
+
+dirs = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+specta = { workspace = true, features = ["derive"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows-registry = "0.5.3"

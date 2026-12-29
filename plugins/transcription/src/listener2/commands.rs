@@ -139,13 +139,13 @@ pub async fn refine_batch_transcript(
 #[specta::specta]
 pub async fn save_batch_transcript<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-    request: crate::batch_transcript::SaveBatchTranscriptRequest,
-) -> Result<crate::batch_transcript::SaveBatchTranscriptOutcome, String> {
+    request: anlg_meeting_transcripts::SaveBatchTranscriptRequest,
+) -> Result<anlg_meeting_transcripts::SaveBatchTranscriptOutcome, String> {
     let runtime = app
         .try_state::<tauri_plugin_db::ManagedState>()
         .map(|state| state.inner().clone())
         .ok_or_else(|| "database is not ready yet".to_string())?;
-    crate::batch_transcript::save_batch_transcript(runtime.pool(), request).await
+    anlg_meeting_transcripts::save_batch_transcript(runtime.pool(), request).await
 }
 
 #[tauri::command]
@@ -171,7 +171,7 @@ pub async fn clear_session_transcript<R: tauri::Runtime>(
         .try_state::<tauri_plugin_db::ManagedState>()
         .map(|state| state.inner().clone())
         .ok_or_else(|| "database is not ready yet".to_string())?;
-    crate::transcript_versions::clear_session_transcript(runtime.pool(), &session_id).await
+    anlg_meeting_transcripts::clear_session_transcript(runtime.pool(), &session_id).await
 }
 
 #[tauri::command]
@@ -184,7 +184,7 @@ pub async fn expire_session_transcripts<R: tauri::Runtime>(
         .try_state::<tauri_plugin_db::ManagedState>()
         .map(|state| state.inner().clone())
         .ok_or_else(|| "database is not ready yet".to_string())?;
-    crate::transcript_versions::expire_session_transcripts(runtime.pool(), days).await
+    anlg_meeting_transcripts::expire_session_transcripts(runtime.pool(), days).await
 }
 
 #[tauri::command]
@@ -197,7 +197,7 @@ pub async fn restore_transcript_version<R: tauri::Runtime>(
         .try_state::<tauri_plugin_db::ManagedState>()
         .map(|state| state.inner().clone())
         .ok_or_else(|| "database is not ready yet".to_string())?;
-    crate::transcript_versions::restore_transcript_version(runtime.pool(), &version_id).await
+    anlg_meeting_transcripts::restore_transcript_version(runtime.pool(), &version_id).await
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -215,7 +215,7 @@ pub async fn spell_meeting_words(
     vocabulary: Vec<anlg_dictation_core::VocabularyEntry>,
     fuzzy: anlg_dictation_core::FuzzySensitivity,
 ) -> Result<MeetingWords, String> {
-    let (words, hints) = crate::batch_transcript::spell_dictionary_terms(
+    let (words, hints) = anlg_meeting_transcripts::spell_dictionary_terms(
         transcript.words,
         transcript.hints,
         &vocabulary,

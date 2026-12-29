@@ -1,0 +1,43 @@
+[package]
+name = "local-stt-engine"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[features]
+default = []
+# transcribe.cpp models (GGUF and whisper.cpp files) through the internal
+# /v1/listen server, on the CPU.
+gguf = ["dep:anlg-transcribe-gguf", "dep:anlg-transcribe-gguf-local", "dep:axum", "dep:reqwest", "dep:tower-http"]
+gguf-metal = ["gguf", "anlg-transcribe-gguf/metal"]
+gguf-vulkan = ["gguf", "anlg-transcribe-gguf/vulkan"]
+
+[dependencies]
+anlg-file = { workspace = true }
+anlg-gguf-model = { workspace = true }
+anlg-local-model = { workspace = true }
+anlg-local-stt-core = { workspace = true, features = ["specta"] }
+anlg-model-downloader = { workspace = true, features = ["specta"] }
+anlg-supervisor = { workspace = true }
+anlg-transcribe-gguf = { workspace = true, optional = true }
+anlg-transcribe-gguf-local = { workspace = true, optional = true }
+anlg-transcribe-soniqo = { workspace = true }
+anlg-transcribe-speechanalyzer = { workspace = true }
+
+axum = { workspace = true, features = ["ws"], optional = true }
+dirs = { workspace = true }
+futures-util = { workspace = true }
+ractor = { workspace = true, features = ["async-trait"] }
+reqwest = { workspace = true, optional = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "process", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+tower-http = { workspace = true, features = ["cors"], optional = true }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

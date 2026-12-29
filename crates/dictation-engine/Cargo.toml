@@ -1,0 +1,89 @@
+[package]
+name = "dictation-engine"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[features]
+default = ["tokio"]
+# Which runtime D-Bus runs on: only one, the same in the whole app.
+async-io = [
+  "anlg-desktop-portal/async-io",
+  "anlg-recording-environment/async-io",
+  "anlg-wayland-input/async-io",
+  "ashpd/async-io",
+  "atspi/async-std",
+  "zbus/async-io",
+]
+tokio = [
+  "anlg-desktop-portal/tokio",
+  "anlg-recording-environment/tokio",
+  "anlg-wayland-input/tokio",
+  "ashpd/tokio",
+  "atspi/tokio",
+  "zbus/tokio",
+]
+# Lets "Pause media" pause a browser on macOS; direct distribution only.
+macos-private-api = ["anlg-recording-environment/macos-private-api"]
+
+[dependencies]
+anlg-audio = { workspace = true }
+anlg-audio-chunking = { workspace = true }
+anlg-audio-device = { workspace = true }
+anlg-denoise = { workspace = true }
+anlg-dictation-core = { workspace = true }
+anlg-language = { workspace = true, features = ["dominant"] }
+anlg-recording-environment = { workspace = true }
+anlg-screen-ocr = { workspace = true, features = ["window"] }
+anlg-vad = { workspace = true, features = ["earshot"] }
+anlg-voiceprint = { workspace = true }
+arboard = { version = "3.6", features = ["wayland-data-control"] }
+owhisper-client = { workspace = true, features = ["local"] }
+owhisper-interface = { workspace = true }
+
+futures-util = { workspace = true }
+hound = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+anlg-data = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tokio-tungstenite = { workspace = true }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+anlg-device-monitor = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+anlg-dictation-ui-macos = { workspace = true }
+anlg-shortcut-macos = { workspace = true }
+objc2 = { workspace = true }
+objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorkspace"] }
+objc2-core-foundation = { workspace = true, features = ["CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { workspace = true, features = ["CGSession"] }
+objc2-foundation = { workspace = true, features = ["NSString"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+anlg-desktop-portal = { workspace = true }
+anlg-wayland-input = { workspace = true }
+# remote_desktop does not build without screencast in ashpd 0.13.
+ashpd = { workspace = true, features = ["remote_desktop", "screencast"] }
+atspi = { version = "0.25", default-features = false }
+x11rb = { version = "0.13", features = ["xinput", "xkb", "xtest"] }
+zbus = { version = "5", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tokio = { workspace = true, features = ["net"] }
+zbus = { version = "5", default-features = false, features = ["p2p"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+anlg-detect = { workspace = true, features = ["list"] }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Ole", "Win32_System_StationsAndDesktops", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

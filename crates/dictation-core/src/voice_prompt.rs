@@ -190,6 +190,15 @@ pub(crate) fn assistant_instruction(transcript: &str, name: &str) -> Option<Inst
     })
 }
 
+/// What a dictation that starts by calling the assistant asks, for the apps that answer it
+/// somewhere else than in the text.
+pub fn assistant_question(transcript: &str, name: &str) -> Option<String> {
+    match assistant_instruction(transcript, name)? {
+        Instruction::Write { prompt } if !words(&prompt).is_empty() => Some(prompt),
+        _ => None,
+    }
+}
+
 /// At least two words and at least six letters, counted after normalization, so a single
 /// common word never triggers a rewrite.
 fn is_valid_phrase(phrase: &str) -> bool {
@@ -429,6 +438,16 @@ mod tests {
                 "{transcript}"
             );
         }
+    }
+
+    #[test]
+    fn a_question_is_what_follows_the_name() {
+        assert_eq!(
+            assistant_question("Hey Libby, what does this mean?", "Libby").as_deref(),
+            Some("what does this mean?")
+        );
+        assert_eq!(assistant_question("Hey Libby!", "Libby"), None);
+        assert_eq!(assistant_question("what does this mean?", "Libby"), None);
     }
 
     #[test]

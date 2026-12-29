@@ -1,7 +1,4 @@
 mod commands;
-mod contacts;
-mod storage;
-mod system;
 
 const PLUGIN_NAME: &str = "contacts";
 

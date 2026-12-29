@@ -1,7 +1,7 @@
 //! Capture's files, without touching the screen: what a capture is called
 //! and where it goes ([`names`], [`layout`]), the index of recent captures
 //! ([`index`]) and the macOS screenshot shortcuts it can switch off and back
-//! on ([`hotkeys`]). The `tauri-plugin-capture` plugin drives the native
+//! on ([`hotkeys`]). `anlg_capture_engine` drives the native
 //! layer and uses these.
 
 pub mod fs;

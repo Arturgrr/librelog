@@ -1,7 +1,7 @@
 //! Screen movies on Windows: a monitor's pictures (Windows.Graphics.Capture), H.264 movies written
 //! and read back with Media Foundation, and the few questions about monitors, windows and the
 //! pointer a recorder asks. macOS records with ScreenCaptureKit (`anlg_annotate_macos`) and Linux
-//! with the desktop's portal and GStreamer (`tauri_plugin_capture`), so the rest of this crate is
+//! with the desktop's portal and GStreamer (`anlg_capture_engine`), so the rest of this crate is
 //! only the arithmetic, which is tested everywhere.
 
 mod timeline;

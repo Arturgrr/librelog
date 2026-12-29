@@ -4,6 +4,7 @@ import test from "node:test";
 
 import {
   linuxPackageVersion,
+  nativeUpdaterManifest,
   releaseNotes,
   resolveReleaseVersion,
   updaterManifest,
@@ -202,6 +203,47 @@ test("the updater manifest refuses to publish without every signed artifact", ()
     () => updaterManifest({ ...base, assets: without(/AppImage\.sig$/) }),
     /signature for Librelog_0\.1\.0-beta\.1_amd64\.AppImage/,
   );
+});
+
+test("the preview of the native app and the current app never share a feed", () => {
+  const signed = (name) => [{ name }, { name: `${name}.sig`, content: "s\n" }];
+  const version = "0.1.0-beta.1";
+  const native = [
+    ...signed(`librelog-native-preview-${version}-macos-aarch64.app.tar.gz`),
+    ...signed(`librelog-native-preview-${version}-linux-x86_64.AppImage`),
+  ];
+  const current = [
+    ...signed(`Librelog_${version}_aarch64.app.tar.gz`),
+    ...signed(`Librelog_${version}_amd64.AppImage`),
+  ];
+  const release = {
+    version,
+    notes: "",
+    pubDate: "2026-01-01T00:00:00Z",
+    repository: "Arturgrr/librelog",
+    tag: `desktop_v${version}`,
+  };
+  const urls = (manifest) =>
+    Object.values(manifest.platforms).map(({ url }) => url);
+
+  const preview = nativeUpdaterManifest({
+    ...release,
+    assets: [...current, ...native],
+  });
+  assert.deepEqual(Object.keys(preview.platforms), [
+    "darwin-aarch64",
+    "linux-x86_64",
+  ]);
+  assert.ok(
+    urls(preview).every((url) => url.includes("/librelog-native-preview-")),
+  );
+  assert.ok(
+    urls(
+      updaterManifest({ ...release, assets: [...native, ...current] }),
+    ).every((url) => url.includes("/Librelog_")),
+  );
+  assert.throws(() => updaterManifest({ ...release, assets: native }));
+  assert.throws(() => nativeUpdaterManifest({ ...release, assets: current }));
 });
 
 test("Linux packages order a beta before its final release", () => {

@@ -1,19 +1,8 @@
+use anlg_secure_store::Secret;
+
 use crate::Store2PluginExt;
-use crate::chunked::{self, ChunkedError};
 
-const SECURE_STORE_SUFFIX: &str = "secure-store";
 const NATIVE_SECRET_ACCOUNT_PREFIXES: &[&str] = &["e2ee:"];
-#[cfg(target_os = "macos")]
-const MACOS_KEYCHAIN_ACCESS_ERROR_PREFIX: &str = "macOS couldn't access your login Keychain.";
-#[cfg(target_os = "linux")]
-const LINUX_SECRET_SERVICE_ACCESS_ERROR: &str =
-    "Linux couldn't access Secret Service. Unlock your login keyring, then try again.";
-#[cfg(target_os = "linux")]
-const LINUX_SECRET_SERVICE_UNAVAILABLE_ERROR: &str =
-    "Linux Secret Service is unavailable. Start your desktop keyring service, then try again.";
-
-#[cfg(target_os = "macos")]
-const ERR_SEC_AUTH_FAILED: i32 = -25293;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SecretCaller {
@@ -32,53 +21,6 @@ fn validate_secret_coordinate(caller: SecretCaller, scope: &str, key: &str) -> R
     }
 
     Ok(())
-}
-
-pub(crate) fn secure_store_service(identifier: &str) -> String {
-    // A portable copy keeps its keys apart from an installed one's on the same computer, so
-    // forgetting them leaves the others.
-    if anlg_portable::is_portable() {
-        return format!("{identifier}.portable.{SECURE_STORE_SUFFIX}");
-    }
-    format!("{identifier}.{SECURE_STORE_SUFFIX}")
-}
-
-fn secure_store_account(scope: &str, key: &str) -> String {
-    format!("{scope}:{key}")
-}
-
-fn secure_store_error(error: keyring::Error) -> String {
-    #[cfg(target_os = "macos")]
-    if keychain_error_code(&error) == Some(ERR_SEC_AUTH_FAILED) {
-        return format!(
-            "{MACOS_KEYCHAIN_ACCESS_ERROR_PREFIX} Use “Repair Keychain Access” below, then try again."
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    match error {
-        keyring::Error::NoStorageAccess(_) => {
-            return LINUX_SECRET_SERVICE_ACCESS_ERROR.to_string();
-        }
-        keyring::Error::PlatformFailure(_) => {
-            return LINUX_SECRET_SERVICE_UNAVAILABLE_ERROR.to_string();
-        }
-        _ => {}
-    }
-
-    error.to_string()
-}
-
-#[cfg(target_os = "macos")]
-fn keychain_error_code(error: &keyring::Error) -> Option<i32> {
-    let source = match error {
-        keyring::Error::PlatformFailure(source) | keyring::Error::NoStorageAccess(source) => source,
-        _ => return None,
-    };
-
-    source
-        .downcast_ref::<security_framework::base::Error>()
-        .map(|error| error.code())
 }
 
 #[cfg(target_os = "macos")]
@@ -113,53 +55,12 @@ fn repair_macos_keychain_access() -> Result<(), String> {
     Ok(())
 }
 
-struct SecretLocation {
-    service: String,
-    account: String,
-}
-
-impl SecretLocation {
-    fn slot(&self) -> impl Fn(&str) -> Result<keyring::Entry, String> + '_ {
-        |account| keyring::Entry::new(&self.service, account).map_err(secure_store_error)
-    }
-
-    fn read(&self) -> Result<String, ChunkedError> {
-        chunked::read(self.slot(), &self.account)
-    }
-
-    fn write(&self, value: &str) -> Result<(), String> {
-        chunked::write(self.slot(), &self.account, value).map_err(chunked_error)
-    }
-
-    fn delete(&self) -> Result<(), String> {
-        chunked::delete(self.slot(), &self.account).map_err(chunked_error)
-    }
-}
-
-fn chunked_error(error: ChunkedError) -> String {
-    match error {
-        ChunkedError::Keyring(error) => secure_store_error(error),
-        ChunkedError::Slot(error) => error,
-        ChunkedError::Incomplete => {
-            "secure-store secret is incomplete; save it again to repair it".to_string()
-        }
-    }
-}
-
-fn secret_location<R: tauri::Runtime>(
+fn secret<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     scope: &str,
     key: &str,
-) -> Result<SecretLocation, String> {
-    if scope.trim().is_empty() || key.trim().is_empty() {
-        return Err("secure-store scope and key must not be empty".to_string());
-    }
-
-    let identifier = &app.config().identifier;
-    Ok(SecretLocation {
-        service: secure_store_service(identifier),
-        account: secure_store_account(scope, key),
-    })
+) -> Result<Secret, String> {
+    Secret::new(&app.config().identifier, scope, key)
 }
 
 /// Deletes every key a portable copy saved in this computer's Credential Manager, and says how
@@ -174,7 +75,7 @@ pub(crate) async fn forget_portable_secrets<R: tauri::Runtime>(
     }
     #[cfg(windows)]
     {
-        let service = secure_store_service(&app.config().identifier);
+        let service = anlg_secure_store::service(&app.config().identifier);
         tauri::async_runtime::spawn_blocking(move || crate::windows_credentials::forget(&service))
             .await
             .map_err(|error| error.to_string())?
@@ -346,12 +247,7 @@ fn read_secret_blocking_for<R: tauri::Runtime>(
     key: &str,
 ) -> Result<Option<String>, String> {
     validate_secret_coordinate(caller, scope, key)?;
-    let location = secret_location(app, scope, key)?;
-    match location.read() {
-        Ok(secret) => Ok(Some(secret)),
-        Err(ChunkedError::Keyring(keyring::Error::NoEntry)) => Ok(None),
-        Err(error) => Err(chunked_error(error)),
-    }
+    secret(app, scope, key)?.read()
 }
 
 #[tauri::command]
@@ -406,7 +302,7 @@ fn write_secret_blocking_for<R: tauri::Runtime>(
     value: &str,
 ) -> Result<(), String> {
     validate_secret_coordinate(caller, scope, key)?;
-    secret_location(app, scope, key)?.write(value)
+    secret(app, scope, key)?.write(value)
 }
 
 #[tauri::command]
@@ -448,36 +344,12 @@ fn delete_secret_blocking_for<R: tauri::Runtime>(
     key: &str,
 ) -> Result<(), String> {
     validate_secret_coordinate(caller, scope, key)?;
-    secret_location(app, scope, key)?.delete()
+    secret(app, scope, key)?.delete()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn maps_bundle_identifiers_to_secure_store_services() {
-        for (identifier, expected) in [
-            (
-                "com.arturgrr.librelog",
-                "com.arturgrr.librelog.secure-store",
-            ),
-            (
-                "com.arturgrr.librelog.dev",
-                "com.arturgrr.librelog.dev.secure-store",
-            ),
-            (
-                "com.arturgrr.librelog.nightly",
-                "com.arturgrr.librelog.nightly.secure-store",
-            ),
-        ] {
-            assert_eq!(
-                secure_store_service(identifier),
-                expected,
-                "unexpected service for {identifier}"
-            );
-        }
-    }
 
     #[test]
     fn isolates_native_secret_accounts_from_renderer_commands() {

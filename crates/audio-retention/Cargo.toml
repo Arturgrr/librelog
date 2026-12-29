@@ -1,0 +1,20 @@
+[package]
+name = "audio-retention"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dev-dependencies]
+anlg-db-core = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+
+[dependencies]
+anlg-db-app = { workspace = true }
+
+chrono = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+sysinfo = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }

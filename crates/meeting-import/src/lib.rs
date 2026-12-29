@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 mod api;
+mod csv;
 mod document;
 mod files;
 mod fireflies;
@@ -26,6 +27,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::{Deserialize, Serialize};
 
 pub use anlg_agent_access::ImportedMeeting;
+pub use csv::read_dictations_csv;
 pub use files::{EXTENSIONS, ReadFiles, read_files};
 pub use local::{
     ImportedDictation, LocalApp, ReadNotes, TextReplacement, read_apple_notes, read_dictations,

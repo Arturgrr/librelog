@@ -1,0 +1,219 @@
+# The native app (apps/native) is a workspace of its own, which release.yaml
+# ships as a preview when asked to. It keeps no cache: a cold build is a few
+# minutes, and what the desktop jobs store already fills most of GitHub's 10 GB.
+# macOS runs on pull requests that change the app itself, not on pushes or for
+# the crates it shares.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/actions/install_desktop_deps/**
+      - .github/workflows/native_ci.yaml
+      - apps/native/**
+      - apps/desktop/src/i18n/locales/**
+      - packages/design-system/src/tokens.css
+      - crates/aec/**
+      - crates/agent-core/**
+      - crates/agent-terminal/**
+      - crates/annotate-*/**
+      - crates/apple-foundation/**
+      - crates/audio*/**
+      - crates/backup/**
+      - crates/capture-*/**
+      - crates/db-app/**
+      - crates/db-change/**
+      - crates/db-core/**
+      - crates/db-migrate/**
+      - crates/denoise/**
+      - crates/desktop-portal/**
+      - crates/device-monitor/**
+      - crates/dictation-*/**
+      - crates/download-interface/**
+      - crates/embedding/**
+      - crates/file/**
+      - crates/fs-sync-core/**
+      - crates/gguf-model/**
+      - crates/global-shortcuts/**
+      - crates/language/**
+      - crates/listener-core/**
+      - crates/listener2-core/**
+      - crates/llm-client/**
+      - crates/local-*/**
+      - crates/meeting-runtime/**
+      - crates/meeting-transcripts/**
+      - crates/model-downloader/**
+      - crates/mp3/**
+      - crates/note-library/**
+      - crates/note-summaries/**
+      - crates/owhisper-*/**
+      - crates/pii/**
+      - crates/read-aloud/**
+      - crates/recording-environment/**
+      - crates/resampler/**
+      - crates/screen-ocr/**
+      - crates/secure-store/**
+      - crates/settings-core/**
+      - crates/shortcut-macos/**
+      - crates/storage/**
+      - crates/summary/**
+      - crates/supervisor/**
+      - crates/template-app/**
+      - crates/tiptap/**
+      - crates/transcri*/**
+      - crates/update-files/**
+      - crates/voiceprint/**
+      - crates/wayland-input/**
+      - crates/whisper-local-model/**
+      - Cargo.toml
+  pull_request:
+    paths:
+      - .github/actions/install_desktop_deps/**
+      - .github/workflows/native_ci.yaml
+      - apps/native/**
+      - apps/desktop/src/i18n/locales/**
+      - packages/design-system/src/tokens.css
+      - crates/aec/**
+      - crates/agent-core/**
+      - crates/agent-terminal/**
+      - crates/annotate-*/**
+      - crates/apple-foundation/**
+      - crates/audio*/**
+      - crates/backup/**
+      - crates/capture-*/**
+      - crates/db-app/**
+      - crates/db-change/**
+      - crates/db-core/**
+      - crates/db-migrate/**
+      - crates/denoise/**
+      - crates/desktop-portal/**
+      - crates/device-monitor/**
+      - crates/dictation-*/**
+      - crates/download-interface/**
+      - crates/embedding/**
+      - crates/file/**
+      - crates/fs-sync-core/**
+      - crates/gguf-model/**
+      - crates/global-shortcuts/**
+      - crates/language/**
+      - crates/listener-core/**
+      - crates/listener2-core/**
+      - crates/llm-client/**
+      - crates/local-*/**
+      - crates/meeting-runtime/**
+      - crates/meeting-transcripts/**
+      - crates/model-downloader/**
+      - crates/mp3/**
+      - crates/note-library/**
+      - crates/note-summaries/**
+      - crates/owhisper-*/**
+      - crates/pii/**
+      - crates/read-aloud/**
+      - crates/recording-environment/**
+      - crates/resampler/**
+      - crates/screen-ocr/**
+      - crates/secure-store/**
+      - crates/settings-core/**
+      - crates/shortcut-macos/**
+      - crates/storage/**
+      - crates/summary/**
+      - crates/supervisor/**
+      - crates/template-app/**
+      - crates/tiptap/**
+      - crates/transcri*/**
+      - crates/update-files/**
+      - crates/voiceprint/**
+      - crates/wayland-input/**
+      - crates/whisper-local-model/**
+      - Cargo.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Cargo's own git client takes 20 minutes to fetch GPUI's repository.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      app: ${{ steps.app.outputs.changed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: app
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=false
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            changed=true
+          elif [[ "$EVENT" == "pull_request" ]] \
+            && ! git diff --quiet "$BASE"...HEAD -- apps/native .github/workflows/native_ci.yaml; then
+            changed=true
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libclang-dev libfontconfig-dev libfreetype-dev libpipewire-0.3-dev libpulse-dev \
+            libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --all-features
+        env:
+          LIBRELOG_SCREENS_DIR: ${{ runner.temp }}/screens
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
+  macos:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ${{ fromJSON(vars.MACOS_RUNS_ON || '"macos-26"') }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # For the Metal toolchain, which building the on-device models takes.
+      - uses: $/.github/actions/install_desktop_deps
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - env:
+          NEXTEST_URL: https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-universal-apple-darwin.tar.gz
+          NEXTEST_SHA256: 0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nextest.tar.gz" "$NEXTEST_URL"
+          echo "$NEXTEST_SHA256  $RUNNER_TEMP/nextest.tar.gz" | shasum -a 256 --check --strict
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$HOME/.cargo/bin" cargo-nextest
+      # One process for each test: the threads of the apps that all of them open
+      # add up to more than macOS gives a single one.
+      - run: cargo nextest run --locked --lib --no-fail-fast

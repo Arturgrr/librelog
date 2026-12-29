@@ -103,6 +103,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent-setup"
+version = "0.1.0"
+dependencies = [
+ "dirs 7.0.0",
+ "portable",
+ "serde",
+ "specta",
+ "tempfile",
+ "tracing",
+ "windows 0.62.2",
+ "windows-registry 0.5.3",
+]
+
+[[package]]
+name = "agent-terminal"
+version = "0.1.0"
+dependencies = [
+ "agent-core",
+ "anyhow",
+ "base64 0.22.1",
+ "dirs 7.0.0",
+ "libc",
+ "portable-pty",
+ "serde",
+ "specta",
+ "tempfile",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -199,12 +228,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "annotate-engine"
+version = "0.1.0"
+dependencies = [
+ "annotate-core",
+ "annotate-macos",
+ "audio",
+ "audio-device",
+ "capture-engine",
+ "desktop-portal",
+ "futures-util",
+ "hound",
+ "image",
+ "libc",
+ "managed-policy",
+ "objc2",
+ "objc2-foundation",
+ "screen-movie",
+ "serde",
+ "serde_json",
+ "specta",
+ "tcc",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "windows 0.62.2",
+ "x11rb",
+]
+
+[[package]]
 name = "annotate-macos"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
  "swift-rs 1.0.9 (git+https://github.com/Brendonovich/swift-rs?rev=207e4bf)",
+]
+
+[[package]]
+name = "annotate-runtime"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -294,6 +362,17 @@ name = "app-intents-macos"
 version = "0.1.0"
 dependencies = [
  "swift-rs 1.0.9 (git+https://github.com/Brendonovich/swift-rs?rev=207e4bf)",
+]
+
+[[package]]
+name = "apple-foundation"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "specta",
+ "swift-rs 1.0.9 (git+https://github.com/Brendonovich/swift-rs?rev=207e4bf)",
+ "tokio",
 ]
 
 [[package]]
@@ -887,6 +966,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "audio-retention"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "db-app",
+ "db-core",
+ "serde_json",
+ "sqlx",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "audio-snapshot"
 version = "0.1.0"
 dependencies = [
@@ -1353,7 +1447,7 @@ version = "3.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "519bd3116aeeb42d5372c29d982d16d0170d3d4a5ed85fc7dd91642ffff3c67c"
 dependencies = [
- "darling 0.20.11",
+ "darling 0.23.0",
  "ident_case",
  "prettyplease",
  "proc-macro2",
@@ -1557,6 +1651,52 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "uuid",
+]
+
+[[package]]
+name = "capture-editor"
+version = "0.1.0"
+dependencies = [
+ "cosmic-text",
+ "image",
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "tiny-skia",
+]
+
+[[package]]
+name = "capture-engine"
+version = "0.1.0"
+dependencies = [
+ "annotate-macos",
+ "ashpd",
+ "base64 0.22.1",
+ "capture-core",
+ "desktop-portal",
+ "futures-util",
+ "gif 0.14.2",
+ "image",
+ "libc",
+ "objc2-foundation",
+ "plist",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "wl-clipboard-rs",
+ "x11rb",
+]
+
+[[package]]
+name = "capture-runtime"
+version = "0.1.0"
+dependencies = [
+ "capture-core",
 ]
 
 [[package]]
@@ -2285,6 +2425,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "cosmic-text"
+version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be17b688510d934ce13f48a2beba700e11583e281e0fda99c22bb256a14eda73"
+dependencies = [
+ "bitflags 2.13.2",
+ "fontdb",
+ "harfrust",
+ "linebender_resource_handle",
+ "log",
+ "rangemap",
+ "rustc-hash 2.1.2",
+ "self_cell",
+ "skrifa 0.40.0",
+ "smol_str",
+ "swash",
+ "sys-locale",
+ "unicode-bidi",
+ "unicode-linebreak",
+ "unicode-script",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "cow-utils"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2317,7 +2481,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
- "windows 0.61.3",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3043,6 +3207,7 @@ dependencies = [
 name = "desktop"
 version = "0.0.0"
 dependencies = [
+ "agent-setup",
  "app-intents-macos",
  "audio-actual",
  "audio-mock",
@@ -3131,7 +3296,6 @@ dependencies = [
  "tracing",
  "vergen-gix",
  "windows 0.62.2",
- "windows-registry 0.5.3",
 ]
 
 [[package]]
@@ -3207,12 +3371,71 @@ dependencies = [
 ]
 
 [[package]]
+name = "dictation-engine"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "ashpd",
+ "atspi",
+ "audio",
+ "audio-chunking",
+ "audio-device",
+ "data",
+ "denoise",
+ "desktop-portal",
+ "detect",
+ "device-monitor",
+ "dictation-core",
+ "dictation-ui-macos",
+ "futures-util",
+ "hound",
+ "language",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "owhisper-client",
+ "owhisper-interface",
+ "recording-environment",
+ "screen-ocr",
+ "serde",
+ "serde_json",
+ "shortcut-macos",
+ "specta",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-tungstenite 0.29.0",
+ "tokio-util",
+ "tracing",
+ "url",
+ "vad",
+ "voiceprint",
+ "wayland-input",
+ "windows 0.62.2",
+ "x11rb",
+ "zbus",
+ "zip 2.4.2",
+]
+
+[[package]]
 name = "dictation-runtime"
 version = "0.1.0"
 dependencies = [
  "dictation-core",
  "serde",
  "serde_json",
+ "specta",
+]
+
+[[package]]
+name = "dictation-sounds"
+version = "0.1.0"
+dependencies = [
+ "audio-utils",
+ "rodio",
+ "serde",
  "specta",
 ]
 
@@ -4020,6 +4243,15 @@ name = "font-types"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39a654f404bbcbd48ea58c617c2993ee91d1cb63727a37bf2323a4edeed1b8c5"
+dependencies = [
+ "bytemuck",
+]
+
+[[package]]
+name = "font-types"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b38ad915f6dadd993ced50848a8291a543bd41ca62bc10740d5e64e2ab4cfd7"
 dependencies = [
  "bytemuck",
 ]
@@ -5393,6 +5625,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "global-shortcuts"
+version = "0.1.0"
+dependencies = [
+ "ashpd",
+ "desktop-portal",
+ "futures-util",
+ "global-hotkey",
+ "serde",
+ "serde_json",
+ "shortcut-macos",
+ "specta",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "wayland-input",
+ "windows 0.62.2",
+ "x11rb",
+]
+
+[[package]]
 name = "globset"
 version = "0.4.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5522,6 +5774,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "harfrust"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da2e5ae821f6e96664977bf974d6d6a2d6682f9ccee23e62ec1d134246845f9"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytemuck",
+ "core_maths",
+ "read-fonts 0.37.0",
+ "smallvec 1.16.7",
+]
+
+[[package]]
 name = "hash32"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5642,7 +5907,7 @@ dependencies = [
  "phf 0.13.1",
  "rustc-hash 2.1.2",
  "siphasher",
- "skrifa",
+ "skrifa 0.37.0",
  "smallvec 1.16.7",
  "yoke 0.8.4",
 ]
@@ -5761,15 +6026,21 @@ dependencies = [
 name = "hooks"
 version = "0.1.0"
 dependencies = [
+ "db-app",
+ "db-core",
  "futures-util",
  "libc",
+ "managed-policy",
  "serde",
  "serde_json",
+ "settings-core",
  "shellexpand",
  "specta",
+ "sqlx",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -5963,7 +6234,7 @@ dependencies = [
  "tokio",
  "tower-service",
  "tracing",
- "windows-registry 0.5.3",
+ "windows-registry 0.6.1",
 ]
 
 [[package]]
@@ -5993,7 +6264,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.61.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -6855,6 +7126,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "known-voices"
+version = "0.1.0"
+dependencies = [
+ "audio-utils",
+ "base64 0.22.1",
+ "chrono",
+ "db-app",
+ "db-core",
+ "embedding",
+ "rodio",
+ "serde",
+ "serde_json",
+ "specta",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+ "voiceprint",
+]
+
+[[package]]
 name = "kqueue"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6897,7 +7189,7 @@ dependencies = [
  "rustc-hash 2.1.2",
  "rustybuzz",
  "siphasher",
- "skrifa",
+ "skrifa 0.37.0",
  "smallvec 1.16.7",
  "subsetter",
  "tiny-skia-path",
@@ -6919,6 +7211,26 @@ dependencies = [
  "resvg",
  "tiny-skia",
  "usvg",
+]
+
+[[package]]
+name = "ksni"
+version = "0.3.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a8d7f1e0780c380123b30566c46f273a42612eb54b607724ed99a6f7dedb332"
+dependencies = [
+ "arc-swap",
+ "async-executor",
+ "async-io",
+ "async-lock",
+ "crossbeam-queue",
+ "futures-channel",
+ "futures-lite",
+ "futures-util",
+ "pastey",
+ "serde",
+ "task-local",
+ "zbus",
 ]
 
 [[package]]
@@ -7210,6 +7522,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "linebender_resource_handle"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
+
+[[package]]
 name = "link-section"
 version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7350,9 +7668,66 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 
 [[package]]
+name = "llm-client"
+version = "0.1.0"
+dependencies = [
+ "async-stream",
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
+ "pii",
+ "regex",
+ "reqwest 0.13.2",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+]
+
+[[package]]
+name = "local-api"
+version = "0.1.0"
+dependencies = [
+ "agent-access",
+ "audio-utils",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "db-app",
+ "db-core",
+ "futures-util",
+ "hmac 0.13.0",
+ "meeting-files",
+ "reqwest 0.13.2",
+ "rodio",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "specta",
+ "sqlx",
+ "tauri-specta",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "local-auth"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-local-authentication",
+]
+
+[[package]]
 name = "local-llm"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "libc",
  "model-downloader",
  "reqwest 0.13.2",
@@ -7392,6 +7767,37 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
+]
+
+[[package]]
+name = "local-stt-engine"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "dirs 7.0.0",
+ "file",
+ "futures-util",
+ "gguf-model",
+ "local-model",
+ "local-stt-core",
+ "model-downloader",
+ "ractor",
+ "reqwest 0.13.2",
+ "serde",
+ "serde_json",
+ "specta",
+ "supervisor",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tower-http",
+ "tracing",
+ "transcribe-gguf",
+ "transcribe-gguf-local",
+ "transcribe-soniqo",
+ "transcribe-speechanalyzer",
+ "url",
 ]
 
 [[package]]
@@ -7651,6 +8057,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "meeting-detect"
+version = "0.1.0"
+dependencies = [
+ "detect",
+ "meeting-detect",
+ "notification-interface",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "meeting-files"
+version = "0.1.0"
+dependencies = [
+ "agent-access",
+ "db-app",
+ "db-change",
+ "db-core",
+ "same-file",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "specta",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "meeting-import"
 version = "0.1.0"
 dependencies = [
@@ -7685,6 +8124,23 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
+]
+
+[[package]]
+name = "meeting-transcripts"
+version = "0.1.0"
+dependencies = [
+ "db-app",
+ "db-core",
+ "dictation-core",
+ "futures-util",
+ "listener-core",
+ "serde",
+ "serde_json",
+ "specta",
+ "sqlx",
+ "tokio",
+ "transcript",
 ]
 
 [[package]]
@@ -8050,6 +8506,41 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61807f77802ff30975e01f4f071c8ba10c022052f98b3294119f3e615d13e5be"
 
 [[package]]
+name = "note-library"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "db-app",
+ "db-core",
+ "fs-sync-core",
+ "serde",
+ "serde_json",
+ "specta",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "note-summaries"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "db-app",
+ "db-core",
+ "serde",
+ "serde_json",
+ "specta",
+ "sqlx",
+ "summary",
+ "tokio",
+ "unicode-normalization",
+ "uuid",
+]
+
+[[package]]
 name = "notification"
 version = "0.1.0"
 dependencies = [
@@ -8399,6 +8890,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-core-image",
+ "objc2-core-media",
  "objc2-core-video",
  "objc2-foundation",
  "objc2-image-io",
@@ -9588,6 +10080,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "permissions"
+version = "0.1.0"
+dependencies = [
+ "audio",
+ "block2",
+ "macos-accessibility-client",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-av-foundation",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-event-kit",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "overlay-kit",
+ "serde",
+ "specta",
+ "tcc",
+ "thiserror 2.0.18",
+ "tracing",
+]
+
+[[package]]
 name = "pest"
 version = "2.8.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10548,13 +11063,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "read-aloud"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "read-fonts"
 version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6717cf23b488adf64b9d711329542ba34de147df262370221940dfabc2c91358"
 dependencies = [
  "bytemuck",
- "font-types",
+ "font-types 0.10.1",
+]
+
+[[package]]
+name = "read-fonts"
+version = "0.37.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b634fabf032fab15307ffd272149b622260f55974d9fad689292a5d33df02e5"
+dependencies = [
+ "bytemuck",
+ "core_maths",
+ "font-types 0.11.3",
 ]
 
 [[package]]
@@ -11378,6 +11911,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "screen-history"
+version = "0.1.0"
+dependencies = [
+ "annotate-macos",
+ "capture-engine",
+ "chrono",
+ "dictation-core",
+ "dictation-engine",
+ "image",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "screen-movie",
+ "screen-ocr",
+ "serde",
+ "specta",
+ "sqlx",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "windows 0.62.2",
+ "zbus",
+]
+
+[[package]]
 name = "screen-movie"
 version = "0.1.0"
 dependencies = [
@@ -11409,6 +11968,7 @@ dependencies = [
 name = "script-transform"
 version = "0.1.0"
 dependencies = [
+ "managed-policy",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
@@ -11447,6 +12007,15 @@ dependencies = [
  "serde",
  "sha2 0.10.9",
  "zbus",
+]
+
+[[package]]
+name = "secure-store"
+version = "0.1.0"
+dependencies = [
+ "keyring",
+ "portable",
+ "security-framework",
 ]
 
 [[package]]
@@ -11506,6 +12075,27 @@ dependencies = [
  "rustc-hash 2.1.2",
  "servo_arc 0.5.0",
  "smallvec 1.16.7",
+]
+
+[[package]]
+name = "self_cell"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ab42ca02749e120097e328d91d415325bdf43b1c72c4c8badf37375fe40a813"
+
+[[package]]
+name = "semantic-index"
+version = "0.1.0"
+dependencies = [
+ "agent-access",
+ "db-app",
+ "db-core",
+ "model-downloader",
+ "sqlx",
+ "tempfile",
+ "text-embedding",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -12033,7 +12623,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c31071dedf532758ecf3fed987cdb4bd9509f900e026ab684b4ecb81ea49841"
 dependencies = [
  "bytemuck",
- "read-fonts",
+ "read-fonts 0.35.0",
+]
+
+[[package]]
+name = "skrifa"
+version = "0.40.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7fbdfe3d2475fbd7ddd1f3e5cf8288a30eb3e5f95832829570cd88115a7434ac"
+dependencies = [
+ "bytemuck",
+ "read-fonts 0.37.0",
 ]
 
 [[package]]
@@ -12081,6 +12681,12 @@ name = "smawk"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
+
+[[package]]
+name = "smol_str"
+version = "0.3.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eeb7109d23f319619d4cc0de5464613c8b7b1a09db2774a58101459cf6be2f10"
 
 [[package]]
 name = "socket2"
@@ -12632,7 +13238,7 @@ checksum = "cb6895a12ac5599bb6057362f00e8a3cf1daab4df33f553a55690a44e4fed8d0"
 dependencies = [
  "kurbo 0.12.0",
  "rustc-hash 2.1.2",
- "skrifa",
+ "skrifa 0.37.0",
  "write-fonts",
 ]
 
@@ -12646,9 +13252,12 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 name = "summary"
 version = "0.1.0"
 dependencies = [
+ "askama-utils",
  "regex",
  "serde",
+ "serde_json",
  "specta",
+ "template-app",
 ]
 
 [[package]]
@@ -12669,6 +13278,17 @@ checksum = "68c7541fff44b35860c1a7a47a7cadf3e4a304c457b58f9870d9706ece028afc"
 dependencies = [
  "kurbo 0.11.3",
  "siphasher",
+]
+
+[[package]]
+name = "swash"
+version = "0.2.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e6f621388fa1ef631c2d6e6349da3c850ef3a06df6b8c883b4ae7073046cde8e"
+dependencies = [
+ "skrifa 0.40.0",
+ "yazi",
+ "zeno",
 ]
 
 [[package]]
@@ -13022,6 +13642,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "system-contacts"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-contacts",
+ "objc2-foundation",
+ "serde",
+ "specta",
+]
+
+[[package]]
 name = "system-deps"
 version = "6.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13268,6 +13900,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df7f62577c25e07834649fc3b39fafdc597c0a3527dc1c60129201ccfcbaa50c"
 
 [[package]]
+name = "task-local"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2972044a9e5e448a506a7ff6f0d03b566d8ef4cd6918a58fc59835a0f8666626"
+dependencies = [
+ "pin-project-lite",
+]
+
+[[package]]
 name = "tauri"
 version = "2.12.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13418,12 +14059,9 @@ name = "tauri-plugin-agent"
 version = "0.1.0"
 dependencies = [
  "agent-core",
- "anyhow",
- "base64 0.22.1",
+ "agent-terminal",
  "dirs 7.0.0",
- "libc",
  "mcp-client",
- "portable-pty",
  "serde",
  "serde_json",
  "specta",
@@ -13431,7 +14069,6 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tauri-specta",
- "tempfile",
  "thiserror 2.0.18",
 ]
 
@@ -13439,9 +14076,7 @@ dependencies = [
 name = "tauri-plugin-anlg-tray"
 version = "0.1.0"
 dependencies = [
- "ashpd",
  "desktop-portal",
- "futures-util",
  "intercept",
  "libloading 0.8.9",
  "objc2",
@@ -13462,31 +14097,19 @@ dependencies = [
  "tauri-specta",
  "tokio",
  "tracing",
+ "tray",
  "tray-icon",
- "unicode-width",
 ]
 
 [[package]]
 name = "tauri-plugin-annotate"
 version = "0.1.0"
 dependencies = [
- "annotate-core",
- "annotate-macos",
+ "annotate-engine",
  "audio",
- "audio-device",
- "desktop-portal",
- "futures-util",
  "gtk",
- "hound",
- "image",
- "libc",
- "managed-policy",
- "objc2",
- "objc2-foundation",
  "raw-window-handle",
- "screen-movie",
  "serde",
- "serde_json",
  "specta",
  "specta-typescript",
  "tauri",
@@ -13494,29 +14117,20 @@ dependencies = [
  "tauri-plugin-capture",
  "tauri-plugin-shortcut",
  "tauri-specta",
- "tcc",
- "tempfile",
- "thiserror 2.0.18",
  "tokio",
- "tokio-util",
  "tracing",
- "windows 0.62.2",
- "x11rb",
 ]
 
 [[package]]
 name = "tauri-plugin-apple-foundation"
 version = "0.1.0"
 dependencies = [
- "serde",
- "serde_json",
+ "apple-foundation",
  "specta",
  "specta-typescript",
- "swift-rs 1.0.9 (git+https://github.com/Brendonovich/swift-rs?rev=207e4bf)",
  "tauri",
  "tauri-plugin",
  "tauri-specta",
- "tokio",
 ]
 
 [[package]]
@@ -13537,33 +14151,17 @@ dependencies = [
 name = "tauri-plugin-capture"
 version = "0.1.0"
 dependencies = [
- "annotate-macos",
- "ashpd",
- "base64 0.22.1",
- "capture-core",
+ "capture-engine",
  "desktop-portal",
- "futures-util",
- "gif 0.14.2",
  "gtk",
- "image",
- "libc",
- "objc2-foundation",
- "plist",
  "serde",
- "serde_json",
  "specta",
  "specta-typescript",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-opener",
  "tauri-specta",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
  "tracing",
- "url",
- "wl-clipboard-rs",
- "x11rb",
 ]
 
 [[package]]
@@ -13585,23 +14183,15 @@ dependencies = [
 name = "tauri-plugin-contacts"
 version = "0.1.0"
 dependencies = [
- "block2",
- "chrono",
- "db-app",
- "db-core",
- "objc2",
- "objc2-contacts",
- "objc2-foundation",
+ "note-library",
  "serde",
- "serde_json",
  "specta",
  "specta-typescript",
- "sqlx",
+ "system-contacts",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",
  "tauri-specta",
- "tokio",
 ]
 
 [[package]]
@@ -13684,7 +14274,7 @@ version = "0.1.0"
 dependencies = [
  "detect",
  "image",
- "notification-interface",
+ "meeting-detect",
  "screen-ocr",
  "serde",
  "serde_json",
@@ -13692,15 +14282,10 @@ dependencies = [
  "specta-typescript",
  "tauri",
  "tauri-plugin",
- "tauri-plugin-detect",
  "tauri-plugin-settings",
  "tauri-plugin-windows",
  "tauri-specta",
  "thiserror 2.0.18",
- "tokio",
- "tokio-util",
- "tracing",
- "uuid",
 ]
 
 [[package]]
@@ -13725,57 +14310,28 @@ dependencies = [
 name = "tauri-plugin-dictation"
 version = "0.1.0"
 dependencies = [
- "arboard",
- "ashpd",
- "atspi",
  "audio",
- "audio-chunking",
- "audio-device",
- "data",
- "denoise",
- "desktop-portal",
- "detect",
- "device-monitor",
  "dictation-core",
+ "dictation-engine",
  "dictation-runtime",
  "dictation-ui-macos",
  "futures-util",
- "hound",
- "language",
  "managed-policy",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "owhisper-client",
- "owhisper-interface",
  "recording-environment",
  "reqwest 0.13.2",
  "screen-ocr",
  "script-transform",
  "serde",
  "serde_json",
- "shortcut-macos",
  "specta",
  "specta-typescript",
  "tauri",
  "tauri-plugin",
  "tauri-specta",
- "tempfile",
  "thiserror 2.0.18",
  "tokio",
- "tokio-tungstenite 0.29.0",
- "tokio-util",
  "tracing",
  "url",
- "vad",
- "voiceprint",
- "wayland-input",
- "windows 0.62.2",
- "x11rb",
- "zbus",
- "zip 2.4.2",
 ]
 
 [[package]]
@@ -13834,6 +14390,7 @@ dependencies = [
 name = "tauri-plugin-fs-sync"
 version = "0.1.0"
 dependencies = [
+ "audio-retention",
  "fs-sync-core",
  "rayon",
  "serde_json",
@@ -13883,16 +14440,12 @@ dependencies = [
 name = "tauri-plugin-hooks"
 version = "0.1.0"
 dependencies = [
- "db-app",
- "db-core",
  "hooks",
  "managed-policy",
  "serde",
  "serde_json",
- "settings-core",
  "specta",
  "specta-typescript",
- "sqlx",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",
@@ -13900,7 +14453,6 @@ dependencies = [
  "tauri-specta",
  "thiserror 2.0.18",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -13971,25 +14523,16 @@ version = "0.1.0"
 dependencies = [
  "agent-access",
  "ai-task-runtime",
- "audio-utils",
  "automation-runtime",
- "axum",
- "base64 0.22.1",
- "bytes",
  "chrome-native-host",
  "chrono",
  "db-app",
- "db-core",
  "dirs 7.0.0",
- "futures-util",
- "hmac 0.13.0",
+ "local-api",
+ "meeting-files",
  "portable",
- "reqwest 0.13.2",
- "rodio",
- "same-file",
  "serde",
  "serde_json",
- "sha2 0.11.0",
  "specta",
  "specta-typescript",
  "sqlx",
@@ -14010,10 +14553,7 @@ dependencies = [
 name = "tauri-plugin-local-auth"
 version = "0.1.0"
 dependencies = [
- "block2",
- "objc2",
- "objc2-foundation",
- "objc2-local-authentication",
+ "local-auth",
  "specta",
  "specta-typescript",
  "tauri",
@@ -14028,10 +14568,10 @@ name = "tauri-plugin-local-llm"
 version = "0.1.0"
 dependencies = [
  "dirs 7.0.0",
+ "futures-util",
  "local-llm",
  "model-downloader",
  "serde",
- "serde_json",
  "specta",
  "specta-typescript",
  "sqlx",
@@ -14040,9 +14580,6 @@ dependencies = [
  "tauri-plugin-db",
  "tauri-plugin-settings",
  "tauri-specta",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
  "tracing",
 ]
 
@@ -14050,43 +14587,23 @@ dependencies = [
 name = "tauri-plugin-local-stt"
 version = "0.1.0"
 dependencies = [
- "axum",
- "data",
  "dirs 7.0.0",
  "file",
+ "futures-util",
  "gguf-model",
- "host",
- "local-model",
- "local-stt-core",
+ "local-stt-engine",
  "model-downloader",
  "ractor",
- "reqwest 0.13.2",
- "rodio",
  "serde",
- "serde_json",
- "similar",
  "specta",
  "specta-typescript",
  "sqlx",
- "supervisor",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",
  "tauri-plugin-settings",
  "tauri-specta",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
- "tokio-tungstenite 0.29.0",
- "tokio-util",
- "tower",
- "tower-http",
  "tracing",
- "transcribe-gguf",
- "transcribe-gguf-local",
- "transcribe-soniqo",
- "transcribe-speechanalyzer",
- "url",
  "whisper-local-model",
 ]
 
@@ -14200,18 +14717,8 @@ name = "tauri-plugin-permissions"
 version = "0.1.0"
 dependencies = [
  "audio",
- "block2",
  "bundle",
- "macos-accessibility-client",
- "objc2",
- "objc2-app-kit",
- "objc2-av-foundation",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-event-kit",
- "objc2-foundation",
- "objc2-quartz-core",
- "overlay-kit",
+ "permissions",
  "serde",
  "specta",
  "specta-typescript",
@@ -14220,7 +14727,6 @@ dependencies = [
  "tauri-plugin-shell",
  "tauri-plugin-sidecar2",
  "tauri-specta",
- "tcc",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -14272,32 +14778,14 @@ dependencies = [
 name = "tauri-plugin-screen-history"
 version = "0.1.0"
 dependencies = [
- "annotate-macos",
  "base64 0.22.1",
- "chrono",
- "dictation-core",
- "image",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "screen-movie",
- "screen-ocr",
+ "screen-history",
  "serde",
- "serde_json",
  "specta",
  "specta-typescript",
- "sqlx",
  "tauri",
  "tauri-plugin",
- "tauri-plugin-capture",
- "tauri-plugin-dictation",
  "tauri-specta",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
- "tokio-util",
- "tracing",
- "windows 0.62.2",
- "zbus",
 ]
 
 [[package]]
@@ -14305,18 +14793,16 @@ name = "tauri-plugin-semantic-search"
 version = "0.1.0"
 dependencies = [
  "agent-access",
- "db-app",
  "db-core",
  "model-downloader",
+ "semantic-index",
  "serde",
  "specta",
  "specta-typescript",
- "sqlx",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",
  "tauri-specta",
- "text-embedding",
  "tokio",
  "tracing",
 ]
@@ -14329,6 +14815,7 @@ dependencies = [
  "db-app",
  "db-core",
  "fs-sync-core",
+ "note-library",
  "serde",
  "serde_json",
  "specta",
@@ -14341,7 +14828,6 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "tokio",
- "tracing",
  "uuid",
 ]
 
@@ -14367,14 +14853,14 @@ name = "tauri-plugin-sfx"
 version = "0.1.0"
 dependencies = [
  "audio-utils",
- "rodio",
+ "dictation-sounds",
+ "read-aloud",
  "serde",
  "specta",
  "specta-typescript",
  "tauri",
  "tauri-plugin",
  "tauri-specta",
- "tokio",
 ]
 
 [[package]]
@@ -14402,24 +14888,16 @@ dependencies = [
 name = "tauri-plugin-shortcut"
 version = "0.1.0"
 dependencies = [
- "ashpd",
  "desktop-portal",
- "futures-util",
+ "global-shortcuts",
  "serde",
- "serde_json",
- "shortcut-macos",
  "specta",
  "specta-typescript",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-global-shortcut",
  "tauri-specta",
- "thiserror 2.0.18",
- "tokio",
  "tracing",
- "wayland-input",
- "windows 0.62.2",
- "x11rb",
 ]
 
 [[package]]
@@ -14475,10 +14953,9 @@ name = "tauri-plugin-store2"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "keyring",
  "objc2-security",
  "portable",
- "security-framework",
+ "secure-store",
  "serde",
  "serde_json",
  "specta",
@@ -14518,16 +14995,13 @@ dependencies = [
 name = "tauri-plugin-template"
 version = "0.1.0"
 dependencies = [
- "chrono",
- "db-app",
- "db-core",
  "gbnf",
  "language",
+ "note-summaries",
  "serde",
  "serde_json",
  "specta",
  "specta-typescript",
- "sqlx",
  "summary",
  "tauri",
  "tauri-plugin",
@@ -14535,7 +15009,6 @@ dependencies = [
  "tauri-specta",
  "template-app",
  "template-app-legacy",
- "tokio",
  "tracing",
 ]
 
@@ -14580,29 +15053,29 @@ name = "tauri-plugin-transcription"
 version = "0.1.0"
 dependencies = [
  "audio",
+ "audio-retention",
  "audio-utils",
- "base64 0.22.1",
  "chrono",
  "db-app",
  "db-core",
  "dictation-core",
  "embedding",
  "futures-util",
+ "known-voices",
  "language",
  "managed-policy",
  "meeting-runtime",
+ "meeting-transcripts",
  "owhisper-client",
  "owhisper-interface",
  "ractor",
  "recording-environment",
- "rodio",
  "serde",
  "serde_json",
  "specta",
  "specta-typescript",
  "sqlx",
  "storage",
- "sysinfo",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-anlg-tray",
@@ -14662,9 +15135,7 @@ name = "tauri-plugin-updater2"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "futures-util",
  "managed-policy",
- "minisign-verify 0.2.5",
  "portable",
  "reqwest 0.13.2",
  "semver",
@@ -14682,6 +15153,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "update-files",
 ]
 
 [[package]]
@@ -15461,7 +15933,6 @@ dependencies = [
  "tower",
  "tower-layer",
  "tower-service",
- "tracing",
 ]
 
 [[package]]
@@ -15723,6 +16194,23 @@ dependencies = [
  "objc2-foundation",
  "urlencoding",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "tray"
+version = "0.1.0"
+dependencies = [
+ "ashpd",
+ "desktop-portal",
+ "futures-util",
+ "ksni",
+ "muda",
+ "png 0.18.1",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "tray-icon",
+ "unicode-width",
 ]
 
 [[package]]
@@ -16318,6 +16806,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
+name = "unicode-linebreak"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b09c83c3c29d37506a3e260c08c03743a6bb66a9cd432c6934ab501a190571f"
+
+[[package]]
 name = "unicode-math-class"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -16385,6 +16879,25 @@ name = "untrusted"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+
+[[package]]
+name = "update-files"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "futures-util",
+ "minisign-verify 0.2.5",
+ "reqwest 0.13.2",
+ "semver",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "ureq"
@@ -16621,6 +17134,22 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "video-player"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "libloading 0.8.9",
+ "objc2",
+ "objc2-av-foundation",
+ "objc2-core-foundation",
+ "objc2-core-media",
+ "objc2-core-video",
+ "objc2-foundation",
+ "tempfile",
+ "tracing",
+]
 
 [[package]]
 name = "virtual-mic"
@@ -17942,11 +18471,11 @@ version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "886614b5ce857341226aa091f3c285e450683894acaaa7887f366c361efef79d"
 dependencies = [
- "font-types",
+ "font-types 0.10.1",
  "indexmap 2.14.0",
  "kurbo 0.12.0",
  "log",
- "read-fonts",
+ "read-fonts 0.35.0",
 ]
 
 [[package]]
@@ -18209,6 +18738,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "yazi"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86"
+
+[[package]]
 name = "yoke"
 version = "0.7.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -18372,6 +18907,12 @@ checksum = "d1afec51604565183aeb5c54c20aeab286120d4e4460f7f76e3e8bb8c0d99473"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "zeno"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6df3dc4292935e51816d896edcd52aa30bc297907c26167fec31e2b0c6a32524"
 
 [[package]]
 name = "zerocopy"
