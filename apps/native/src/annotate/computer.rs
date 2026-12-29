@@ -32,7 +32,7 @@ use super::{
 use crate::{
     dictation::{Desktop as _, ThisComputer},
     hotkeys::Hotkeys,
-    store::{AnnotateMicrophone, Kept},
+    store::{AnnotateKeys, AnnotateMicrophone, Kept},
 };
 
 /// How long the recorder of meetings may take to say which microphone it has.
@@ -61,8 +61,33 @@ impl Computer {
         });
         let (holds, mut asked) = unbounded();
         let (keys, answers) = (hotkeys.clone(), messages.clone());
+        let (let_go, mut let_goes) = unbounded();
+        hotkeys.on_let_go(move |on, done| {
+            let _ = let_go.unbounded_send((on, done));
+        });
         runtime.spawn(async move {
-            while let Some(change) = asked.next().await {
+            let (mut chosen, mut is_let_go) = (AnnotateKeys::default(), false);
+            loop {
+                let change = futures::select! {
+                    asked = let_goes.next() => {
+                        let Some((on, done)) = asked else { return };
+                        is_let_go = on;
+                        let held = if on { Default::default() } else { chosen.clone() };
+                        if let Err(problem) = apply(&keys, Hold::Keys(held)).await {
+                            let _ = answers.unbounded_send(Message::NotHeld(problem));
+                        }
+                        let _ = done.send(());
+                        continue;
+                    }
+                    change = asked.next() => change,
+                };
+                let Some(change) = change else { return };
+                if let Hold::Keys(new) = &change {
+                    chosen = new.clone();
+                    if is_let_go {
+                        continue;
+                    }
+                }
                 let is_new = matches!(change, Hold::Keys(_));
                 match apply(&keys, change).await {
                     Err(problem) if is_new => {

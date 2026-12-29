@@ -8,6 +8,7 @@ use gpui::{
 use super::{
     dialog::{Confirm, Dialog},
     menu::MenuItem,
+    note::note_width,
     overlays::{Action, Overlays},
     picker::{Choice, Mark, Picker},
 };
@@ -26,7 +27,6 @@ use crate::{
     },
 };
 
-const COLUMN: Pixels = px(704.);
 const LONGEST_INSTRUCTION: usize = 500;
 
 pub enum SummaryEvent {
@@ -397,7 +397,7 @@ impl SummaryView {
             .id("summary-banner")
             .a11y_status(text.clone(), false)
             .w_full()
-            .max_w(COLUMN)
+            .max_w(note_width(cx))
             .flex()
             .items_center()
             .gap_2()
@@ -459,7 +459,7 @@ impl SummaryView {
         };
         let row = div()
             .w_full()
-            .max_w(COLUMN)
+            .max_w(note_width(cx))
             .flex()
             .items_start()
             .gap_2()

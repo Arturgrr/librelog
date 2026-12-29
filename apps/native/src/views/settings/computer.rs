@@ -1,0 +1,111 @@
+//! What the pages ask the computer: its microphones, its speakers and the apps
+//! that are open.
+
+use std::{sync::Arc, time::Duration};
+
+use anlg_audio::AudioProvider;
+use anlg_dictation_sounds::SoundSet;
+use futures::{FutureExt as _, future::BoxFuture};
+use gpui::{Context, Global, Task};
+
+use super::SettingsView;
+use crate::store::Store;
+
+/// How often the page looks at what is connected.
+const PAUSE: Duration = Duration::from_secs(3);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    pub microphones: Vec<String>,
+    pub speakers: Vec<String>,
+    pub apps: Vec<String>,
+    /// The microphone that would record now, and how many inputs it has.
+    pub opened: Option<(String, u16)>,
+}
+
+pub trait Computer: Send + Sync {
+    /// `microphone` is the chosen one.
+    fn look(&self, microphone: Option<String>) -> BoxFuture<'static, Found>;
+    fn preview(&self, set: SoundSet, volume: f32);
+}
+
+pub struct ThisComputer(pub Arc<dyn Computer>);
+
+impl Global for ThisComputer {}
+
+pub struct Desktop(pub Arc<dyn AudioProvider>);
+
+impl Computer for Desktop {
+    fn look(&self, microphone: Option<String>) -> BoxFuture<'static, Found> {
+        let audio = self.0.clone();
+        async move {
+            let devices = tokio::task::spawn_blocking(move || {
+                let mut microphones = audio.list_mic_devices();
+                microphones.sort();
+                microphones.dedup();
+                Found {
+                    microphones,
+                    speakers: anlg_audio_utils::output_device_names(),
+                    apps: Vec::new(),
+                    opened: audio.mic_channels(microphone).ok(),
+                }
+            });
+            let (devices, apps) =
+                tokio::join!(devices, anlg_dictation_engine::target_app::running());
+            Found {
+                apps: apps.into_iter().map(|app| app.name).collect(),
+                ..devices.unwrap_or_default()
+            }
+        }
+        .boxed()
+    }
+
+    fn preview(&self, set: SoundSet, volume: f32) {
+        anlg_dictation_sounds::preview(set, volume);
+    }
+}
+
+/// Asked while a page that needs it is open.
+#[derive(Default)]
+pub struct Looking {
+    pub found: Option<Found>,
+    task: Option<Task<()>>,
+}
+
+impl SettingsView {
+    /// Nothing until the computer answers.
+    pub fn look_around(&mut self, cx: &mut Context<Self>) -> Option<Found> {
+        if self.kept.computer.task.is_none() {
+            self.kept.computer.task = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    let look = this.update(cx, |_, cx| {
+                        let computer = cx.try_global::<ThisComputer>()?.0.clone();
+                        let microphone = super::form::chosen(cx).text("microphone_device");
+                        let microphone = (!microphone.is_empty()).then_some(microphone);
+                        Some(
+                            cx.global::<Store>()
+                                .spawn(|_| async move { computer.look(microphone).await }),
+                        )
+                    });
+                    let Ok(Some(look)) = look else {
+                        return;
+                    };
+                    let Ok(found) = look.await else {
+                        return;
+                    };
+                    let kept = this.update(cx, |this, cx| {
+                        if this.kept.computer.found.as_ref() != Some(&found) {
+                            this.kept.computer.found = Some(found);
+                            cx.notify();
+                        }
+                    });
+                    if kept.is_err() {
+                        return;
+                    }
+                    cx.background_executor().timer(PAUSE).await;
+                }
+            }));
+        }
+        self.kept.computer.found.clone()
+    }
+}

@@ -1,0 +1,788 @@
+use gpui::{AnyElement, App, Context, SharedString, div, prelude::*, px};
+use serde_json::{Value, json};
+
+use super::super::{
+    Content, SettingsView,
+    form::{FieldLook, Form, chosen, set, set_all},
+};
+use crate::{
+    i18n::{fill, tr, tr_in},
+    store::Settings,
+    ui::{
+        a11y::Accessible,
+        components::{TEXT, TEXT_XS, icon, icon_button, text_button},
+        controls::switch,
+        theme::{MEDIUM, radius, theme},
+    },
+};
+
+const LONGEST_TERM: usize = 64;
+const MOST_TERMS: usize = 500;
+const MOST_SPELLINGS: usize = 16;
+const MOST_REPLACEMENTS: usize = 100;
+const LONGEST_PHRASE: usize = 100;
+const LONGEST_TEXT: usize = 2_000;
+
+#[derive(Clone, Debug, PartialEq)]
+struct Term {
+    term: String,
+    misheard: Vec<String>,
+    on: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Replacement {
+    from: String,
+    to: String,
+}
+
+pub fn page(form: &mut Form) -> Content {
+    let body = vec![
+        terms_list(form),
+        strength(form),
+        fuzzy(form),
+        form.switch(
+            "dictionary-meetings",
+            tr("Fix misheard spellings in meetings"),
+            "personalization_dictionary_meetings",
+            Some(tr("Meetings always hear these terms. This also spells each term exactly as written here, misheard spellings and close matches included, in the transcript saved after a meeting, a re-transcription or an imported recording, and in the meeting's summary.")),
+        ),
+        replacements_list(form),
+    ];
+    Content::new(tr("Dictionary"), body)
+}
+
+fn tidy(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn same(one: &str, other: &str) -> bool {
+    one.to_lowercase() == other.to_lowercase()
+}
+
+/// What commas separate, each once.
+fn split(text: &str, shortest: usize) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for part in text.split([',', '\n']).map(tidy) {
+        if part.chars().count() >= shortest && !parts.iter().any(|other| same(other, &part)) {
+            parts.push(part);
+        }
+    }
+    parts
+}
+
+/// Each spelling once, never the term itself, within the bounds.
+fn clean(term: &str, spellings: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::new();
+    for spelling in spellings {
+        let spelling = tidy(&spelling);
+        if !spelling.is_empty()
+            && spelling.chars().count() <= LONGEST_TERM
+            && !same(&spelling, term)
+            && !kept.iter().any(|other| same(other, &spelling))
+            && kept.len() < MOST_SPELLINGS
+        {
+            kept.push(spelling);
+        }
+    }
+    kept
+}
+
+/// The terms in the order they were added, with the ones turned off at the end.
+fn terms(settings: &Settings) -> Vec<Term> {
+    let read = |key: &str| -> Vec<(String, Vec<String>)> {
+        settings
+            .list(key)
+            .into_iter()
+            .filter_map(|entry| match entry {
+                Value::String(term) => Some((tidy(&term), Vec::new())),
+                entry => {
+                    let misheard = entry["soundsLike"].as_array();
+                    let misheard = misheard
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|it| Some(it.as_str()?.to_owned()))
+                        .collect();
+                    Some((tidy(entry["term"].as_str()?), misheard))
+                }
+            })
+            .filter(|(term, _)| term.chars().count() > 1)
+            .collect()
+    };
+    let on = read("personalization_dictionary_terms");
+    let spelled = read("personalization_dictionary_sounds_like");
+    let off = read("personalization_dictionary_disabled");
+    let mut list: Vec<Term> = Vec::new();
+    for (term, _) in &on {
+        if !list.iter().any(|other| same(&other.term, term)) {
+            let misheard = on
+                .iter()
+                .chain(&spelled)
+                .filter(|(other, _)| same(other, term))
+                .flat_map(|(_, misheard)| misheard.clone());
+            list.push(Term {
+                misheard: clean(term, misheard),
+                term: term.clone(),
+                on: true,
+            });
+        }
+    }
+    for (term, misheard) in off {
+        if !list.iter().any(|other| same(&other.term, &term)) {
+            list.push(Term {
+                misheard: clean(&term, misheard),
+                term,
+                on: false,
+            });
+        }
+    }
+    list
+}
+
+fn store_terms(terms: &[Term], cx: &mut App) {
+    let whole = |term: &Term| json!({ "term": term.term, "soundsLike": term.misheard });
+    let on = || terms.iter().filter(|term| term.on);
+    let names: Vec<_> = on().map(|term| &term.term).collect();
+    let spelled: Vec<_> = on()
+        .filter(|term| !term.misheard.is_empty())
+        .map(whole)
+        .collect();
+    let off: Vec<_> = terms.iter().filter(|term| !term.on).map(whole).collect();
+    set_all(
+        [
+            ("personalization_dictionary_terms", json!(names)),
+            ("personalization_dictionary_sounds_like", json!(spelled)),
+            ("personalization_dictionary_disabled", json!(off)),
+        ]
+        .map(|(key, value)| (key, value.to_string().into())),
+        cx,
+    );
+}
+
+/// Why the typed terms and spellings can't be kept, if they can't. `editing` is
+/// the term that they take the place of.
+fn term_problem(
+    list: &[Term],
+    term: &str,
+    misheard: &str,
+    editing: Option<&str>,
+) -> Option<SharedString> {
+    let (terms, spellings) = (split(term, 2), split(misheard, 1));
+    let too_long = |text: &String| text.chars().count() > LONGEST_TERM;
+    if terms.iter().chain(&spellings).any(too_long) {
+        return Some(tr("Terms and spellings can be at most 64 characters."));
+    }
+    if editing.is_none() && terms.len() > 1 && !spellings.is_empty() {
+        return Some(tr("Add misheard spellings to one term at a time."));
+    }
+    let known = |term: &String| list.iter().find(|other| same(&other.term, term));
+    let new = terms.iter().filter(|term| known(term).is_none()).count();
+    if editing.is_none() && list.len() + new > MOST_TERMS {
+        return Some(tr("You can keep up to 500 terms."));
+    }
+    let mut all = match (editing, &terms[..]) {
+        (None, [term]) => known(term)
+            .map(|it| it.misheard.clone())
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    for spelling in spellings {
+        if !all.iter().any(|other| same(other, &spelling)) {
+            all.push(spelling);
+        }
+    }
+    (all.len() > MOST_SPELLINGS).then(|| tr("A term can have up to 16 misheard spellings."))
+}
+
+/// The list with what was typed added to it.
+fn with_terms(mut list: Vec<Term>, term: &str, misheard: &str) -> Vec<Term> {
+    let spellings = split(misheard, 1);
+    for term in split(term, 2) {
+        match list.iter_mut().find(|other| same(&other.term, &term)) {
+            Some(known) => {
+                let all = known.misheard.drain(..).chain(spellings.clone());
+                known.misheard = clean(&term, all.collect::<Vec<_>>());
+            }
+            None => list.push(Term {
+                misheard: clean(&term, spellings.clone()),
+                term,
+                on: true,
+            }),
+        }
+    }
+    list
+}
+
+fn add_term(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
+    let (term, misheard) = (view.typed_in("term", cx), view.typed_in("misheard", cx));
+    let list = terms(&chosen(cx));
+    if term_problem(&list, &term, &misheard, None).is_some() {
+        return;
+    }
+    let next = with_terms(list.clone(), &term, &misheard);
+    if next != list {
+        store_terms(&next, cx);
+        view.empty_field("term", cx);
+        view.empty_field("misheard", cx);
+    }
+}
+
+fn save_term(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
+    let Some(old) = view.kept.word.clone() else {
+        return;
+    };
+    let (term, misheard) = (
+        tidy(&view.typed_in("edited-term", cx)),
+        view.typed_in("edited-misheard", cx),
+    );
+    let mut list = terms(&chosen(cx));
+    let taken = list
+        .iter()
+        .any(|other| other.term != old && same(&other.term, &term));
+    if term.chars().count() < 2
+        || taken
+        || term_problem(&[], &term, &misheard, Some(&old)).is_some()
+    {
+        return;
+    }
+    if let Some(entry) = list.iter_mut().find(|entry| entry.term == old) {
+        entry.misheard = clean(&term, split(&misheard, 1));
+        entry.term = term;
+        store_terms(&list, cx);
+    }
+    stop_editing(view, cx);
+}
+
+fn stop_editing(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
+    view.kept.word = None;
+    for id in [
+        "edited-term",
+        "edited-misheard",
+        "edited-phrase",
+        "edited-text",
+    ] {
+        view.fields.remove(id);
+    }
+    cx.notify();
+}
+
+/// The two fields and the button that add to a list.
+fn adder(
+    form: &mut Form,
+    id: &'static str,
+    fields: [AnyElement; 2],
+    problem: Option<SharedString>,
+    add: fn(&mut SettingsView, &mut Context<SettingsView>),
+) -> AnyElement {
+    let [one, other] = fields;
+    let button = text_button(id, tr("Add"), form.window)
+        .on_click(form.cx.listener(move |view, _, _, cx| add(view, cx)));
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            div()
+                .flex()
+                .items_end()
+                .gap_2()
+                .child(div().flex_1().min_w_0().child(one))
+                .child(div().flex_1().min_w_0().child(other))
+                .child(button),
+        )
+        .children(problem.map(|text| problem_line(form, id, text)))
+        .into_any_element()
+}
+
+fn problem_line(form: &Form, id: &str, text: SharedString) -> AnyElement {
+    div()
+        .id(SharedString::from(format!("{id}-problem")))
+        .a11y_status(text.clone(), true)
+        .text_size(TEXT_XS)
+        .text_color(theme(form.window).danger)
+        .child(text)
+        .into_any_element()
+}
+
+fn terms_list(form: &mut Form) -> AnyElement {
+    let list = terms(&form.settings);
+    let term = form.view.typed_in("term", form.cx);
+    let misheard = form.view.typed_in("misheard", form.cx);
+    let problem = term_problem(&list, &term, &misheard, None);
+    let spelled = tr("Spell as");
+    let heard = tr("Misheard as (optional)");
+    let field = form.entry(
+        "term",
+        "",
+        FieldLook::new(
+            spelled.clone(),
+            tr("Add names, jargon, or product terms to prefer"),
+        ),
+        add_term,
+    );
+    let term_field = form.labelled_field(spelled, None, field);
+    let field = form.entry(
+        "misheard",
+        "",
+        FieldLook::new(heard.clone(), tr("Spellings, separated by commas")),
+        add_term,
+    );
+    let misheard_field = form.labelled_field(heard, None, field);
+    let add = adder(
+        form,
+        "add-term",
+        [term_field, misheard_field],
+        problem,
+        add_term,
+    );
+    let sought = split(&term, 2);
+    let shown: Vec<_> = list
+        .iter()
+        .filter(|entry| {
+            let key = entry.term.to_lowercase();
+            sought.is_empty()
+                || sought.iter().any(|part| {
+                    let part = part.to_lowercase();
+                    key.contains(&part) || part.contains(&key)
+                })
+        })
+        .collect();
+    let colors = theme(form.window);
+    let content = if list.is_empty() {
+        div()
+            .py_8()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_1()
+            .text_color(colors.text_muted)
+            .child(icon("BookOpen01Icon", px(24.), colors.icon_muted).mb_1())
+            .child(
+                div()
+                    .text_size(TEXT)
+                    .font_weight(MEDIUM)
+                    .text_color(colors.text_base)
+                    .child(tr("Your dictionary is empty")),
+            )
+            .child(tr(
+                "Tip: Add teammate names, acronyms, company jargon, and product terms.",
+            ))
+            .into_any_element()
+    } else if shown.is_empty() {
+        div()
+            .py_4()
+            .text_color(colors.text_muted)
+            .child(tr("No match"))
+            .into_any_element()
+    } else {
+        let rows: Vec<_> = shown
+            .into_iter()
+            .map(|entry| term_row(form, entry))
+            .collect();
+        div()
+            .id("terms")
+            .max_h(px(320.))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .children(rows)
+            .into_any_element()
+    };
+    let view = div().flex().flex_col().gap_4().child(add).child(content);
+    form.found("dictionary-terms", view)
+}
+
+fn small_button(
+    form: &mut Form,
+    id: String,
+    label: SharedString,
+    icon: &'static str,
+    run: impl Fn(&mut SettingsView, &mut Context<SettingsView>) + 'static,
+) -> AnyElement {
+    icon_button(SharedString::from(id), label, icon, form.window)
+        .on_click(form.cx.listener(move |view, _, _, cx| run(view, cx)))
+        .into_any_element()
+}
+
+fn line(form: &Form) -> gpui::Div {
+    div()
+        .min_h(px(36.))
+        .px_2()
+        .py_1()
+        .flex()
+        .items_center()
+        .gap_3()
+        .rounded(radius::SM)
+        .text_size(TEXT)
+        .hover(|view| view.bg(theme(form.window).overlay_hover))
+}
+
+fn term_row(form: &mut Form, entry: &Term) -> AnyElement {
+    let term = entry.term.clone();
+    if form.view.kept.word.as_ref() == Some(&term) {
+        let (typed, misheard) = (
+            form.view.typed_in("edited-term", form.cx),
+            form.view.typed_in("edited-misheard", form.cx),
+        );
+        let problem = term_problem(&[], &typed, &misheard, Some(&term));
+        let one = form.entry(
+            "edited-term",
+            &entry.term,
+            FieldLook::new(fill(tr("Edit: {term}"), "term", &term), ""),
+            save_term,
+        );
+        let other = form.entry(
+            "edited-misheard",
+            &entry.misheard.join(", "),
+            FieldLook::new(fill(tr("Misheard as: {term}"), "term", &term), ""),
+            save_term,
+        );
+        return edited(form, one, other, problem, save_term);
+    }
+    let name = fill(tr("Use {term}"), "term", &term);
+    let (toggled, removed, changed) = (term.clone(), term.clone(), term.clone());
+    let on = entry.on;
+    let turn = switch(
+        SharedString::from(format!("use-{term}")),
+        name,
+        on,
+        true,
+        form.window,
+    )
+    .on_click(move |_, _, cx| {
+        let mut list = terms(&chosen(cx));
+        if let Some(entry) = list.iter_mut().find(|entry| entry.term == toggled) {
+            entry.on = !on;
+        }
+        store_terms(&list, cx);
+    });
+    let edit = small_button(
+        form,
+        format!("edit-{term}"),
+        fill(tr("Edit: {term}"), "term", &term),
+        "PencilEdit01Icon",
+        move |view, cx| {
+            stop_editing(view, cx);
+            view.kept.word = Some(changed.clone());
+        },
+    );
+    let remove = small_button(
+        form,
+        format!("remove-{term}"),
+        fill(tr("Remove {term}"), "term", &term),
+        "TrashIcon",
+        move |_, cx| {
+            let mut list = terms(&chosen(cx));
+            list.retain(|entry| entry.term != removed);
+            store_terms(&list, cx);
+        },
+    );
+    line(form)
+        .child(turn)
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .when(!on, |view| view.opacity(0.5))
+                .child(term),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .truncate()
+                .text_size(TEXT_XS)
+                .text_color(theme(form.window).text_muted)
+                .child(entry.misheard.join(", ")),
+        )
+        .child(edit)
+        .child(remove)
+        .into_any_element()
+}
+
+/// Two fields in the place of what they change.
+fn edited(
+    form: &mut Form,
+    one: impl IntoElement,
+    other: impl IntoElement,
+    problem: Option<SharedString>,
+    save: fn(&mut SettingsView, &mut Context<SettingsView>),
+) -> AnyElement {
+    let keep = small_button(form, "keep-word".into(), tr("Save"), "CheckIcon", save);
+    let leave = small_button(
+        form,
+        "leave-word".into(),
+        tr("Cancel"),
+        "XIcon",
+        stop_editing,
+    );
+    div()
+        .py_1()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().flex_1().min_w_0().child(one))
+                .child(div().flex_1().min_w_0().child(other))
+                .child(keep)
+                .child(leave),
+        )
+        .children(problem.map(|text| problem_line(form, "edited", text)))
+        .into_any_element()
+}
+
+fn strength(form: &mut Form) -> AnyElement {
+    form.choice(
+        "dictionary-strength",
+        "personalization_dictionary_strength",
+        Some(tr("How strongly speech-to-text leans on these terms. Stronger catches more of them, but may write a term where you said a similar word.")),
+        vec![
+            ("off", tr_in("dictionary strength", "Off")),
+            ("light", tr_in("dictionary strength", "Light")),
+            ("normal", tr_in("dictionary strength", "Normal")),
+            ("strong", tr_in("dictionary strength", "Strong")),
+        ],
+    )
+}
+
+fn fuzzy(form: &mut Form) -> AnyElement {
+    form.choice(
+        "dictionary-close-matches",
+        "personalization_dictionary_fuzzy",
+        Some(tr("Writes a word your dictation spelled a little differently, or that sounds like a term, as the term, such as \"Kubernetis\" for \"Kubernetes\". Higher catches more, but may change a word you meant. Short terms and numbers are left alone.")),
+        vec![
+            ("off", tr_in("dictionary close matches", "Off")),
+            ("low", tr_in("dictionary close matches", "Low")),
+            ("medium", tr_in("dictionary close matches", "Medium")),
+            ("high", tr_in("dictionary close matches", "High")),
+        ],
+    )
+}
+
+fn replacements(settings: &Settings) -> Vec<Replacement> {
+    settings
+        .list("personalization_dictionary_replacements")
+        .into_iter()
+        .filter_map(|entry| {
+            Some(Replacement {
+                from: entry["from"].as_str()?.to_owned(),
+                to: entry["to"].as_str()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
+fn store_replacements(list: &[Replacement], cx: &mut App) {
+    let list: Vec<_> = list
+        .iter()
+        .map(|entry| json!({ "from": entry.from, "to": entry.to }))
+        .collect();
+    set(
+        "personalization_dictionary_replacements",
+        json!(list).to_string(),
+        cx,
+    );
+}
+
+fn replacement_problem(
+    list: &[Replacement],
+    from: &str,
+    to: &str,
+    editing: Option<&str>,
+) -> Option<SharedString> {
+    let taken = list
+        .iter()
+        .any(|entry| Some(&*entry.from) != editing && same(entry.from.trim(), from.trim()));
+    if !from.trim().is_empty() && taken {
+        Some(tr("There is already a replacement for this phrase."))
+    } else if from.trim().chars().count() > LONGEST_PHRASE {
+        Some(tr("The phrase can be at most 100 characters."))
+    } else if to.trim().chars().count() > LONGEST_TEXT {
+        Some(tr("The text to write can be at most 2,000 characters."))
+    } else if editing.is_none() && list.len() >= MOST_REPLACEMENTS {
+        Some(tr("You can keep up to 100 replacements."))
+    } else {
+        None
+    }
+}
+
+fn add_replacement(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
+    let (from, to) = (view.typed_in("phrase", cx), view.typed_in("written", cx));
+    let mut list = replacements(&chosen(cx));
+    if from.is_empty() || to.is_empty() || replacement_problem(&list, &from, &to, None).is_some() {
+        return;
+    }
+    list.push(Replacement { from, to });
+    store_replacements(&list, cx);
+    view.empty_field("phrase", cx);
+    view.empty_field("written", cx);
+}
+
+fn save_replacement(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
+    let Some(old) = view
+        .kept
+        .word
+        .as_ref()
+        .and_then(|word| word.strip_prefix(PHRASE))
+    else {
+        return;
+    };
+    let (from, to) = (
+        view.typed_in("edited-phrase", cx),
+        view.typed_in("edited-text", cx),
+    );
+    let mut list = replacements(&chosen(cx));
+    if from.is_empty()
+        || to.is_empty()
+        || replacement_problem(&list, &from, &to, Some(old)).is_some()
+    {
+        return;
+    }
+    if let Some(entry) = list.iter_mut().find(|entry| entry.from == old) {
+        *entry = Replacement { from, to };
+        store_replacements(&list, cx);
+    }
+    stop_editing(view, cx);
+}
+
+/// Sets a phrase being changed apart from a term. No term has a line break.
+const PHRASE: &str = "\n";
+
+fn replacements_list(form: &mut Form) -> AnyElement {
+    let list = replacements(&form.settings);
+    let from = form.view.typed_in("phrase", form.cx);
+    let to = form.view.typed_in("written", form.cx);
+    let problem =
+        replacement_problem(&list, &from, &to, None).filter(|_| !from.is_empty() || !to.is_empty());
+    let one = form.entry(
+        "phrase",
+        "",
+        FieldLook::new(tr("When I say"), tr("When I say")),
+        add_replacement,
+    );
+    let other = form.entry(
+        "written",
+        "",
+        FieldLook::new(tr("Write"), tr("Write")),
+        add_replacement,
+    );
+    let add = adder(
+        form,
+        "add-replacement",
+        [one.into_any_element(), other.into_any_element()],
+        problem,
+        add_replacement,
+    );
+    let mut rows = vec![add];
+    rows.extend(list.iter().map(|entry| replacement_row(form, &list, entry)));
+    let list = div().flex().flex_col().gap_2().children(rows);
+    let text = format!(
+        "{} {}",
+        tr(
+            "When dictation hears a phrase, it writes your text instead, like \"my email\" for your address."
+        ),
+        tr(
+            "The text can hold {date}, {time}, {weekday} and {newline}, filled in when you dictate."
+        )
+    );
+    let row = form.found("dictionary-replacements", list);
+    form.section(tr("Replacements"), Some(text.into()), vec![row])
+}
+
+fn replacement_row(form: &mut Form, list: &[Replacement], entry: &Replacement) -> AnyElement {
+    let from = entry.from.clone();
+    let word = format!("{PHRASE}{from}");
+    if form.view.kept.word.as_ref() == Some(&word) {
+        let (typed, text) = (
+            form.view.typed_in("edited-phrase", form.cx),
+            form.view.typed_in("edited-text", form.cx),
+        );
+        let problem = replacement_problem(list, &typed, &text, Some(&from));
+        let one = form.entry(
+            "edited-phrase",
+            &from,
+            FieldLook::new(tr("When I say"), ""),
+            save_replacement,
+        );
+        let other = form.entry(
+            "edited-text",
+            &entry.to,
+            FieldLook::new(tr("Write"), ""),
+            save_replacement,
+        );
+        return edited(form, one, other, problem, save_replacement);
+    }
+    let colors = theme(form.window);
+    let edit = small_button(
+        form,
+        format!("edit-phrase-{from}"),
+        fill(tr("Edit replacement: {from}"), "from", &from),
+        "PencilEdit01Icon",
+        move |view, cx| {
+            stop_editing(view, cx);
+            view.kept.word = Some(word.clone());
+        },
+    );
+    let removed = from.clone();
+    let remove = small_button(
+        form,
+        format!("remove-phrase-{from}"),
+        fill(tr("Remove replacement: {from}"), "from", &from),
+        "TrashIcon",
+        move |_, cx| {
+            let mut list = replacements(&chosen(cx));
+            list.retain(|entry| entry.from != removed);
+            store_replacements(&list, cx);
+        },
+    );
+    line(form)
+        .child(div().max_w(gpui::relative(0.4)).truncate().child(from))
+        .child(icon("ArrowRight01Icon", px(14.), colors.icon_muted))
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .truncate()
+                .text_color(colors.text_muted)
+                .child(entry.to.replace('\n', " ")),
+        )
+        .child(edit)
+        .child(remove)
+        .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_term_is_added_once_and_keeps_its_spellings() {
+        let list = with_terms(Vec::new(), "Kubernetes,  Arturgrr ", "");
+        assert_eq!(list.len(), 2);
+        let list = with_terms(
+            list,
+            "kubernetes",
+            "cooper netties, Kubernetes, cooper netties",
+        );
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].misheard, ["cooper netties"]);
+        assert!(term_problem(&list, "one, two", "three", None).is_some());
+        assert!(term_problem(&list, &"a".repeat(65), "", None).is_some());
+        assert!(term_problem(&list, "one", "three", None).is_none());
+    }
+
+    #[test]
+    fn a_phrase_is_replaced_by_one_text() {
+        let list = [Replacement {
+            from: "my email".into(),
+            to: "me@example.com".into(),
+        }];
+        assert!(replacement_problem(&list, "My Email ", "x", None).is_some());
+        assert!(replacement_problem(&list, "My Email", "x", Some("my email")).is_none());
+        assert!(replacement_problem(&list, "other", "x", None).is_none());
+    }
+}

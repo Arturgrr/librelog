@@ -18,7 +18,9 @@ use super::{
     notes::{NotesEvent, NotesList, visible_folders},
     overlays::{Action, Overlays},
     palette::{Offer, Offers, Palette},
-    record, summary,
+    record,
+    settings::{AskedPlace, Place, SettingsEvent, SettingsView},
+    summary,
     tasks::{TasksEvent, TasksPage, due_count},
     templates::TemplatesView,
     trash::TrashPage,
@@ -29,6 +31,7 @@ use crate::{
     dictation::{Dictated, dictation},
     i18n::tr,
     library::Library,
+    preferences::{NotStored, preferences},
     recorder::{Phase, RecorderEvent, recorder},
     store::{self, Store, folder_counts, folders},
     summarizer::{SummarizerEvent, summarizer},
@@ -39,26 +42,30 @@ use crate::{
             NavRow, button, count, empty_state, icon_button, nav_row, primary_icon_button,
             small_label, title_or_untitled,
         },
-        theme::{Appearance, SANS, is_dark, radius, set_appearance, theme},
+        theme::{SANS, is_dark, radius, theme},
     },
 };
 
 /// How many opened notes the search shows first.
 const MAX_RECENT: usize = 5;
 
-actions!(librelog, [Search, NewNote, ToggleSidebar, Quit]);
+actions!(
+    librelog,
+    [Search, NewNote, ToggleSidebar, OpenSettings, Quit]
+);
 
 pub fn bind_keys(cx: &mut App) {
     let keys = if cfg!(target_os = "macos") {
-        ["cmd-k", "cmd-n", "cmd-\\", "cmd-q"]
+        ["cmd-k", "cmd-n", "cmd-\\", "cmd-,", "cmd-q"]
     } else {
-        ["ctrl-k", "ctrl-n", "ctrl-\\", "ctrl-q"]
+        ["ctrl-k", "ctrl-n", "ctrl-\\", "ctrl-,", "ctrl-q"]
     };
     cx.bind_keys([
         KeyBinding::new(keys[0], Search, None),
         KeyBinding::new(keys[1], NewNote, None),
         KeyBinding::new(keys[2], ToggleSidebar, None),
-        KeyBinding::new(keys[3], Quit, None),
+        KeyBinding::new(keys[3], OpenSettings, None),
+        KeyBinding::new(keys[4], Quit, None),
     ]);
 }
 
@@ -72,6 +79,33 @@ enum Screen {
     Contacts,
     Templates,
     Trash,
+    Settings,
+}
+
+/// The screens that the app can open at, by the name that is kept.
+const OPENING: [(&str, Screen); 6] = [
+    ("tasks", Screen::Tasks),
+    ("notes", Screen::Notes),
+    ("dictations", Screen::Dictations),
+    ("contacts", Screen::Contacts),
+    ("templates", Screen::Templates),
+    ("trash", Screen::Trash),
+];
+
+/// The file of the profile with the last screen open.
+const LAST_SCREEN: &str = "last-screen";
+
+/// The screen that the settings say to open at.
+fn first_screen(cx: &App) -> Screen {
+    let mut name = preferences(cx).read(cx).settings().text("home_screen");
+    if name == "last" {
+        let file = cx.global::<Store>().profile().join(LAST_SCREEN);
+        name = std::fs::read_to_string(file).unwrap_or_default();
+    }
+    OPENING
+        .into_iter()
+        .find(|(known, _)| *known == name)
+        .map_or(Screen::Tasks, |(_, screen)| screen)
 }
 
 /// The window: the sidebar, the list of notes and what is open.
@@ -85,6 +119,7 @@ pub struct Shell {
     captures: Entity<CapturesView>,
     contacts: Entity<ContactsView>,
     templates: Entity<TemplatesView>,
+    settings: Entity<SettingsView>,
     folder: Option<(Entity<FolderPage>, Subscription)>,
     screen: Screen,
     /// The notes opened last, for the search.
@@ -119,6 +154,7 @@ impl Shell {
             cx.new(|cx| CapturesView::new(library.clone(), overlays.clone(), window, cx));
         let contacts = cx.new(|cx| ContactsView::new(library.clone(), overlays.clone(), cx));
         let templates = cx.new(|cx| TemplatesView::new(library.clone(), overlays.clone(), cx));
+        let settings = cx.new(|cx| SettingsView::new(overlays.clone(), cx));
         let store = cx.global::<Store>();
         let files = store.files();
         store.spawn(|db| async move {
@@ -156,6 +192,22 @@ impl Shell {
                 let ContactsEvent::OpenNote(id) = event;
                 this.show(Screen::Notes, cx);
                 this.open_note(id.clone(), false, window, cx);
+            }),
+            cx.subscribe(&settings, |this, _, event, cx| {
+                let SettingsEvent::OpenTemplates = event;
+                this.show(Screen::Templates, cx);
+            }),
+            cx.observe_global_in::<AskedPlace>(window, |this, window, cx| {
+                if let Some(place) = AskedPlace::take(cx) {
+                    this.open_settings(place, cx);
+                    window.activate_window();
+                }
+            }),
+            cx.observe(&preferences(cx), |_, _, cx| cx.notify()),
+            cx.subscribe(&preferences(cx), |this, _, _: &NotStored, cx| {
+                this.overlays.update(cx, |overlays, cx| {
+                    overlays.say_failed(tr("Could not save the changes. Try again."), cx);
+                });
             }),
             cx.observe(&recorder(cx), |_, _, cx| cx.notify()),
             cx.subscribe(&recorder(cx), |this, _, event, cx| {
@@ -228,7 +280,11 @@ impl Shell {
                 let template = this
                     .templates
                     .update(cx, |templates, cx| templates.save(cx));
+                this.settings
+                    .update(cx, |settings, cx| settings.store_fields(cx));
+                let preferences = preferences(cx).update(cx, |it, cx| it.stored(cx));
                 async move {
+                    preferences.await;
                     futures::future::join_all(writes).await;
                     futures::future::join_all(context.into_iter().chain(contact).chain(template))
                         .await;
@@ -252,8 +308,9 @@ impl Shell {
             captures: screenshots,
             contacts,
             templates,
+            settings,
             folder: None,
-            screen: Screen::Tasks,
+            screen: first_screen(cx),
             recent: Vec::new(),
             note: None,
             note_events: None,
@@ -366,9 +423,33 @@ impl Shell {
         if screen == Screen::Captures {
             self.captures.update(cx, |captures, cx| captures.load(cx));
         }
+        if self.screen == Screen::Settings && screen != Screen::Settings {
+            self.settings.update(cx, SettingsView::leave);
+        }
         self.reading = false;
         self.screen = screen;
+        self.remember_screen(cx);
         cx.notify();
+    }
+
+    /// Only for who chose to open the app where it was.
+    fn remember_screen(&self, cx: &App) {
+        if preferences(cx).read(cx).settings().text("home_screen") != "last" {
+            return;
+        }
+        let Some((name, _)) = OPENING.iter().find(|(_, screen)| *screen == self.screen) else {
+            return;
+        };
+        let file = cx.global::<Store>().profile().join(LAST_SCREEN);
+        if let Err(error) = std::fs::write(file, name) {
+            tracing::warn!(%error, "could not keep the last screen");
+        }
+    }
+
+    fn open_settings(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.show(Screen::Settings, cx);
+        self.settings
+            .update(cx, |settings, cx| settings.open(place, cx));
     }
 
     pub(super) fn show_folder(&mut self, path: String, cx: &mut Context<Self>) {
@@ -631,6 +712,9 @@ impl Shell {
                 offer(tr("Trash"), none(), "TrashIcon", |shell, _, cx| {
                     shell.show(Screen::Trash, cx);
                 }),
+                offer(tr("Settings"), none(), "Settings02Icon", |shell, _, cx| {
+                    shell.show(Screen::Settings, cx);
+                }),
             ])
             .collect(),
             recent: self.recent.clone(),
@@ -649,24 +733,6 @@ impl Shell {
         self.overlays.update(cx, |overlays, cx| {
             overlays.open_at_top(palette, window, cx);
         });
-    }
-
-    fn switch_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let appearance = if is_dark(window) {
-            Appearance::Light
-        } else {
-            Appearance::Dark
-        };
-        set_appearance(appearance, cx);
-        let work = cx.global::<Store>().spawn(move |db| async move {
-            store::set_setting(&db, "theme", appearance.name().into()).await
-        });
-        cx.spawn(async move |_, _| {
-            if let Ok(Err(error)) = work.await {
-                tracing::error!(%error, "could not save the theme");
-            }
-        })
-        .detach();
     }
 
     fn render_folders(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -996,7 +1062,8 @@ impl Shell {
                 div()
                     .pt_1()
                     .flex()
-                    .when(rail, |view| view.justify_center())
+                    .gap_1()
+                    .when(rail, |view| view.flex_col().items_center())
                     .child(
                         icon_button(
                             "theme",
@@ -1008,7 +1075,13 @@ impl Shell {
                             if dark { "Sun01Icon" } else { "MoonIcon" },
                             window,
                         )
-                        .on_click(cx.listener(|this, _, window, cx| this.switch_theme(window, cx))),
+                        .on_click(|_, window, cx| switch_theme(window, cx)),
+                    )
+                    .child(
+                        icon_button("nav-settings", tr("Settings"), "Settings02Icon", window)
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.show(Screen::Settings, cx)),
+                            ),
                     ),
             )
     }
@@ -1088,8 +1161,17 @@ fn shows_captures() -> bool {
     capture::available() || annotate::available()
 }
 
+fn switch_theme(window: &Window, cx: &mut App) {
+    let next = if is_dark(window) { "light" } else { "dark" };
+    preferences(cx).update(cx, |it, cx| it.set([("theme", next.into())], cx));
+}
+
 #[cfg(test)]
 impl Shell {
+    pub(super) fn settings(&self) -> &Entity<SettingsView> {
+        &self.settings
+    }
+
     pub(super) fn open_view(&self) -> Option<Entity<NoteView>> {
         self.note.clone()
     }
@@ -1121,6 +1203,7 @@ impl Render for Shell {
             (Screen::Captures, _) => self.captures.clone().into_any_element(),
             (Screen::Contacts, _) => self.contacts.clone().into_any_element(),
             (Screen::Templates, _) => self.templates.clone().into_any_element(),
+            (Screen::Settings, _) => self.settings.clone().into_any_element(),
             (Screen::Folder(path), _) if !self.reading => {
                 self.folder_page(&path, window, cx).into_any_element()
             }
@@ -1151,6 +1234,7 @@ impl Render for Shell {
                 this.new_note(false, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.show(Screen::Settings, cx)))
             .on_action(cx.listener(|this, _: &Quit, window, cx| {
                 if this.may_close(window, cx) {
                     window.remove_window();
@@ -1174,6 +1258,7 @@ impl Render for Shell {
                                 | Screen::Contacts
                                 | Screen::Dictations
                                 | Screen::Templates
+                                | Screen::Settings
                         ),
                         |view| {
                             view.bg(colors.bg_base)

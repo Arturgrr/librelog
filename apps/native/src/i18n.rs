@@ -1,6 +1,9 @@
-use std::sync::{
-    Mutex, PoisonError,
-    atomic::{AtomicUsize, Ordering},
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicU8, AtomicUsize, Ordering},
+    },
 };
 
 use chrono::Locale;
@@ -14,6 +17,35 @@ const SOURCE: &str = "en";
 static ACTIVE: AtomicUsize = AtomicUsize::new(usize::MAX);
 /// How the names of days and months are written.
 static DATES: Mutex<Locale> = Mutex::new(Locale::en_US);
+/// What the person chose over what the language does: 1 for no, 2 for yes.
+static WHOLE_DAY_CLOCK: AtomicU8 = AtomicU8::new(0);
+static SUNDAY_FIRST: AtomicU8 = AtomicU8::new(0);
+
+fn choice(of: Option<bool>) -> u8 {
+    of.map_or(0, |yes| if yes { 2 } else { 1 })
+}
+
+fn chosen(of: &AtomicU8) -> Option<bool> {
+    match of.load(Ordering::Relaxed) {
+        0 => None,
+        yes => Some(yes == 2),
+    }
+}
+
+/// Shows times as 14:00 or as 2:00 PM, whatever the language does.
+pub fn set_24_hour_clock(on: Option<bool>) {
+    WHOLE_DAY_CLOCK.store(choice(on), Ordering::Relaxed);
+}
+
+pub fn has_24_hour_clock() -> bool {
+    chosen(&WHOLE_DAY_CLOCK)
+        .unwrap_or_else(|| !matches!(dates(), Locale::en_US | Locale::en_CA | Locale::en_AU))
+}
+
+/// Starts the weeks of the calendars on Sunday or on Monday.
+pub fn set_sunday_first(on: Option<bool>) {
+    SUNDAY_FIRST.store(choice(on), Ordering::Relaxed);
+}
 
 /// Shows the interface in `language`, a tag such as `pt-BR`, or in English when
 /// there is no translation for it.
@@ -66,15 +98,20 @@ pub fn date_text(date: chrono::NaiveDate) -> String {
 }
 
 pub fn time_text(time: chrono::NaiveTime) -> String {
-    let format = match dates() {
-        Locale::en_US | Locale::en_CA | Locale::en_AU => "%-I:%M %p",
-        _ => "%H:%M",
+    let format = if has_24_hour_clock() {
+        "%H:%M"
+    } else {
+        "%-I:%M %p"
     };
     time.format(format).to_string()
 }
 
-/// Whether calendars there start the week on Sunday.
 pub fn starts_on_sunday() -> bool {
+    chosen(&SUNDAY_FIRST).unwrap_or_else(usually_on_sunday)
+}
+
+/// Whether calendars there start the week on Sunday.
+pub fn usually_on_sunday() -> bool {
     let name = format!("{:?}", dates());
     matches!(
         name.rsplit('_').next(),
@@ -93,6 +130,41 @@ pub fn starts_on_sunday() -> bool {
                 | "ZA"
         )
     )
+}
+
+/// The languages that people speak in, by the code that models know them by,
+/// named in the language of the interface.
+static LANGUAGES: LazyLock<HashMap<String, BTreeMap<String, String>>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../assets/languages.json")).expect("the names of languages")
+});
+
+pub fn spoken_languages() -> impl Iterator<Item = &'static str> {
+    LANGUAGES[SOURCE].keys().map(String::as_str)
+}
+
+/// `code` in the words of the interface, or itself when it is not a known one.
+pub fn language_name(code: &str) -> SharedString {
+    LANGUAGES
+        .get(language())
+        .and_then(|names| names.get(language_code(code)))
+        .map_or(code, String::as_str)
+        .to_owned()
+        .into()
+}
+
+/// `code` in its own words, such as "Português".
+pub fn own_language_name(code: &str) -> String {
+    let name = LANGUAGES["own"].get(language_code(code));
+    let mut letters = name.map_or(code, String::as_str).chars();
+    letters.next().map_or(String::new(), |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
+}
+
+/// `pt` for `pt-BR`.
+pub fn language_code(tag: &str) -> &str {
+    let base = tag.split(['-', '_', '.']).next().unwrap_or(tag);
+    if base == "fil" { "tl" } else { base }
 }
 
 pub fn language() -> &'static str {

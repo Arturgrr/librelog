@@ -7,7 +7,7 @@ use super::{
     page::{Page, page_title},
 };
 use crate::{
-    i18n::{day, fill, plural, tr},
+    i18n::{day, fill, plural, time_text, tr},
     library::Library,
     store::{self, Store, TrashedNote},
     ui::{
@@ -120,7 +120,11 @@ impl TrashPage {
         );
         let detail = match note.deleted_at {
             Some(date) => {
-                let on = format!("{} {}", day(date.date_naive(), true), date.format("%H:%M"));
+                let on = format!(
+                    "{} {}",
+                    day(date.date_naive(), true),
+                    time_text(date.time())
+                );
                 format!(
                     "{} · {left}",
                     fill(tr("Deleted {deletedOn}"), "deletedOn", &on)

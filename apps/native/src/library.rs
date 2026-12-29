@@ -4,7 +4,7 @@ use anlg_db_core::Db;
 use futures::future::BoxFuture;
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 
-use crate::store::{self, Contents, Store};
+use crate::store::{self, Contents, SETTINGS_TABLES, Store};
 
 const TABLES: &[&str] = &[
     "sessions",
@@ -86,7 +86,7 @@ impl Library {
         {
             cx.emit(LibraryEvent::TranscriptsChanged);
         }
-        if all || tables.contains("app_settings") {
+        if all || SETTINGS_TABLES.iter().any(|table| tables.contains(*table)) {
             cx.emit(LibraryEvent::SettingsChanged);
         }
         if all || TABLES.iter().any(|table| tables.contains(*table)) {
@@ -184,7 +184,7 @@ impl<T: Default + PartialEq + Send + 'static> Live<T> {
         self.read_at
     }
 
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
         let read_at = Instant::now();
         let load = cx.global::<Store>().spawn(|db| (self.load)(db));
         self.refresh = cx.spawn(async move |live, cx| {

@@ -13,6 +13,8 @@ use std::{
 };
 
 use anlg_dictation_engine::hud::{HudAppearance, HudEvent, HudPosition};
+use anlg_dictation_sounds::SoundSet;
+use futures::{FutureExt as _, future::BoxFuture};
 use gpui::{
     AnyWindowHandle, App, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Task, WindowHandle, point, px,
@@ -27,17 +29,16 @@ use librelog_native::{
     dictation::{self, hud::indicator::Indicator, testing::FakeDesktop},
     i18n, launch,
     lock::Locks,
+    preferences::preferences,
     recorder::{self, recorder},
     store::{Ask, Keys, Store, add_capture_folder, set_setting},
     summarizer::{self, summarizer},
     transcriber::{self, transcriber},
-    ui::{
-        assets::Assets,
-        theme::{Appearance, set_appearance},
-    },
+    ui::{assets::Assets, theme::Appearance},
     views::{
         Shell,
         capture_editor::{EditorWindow, Source},
+        settings::{Computer, Found, Page, ThisComputer, open_settings},
     },
 };
 
@@ -148,7 +149,11 @@ fn main() {
             .unwrap();
     };
     for appearance in [Appearance::Dark, Appearance::Light] {
-        cx.update(|cx| set_appearance(appearance, cx));
+        cx.update(|cx| {
+            preferences(cx).update(cx, |it, cx| {
+                it.set([("theme", appearance.name().into())], cx)
+            });
+        });
         let picture = |cx: &mut HeadlessAppContext, name: &str| {
             settle(cx);
             capture(
@@ -306,11 +311,111 @@ fn main() {
         settle(&mut cx);
         transcribe_with(&mut cx, "openai_compatible");
         dictation(&mut cx, appearance, out);
+        settings(&mut cx, window, picture);
         capture_editor(&mut cx, appearance, out);
         #[cfg(target_os = "linux")]
         over_the_screen(&mut cx, appearance, out);
         #[cfg(target_os = "linux")]
         annotation(&mut cx, appearance, out);
+    }
+}
+
+/// The computer that the settings look at.
+struct Desk;
+
+impl Computer for Desk {
+    fn look(&self, _: Option<String>) -> BoxFuture<'static, Found> {
+        async {
+            Found {
+                microphones: vec!["Built-in".into(), "Headset".into()],
+                speakers: vec!["Speakers".into()],
+                apps: vec!["Terminal".into(), "Slack".into()],
+                opened: Some(("Built-in".into(), 2)),
+            }
+        }
+        .boxed()
+    }
+
+    fn preview(&self, _: SoundSet, _: f32) {}
+}
+
+/// The pages of the settings, at the rows that show each part of them.
+fn settings(
+    cx: &mut HeadlessAppContext,
+    window: WindowHandle<Shell>,
+    picture: impl Fn(&mut HeadlessAppContext, &str),
+) {
+    cx.update(|cx| {
+        cx.set_global(ThisComputer(Arc::new(Desk)));
+        let modes = r#"[{"id":"m","name":"Chat","apps":["Slack"],"websites":["mail.google.com"]}]"#;
+        let prompts =
+            r#"[{"id":"p","name":"Email","prompt":"Write a short email.","shortcut":""}]"#;
+        let terms = r#"["Librelog","Ana Prado"]"#;
+        preferences(cx).update(cx, |it, cx| {
+            it.set(
+                [
+                    ("dictation_modes", modes.into()),
+                    ("dictation_cleanup_prompts", prompts.into()),
+                    ("personalization_dictionary_terms", terms.into()),
+                    ("dictation_cleanup", true.into()),
+                ],
+                cx,
+            );
+        });
+    });
+    let places = [
+        ("general", Page::General, None),
+        ("general-end", Page::General, Some("network-proxy")),
+        ("appearance", Page::Appearance, None),
+        ("shortcuts", Page::Shortcuts, None),
+        ("notes", Page::Notes, None),
+        ("notes-recording", Page::Notes, Some("microphone-priority")),
+        ("dictation", Page::Dictation, None),
+        ("dictation-voice", Page::Dictation, Some("stop-on-silence")),
+        (
+            "dictation-sound",
+            Page::Dictation,
+            Some("dictation-microphone"),
+        ),
+        (
+            "dictation-sounds",
+            Page::Dictation,
+            Some("dictation-sounds"),
+        ),
+        (
+            "dictation-indicator",
+            Page::Dictation,
+            Some("dictation-hud-color"),
+        ),
+        ("dictation-text", Page::Dictation, Some("dictation-output")),
+        ("dictation-written", Page::Dictation, Some("writing-style")),
+        ("dictation-ai", Page::Dictation, Some("clean-up-with-ai")),
+        (
+            "dictation-prompts",
+            Page::Dictation,
+            Some("cleanup-prompts"),
+        ),
+        (
+            "dictation-modes",
+            Page::Dictation,
+            Some("spoken-mode-switch"),
+        ),
+        ("dictation-history", Page::Dictation, Some("keep-audio")),
+        ("annotate", Page::Annotate, None),
+        ("dictionary", Page::Dictionary, None),
+        ("privacy", Page::Privacy, None),
+    ];
+    for (name, page, row) in places {
+        cx.update(|cx| open_settings(page, row, cx));
+        picture(cx, &format!("settings-{name}"));
+        if name == "dictation-modes" {
+            click(cx, window, 1112., 324.);
+            picture(cx, "settings-mode");
+            click(cx, window, 730., 592.);
+            picture(cx, "settings-mode-choice");
+            press(cx, window, "escape");
+            press(cx, window, "escape");
+        }
     }
 }
 

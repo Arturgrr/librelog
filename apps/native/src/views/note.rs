@@ -2,8 +2,9 @@ use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use futures::lock::Mutex;
 use gpui::{
-    AppContext as _, Context, ElementId, Entity, EventEmitter, Focusable, Pixels, Point, Render,
-    SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
+    App, AppContext as _, Context, DefiniteLength, ElementId, Entity, EventEmitter, Focusable,
+    Pixels, Point, Render, SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
+    relative,
 };
 use tokio::task::JoinHandle;
 
@@ -19,6 +20,7 @@ use crate::{
     i18n::{language, tr},
     library::{Library, LibraryEvent},
     lock::{self, Locks},
+    preferences::preferences,
     recorder::recorder,
     store::{self, Ask, NewFile, NoteFiles, NoteText, Page, PageKind, Store, Transcript},
     summarizer::summarizer,
@@ -37,6 +39,19 @@ enum State {
     Locked,
     Missing,
     Open,
+}
+
+/// Whether what is in a note fills the window instead of a column.
+pub fn is_wide(cx: &App) -> bool {
+    preferences(cx).read(cx).settings().is_on("note_full_width")
+}
+
+pub fn note_width(cx: &App) -> DefiniteLength {
+    if is_wide(cx) {
+        relative(1.)
+    } else {
+        px(704.).into()
+    }
 }
 
 struct OpenPage {
@@ -889,6 +904,10 @@ fn done<T>(outcome: Result<anyhow::Result<T>, tokio::task::JoinError>) -> Option
 impl Render for NoteView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
+        let wide = is_wide(cx);
+        for open in &self.pages {
+            open.pane.update(cx, |pane, _| pane.set_wide(wide));
+        }
         let folders = self
             .library
             .read(cx)
@@ -954,7 +973,7 @@ impl Render for NoteView {
             div().flex().justify_center().px_6().pt_6().pb_4().child(
                 div()
                     .w_full()
-                    .max_w(px(704.))
+                    .max_w(note_width(cx))
                     .flex()
                     .flex_col()
                     .gap_1()

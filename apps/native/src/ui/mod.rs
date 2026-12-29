@@ -3,6 +3,7 @@ pub mod assets;
 pub mod avatar;
 pub mod caret;
 pub mod components;
+pub mod controls;
 pub mod input;
 pub mod pictures;
 pub mod template_icon;

@@ -325,7 +325,7 @@ impl Render for Palette {
 }
 
 /// Lowercase and without accents, to compare what is typed with a name.
-fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     use unicode_normalization::{UnicodeNormalization as _, char::is_combining_mark};
     text.nfd()
         .filter(|letter| !is_combining_mark(*letter))

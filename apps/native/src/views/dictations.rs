@@ -16,7 +16,7 @@ use super::{
     page::Page,
 };
 use crate::{
-    i18n::{day, plural, tr},
+    i18n::{day, plural, time_text, tr},
     library::{Library, Live},
     store::{self, Dictation, DictationQuery, Dictations, Store},
     ui::{
@@ -27,7 +27,12 @@ use crate::{
     },
 };
 
-const TABLES: &[&str] = &["dictation_history", "item_folders", "app_settings"];
+const TABLES: &[&str] = &[
+    "dictation_history",
+    "item_folders",
+    "app_settings",
+    "synced_preferences",
+];
 const PAGE: usize = 50;
 /// Searches after a pause in the typing.
 const PAUSE: Duration = Duration::from_millis(200);
@@ -611,7 +616,7 @@ fn lines(history: &Dictations, now: DateTime<Local>) -> Vec<Line> {
             at,
             title,
             time: date
-                .map(|date| date.format("%H:%M").to_string())
+                .map(|date| time_text(date.time()))
                 .unwrap_or_default()
                 .into(),
         });

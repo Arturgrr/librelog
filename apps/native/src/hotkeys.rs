@@ -8,14 +8,19 @@ use std::{
 };
 
 use anlg_global_shortcuts::{
-    ActionShortcut, Event, Host, Shortcut, ShortcutState, Shortcuts, uses_portal,
+    ActionShortcut, Event, Host, Shortcut, ShortcutState, Shortcuts, uses_portal, validate_cancel,
+    validate_mute,
 };
 use futures::{
-    StreamExt as _,
-    channel::mpsc::{UnboundedSender, unbounded},
+    FutureExt as _, StreamExt as _,
+    channel::{
+        mpsc::{UnboundedSender, unbounded},
+        oneshot,
+    },
+    future::BoxFuture,
 };
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager};
-use gpui::App;
+use gpui::{App, Global};
 
 use crate::store::Store;
 
@@ -110,10 +115,64 @@ fn handlers() -> MutexGuard<'static, Handlers> {
     }))
 }
 
+/// What a shortcut may be made of.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Kind {
+    /// Also modifiers alone, buttons of the mouse and double taps.
+    Dictation,
+    /// A key with a modifier.
+    Action,
+    /// Held only while a dictation records, so it may be a key alone.
+    Cancel,
+    Mute,
+}
+
+/// What the recorder of shortcuts asks of the keys of the computer. Says what is
+/// wrong with a shortcut in English.
+pub trait Recordable: Send + Sync {
+    /// Gives every key back, or takes them again.
+    fn let_go(&self, on: bool) -> BoxFuture<'static, ()>;
+    fn check(&self, kind: Kind, shortcut: &str) -> Result<(), String>;
+}
+
+pub struct RecordableKeys(pub Arc<dyn Recordable>);
+
+impl Global for RecordableKeys {}
+
+impl Recordable for Hotkeys {
+    fn let_go(&self, on: bool) -> BoxFuture<'static, ()> {
+        let answers: Vec<_> = lock(&self.holders)
+            .iter()
+            .map(|holder| {
+                let (done, answer) = oneshot::channel();
+                holder(on, done);
+                answer
+            })
+            .collect();
+        futures::future::join_all(answers).map(|_| ()).boxed()
+    }
+
+    fn check(&self, kind: Kind, shortcut: &str) -> Result<(), String> {
+        let shortcut = shortcut.to_owned();
+        match kind {
+            Kind::Dictation => {
+                self.shortcuts
+                    .validate(shortcut, None, Vec::new(), Vec::new(), None)
+            }
+            Kind::Action => self.shortcuts.validate_key(&shortcut, &[]),
+            Kind::Cancel => validate_cancel(shortcut, Vec::new(), Vec::new()),
+            Kind::Mute => validate_mute(shortcut, Vec::new()),
+        }
+    }
+}
+
+type Holder = Box<dyn Fn(bool, oneshot::Sender<()>) + Send + Sync>;
+
 /// The shortcuts of the app, each part of which sets its own.
 pub struct Hotkeys {
     pub shortcuts: Shortcuts,
     listeners: Listeners,
+    holders: Mutex<Vec<Holder>>,
     actions: tokio::sync::Mutex<BTreeMap<&'static str, Vec<ActionShortcut>>>,
 }
 
@@ -142,6 +201,7 @@ impl Hotkeys {
         Arc::new(Self {
             shortcuts: Shortcuts::new(host, cx.global::<Store>().runtime()),
             listeners,
+            holders: Mutex::default(),
             actions: Default::default(),
         })
     }
@@ -149,6 +209,12 @@ impl Hotkeys {
     /// Calls `hear` on whichever thread heard a key, which waits for it.
     pub fn listen(&self, hear: impl Fn(&Event) + Send + Sync + 'static) {
         lock(&self.listeners).push(Box::new(hear));
+    }
+
+    /// Calls `let_go` with whether to give the keys back while the person records
+    /// a new shortcut, and waits for the answer.
+    pub fn on_let_go(&self, let_go: impl Fn(bool, oneshot::Sender<()>) + Send + Sync + 'static) {
+        lock(&self.holders).push(Box::new(let_go));
     }
 
     /// Sets the action shortcuts of one part of the app, and keeps the others'.

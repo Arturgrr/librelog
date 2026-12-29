@@ -51,7 +51,7 @@ pub use words::act as act_name;
 use crate::{
     hotkeys::Hotkeys,
     recorder::{self, recorder},
-    store::{self, AnnotateChoices, AnnotateKeys, Keys, Store},
+    store::{self, AnnotateChoices, AnnotateKeys, Keys, SETTINGS_TABLES, Store},
     transcriber,
 };
 
@@ -183,7 +183,7 @@ pub fn install(
         let mut changes = store.changes();
         cx.spawn(async move |this, cx| {
             while let Some(tables) = changes.recv().await {
-                if tables.contains("app_settings")
+                if SETTINGS_TABLES.iter().any(|table| tables.contains(*table))
                     && this.update(cx, |this, cx| this.load(cx)).is_err()
                 {
                     return;

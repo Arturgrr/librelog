@@ -59,6 +59,8 @@ pub(super) struct LinkEditor {
 pub struct EditorPane {
     pub(super) model: Option<EditorModel>,
     pub(super) read_only: bool,
+    /// Fills the page instead of a column in its middle.
+    wide: bool,
     pub(super) focus: FocusHandle,
     pub(super) caret: Entity<Caret>,
     pub(super) layouts: HashMap<u64, VisibleLayout>,
@@ -96,6 +98,13 @@ impl Focusable for EditorPane {
 }
 
 impl EditorPane {
+    pub fn set_wide(&mut self, wide: bool) {
+        if self.wide != wide {
+            self.wide = wide;
+            self.list.remeasure();
+        }
+    }
+
     /// Edits `body`. A text this editor can't read is shown as an error and never
     /// written back.
     pub fn new(body: Arc<str>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -111,6 +120,7 @@ impl EditorPane {
         let mut pane = Self {
             model: None,
             read_only: false,
+            wide: false,
             caret: Caret::new(&focus, window, cx),
             focus,
             layouts: HashMap::new(),
@@ -1117,6 +1127,7 @@ fn clipboard_html(text: &str) -> Option<String> {
 impl Render for EditorPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bridge = cx.weak_entity();
+        let wide = self.wide;
         register_editor_bridge(
             window,
             cx.entity_id(),
@@ -1217,7 +1228,12 @@ impl Render for EditorPane {
                                 .w_full()
                                 .flex()
                                 .justify_center()
-                                .child(div().w_full().max_w(COLUMN).child(block))
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .when(!wide, |view| view.max_w(COLUMN))
+                                        .child(block),
+                                )
                                 .into_any_element()
                         })
                         .size_full()

@@ -162,3 +162,18 @@ msgstr "The text could not be typed. It is in the history of your dictations."
 
 msgid "Release the shortcut's keys for the text to be typed. It is in the history of your dictations."
 msgstr "Release the shortcut's keys for the text to be typed. It is in the history of your dictations."
+
+msgid "The text can hold {date}, {time}, {weekday} and {newline}, filled in when you dictate."
+msgstr "The text can hold {date}, {time}, {weekday} and {newline}, filled in when you dictate."
+
+msgid "Use a color such as #2563eb."
+msgstr "Use a color such as #2563eb."
+
+msgid "Add an open app"
+msgstr "Add an open app"
+
+msgid "Your AI model rewrites each dictation as the active prompt says, in place of cleanup, even with Clean up with AI off. Choose it here, or give a mode its own. If the model is slow or fails, your words are typed as you said them."
+msgstr "Your AI model rewrites each dictation as the active prompt says, in place of cleanup, even with Clean up with AI off. Choose it here, or give a mode its own. If the model is slow or fails, your words are typed as you said them."
+
+msgid "Write {{vocabulary}} where your Dictionary's terms should go. Without it, they are listed after your prompt."
+msgstr "Write {{vocabulary}} where your Dictionary's terms should go. Without it, they are listed after your prompt."

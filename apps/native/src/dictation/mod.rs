@@ -46,7 +46,10 @@ use crate::{
     i18n::{fill, tr},
     launch::APP_ID,
     recorder::{Phase, recorder},
-    store::{self, DictationChoices, DictationKeys, Keys, MicrophoneRules, SoundRules, Store},
+    store::{
+        self, DictationChoices, DictationKeys, Keys, MicrophoneRules, SETTINGS_TABLES, SoundRules,
+        Store,
+    },
 };
 use job::{Desk, Job, Request};
 
@@ -202,7 +205,7 @@ pub fn install(
         let mut changes = store.changes();
         cx.spawn(async move |this, cx| {
             while let Some(tables) = changes.recv().await {
-                if tables.contains("app_settings")
+                if SETTINGS_TABLES.iter().any(|table| tables.contains(*table))
                     && this.update(cx, |this, cx| this.load(cx)).is_err()
                 {
                     return;

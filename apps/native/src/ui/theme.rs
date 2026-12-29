@@ -1,9 +1,9 @@
 use std::{
     borrow::Cow,
-    sync::atomic::{AtomicU8, Ordering},
+    sync::atomic::{AtomicU8, AtomicUsize, Ordering},
 };
 
-use gpui::{App, FontWeight, SharedString, Window, WindowAppearance};
+use gpui::{App, FontWeight, SharedString, Window, WindowAppearance, rgb};
 
 include!(concat!(env!("OUT_DIR"), "/tokens.rs"));
 
@@ -79,12 +79,40 @@ pub fn is_dark(window: &Window) -> bool {
     }
 }
 
+/// The colors that a person can choose for the buttons, the switches and the
+/// outlines, on light and on dark.
+pub const ACCENTS: &[(&str, u32, u32)] = &[
+    ("blue", 0x2563eb, 0x3b82f6),
+    ("violet", 0x7c3aed, 0x8b5cf6),
+    ("pink", 0xdb2777, 0xec4899),
+    ("red", 0xdc2626, 0xef4444),
+    ("orange", 0xea580c, 0xf97316),
+    ("green", 0x16a34a, 0x22c55e),
+    ("teal", 0x0d9488, 0x14b8a6),
+];
+
+/// The place of the chosen one in the list, or its length for none.
+static ACCENT: AtomicUsize = AtomicUsize::new(ACCENTS.len());
+
+/// Any name that is not in the list is the neutral one.
+pub fn set_accent(name: &str, cx: &mut App) {
+    let at = ACCENTS.iter().position(|(other, ..)| *other == name);
+    ACCENT.store(at.unwrap_or(ACCENTS.len()), Ordering::Relaxed);
+    cx.refresh_windows();
+}
+
 pub fn theme(window: &Window) -> Theme {
-    if is_dark(window) {
-        Theme::dark()
-    } else {
-        Theme::light()
+    let dark = is_dark(window);
+    let mut theme = if dark { Theme::dark() } else { Theme::light() };
+    if let Some((_, on_light, on_dark)) = ACCENTS.get(ACCENT.load(Ordering::Relaxed)) {
+        let color = rgb(if dark { *on_dark } else { *on_light }).into();
+        theme.bg_contrast = color;
+        theme.primary = color;
+        theme.ring = color;
+        theme.text_contrast = gpui::white();
+        theme.primary_foreground = gpui::white();
     }
+    theme
 }
 
 pub fn text_selection(window: &Window) -> gpui::Hsla {
