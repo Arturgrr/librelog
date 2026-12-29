@@ -38,6 +38,7 @@ use self::{
 use crate::{
     i18n::{fill, tr},
     lock::Locks,
+    meaning::meaning,
     models,
     recorder::recorder,
     store::{self, Chats, Keys, Store},
@@ -538,6 +539,7 @@ impl Assistant {
             summary: note.zip(around.summary.clone()),
             recording,
             desk,
+            meaning: meaning(cx).map(|it| it.read(cx).index().clone()),
         };
         let shown_live = live.to_look_at();
         let work = {

@@ -769,6 +769,15 @@ impl Shell {
         self.note.replace(note)
     }
 
+    /// Opens a note from the search, which gave the focus back to the text that
+    /// leaves the screen, where no shortcut would work.
+    fn go_to_note(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.note.as_ref().is_none_or(|it| it.read(cx).id() != id) {
+            window.focus(&self.focus, cx);
+        }
+        self.open_note(id, false, window, cx);
+    }
+
     fn open_note(&mut self, id: String, fresh: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self
             .note
@@ -896,7 +905,7 @@ impl Shell {
                 Self::record,
             )
         };
-        let (notes, folders) = (shell.clone(), shell.clone());
+        let (notes, folders, moments) = (shell.clone(), shell.clone(), shell.clone());
         let offers = Offers {
             actions: vec![
                 offer(
@@ -946,7 +955,16 @@ impl Shell {
             open_note: Rc::new(move |id, window, cx| {
                 let _ = notes.update(cx, |shell, cx| {
                     shell.show(Screen::Notes, cx);
-                    shell.open_note(id, false, window, cx);
+                    shell.go_to_note(id, window, cx);
+                });
+            }),
+            open_moment: Rc::new(move |id, ms, window, cx| {
+                let _ = moments.update(cx, |shell, cx| {
+                    shell.show(Screen::Notes, cx);
+                    shell.go_to_note(id, window, cx);
+                    if let Some(note) = &shell.note {
+                        note.update(cx, |note, cx| note.show_moment(ms, cx));
+                    }
                 });
             }),
             open_folder: Rc::new(move |path, _, cx| {

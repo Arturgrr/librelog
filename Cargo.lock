@@ -11860,6 +11860,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ab42ca02749e120097e328d91d415325bdf43b1c72c4c8badf37375fe40a813"
 
 [[package]]
+name = "semantic-index"
+version = "0.1.0"
+dependencies = [
+ "agent-access",
+ "db-app",
+ "db-core",
+ "model-downloader",
+ "sqlx",
+ "tempfile",
+ "text-embedding",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14597,18 +14612,16 @@ name = "tauri-plugin-semantic-search"
 version = "0.1.0"
 dependencies = [
  "agent-access",
- "db-app",
  "db-core",
  "model-downloader",
+ "semantic-index",
  "serde",
  "specta",
  "specta-typescript",
- "sqlx",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",
  "tauri-specta",
- "text-embedding",
  "tokio",
  "tracing",
 ]

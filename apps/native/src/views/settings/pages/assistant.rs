@@ -5,9 +5,10 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use super::super::{
-    Content, SettingsView,
+    Content, Page, SettingsView,
     ai::Picks,
     form::{FieldLook, Form, chosen, set},
+    open_settings,
 };
 use crate::{
     assistant::{
@@ -33,19 +34,33 @@ const TEXT_OF: &str = "prompt-text";
 
 pub fn page(form: &mut Form) -> Content {
     let model = form.model("assistant-model", Picks::Text(Writes::Assistant));
+    let meaning = by_meaning(form);
     let review = form.toggle(
         "chat-review-summary-edits",
         "chat_review_summary_edits",
         Some(tr("See what the chat would change in a summary and accept it. When off, changes are made at once and can be undone.")),
     );
     let body = vec![
-        form.section(tr("Model"), None, vec![model]),
+        form.section(tr("Model"), None, vec![model, meaning]),
         form.section(tr("Changes to summaries"), None, vec![review]),
         about_you(form),
         prompts(form),
         skills(form),
     ];
     Content::new(tr("Assistant"), body)
+}
+
+fn by_meaning(form: &mut Form) -> AnyElement {
+    let set_up = text_button("set-up-meaning", tr("Set up"), form.window)
+        .on_click(|_, _, cx| open_settings(Page::OtherModels, None, cx));
+    form.named_row(
+        "search-by-meaning",
+        tr("Search by meaning"),
+        Some(tr(
+            "Finds meetings by what they were about, with a model on this computer.",
+        )),
+        set_up,
+    )
 }
 
 fn about_you(form: &mut Form) -> AnyElement {

@@ -18,7 +18,10 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 
 use super::scope::{QuestionScope, Reach};
-use crate::store::{Proposal, notes_in_folder, sensitive_notes};
+use crate::{
+    meaning::SemanticIndex,
+    store::{Proposal, notes_in_folder, sensitive_notes},
+};
 
 pub use others::{Editable, editable};
 pub use search::{note_context, render_contexts};
@@ -92,6 +95,8 @@ pub struct Toolbox {
     /// When the model was given the note, in milliseconds.
     pub started_at: i64,
     pub desk: mpsc::UnboundedSender<Asked>,
+    /// Where it was installed.
+    pub meaning: Option<SemanticIndex>,
 }
 
 type Outcome = Result<Value, String>;

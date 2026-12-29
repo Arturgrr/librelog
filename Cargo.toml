@@ -186,6 +186,7 @@ anlg-screen-movie = { path = "crates/screen-movie", package = "screen-movie" }
 anlg-screen-ocr = { path = "crates/screen-ocr", package = "screen-ocr" }
 anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }
 anlg-secure-store = { path = "crates/secure-store", package = "secure-store" }
+anlg-semantic-index = { path = "crates/semantic-index", package = "semantic-index" }
 anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
 anlg-settings-core = { path = "crates/settings-core", package = "settings-core" }
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }

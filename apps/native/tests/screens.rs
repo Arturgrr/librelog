@@ -31,6 +31,7 @@ use librelog_native::{
     dictation::{self, hud::indicator::Indicator, testing::FakeDesktop},
     i18n, launch,
     lock::Locks,
+    meaning,
     preferences::preferences,
     recorder::{self, recorder},
     store::{Ask, Keys, Store, add_capture_folder, set_setting},
@@ -143,6 +144,8 @@ fn main() {
         capture::install(|_, messages| screen.listen(messages), cx).unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
+        meaning::testing::put_model(cx.global::<Store>().profile());
+        meaning::install(meaning::testing::engine("", ""), cx);
         assistant::install(keys, cx).unwrap();
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));

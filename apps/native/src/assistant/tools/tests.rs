@@ -5,6 +5,7 @@ use futures::StreamExt as _;
 use super::*;
 use crate::{
     assistant::scope::{LOCKED, OUTSIDE, ScopeNote},
+    meaning::testing::{engine as made_up, put_model},
     store::{self, Settings, Store, create_note, folders, read_note, rename_note},
 };
 
@@ -58,6 +59,7 @@ impl Library {
             summary: None,
             started_at: chrono::Utc::now().timestamp_millis(),
             desk,
+            meaning: None,
         }
     }
 }
@@ -342,5 +344,45 @@ fn meetings_move_to_a_folder_that_exists() {
             .unwrap();
         assert_eq!(folders["folders"], json!(["Work/Launch"]));
         assert_eq!(folders::parent("Work/Launch"), "Work");
+    });
+}
+
+#[test]
+fn a_search_by_meaning_never_tells_a_locked_or_private_note() {
+    with(true, |library| async move {
+        let toolbox = library.toolbox(None, &[]).await;
+        let input = json!({"query": "money"});
+        let off = run(&toolbox, "semantic_search", input.clone())
+            .await
+            .unwrap();
+        assert_eq!(off["status"], "unavailable");
+
+        let seen = library.note("Budget", "Ten").await;
+        let locked = library.note("Budget of the house", "Twenty").await;
+        library.mark(&locked, "locked").await;
+        let private = library.note("Dinheiro", "Thirty").await;
+        library.mark(&private, "sensitive").await;
+        let profile = tempfile::tempdir().unwrap();
+        put_model(profile.path());
+        let index = made_up("", "").index(library.db.clone(), profile.path());
+        store::set_setting(&library.db, "semantic_search", true.into())
+            .await
+            .unwrap();
+        let runs = index.clone();
+        let runs = tokio::spawn(async move { runs.run().await });
+        while index.status().await.unwrap().index.indexed_meetings < 2 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        runs.abort();
+        let toolbox = Toolbox {
+            meaning: Some(index),
+            ..library.toolbox(None, &[]).await
+        };
+        let found = run(&toolbox, "semantic_search", input).await.unwrap();
+        assert_eq!(found["status"], "ok");
+        let results = found["results"].as_array().unwrap();
+        assert_eq!(results.len(), 1, "{found}");
+        assert_eq!(results[0]["meeting_id"], json!(seen));
+        assert!(!found.to_string().contains("Twenty"));
     });
 }

@@ -216,3 +216,9 @@ msgstr "Answers in the chat. It can be different from the one that writes summar
 
 msgid "See what the chat would change in a summary and accept it. When off, changes are made at once and can be undone."
 msgstr "See what the chat would change in a summary and accept it. When off, changes are made at once and can be undone."
+
+msgid "In the text"
+msgstr "In the text"
+
+msgid "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
+msgstr "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."

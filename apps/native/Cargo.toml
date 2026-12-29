@@ -48,6 +48,7 @@ anlg-note-summaries = { path = "../../crates/note-summaries", package = "note-su
 anlg-pii = { path = "../../crates/pii", package = "pii" }
 anlg-recording-environment = { path = "../../crates/recording-environment", package = "recording-environment", default-features = false, features = ["async-io"] }
 anlg-secure-store = { path = "../../crates/secure-store", package = "secure-store" }
+anlg-semantic-index = { path = "../../crates/semantic-index", package = "semantic-index" }
 anlg-settings-core = { path = "../../crates/settings-core", package = "settings-core" }
 anlg-storage = { path = "../../crates/storage", package = "storage" }
 anlg-summary = { path = "../../crates/summary", package = "summary" }

@@ -19,7 +19,7 @@ use crate::{
     hotkeys::{Hotkeys, RecordableKeys},
     i18n::tr,
     lock::Locks,
-    models, preferences, providers, recorder, startup,
+    meaning, models, preferences, providers, recorder, startup,
     store::Store,
     summarizer, transcriber,
     ui::{assets::Assets, theme::load_fonts},
@@ -90,6 +90,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     summarizer::install(keys.clone(), cx)?;
     assistant::install(keys.clone(), cx)?;
     models::follow_meetings(keys, cx);
+    meaning::install(meaning::Engine::of_the_computer(), cx);
     providers::install(Arc::new(providers::Keychain), cx);
     Ok(())
 }

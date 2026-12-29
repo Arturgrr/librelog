@@ -25,6 +25,7 @@ use super::{
 };
 use crate::{
     i18n::{fill, tr},
+    meaning::SemanticIndex,
     models::{Here, text_trouble},
     store::{
         self, Keys, ModelError, Settings, folder_instructions, folder_materials, load_contacts,
@@ -190,6 +191,7 @@ pub(super) struct Job {
     /// The note that is being recorded now.
     pub recording: Option<String>,
     pub desk: mpsc::UnboundedSender<Asked>,
+    pub meaning: Option<SemanticIndex>,
 }
 
 impl Job {
@@ -221,6 +223,7 @@ impl Job {
             summary: self.summary.clone(),
             started_at,
             desk: self.desk.clone(),
+            meaning: self.meaning.clone(),
         };
 
         let language = Some(settings.text("ai_language"))

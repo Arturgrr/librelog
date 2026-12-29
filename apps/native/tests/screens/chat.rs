@@ -6,6 +6,7 @@ use gpui::{AppContext as _, HeadlessAppContext, WindowHandle, px, size};
 use librelog_native::{
     assistant::{Around, Topic, assistant},
     audio::testing::Answer,
+    meaning,
     store::{Store, set_setting},
     ui::theme::Appearance,
     views::{
@@ -145,8 +146,31 @@ pub fn pages(
     write_with(cx, "");
     cx.update_window(window.into(), |_, window, _| window.remove_window())
         .unwrap();
-    for (name, row) in [("settings", None), ("settings-end", Some("chat-skills"))] {
-        cx.update(|cx| open_settings(Page::Assistant, row, cx));
+    let store = cx.update(|cx| cx.global::<Store>().clone());
+    store
+        .block_on(|db| async move { set_setting(&db, meaning::SETTING, true.into()).await })
+        .unwrap();
+    std::thread::sleep(Duration::from_secs(4));
+    settle(cx);
+    for (name, keys) in [
+        ("meaning", "ctrl-k e s t r e i a"),
+        ("inside", "ctrl-k g r u p o"),
+    ] {
+        press(cx, main, keys);
+        std::thread::sleep(Duration::from_millis(500));
+        settle(cx);
+        std::thread::sleep(Duration::from_millis(500));
+        settle(cx);
+        let name = format!("search-{name}-{}.png", appearance.name());
+        capture(cx, main, &out.join(name));
+        press(cx, main, "escape");
+    }
+    for (name, page, row) in [
+        ("settings", Page::Assistant, None),
+        ("settings-end", Page::Assistant, Some("chat-skills")),
+        ("settings-meaning", Page::OtherModels, None),
+    ] {
+        cx.update(|cx| open_settings(page, row, cx));
         settle(cx);
         let name = format!("chat-{name}-{}.png", appearance.name());
         capture(cx, main, &out.join(name));

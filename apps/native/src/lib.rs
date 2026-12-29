@@ -9,6 +9,7 @@ pub mod i18n;
 pub mod launch;
 pub mod library;
 pub mod lock;
+pub mod meaning;
 pub mod models;
 pub mod preferences;
 pub mod providers;

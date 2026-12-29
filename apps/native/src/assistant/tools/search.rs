@@ -7,8 +7,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Outcome, Toolbox, failed};
-use crate::store::{
-    NoteReading, meeting_capture_lines, read_note, read_transcript, transcript_texts,
+use crate::{
+    meaning::{SETTING, SemanticSearchInput},
+    store::{
+        NoteReading, Settings, meeting_capture_lines, read_note, read_transcript, transcript_texts,
+    },
 };
 
 const RESULTS: usize = 5;
@@ -16,6 +19,8 @@ const MOST_RESULTS: usize = 10;
 /// How much around a match is shown.
 const AROUND: usize = 180;
 const SNIPPETS: usize = 3;
+/// The most that a search by meaning gives.
+const MOST_BY_MEANING: u32 = 50;
 /// A question limited to some meetings is searched wider, as what is outside
 /// goes away afterwards.
 const DAY: i64 = 24 * 60 * 60 * 1000;
@@ -25,6 +30,17 @@ pub(super) struct SearchContent {
     query: String,
     #[serde(default)]
     meeting_ids: Option<Vec<String>>,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ByMeaning {
+    query: String,
+    #[serde(default)]
+    from: Option<String>,
+    #[serde(default)]
+    to: Option<String>,
     #[serde(default)]
     limit: Option<usize>,
 }
@@ -469,11 +485,73 @@ impl Toolbox {
         }))
     }
 
-    pub(super) async fn search_by_meaning(&self, _input: Value) -> Outcome {
+    pub(super) async fn search_by_meaning(&self, input: ByMeaning) -> Outcome {
+        let unavailable =
+            |message: &str| Ok(json!({"status": "unavailable", "message": message, "results": []}));
+        let settings = Settings::load(&self.db).await.map_err(failed)?;
+        let Some(meaning) = self.meaning.as_ref().filter(|_| settings.is_on(SETTING)) else {
+            return unavailable(
+                "Search by meaning is off. It can be turned on in Settings > Other models.",
+            );
+        };
+        let limit = input.limit.unwrap_or(RESULTS).clamp(1, MOST_RESULTS);
+        // What may not be told goes away afterwards.
+        let wanted = SemanticSearchInput {
+            query: input.query,
+            from: input.from,
+            to: input.to,
+            folder_path: None,
+            limit: Some(MOST_BY_MEANING),
+        };
+        let folders: Vec<_> = if self.folders.is_empty() {
+            vec![None]
+        } else {
+            self.folders.iter().cloned().map(Some).collect()
+        };
+        let allowed: HashSet<_> = self.searchable().await?.into_iter().collect();
+        let (mut found, mut index) = (Vec::new(), None);
+        for folder_path in folders {
+            let wanted = SemanticSearchInput {
+                folder_path,
+                ..wanted.clone()
+            };
+            let page = match meaning.search(wanted).await {
+                Ok(page) => page,
+                Err(why) => return unavailable(&why),
+            };
+            index.get_or_insert(page.index);
+            found.extend(page.meetings);
+        }
+        found.sort_by(|one, other| other.score.total_cmp(&one.score));
+        let mut seen = HashSet::new();
+        let results: Vec<_> = found
+            .into_iter()
+            .filter(|it| allowed.contains(&it.meeting.id) && seen.insert(it.meeting.id.clone()))
+            .take(limit)
+            .map(|it| {
+                let date = match &*it.meeting.started_at {
+                    "" => it.meeting.created_at,
+                    started_at => started_at.to_owned(),
+                };
+                json!({
+                    "meeting_id": it.meeting.id,
+                    "title": it.meeting.title,
+                    "date": date,
+                    "folder_path": it.meeting.folder_path,
+                    "score": it.score,
+                    "passages": it.passages.iter().map(|passage| json!({
+                        "source": passage.source,
+                        "start_ms": passage.start_ms,
+                        "excerpt": passage.excerpt,
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
         Ok(json!({
-            "status": "unavailable",
-            "message": "Search by meaning is off. It can be turned on in Settings > Assistant.",
-            "results": [],
+            "status": "ok",
+            "indexed_meetings": index.map(|it| it.indexed_meetings),
+            "total_meetings": index.map(|it| it.total_meetings),
+            "results": results,
         }))
     }
 
