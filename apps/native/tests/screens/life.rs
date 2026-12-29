@@ -155,6 +155,15 @@ fn insights(
     super::press(cx, window, "d i c t a t i o n s enter");
     settle(cx);
     picture(cx, "dictation-figures");
+    store.block_on(|db| async move {
+        for forget in [
+            "DELETE FROM sessions WHERE id IN (SELECT session_id FROM transcripts WHERE id LIKE 'insights-%')",
+            "DELETE FROM transcripts WHERE id LIKE 'insights-%'",
+            "DELETE FROM dictation_history WHERE id LIKE 'insights-%'",
+        ] {
+            sqlx::query(forget).execute(db.pool()).await.unwrap();
+        }
+    });
 }
 
 fn news(
