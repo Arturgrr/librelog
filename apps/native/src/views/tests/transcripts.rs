@@ -1,8 +1,12 @@
+use std::{cell::Cell, rc::Rc};
+
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
 use super::{Vault, center, click, open, right_click, settled, until, write_note};
 use crate::{
+    audio::testing::write_call,
     store::{self, Store, Transcript},
+    transcriber::{TranscriberEvent, transcriber},
     views::settings::{Page, open_settings},
 };
 
@@ -297,4 +301,158 @@ fn a_named_voice_is_known_until_it_is_forgotten(cx: &mut TestAppContext) {
     until(cx, "an empty list", |cx| {
         cx.debug_bounds("ask-forget-voices").is_none().then_some(())
     });
+}
+
+/// Puts a file as the recording of a note, whose words are `every` so many
+/// milliseconds.
+fn add_words(store: &Store, note: &str, count: u64, every: u64) {
+    let words: Vec<_> = (0..count)
+        .map(|index| {
+            serde_json::json!({
+                "id": format!("w{index}"), "text": format!(" word{index}"), "channel": 0,
+                "start_ms": index * every, "end_ms": (index + 1) * every,
+            })
+        })
+        .collect();
+    let note = note.to_owned();
+    store.block_on(|db| async move {
+        sqlx::query(
+            "INSERT INTO transcripts (id, session_id, started_at_ms, words_json, speaker_hints_json)
+             VALUES ('t1', ?, 1000, ?, '[]')",
+        )
+        .bind(note)
+        .bind(serde_json::to_string(&words).unwrap())
+        .execute(db.pool())
+        .await
+        .unwrap();
+    });
+}
+
+fn length(store: &Store, note: &str) -> u64 {
+    store::recorded_before(&store.files(), note).unwrap()
+}
+
+#[gpui::test]
+fn a_recording_is_cut_undone_and_clipped(cx: &mut TestAppContext) {
+    let (folder, store, shell, cx) = open(cx);
+    let note = write_note(cx, &store, &shell, "Weekly", "notes");
+    let recordings = store.files().resolve_session_dir(&note).unwrap();
+    std::fs::create_dir_all(&recordings).unwrap();
+    write_call(&recordings.join("audio.wav"), 6).unwrap();
+    add_transcript(&store, &note);
+    open_transcript(cx);
+    until(cx, "the player", |cx| cx.debug_bounds("wave"));
+
+    let meeting = until(cx, "the length", |cx| {
+        shell.read_with(cx, |shell, cx| {
+            let meeting = shell.open_view()?.read(cx).meeting_view()?.clone();
+            let player = meeting.read(cx).player()?.read(cx);
+            (!player.duration().is_zero()).then_some(meeting)
+        })
+    });
+    let ask = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| meeting.update(cx, |meeting, cx| meeting.ask_trim(window, cx)));
+        until(cx, "the dialog", |cx| cx.debug_bounds("trim"));
+    };
+    let write_end = |cx: &mut VisualTestContext, text: &str| {
+        click(cx, "trim-end");
+        cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+            "cmd-a"
+        } else {
+            "ctrl-a"
+        });
+        cx.simulate_input(text);
+    };
+    ask(cx);
+    // All of it is nothing to cut.
+    until(cx, "why not", |cx| cx.debug_bounds("trim-wrong"));
+    write_end(cx, "0:02");
+    until(cx, "no more trouble", |cx| {
+        cx.debug_bounds("trim-wrong").is_none().then_some(())
+    });
+
+    let clip = folder.path().join("clip.mp3");
+    click(cx, "trim-clip");
+    let chosen = clip.clone();
+    cx.simulate_new_path_selection(|_| Some(chosen));
+    until(cx, "the clip", |_| clip.exists().then_some(()));
+    assert_eq!(length(&store, &note), 6000);
+
+    click(cx, "trim-go");
+    until(cx, "the way back", |cx| cx.debug_bounds("trim-undo"));
+    let cut = length(&store, &note);
+    assert!((1900..2200).contains(&cut), "{cut}");
+    click(cx, "trim-undo");
+    until(cx, "all of it", |cx| cx.debug_bounds("trim-go"));
+    assert_eq!(length(&store, &note), 6000);
+
+    let ready = |cx: &mut VisualTestContext, wanted: u64| {
+        until(cx, "the new length", |cx| {
+            meeting.read_with(cx, |meeting, cx| {
+                let length = meeting.player()?.read(cx).duration().as_millis() as u64;
+                (length.abs_diff(wanted) < 200).then_some(())
+            })
+        });
+    };
+    ready(cx, 6000);
+    click(cx, "trim-go");
+    click(cx, "trim-keep");
+    until(cx, "the dialog to close", |cx| {
+        cx.debug_bounds("trim").is_none().then_some(())
+    });
+    ready(cx, 2000);
+    assert!(!store::is_trimmed(&store.files(), &note).unwrap());
+    // What was cut and kept can't come back.
+    ask(cx);
+    until(cx, "the times again", |cx| cx.debug_bounds("trim-go"));
+}
+
+#[gpui::test]
+fn the_voices_of_an_old_meeting_are_told_apart(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let note = write_note(cx, &store, &shell, "Weekly", "notes");
+    let recordings = store.files().resolve_session_dir(&note).unwrap();
+    std::fs::create_dir_all(&recordings).unwrap();
+    let recording = recordings.join("audio.wav");
+    let many = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../crates/data/src/korean_2/audio.wav"
+    );
+    write_call(&recording, 6).unwrap();
+    add_words(&store, &note, 96, 500);
+    let separate = |cx: &mut VisualTestContext| {
+        let only = load(&store, &note).only.unwrap();
+        cx.update(|_, cx| {
+            transcriber(cx).update(cx, |transcriber, cx| {
+                transcriber.separate(note.clone(), only, cx);
+                assert!(transcriber.is_separating(&note));
+            });
+        });
+        until(cx, "the model", |cx| {
+            cx.update(|_, cx| {
+                let transcriber = transcriber(cx).read(cx);
+                transcriber.progress(&note).is_none().then_some(())
+            })
+        });
+    };
+    let alone = Rc::new(Cell::new(false));
+    let heard = alone.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&transcriber(cx), move |_, event, _| {
+            heard.set(matches!(event, TranscriberEvent::OneVoice));
+        })
+        .detach();
+    });
+    separate(cx);
+    assert!(alone.get());
+    assert_eq!(load(&store, &note).only.as_deref(), Some("t1"));
+
+    std::fs::copy(many, &recording).unwrap();
+    separate(cx);
+    let told = load(&store, &note);
+    assert_ne!(told.only.as_deref(), Some("t1"));
+    assert!(told.voices().len() > 1);
+    let said: Vec<_> = told.turns.iter().flat_map(|turn| &turn.words).collect();
+    assert_eq!(said.len(), 96);
+    assert!(said.iter().all(|word| word.id.starts_with('w')));
 }

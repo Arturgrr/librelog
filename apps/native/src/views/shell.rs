@@ -314,6 +314,14 @@ impl Shell {
                 this.overlays.update(cx, |overlays, cx| match event {
                     TranscriberEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
                     TranscriberEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
+                    TranscriberEvent::OneVoice => {
+                        let text = format!(
+                            "{}. {}",
+                            tr("Only one voice was found"),
+                            tr("The transcript was not changed.")
+                        );
+                        overlays.say(text.into(), None, cx);
+                    }
                     TranscriberEvent::Done { .. } | TranscriberEvent::Dictated { .. } => {}
                 });
             }),

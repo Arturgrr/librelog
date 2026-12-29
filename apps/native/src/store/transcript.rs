@@ -30,6 +30,9 @@ pub struct Transcript {
     pub chapters: Vec<Chapter>,
     pub marks: Vec<Mark>,
     pub versions: Vec<TranscriptVersion>,
+    /// The only transcript of the note, if it has one and with words. With more
+    /// of them the clock of the recording is no longer the one of each.
+    pub only: Option<String>,
     pub hides_hesitations: bool,
     pub shows_doubts: bool,
 }
@@ -270,6 +273,9 @@ pub async fn load_transcript(
         .flat_map(|segment| turns(segment, &looks))
         .chain(rendered.plain)
         .collect();
+    if let [row] = &*rows {
+        transcript.only = (!transcript.turns.is_empty()).then(|| row.id.clone());
+    }
     transcript.chapters = chapters(db, note).await?;
     transcript.marks = marks(db, note).await?;
     Ok(transcript)
@@ -542,7 +548,7 @@ async fn timed(
     ))
 }
 
-fn metadata(stored: Option<&Value>) -> Value {
+pub(super) fn metadata(stored: Option<&Value>) -> Value {
     match stored {
         Some(Value::String(text)) => serde_json::from_str(text).unwrap_or_default(),
         Some(value) => value.clone(),

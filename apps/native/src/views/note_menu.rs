@@ -84,6 +84,13 @@ impl NoteView {
                 |view, _, cx| view.export_audio(cx),
             ));
         }
+        if recorded && idle {
+            items.push(meeting(
+                tr("Trim or Clip Recording…"),
+                "AudioWaveformIcon",
+                |view, window, cx| view.ask_trim(window, cx),
+            ));
+        }
         if voices && idle {
             items.push(meeting(
                 tr("Assign speakers…"),

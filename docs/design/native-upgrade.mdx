@@ -31,7 +31,6 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 - On Linux, where the current app can't ask for the password either, locked notes are listed and can't be opened, and the app can't be locked. Locking hides the main window; the editor of a picture that is open in a window of its own stays.
 - A screen reader reads the interface but not the text of a note.
 - A meeting marked as sensitive keeps its recording for as long as the settings say, as any other.
-- A recording can't be trimmed or cut into clips, and the voices of an old meeting can't be separated again by a model of the computer (**Separate speakers**).
 - The models that run on the computer transcribe after the recording, except on a Mac with Soniqo or Apple Speech; Foundry Local is not there. The person's own voice can't be tried out in the settings.
 - Dictation doesn't switch presets with the keyboard layout, and a prompt's own shortcut works but can only be recorded in the current app. The offer of another language and the words that cleanup changed show in a small window in the corner, not as a notification of the system. The wake word goes on listening while a shortcut is being recorded. On Linux, the small windows of dictation, such as the scratchpad, may stay behind other windows.
 - The indicator of dictation doesn't show on Wayland desktops without layer shell, such as GNOME, where dictation itself works.
@@ -49,7 +48,7 @@ Until it can replace the current app it keeps its own id and data folder, `com.a
 - The page of what's new opens by itself after an update only once the packages set the version of the app.
 - The settings only have what the native app does. A page or a row of the current app that is missing is of something that isn't there yet: updates, the time zone, the size of the interface, cleaning up after the migration from the files of older versions, and everything of dictation listed above. The Dictionary has no import or export of files, nor packs, and a dictation can't be tried with a level of the microphone.
 - Mostrar doesn't take requests from coding agents. On native Wayland, the ink and the capsule don't show.
-- A captured video opens in the system's player: there is no video editor nor a player inside the app. An animated GIF plays.
+- A captured video opens in the system's player: there is no video editor nor a player inside the app. The editor of the current app only exists on macOS, and both need a decoder that can seek (AVFoundation there, GStreamer on Linux), which GPUI doesn't bring. An animated GIF plays.
 - What the current app remembered of the screen stays in its own folder: this app begins an empty screen memory.
 - The model pages can't pull a model for Ollama, test the speed of one, or compare them in a table.
 - While a shortcut is recorded, the left and the right key of a modifier look the same: the side is chosen in the menu of the shortcut. Pressing a modifier twice is only offered on a Mac, from a menu.

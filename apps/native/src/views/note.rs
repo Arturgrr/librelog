@@ -603,7 +603,7 @@ impl NoteView {
         let (meeting, _) = self.meeting.get_or_insert_with(|| {
             let meeting = cx.new(|cx| MeetingView::new(id, overlays, cx));
             let events = cx.subscribe(&meeting, |this, _, event, cx| match event {
-                MeetingEvent::RecordingDeleted => this.reload_meeting(cx),
+                MeetingEvent::RecordingChanged => this.reload_meeting(cx),
             });
             (meeting, events)
         });

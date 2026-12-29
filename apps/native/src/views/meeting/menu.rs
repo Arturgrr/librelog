@@ -58,6 +58,21 @@ impl MeetingView {
                 view.transcribe(cx);
             }));
         }
+        if let Some(only) = self.transcript.only.clone()
+            && idle
+            && self.player.is_some()
+        {
+            let note = self.note.clone();
+            items.push(MenuItem::new(
+                "UserGroupIcon",
+                tr("Separate speakers"),
+                move |_, cx| {
+                    let (note, only) = (note.clone(), only.clone());
+                    transcriber(cx)
+                        .update(cx, |transcriber, cx| transcriber.separate(note, only, cx));
+                },
+            ));
+        }
         if idle && self.has_voices() {
             items.push(item(
                 "UserGroupIcon",

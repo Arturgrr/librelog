@@ -247,7 +247,7 @@ fn main() {
         press(&mut cx, window, "escape");
         right_click(&mut cx, window, 650., 24.);
         picture(&mut cx, "transcript-menu");
-        press(&mut cx, window, "down down down down down down enter");
+        press(&mut cx, window, "down down down down down down down enter");
         picture(&mut cx, "transcript-voices");
         press(&mut cx, window, "escape");
         click(&mut cx, window, 650., 24.);
@@ -258,6 +258,10 @@ fn main() {
         picture(&mut cx, "note-more");
         press(&mut cx, window, "up enter");
         picture(&mut cx, "note-export");
+        press(&mut cx, window, "escape");
+        click(&mut cx, window, 1176., 24.);
+        press(&mut cx, window, "up up up enter");
+        picture(&mut cx, "recording-trim");
         press(&mut cx, window, "escape");
         click(&mut cx, window, 650., 24.);
         cx.update(|cx| {

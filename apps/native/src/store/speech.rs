@@ -843,7 +843,7 @@ pub fn spoken_codes(settings: &Settings) -> Vec<String> {
 
 /// The names of the people in the meeting and of where they work, and how many
 /// they are with the person, when others were added.
-async fn people(db: &Db, note: &str) -> anyhow::Result<(Vec<String>, Option<u32>)> {
+pub(super) async fn people(db: &Db, note: &str) -> anyhow::Result<(Vec<String>, Option<u32>)> {
     let rows = anlg_db_app::list_session_participants(db.pool(), note).await?;
     let mut voices = HashSet::new();
     let (mut names, mut places) = (Vec::new(), Vec::new());

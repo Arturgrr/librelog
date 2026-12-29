@@ -22,6 +22,7 @@ mod pictures;
 mod presets;
 mod reading;
 mod recordings;
+mod separate;
 mod settings;
 mod source_apps;
 mod speech;
@@ -120,9 +121,10 @@ pub use reading::{
     read_lines, read_note, read_transcript, sensitive_notes,
 };
 pub use recordings::{
-    delete_recording, import_recording, list_missing_recordings, microphones, recorded_before,
-    recording, settle_recording,
+    Change, change_recording, delete_recording, export_clip, import_recording, is_trimmed,
+    list_missing_recordings, microphones, recorded_before, recording, settle_recording,
 };
+pub use separate::{Unseparated, has_two_voices, load_unseparated};
 pub use settings::{SETTINGS_TABLES, Settings, forget_provider, is_managed_row, set_settings};
 pub use source_apps::{SourceApp, add_source_apps};
 pub use speech::{
@@ -157,8 +159,8 @@ pub use transcript_edit::{
     rewrite_words, speaker_contact, split_turn,
 };
 pub use transcription::{
-    Capture, Saved, has_transcript, import_subtitles, live_transcript, save_transcription,
-    settle_live, text_is_complete,
+    Capture, SEPARATOR, Saved, has_transcript, import_subtitles, live_transcript, save_separation,
+    save_transcription, settle_live, text_is_complete,
 };
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
