@@ -7,6 +7,7 @@ use crate::{
     identity::{NAME, VERSION},
     main_window,
     preferences::preferences,
+    tray,
     views::{NewNote, OpenSettings, Quit},
 };
 
@@ -16,6 +17,7 @@ actions!(
     menu,
     [
         About,
+        CheckForUpdates,
         Hide,
         HideOthers,
         ShowAll,
@@ -60,6 +62,7 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &About, cx| {
         main_window::show(|shell, window, cx| shell.about(window, cx), cx);
     });
+    cx.on_action(|_: &CheckForUpdates, cx| tray::update(cx));
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
@@ -104,6 +107,8 @@ fn menus() -> Vec<Menu> {
     vec![
         Menu::new(NAME).items([
             MenuItem::action(app(tr("About {app}")), About),
+            MenuItem::action(tr("Check for Updates"), CheckForUpdates),
+            MenuItem::separator(),
             MenuItem::action(tr("Settings"), OpenSettings),
             MenuItem::separator(),
             MenuItem::os_submenu(tr("Services"), SystemMenuType::Services),

@@ -1,6 +1,11 @@
 //! What surrounds the app: the first setup and what comes after it.
 
-use std::{path::PathBuf, rc::Rc, time::Duration};
+use std::{
+    io::{Read as _, Write as _},
+    path::PathBuf,
+    rc::Rc,
+    time::Duration,
+};
 
 use gpui::{AppContext as _, HeadlessAppContext, WindowHandle, px, size};
 use librelog_native::{
@@ -11,6 +16,7 @@ use librelog_native::{
     notices::{self, Cards, Notice},
     preferences::preferences,
     store::Store,
+    updates::{Place, Source},
     views::{
         Shell,
         cannot_open::CannotOpen,
@@ -33,7 +39,53 @@ pub fn draw(
     insights(cx, window, &picture);
     news(cx, window, &picture);
     setup(cx, window, &picture);
-    bring(cx, window, picture);
+    bring(cx, window, &picture);
+    updates(cx, picture);
+}
+
+/// A version that came from a feed of this computer, on the sidebar and in the
+/// settings.
+fn updates(cx: &mut HeadlessAppContext, picture: impl Fn(&mut HeadlessAppContext, &str)) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let feed = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.read(&mut [0; 4096]);
+            let file = r#"{"url":"http://127.0.0.1/file","signature":""}"#;
+            let body = format!(
+                r#"{{"version":"999.0.0","platforms":{{"linux-x86_64":{file},"darwin-aarch64":{file}}}}}"#
+            );
+            let length = body.len();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n{body}"
+            );
+        }
+    });
+    let profile = cx.update(|cx| cx.global::<Store>().profile().to_owned());
+    let ran = [("LastSeenVersion", "0.0.1".into())];
+    flags::set_in(&profile, flags::UPDATES, ran).unwrap();
+    cx.update(|cx| {
+        let source = Source {
+            feed,
+            key: String::new(),
+            place: Place::AppImage("/nowhere".into()),
+            restart: |_, _| (),
+        };
+        librelog_native::updates::install(source, cx);
+        let updates = librelog_native::updates::updates(cx).unwrap();
+        updates.update(cx, |it, cx| it.check_and_say(cx));
+        open_settings(Page::General, Some("updates"), cx);
+    });
+    for _ in 0..50 {
+        std::thread::sleep(Duration::from_millis(10));
+        cx.run_until_parked();
+    }
+    cx.advance_clock(Duration::from_secs(3));
+    picture(cx, "settings-updates");
+    cx.update(|cx| open_settings(Page::Diagnostics, None, cx));
+    settle(cx);
+    picture(cx, "settings-diagnostics");
 }
 
 fn notifications(cx: &mut HeadlessAppContext, picture: impl Fn(&mut HeadlessAppContext, &str)) {

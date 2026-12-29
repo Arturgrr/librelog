@@ -23,7 +23,7 @@ use gpui::{
     SharedString, Subscription, Task, Window, div, point, prelude::*, px,
 };
 
-pub(super) use self::form::select;
+pub(super) use self::form::{Form, select};
 pub use self::{
     computer::{Computer, Desktop, Found, ThisComputer},
     index::settings_link,
@@ -31,7 +31,7 @@ pub use self::{
     pages::general::{choose_main_language, languages},
 };
 use self::{
-    form::{Field, Form},
+    form::Field,
     recorder::{Recording, Slot, take_the_keys_back},
 };
 pub(super) use self::{keys::opens_palette, pages::setup};
@@ -72,6 +72,7 @@ pub enum Page {
     Assistant,
     Dictionary,
     Privacy,
+    Diagnostics,
 }
 
 type Name = fn() -> SharedString;
@@ -113,11 +114,18 @@ const NAV: &[(Name, Pages)] = &[
     ),
     (
         || tr("System"),
-        &[(
-            Page::Privacy,
-            || tr("Privacy and permissions"),
-            "ShieldCheckIcon",
-        )],
+        &[
+            (
+                Page::Privacy,
+                || tr("Privacy and permissions"),
+                "ShieldCheckIcon",
+            ),
+            (
+                Page::Diagnostics,
+                || tr("Diagnostics and recovery"),
+                "StethoscopeIcon",
+            ),
+        ],
     ),
 ];
 
@@ -142,6 +150,7 @@ fn content(page: Page, form: &mut Form) -> Content {
         Page::Assistant => pages::assistant::page(form),
         Page::Dictionary => pages::dictionary::page(form),
         Page::Privacy => pages::privacy::page(form),
+        Page::Diagnostics => pages::diagnostics::page(form),
     }
 }
 
@@ -332,7 +341,7 @@ pub struct SettingsView {
     /// The keys whose shortcuts are looked for.
     keys_sought: Option<String>,
     /// What the pages keep while they are open.
-    kept: pages::Kept,
+    pub(in crate::views) kept: pages::Kept,
     /// Only these rows, without the list of pages.
     alone: Option<Rows>,
     #[cfg(test)]
@@ -472,9 +481,12 @@ impl SettingsView {
     fn render_nav(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let query = index::fold(self.query.read(cx).buffer.text.trim());
         let mut found = index::search(&query);
-        if !super::bring::is_offered(cx) {
-            found.retain(|entry| entry.id != "bring-library");
-        }
+        let (brings, updates) = (super::bring::is_offered(cx), super::updates::rows_shown(cx));
+        found.retain(|entry| match entry.id {
+            "bring-library" => brings,
+            "updates" | "auto-update" | "restart-to-update" => updates.contains(&entry.id),
+            _ => true,
+        });
         let mut groups: Vec<AnyElement> = Vec::new();
         if !found.is_empty() {
             let rows = found

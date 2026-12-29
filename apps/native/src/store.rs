@@ -33,6 +33,7 @@ mod transcript;
 mod transcript_edit;
 mod transcription;
 mod trash;
+mod unfinished;
 mod workflows;
 
 use std::{
@@ -165,6 +166,7 @@ pub use transcription::{
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
 };
+pub use unfinished::{Stage, Unfinished, dismiss_unfinished, unfinished};
 
 pub use workflows::{
     Action, Conditions, Period, Step, Trigger, Workflow, change_workflows, delete_workflow,

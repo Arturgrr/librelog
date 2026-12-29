@@ -54,9 +54,10 @@ mod tasks;
 mod template_page;
 mod templates;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod transcribe_options;
 mod trash;
+mod updates;
 
 pub(crate) use dictation_page::written_date;
 pub(crate) use diff::{Diff, render_diff};

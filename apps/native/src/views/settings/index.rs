@@ -60,6 +60,27 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("launch startup open automatically"),
     },
     Entry {
+        id: "updates",
+        page: Page::General,
+        part: None,
+        title: || tr("Updates"),
+        keywords: || tr("check new version release upgrade"),
+    },
+    Entry {
+        id: "auto-update",
+        page: Page::General,
+        part: None,
+        title: || tr("Automatically install updates"),
+        keywords: || tr("upgrade version automatic update"),
+    },
+    Entry {
+        id: "restart-to-update",
+        page: Page::General,
+        part: None,
+        title: || tr("Restart by itself to update"),
+        keywords: || tr("upgrade version automatic restart countdown update"),
+    },
+    Entry {
         id: "set-up-again",
         page: Page::General,
         part: None,
@@ -1310,6 +1331,7 @@ pub fn settings_link(page: &str, setting: Option<&str>, cx: &mut App) {
         "dictionary" => (Page::Dictionary, None),
         "permissions" => return open_part(Page::Privacy, "permissions", cx),
         "privacy" => (Page::Privacy, None),
+        "diagnostics" => (Page::Diagnostics, None),
         _ => (Page::General, None),
     };
     open_settings(page, setting.or(first_row), cx);

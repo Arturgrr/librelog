@@ -26,6 +26,7 @@ use crate::{
     preferences::preferences,
     recorder::{Phase, recorder},
     store::{self, RecentDictation, Store},
+    updates::{Status, updates},
     views::settings::{Page, open_settings},
 };
 
@@ -71,6 +72,18 @@ struct Facts {
     shortcuts_paused: bool,
     private: bool,
     locked: bool,
+    update: Update,
+}
+
+/// What its item for new versions does.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Update {
+    /// An administrator turned them off.
+    #[default]
+    Hidden,
+    Look,
+    Downloading,
+    Restart,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -141,6 +154,9 @@ pub fn install(
             cx.observe(&kept, |this, _, cx| this.refresh(cx)),
             cx.observe_global::<Locks>(|this, cx| this.refresh(cx)),
         ];
+        if let Some(updates) = updates(cx) {
+            subscriptions.push(cx.observe(&updates, |this, _, cx| this.refresh(cx)));
+        }
         if capture::available() {
             subscriptions.push(cx.subscribe(&captures(cx), |this, _, event, cx| {
                 if let CaptureNews::Changed { .. } = event {
@@ -324,6 +340,11 @@ impl TrayIcon {
                 .is_some_and(|keys| keys.0.paused()),
             private: settings.is_on("privacy_mode"),
             locked,
+            update: updates(cx).map_or(Update::Hidden, |updates| match updates.read(cx).status() {
+                Status::Downloading(_) => Update::Downloading,
+                Status::Ready => Update::Restart,
+                _ => Update::Look,
+            }),
         }
     }
 
@@ -428,6 +449,7 @@ impl TrayIcon {
                 let on = !preferences(cx).read(cx).settings().is_on("privacy_mode");
                 preferences(cx).update(cx, |it, cx| it.set([("privacy_mode", on.into())], cx));
             }
+            "update" => update(cx),
             "settings" => show_settings(Page::General, cx),
             "hide" => {
                 if let Some(main) = main_window::window(cx) {
@@ -502,6 +524,21 @@ fn say(text: SharedString, failed: bool, cx: &mut App) {
             let _ = main.update(cx, |shell, _, cx| shell.say(text, failed, cx));
         });
     }
+}
+
+/// Restarts into the version that waits, or looks for one.
+pub fn update(cx: &mut App) {
+    let Some(updates) = updates(cx) else {
+        return;
+    };
+    updates.update(cx, |updates, cx| {
+        if *updates.status() == Status::Ready {
+            updates.restart(cx);
+        } else {
+            main_window::show(|_, _, _| {}, cx);
+            updates.check_and_say(cx);
+        }
+    });
 }
 
 fn take(action: Action, cx: &mut App) {
@@ -656,6 +693,13 @@ fn menu(facts: &Facts) -> Vec<Item> {
         on: facts.private,
     });
     menu.push(action("settings", tr("Settings")));
+    let update = match facts.update {
+        Update::Hidden => None,
+        Update::Look => Some((tr("Check for Updates"), true)),
+        Update::Downloading => Some((tr("Downloading..."), false)),
+        Update::Restart => Some((tr("Restart to Apply Update"), true)),
+    };
+    menu.extend(update.map(|(label, on)| action("update", label).enabled(on)));
     menu.push(Item::Separator);
     let version = format!("v{}", crate::identity::VERSION);
     menu.push(Item::action("version", version).enabled(false));

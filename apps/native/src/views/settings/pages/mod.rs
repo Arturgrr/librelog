@@ -2,6 +2,7 @@ pub mod annotate;
 pub mod appearance;
 pub mod assistant;
 pub mod captures;
+pub mod diagnostics;
 pub mod dictation;
 pub mod dictionary;
 pub mod general;
@@ -41,6 +42,9 @@ pub struct Kept {
     pub servers: servers::Kept,
     pub draft: Option<Draft>,
     pub storage: storage::Kept,
+    pub diagnostics: diagnostics::Checked,
+    pub updates_watched: bool,
+    pub asking_to_go_back: bool,
     /// The permissions are read while this is kept.
     pub permissions: Option<Rc<()>>,
     /// The page of the models, which is one of its own.

@@ -5,6 +5,8 @@ mod status;
 #[cfg(test)]
 mod tests;
 
+pub(super) use self::status::{Chosen, State, chosen};
+
 use std::{rc::Rc, sync::mpsc};
 
 use anlg_dictation_sounds::speaker::{SoundControl, to_speaker};
@@ -16,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use self::{
     practice::Practice,
-    status::{Chosen, Install, InstallState, chosen, install, offered},
+    status::{Install, InstallState, install, offered},
 };
 use super::{
     overlays::{Anchor, Overlays},

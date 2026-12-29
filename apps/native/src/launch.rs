@@ -38,6 +38,7 @@ use crate::{
     summarizer, transcriber,
     tray::{self, Closing},
     ui::{assets::Assets, theme::load_fonts},
+    updates::{self, Source},
     view_state,
     views::{
         self, Shell, bind_keys, cannot_open,
@@ -59,8 +60,15 @@ pub fn run(args: impl Iterator<Item = OsString>) -> anyhow::Result<()> {
         return Ok(());
     };
     let checked = checks.then(|| check(&profile));
+    // An update opens the same folder again.
+    let again = if checks && !identity::REPLACES {
+        vec!["--profile".into(), profile.clone().into_os_string()]
+    } else {
+        Vec::new()
+    };
     let app = gpui_platform::application()
         .with_assets(Assets)
+        .with_restart_arguments(again)
         .with_quit_mode(QuitMode::Explicit);
     app.on_reopen(|cx| main_window::show(|_, _, _| {}, cx));
     let tell = instance.tell.clone();
@@ -237,6 +245,13 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     permissions::translate_help();
     cx.set_global(Music::on_the_computer());
     startup::refresh();
+    if !updates::are_managed() {
+        let source = Source::of_this_app();
+        if updates::install_waiting(&source, cx) {
+            return Ok(());
+        }
+        updates::install(source, cx);
+    }
     menus::install(cx);
     main_window::install(open_window, cx);
     // Before the tray, for the menu bar brings the window back.

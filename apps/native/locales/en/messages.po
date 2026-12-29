@@ -315,3 +315,18 @@ msgstr "Nothing was changed. Your notes are as you left them."
 
 msgid "Get another version"
 msgstr "Get another version"
+
+msgid "Open the release page"
+msgstr "Open the release page"
+
+msgid "Librelog looks for new versions and tells you. This copy came from a package, so you install each one yourself."
+msgstr "Librelog looks for new versions and tells you. This copy came from a package, so you install each one yourself."
+
+msgid "check new version release upgrade"
+msgstr "check new version release upgrade"
+
+msgid "upgrade version automatic update"
+msgstr "upgrade version automatic update"
+
+msgid "upgrade version automatic restart countdown update"
+msgstr "upgrade version automatic restart countdown update"

@@ -64,7 +64,7 @@ struct Vault(providers::testing::FakeVault);
 
 impl gpui::Global for Vault {}
 
-pub(super) fn open(
+pub(crate) fn open(
     cx: &mut TestAppContext,
 ) -> (
     tempfile::TempDir,
@@ -129,7 +129,7 @@ pub(super) fn open(
 }
 
 /// The database answers from its own threads, so this waits on what they change.
-pub(super) fn until<T>(
+pub(crate) fn until<T>(
     cx: &mut VisualTestContext,
     what: &str,
     mut check: impl FnMut(&mut VisualTestContext) -> Option<T>,

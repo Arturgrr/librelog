@@ -59,12 +59,16 @@ pub fn page(form: &mut Form) -> Content {
     ];
     let mut network = super::storage::rows(form);
     network.extend([exports(form), proxy(form)]);
-    let body = vec![
+    let updates = crate::views::updates::rows(form);
+    let mut body = vec![
         form.section(tr("Opening"), None, opening),
         form.section(tr("Language & Region"), None, region),
         form.section(tr("Data and network"), None, network),
-        whats_new(form),
     ];
+    if !updates.is_empty() {
+        body.push(form.section(tr("Updates"), None, updates));
+    }
+    body.push(whats_new(form));
     Content::new(tr("General"), body)
 }
 

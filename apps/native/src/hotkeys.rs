@@ -12,8 +12,8 @@ use std::{
 };
 
 use anlg_global_shortcuts::{
-    ActionShortcut, Event, Host, Shortcut, ShortcutState, Shortcuts, uses_portal, validate_cancel,
-    validate_mute,
+    ActionShortcut, DesktopShortcutsState, Event, Host, Shortcut, ShortcutState, Shortcuts,
+    uses_portal, validate_cancel, validate_mute,
 };
 use futures::{
     FutureExt as _, StreamExt as _,
@@ -146,6 +146,11 @@ pub trait Recordable: Send + Sync {
     fn paused(&self) -> bool {
         false
     }
+    /// Whether a Wayland desktop took the shortcuts.
+    fn desktop(&self) -> DesktopShortcutsState {
+        DesktopShortcutsState::Unused
+    }
+    fn ask_desktop_again(&self) {}
 }
 
 pub struct RecordableKeys(pub Arc<dyn Recordable>);
@@ -164,6 +169,14 @@ impl Recordable for Hotkeys {
 
     fn paused(&self) -> bool {
         self.paused.load(Ordering::Relaxed)
+    }
+
+    fn desktop(&self) -> DesktopShortcutsState {
+        self.shortcuts.desktop_shortcuts().state
+    }
+
+    fn ask_desktop_again(&self) {
+        self.shortcuts.ask_desktop_again();
     }
 
     fn check(&self, kind: Kind, shortcut: &str) -> Result<(), String> {

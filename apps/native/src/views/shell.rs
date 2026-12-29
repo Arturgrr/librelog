@@ -1558,6 +1558,7 @@ impl Shell {
                 window,
                 cx.listener(|this, _, _, cx| this.show(Screen::Trash, cx)),
             ))
+            .children((!rail).then(|| super::updates::card(window, cx)).flatten())
             .child(
                 div()
                     .pt_1()

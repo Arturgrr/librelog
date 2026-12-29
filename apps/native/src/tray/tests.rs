@@ -18,6 +18,7 @@ fn the_menu_follows_what_the_app_does() {
     assert!(labels_of_quiet.starts_with(&["Open Librelog", "Start a new meeting"]));
     assert!(!labels_of_quiet.contains(&"Capture Area"));
     assert!(labels_of_quiet.contains(&"Pause Shortcuts"));
+    assert!(!labels_of_quiet.contains(&"Check for Updates"));
 
     let busy = menu(&Facts {
         recording: Some(Recording::default()),
@@ -26,8 +27,14 @@ fn the_menu_follows_what_the_app_does() {
         locked: true,
         shortcuts_paused: true,
         private: true,
+        update: Update::Restart,
     });
-    for label in ["Pause Meeting", "Capture Area", "Resume Shortcuts"] {
+    for label in [
+        "Pause Meeting",
+        "Capture Area",
+        "Resume Shortcuts",
+        "Restart to Apply Update",
+    ] {
         assert!(labels(&busy).contains(&label), "{label}");
     }
     assert!(busy.contains(&Item::action("start", "Start a new meeting").enabled(false)));

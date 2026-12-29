@@ -3,10 +3,10 @@
 
 use std::{rc::Rc, sync::Arc, time::Duration};
 
-use anlg_audio::{AudioProvider, SpeakerSourceOption};
+use anlg_audio::{AudioProvider, SpeakerSourceOption, sound_check};
 use anlg_dictation_sounds::SoundSet;
 use anlg_meeting_detect::detect::{InstalledApp, list_installed_apps};
-use futures::{FutureExt as _, future::BoxFuture};
+use futures::{FutureExt as _, StreamExt as _, future::BoxFuture};
 use gpui::{Context, Global, Task};
 
 use super::SettingsView;
@@ -14,6 +14,8 @@ use crate::store::Store;
 
 /// How often the page looks at what is connected.
 const PAUSE: Duration = Duration::from_secs(3);
+const RATE: u32 = 16_000;
+const LISTEN: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
@@ -30,6 +32,10 @@ pub trait Computer: Send + Sync {
     /// `microphone` is the chosen one.
     fn look(&self, microphone: Option<String>) -> BoxFuture<'static, Found>;
     fn preview(&self, set: SoundSet, volume: f32);
+    /// The loudest moment of the microphone in the next seconds, in dBFS.
+    fn hear(&self, _microphone: Option<String>) -> BoxFuture<'static, anyhow::Result<f32>> {
+        std::future::ready(Ok(0.)).boxed()
+    }
     /// Every app, open or not.
     fn installed(&self) -> BoxFuture<'static, Vec<InstalledApp>>;
 }
@@ -68,6 +74,22 @@ impl Computer for Desktop {
 
     fn preview(&self, set: SoundSet, volume: f32) {
         anlg_dictation_sounds::preview(set, volume);
+    }
+
+    fn hear(&self, microphone: Option<String>) -> BoxFuture<'static, anyhow::Result<f32>> {
+        let audio = self.0.clone();
+        async move {
+            let chunk = anlg_audio_utils::chunk_size_for_stt(RATE);
+            let mut stream = audio.open_mic_capture(microphone, RATE, chunk)?;
+            let end = tokio::time::Instant::now() + LISTEN;
+            let mut samples = Vec::new();
+            while let Ok(Some(Ok(frame))) = tokio::time::timeout_at(end, stream.next()).await {
+                samples.extend_from_slice(&frame.raw_mic);
+            }
+            anyhow::ensure!(!samples.is_empty(), "the microphone delivered no sound");
+            Ok(sound_check::loudest_dbfs(&samples, RATE))
+        }
+        .boxed()
     }
 
     fn installed(&self) -> BoxFuture<'static, Vec<InstalledApp>> {

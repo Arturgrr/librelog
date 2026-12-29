@@ -9,6 +9,8 @@ use serde_json::{Map, Value};
 
 pub const FILE: &str = "store.json";
 const SCOPE: &str = "desktop";
+/// Where the current app keeps what it knows of its versions.
+pub const UPDATES: &str = "updater2";
 
 pub const SETUP_NEEDED: &str = "OnboardingNeeded2";
 pub const PINNED: &str = "PinnedTabs";
@@ -25,8 +27,8 @@ fn read(profile: &Path) -> io::Result<Map<String, Value>> {
 }
 
 /// The scope is a JSON text inside the JSON of the file.
-fn scope(file: &Map<String, Value>) -> io::Result<Map<String, Value>> {
-    match file.get(SCOPE).and_then(Value::as_str) {
+fn scope(file: &Map<String, Value>, name: &str) -> io::Result<Map<String, Value>> {
+    match file.get(name).and_then(Value::as_str) {
         Some(text) => Ok(serde_json::from_str(text)?),
         None => Ok(Map::new()),
     }
@@ -34,14 +36,14 @@ fn scope(file: &Map<String, Value>) -> io::Result<Map<String, Value>> {
 
 /// Whether what the app remembers can be read.
 pub fn check(profile: &Path) -> io::Result<()> {
-    scope(&read(profile)?).map(drop)
+    scope(&read(profile)?, SCOPE).map(drop)
 }
 
 /// Takes the pins and the notes opened last of `from`, where this profile has
 /// none.
 pub fn take_from(from: &Path, profile: &Path) -> io::Result<()> {
-    let theirs = scope(&read(from)?)?;
-    let own = scope(&read(profile)?)?;
+    let theirs = scope(&read(from)?, SCOPE)?;
+    let own = scope(&read(profile)?, SCOPE)?;
     for key in [PINNED, RECENT] {
         if let Some(value) = theirs.get(key).filter(|_| !own.contains_key(key)) {
             set(profile, key, value)?;
@@ -52,7 +54,11 @@ pub fn take_from(from: &Path, profile: &Path) -> io::Result<()> {
 
 /// Nothing when it was never set, or can't be read.
 pub fn get<T: DeserializeOwned>(profile: &Path, key: &str) -> Option<T> {
-    let found = read(profile).and_then(|file| Ok(scope(&file)?.remove(key)));
+    get_in(profile, SCOPE, key)
+}
+
+pub fn get_in<T: DeserializeOwned>(profile: &Path, name: &str, key: &str) -> Option<T> {
+    let found = read(profile).and_then(|file| Ok(scope(&file, name)?.remove(key)));
     match found {
         Ok(value) => serde_json::from_value(value?).ok(),
         Err(error) => {
@@ -64,11 +70,19 @@ pub fn get<T: DeserializeOwned>(profile: &Path, key: &str) -> Option<T> {
 
 /// A file that can't be read is left as it is.
 pub fn set(profile: &Path, key: &str, value: impl Serialize) -> io::Result<()> {
+    set_in(profile, SCOPE, [(key, serde_json::to_value(value)?)])
+}
+
+pub fn set_in<const N: usize>(
+    profile: &Path,
+    name: &str,
+    values: [(&str, Value); N],
+) -> io::Result<()> {
     let _one_at_a_time = WRITING.lock();
     let mut file = read(profile)?;
-    let mut scope = scope(&file)?;
-    scope.insert(key.into(), serde_json::to_value(value)?);
-    file.insert(SCOPE.into(), serde_json::to_string(&scope)?.into());
+    let mut scope = scope(&file, name)?;
+    scope.extend(values.map(|(key, value)| (key.to_owned(), value)));
+    file.insert(name.into(), serde_json::to_string(&scope)?.into());
     let text = serde_json::to_string_pretty(&file)?;
     anlg_storage::fs::atomic_write(&profile.join(FILE), &text)
 }

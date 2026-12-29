@@ -294,6 +294,10 @@ impl Summarizer {
         cx.notify();
     }
 
+    pub fn is_writing(&self) -> bool {
+        self.jobs.values().any(|job| !job.saved)
+    }
+
     /// The summary that a note is getting.
     pub fn writing(&self, note: &str) -> Option<&Writing> {
         self.jobs.get(note).filter(|job| !job.saved)

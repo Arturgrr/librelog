@@ -16,6 +16,7 @@ use crate::{
     assistant::{SavedPrompt, Skill, servers::testing::echo},
     hotkeys::{Kind, Recordable, RecordableKeys},
     store::{self, Settings, Store, set_setting},
+    updates::{Place as Runs, Source},
     views::tests::{open, until},
 };
 
@@ -272,6 +273,7 @@ fn every_row_of_the_index_is_on_its_page(cx: &mut TestAppContext) {
         ("dictation_sounds", true.into()),
         ("dictation_warm_microphone", false.into()),
         ("dictation_hud_position", "bottom".into()),
+        ("automatic_updates", true.into()),
     ];
     it.store
         .block_on(|db| async move {
@@ -295,6 +297,14 @@ fn every_row_of_the_index_is_on_its_page(cx: &mut TestAppContext) {
     let library = crate::bridge::Current::find(left.data.path());
     it.cx
         .update(|_, cx| cx.set_global(crate::bridge::CurrentLibrary(library)));
+    let image = left.data.path().join("Librelog.AppImage");
+    let updates = Source {
+        feed: String::new(),
+        key: String::new(),
+        place: Runs::AppImage(image),
+        restart: |_, _| (),
+    };
+    it.cx.update(|_, cx| crate::updates::install(updates, cx));
     let mut missing = Vec::new();
     for entry in index::ENTRIES {
         it.go(Page::General, Some(entry.id));
@@ -479,6 +489,7 @@ fn mcp_servers_are_added_imported_and_turned_on(cx: &mut TestAppContext) {
     it.click("save-server");
     until(it.cx, "the server", |cx| {
         cx.debug_bounds("remove-server-Files")
+            .filter(|_| servers().len() == 1)
     });
     let transport = json!({"kind": "stdio", "command": "npx", "args": ["-y", "my server"], "env": {"API_KEY": "a:b"}});
     assert_eq!(servers()[0]["transport"], transport);
@@ -494,6 +505,7 @@ fn mcp_servers_are_added_imported_and_turned_on(cx: &mut TestAppContext) {
             .update(it.cx, |view, cx| import(home.path(), view, cx));
         until(it.cx, "what was imported", |cx| {
             cx.debug_bounds("remove-server-notes")
+                .filter(|_| servers().len() == 2)
         });
         assert_eq!(servers().len(), 2);
         assert_eq!(servers()[1]["enabled"], false);
