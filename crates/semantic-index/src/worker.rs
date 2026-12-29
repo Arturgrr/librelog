@@ -68,6 +68,8 @@ impl SemanticIndex {
             .await
             .map_err(text)?;
         if backlog.is_empty() {
+            // A note that was locked or deleted leaves the count and no work.
+            self.tell(false).await;
             return Ok(());
         }
         self.0.indexing.store(true, Ordering::Relaxed);
