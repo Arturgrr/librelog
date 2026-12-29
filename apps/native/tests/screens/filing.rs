@@ -41,12 +41,7 @@ pub fn pages(
         });
     });
     click(cx, window, 80., 151.);
-    // Each setup before this left a note at the top.
-    let first = match appearance {
-        Appearance::Dark => 200.,
-        _ => 260.,
-    };
-    click(cx, window, 340., first);
+    click(cx, window, 340., 240.);
     picture(cx, "note-filing");
     click(cx, window, 1176., 24.);
     press(cx, window, "down enter");

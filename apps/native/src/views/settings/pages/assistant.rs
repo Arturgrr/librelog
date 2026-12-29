@@ -8,7 +8,7 @@ use super::super::{
     Content, Page, SettingsView,
     ai::Picks,
     form::{FieldLook, Form, chosen, set},
-    keys::{Group, SHORTCUTS},
+    keys::{SHORTCUTS, VOICE_CHAT},
     open_settings,
 };
 use super::servers;
@@ -59,7 +59,7 @@ pub fn page(form: &mut Form) -> Content {
 }
 
 fn talking(form: &mut Form) -> AnyElement {
-    let keys = SHORTCUTS.iter().filter(|it| it.group == Group::Assistant);
+    let keys = SHORTCUTS.iter().filter(|it| it.key == VOICE_CHAT);
     let rows = form.shortcuts(keys);
     form.section(
         tr("Voice chat"),
