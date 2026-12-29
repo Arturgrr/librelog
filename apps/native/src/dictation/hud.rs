@@ -37,7 +37,11 @@ mod macos {
         cx.set_global(Hud);
     }
 
-    pub fn send(event: HudEvent, _: &mut App) {
+    pub fn send(event: HudEvent, cx: &mut App) {
+        // The panel waits for the main thread, which never answers in a test.
+        if !cx.has_global::<Hud>() {
+            return;
+        }
         match serde_json::to_string(&event) {
             Ok(event) if ui::hud_event(&event) => {}
             Ok(_) => tracing::warn!("the dictation indicator could not show"),
