@@ -31,6 +31,7 @@ use librelog_native::{
     },
     capture::{self, testing::FakeOutside as FakeScreen},
     dictation::{self, hud::indicator::Indicator, testing::FakeDesktop},
+    float::{self, bar::Bar},
     i18n, importer, launch,
     lock::Locks,
     meaning,
@@ -38,6 +39,7 @@ use librelog_native::{
     recorder::{self, recorder},
     store::{Ask, Keys, Store, add_capture_folder, set_setting},
     summarizer::{self, summarizer},
+    talk,
     transcriber::{self, transcriber},
     ui::{assets::Assets, theme::Appearance},
     video::testing::{FakeMovies, filmed},
@@ -159,6 +161,7 @@ fn main() {
             cx,
         )
         .unwrap();
+        talk::install(Arc::new(talk::testing::Mute), cx);
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         capture::install(|_, messages| screen.listen(messages), cx).unwrap();
         FakeMovies::drawn(filmed(out.join("tasks-dark.png")), Duration::from_secs(84)).install(cx);
@@ -217,6 +220,10 @@ fn main() {
             video_editor(&mut cx, &screen, appearance, out);
             continue;
         }
+        if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "settings") {
+            settings(&mut cx, window, picture);
+            continue;
+        }
         let part = match std::env::var("LIBRELOG_SCREENS_ONLY").as_deref() {
             Ok("chat") => Some(chat::pages as Part),
             Ok("filing") => Some(filing::pages as Part),
@@ -233,6 +240,10 @@ fn main() {
         }
         click(&mut cx, window, 80., 121.);
         picture(&mut cx, "tasks");
+        press(&mut cx, window, "tab");
+        press(&mut cx, window, "tab");
+        settle(&mut cx);
+        picture(&mut cx, "focus");
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         picture(&mut cx, "note");
@@ -413,6 +424,7 @@ fn main() {
         }
         std::thread::sleep(Duration::from_millis(800));
         picture(&mut cx, "live-transcript");
+        floating_bar(&mut cx, appearance, out);
         cx.update(|cx| recorder(cx).update(cx, |recorder, cx| recorder.stop(cx)));
         std::thread::sleep(Duration::from_millis(800));
         settle(&mut cx);
@@ -525,11 +537,7 @@ fn settings(
         ("dictation-live", Page::Dictation, Some("live-typing")),
         ("dictation-wake", Page::Dictation, Some("wake-word")),
         ("dictation-voice", Page::Dictation, Some("stop-on-silence")),
-        (
-            "dictation-sound",
-            Page::Dictation,
-            Some("dictation-microphone"),
-        ),
+        ("dictation-sound", Page::Dictation, Some("noise-reduction")),
         (
             "dictation-sounds",
             Page::Dictation,
@@ -567,6 +575,12 @@ fn settings(
         ("captures", Page::Captures, None),
         ("annotate", Page::Annotate, None),
         ("dictionary", Page::Dictionary, None),
+        (
+            "dictionary-rest",
+            Page::Dictionary,
+            Some("dictionary-strength"),
+        ),
+        ("dictation-try", Page::Dictation, Some("show-what-changed")),
         ("privacy", Page::Privacy, None),
     ];
     for (name, page, row) in places {
@@ -1149,6 +1163,42 @@ fn drag(
         .unwrap();
     }
     settle(cx);
+}
+
+/// The bar of what is being recorded, small and with the transcript.
+fn floating_bar(cx: &mut HeadlessAppContext, appearance: Appearance, out: &Path) {
+    cx.update(|cx| float::install(None, cx));
+    settle(cx);
+    for name in ["bar", "transcript"] {
+        cx.update(|cx| {
+            let of = float::floating(cx).unwrap();
+            of.update(cx, |it, cx| it.pin(name == "transcript", cx));
+        });
+        settle(cx);
+        let (width, height) = cx.update(|cx| {
+            let of = float::floating(cx).unwrap();
+            of.read(cx).shape(cx).size()
+        });
+        let window = cx
+            .open_window(size(px(width), px(height)), |_, cx| {
+                let of = float::floating(cx).unwrap();
+                cx.new(|cx| Bar::new(of, cx))
+            })
+            .unwrap();
+        settle(cx);
+        if name == "bar" {
+            hover(cx, window, 80., 50.);
+            settle(cx);
+        }
+        capture(
+            cx,
+            window,
+            &out.join(format!("float-{name}-{}.png", appearance.name())),
+        );
+        window
+            .update(cx, |_, window, _| window.remove_window())
+            .unwrap();
+    }
 }
 
 fn settle(cx: &mut HeadlessAppContext) {

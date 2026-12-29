@@ -51,6 +51,13 @@ fn is_wanted(cx: &App) -> bool {
         .is_on("hide_windows_from_screen_share")
 }
 
+/// Leaves out a window whatever the setting says.
+pub fn keep_out(window: &Window) {
+    if AVAILABLE {
+        system::hide(window, true);
+    }
+}
+
 /// Has a window that just opened follow the setting.
 pub fn follow(window: &Window, cx: &mut App) {
     if !cx.has_global::<Windows>() {

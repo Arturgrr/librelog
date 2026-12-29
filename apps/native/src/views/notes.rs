@@ -1,6 +1,6 @@
 use std::{collections::HashSet, rc::Rc};
 
-use chrono::{DateTime, Datelike as _, Local};
+use chrono::{DateTime, Datelike as _, TimeZone};
 use gpui::{
     Context, Entity, EventEmitter, MouseButton, MouseDownEvent, Pixels, Point, Render,
     SharedString, Subscription, Window, div, list, prelude::*, px,
@@ -16,6 +16,7 @@ use super::{
 };
 
 use crate::{
+    clock::Zone,
     i18n::{day, fill, plural, time_text, tr},
     library::Library,
     preferences::preferences,
@@ -26,9 +27,9 @@ use crate::{
             TEXT_XS, field, folder_line, icon, icon_button, mono, small_label, title_or_untitled,
         },
         input::{InputEvent, TextInput},
+        template_icon::folder_icon,
         theme::{MEDIUM, radius, theme},
     },
-    view_state,
 };
 
 pub enum NotesEvent {
@@ -62,7 +63,7 @@ pub struct NotesList {
     selected: Option<String>,
     lines: Rc<Vec<Line>>,
     list: gpui::ListState,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<NotesEvent> for NotesList {}
@@ -81,6 +82,7 @@ impl NotesList {
         });
         let subscriptions = [
             cx.observe(&library, |this, _, cx| this.arrange(cx)),
+            cx.observe(&preferences(cx), |this, _, cx| this.arrange(cx)),
             cx.subscribe(&query, |this, _, event, cx| {
                 if matches!(event, InputEvent::Changed) {
                     this.arrange(cx);
@@ -146,7 +148,7 @@ impl NotesList {
             })
             .filter(|note| is_found(note, &query))
             .collect();
-        let lines = lines(&found, &self.view, Local::now());
+        let lines = lines(&found, &self.view, Zone::now());
         let top = self.list.logical_scroll_top();
         self.list.reset(lines.len());
         self.list.scroll_to(top);
@@ -324,6 +326,7 @@ impl NotesList {
             .child(
                 div()
                     .id(("note", index))
+                    .debug_selector(|| format!("note-row-{}", note.id))
                     .a11y_row(title.clone(), selected)
                     .w_full()
                     .px_3()
@@ -400,19 +403,19 @@ fn is_found(note: &NoteItem, query: &str) -> bool {
 
 /// The notes, which come newest first, under their groups. One in several
 /// folders is under each of them.
-fn lines(notes: &[&NoteItem], view: &View, now: DateTime<Local>) -> Vec<Line> {
+fn lines(notes: &[&NoteItem], view: &View, now: DateTime<Zone>) -> Vec<Line> {
     let ordered: Vec<_> = if view.oldest_first {
         notes.iter().rev().copied().collect()
     } else {
         notes.to_vec()
     };
     let line = |note: &NoteItem, timed: bool| {
-        let time = time_text(note.created_at.time());
+        let time = time_text(note.at().time());
         let when = if timed {
             time.to_string()
         } else {
-            let short = note.created_at.year() == now.year();
-            format!("{}, {time}", day(note.created_at.date_naive(), short))
+            let short = note.at().year() == now.year();
+            format!("{}, {time}", day(note.at().date_naive(), short))
         };
         Line::Note(Rc::new(note.clone()), when.into())
     };
@@ -438,7 +441,7 @@ fn lines(notes: &[&NoteItem], view: &View, now: DateTime<Local>) -> Vec<Line> {
     }
     let mut last: Option<SharedString> = None;
     for note in ordered {
-        let (group, timed) = day_group(note.created_at, now);
+        let (group, timed) = day_group(note.at(), now);
         if last.as_ref() != Some(&group) {
             lines.push(Line::Group(group.clone()));
             last = Some(group);
@@ -449,7 +452,10 @@ fn lines(notes: &[&NoteItem], view: &View, now: DateTime<Local>) -> Vec<Line> {
 }
 
 /// The group a day is in, and whether the time alone tells its notes apart.
-pub(super) fn day_group(date: DateTime<Local>, now: DateTime<Local>) -> (SharedString, bool) {
+pub(super) fn day_group<Tz: TimeZone>(
+    date: DateTime<Tz>,
+    now: DateTime<Tz>,
+) -> (SharedString, bool) {
     let days = (now.date_naive() - date.date_naive()).num_days();
     let label = match days {
         ..=0 => return (tr("Today"), true),
@@ -494,15 +500,8 @@ impl Render for NotesList {
         let loaded = self.library.read(cx).loaded();
         let lines = self.lines.clone();
         let rows = cx.entity();
-        div()
-            .relative()
-            .w(view_state::list_width(cx))
-            .child(list_column::edge())
-            .h_full()
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .px_2()
+        let column = div().h_full().flex_shrink_0().flex().flex_col();
+        list_column::sized(column.px_2(), cx)
             .border_l_1()
             .border_color(colors.border_muted)
             .child(
@@ -515,9 +514,11 @@ impl Render for NotesList {
                     .pl(px(6.))
                     .text_size(px(13.))
                     .font_weight(MEDIUM)
-                    .when(self.folder.is_some(), |view| {
-                        view.child(icon("Folder01Icon", px(16.), colors.icon_muted))
-                    })
+                    .children(
+                        self.folder
+                            .clone()
+                            .map(|path| folder_icon(path, px(16.), colors.icon_muted)),
+                    )
                     .child(div().min_w_0().flex_1().truncate().child(title))
                     .when(self.folder.is_none(), |view| {
                         view.child(self.render_view_button(window, cx))
@@ -557,13 +558,13 @@ impl Render for NotesList {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{Duration, TimeZone as _};
+    use chrono::Duration;
 
     use super::*;
 
     #[test]
     fn days_group_as_the_current_list_does() {
-        let now = Local.with_ymd_and_hms(2026, 12, 28, 12, 0, 0).unwrap();
+        let now = Zone.with_ymd_and_hms(2026, 12, 28, 12, 0, 0).unwrap();
         let group = |days: i64| {
             let (label, timed) = day_group(now - Duration::days(days), now);
             (label.to_string(), timed)
@@ -579,13 +580,14 @@ mod tests {
 
     #[test]
     fn notes_are_listed_by_date_or_under_each_of_their_folders() {
-        let now = Local.with_ymd_and_hms(2026, 12, 28, 12, 0, 0).unwrap();
+        let now = Zone.with_ymd_and_hms(2026, 12, 28, 12, 0, 0).unwrap();
         let note = |id: &str, days: i64, folders: &[&str]| NoteItem {
             id: id.into(),
             title: format!("Title {id}"),
-            created_at: now - Duration::days(days),
+            created_at: (now - Duration::days(days)).to_utc(),
             folders: folders.iter().map(|path| (*path).to_owned()).collect(),
             locked: false,
+            sensitive: false,
         };
         let notes = [
             note("a", 0, &["work/b", "Home"]),

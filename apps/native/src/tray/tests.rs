@@ -25,6 +25,12 @@ fn the_menu_follows_what_the_app_does() {
         captures: Some(Vec::new()),
         dictations: Some(vec![("1".into(), "Hello".into())]),
         locked: true,
+        presets: Some((
+            vec!["English · Base".into(), "Português · Small".into()],
+            Some(1),
+        )),
+        pastes_last: true,
+        wake_word: true,
         shortcuts_paused: true,
         private: true,
         update: Update::Restart,
@@ -37,6 +43,9 @@ fn the_menu_follows_what_the_app_does() {
     for label in [
         "Pause Meeting",
         "Capture Area",
+        "Paste last dictation",
+        "Dictation preset",
+        "Listening for Wake Word",
         "Save the Last 15 Seconds",
         "Resume Screen Memory",
         "Resume Shortcuts",
@@ -57,6 +66,11 @@ fn the_menu_follows_what_the_app_does() {
         [
             Item::action("dictation:1", "Hello"),
             Item::action("nothing", "Unlock Librelog to see your captures").enabled(false),
+            Item::Check {
+                id: "preset:0".into(),
+                label: "English · Base".into(),
+                on: false,
+            },
         ]
     );
 }

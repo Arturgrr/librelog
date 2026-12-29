@@ -1,14 +1,22 @@
-use gpui::{AnyElement, App, SharedString, div, prelude::*, px};
+use std::time::Duration;
+
+use anlg_dictation_engine::keyboard_layout::{KeyboardLayoutSupport, KeyboardLayouts};
+use gpui::{AnyElement, App, Context, SharedString, Task, div, prelude::*, px};
 use serde_json::{Value, json};
 
 use super::Rows;
 use crate::{
+    dictation::{dictation, is_installed},
     i18n::{fill, language_code, language_name, spoken_languages, tr},
     models::models,
     providers::providers,
     store::{self, Preset},
-    ui::components::{icon_button, text_button},
+    ui::{
+        components::{TEXT, TEXT_XS, icon_button, text_button},
+        theme::theme,
+    },
     views::settings::{
+        SettingsView,
         ai::{speech_name, speech_offers},
         form::{Form, chosen, set},
         keys::Shortcut,
@@ -16,6 +24,7 @@ use crate::{
 };
 
 const MOST: usize = 6;
+const PAUSE: Duration = Duration::from_secs(3);
 
 /// Every language that a preset can be of, by its name.
 fn languages() -> Vec<(String, SharedString)> {
@@ -37,6 +46,138 @@ fn change(at: usize, how: impl FnOnce(&mut Preset), cx: &mut App) {
         how(preset);
         store_list(&presets, cx);
     }
+}
+
+/// The layouts of the keyboard, read again now and then while the page is open.
+#[derive(Default)]
+pub struct Layouts {
+    found: Option<Result<KeyboardLayouts, String>>,
+    task: Option<Task<()>>,
+}
+
+fn look_at_layouts(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
+    if view.kept.layouts.task.is_some() || !is_installed(cx) {
+        return;
+    }
+    view.kept.layouts.task = Some(cx.spawn(async move |this, cx| {
+        loop {
+            let Ok(look) = this.update(cx, |_, cx| {
+                dictation(cx).update(cx, |it, cx| it.keyboard_layouts(cx))
+            }) else {
+                return;
+            };
+            let found = Some(look.await);
+            let kept = this.update(cx, |this, cx| {
+                if this.kept.layouts.found != found {
+                    this.kept.layouts.found = found;
+                    cx.notify();
+                }
+            });
+            if kept.is_err() {
+                return;
+            }
+            cx.background_executor().timer(PAUSE).await;
+        }
+    }));
+}
+
+/// Which preset each layout of the keyboard switches to.
+fn layouts(form: &mut Form, presets: &[Preset]) -> Rows {
+    let on = form.settings.is_on("dictation_preset_keyboard_switch");
+    let mut rows = vec![form.toggle(
+        "switch-with-keyboard-layout",
+        "dictation_preset_keyboard_switch",
+        Some(tr("Changing the keyboard layout switches dictation to the preset you link to it. During a dictation or a meeting, the switch waits until it ends.")),
+    )];
+    if !on {
+        return rows;
+    }
+    look_at_layouts(form.view, form.cx);
+    let found = match &form.view.kept.layouts.found {
+        None => return rows,
+        Some(Ok(found)) => match found.support {
+            KeyboardLayoutSupport::Supported => found.clone(),
+            KeyboardLayoutSupport::Wayland => {
+                rows.push(form.note(tr("This desktop does not tell apps which keyboard layout is in use. Switching with the layout works on X11 sessions and on KDE Plasma.")));
+                return rows;
+            }
+            KeyboardLayoutSupport::Unavailable => {
+                rows.push(form.note(tr(
+                    "Librelog cannot read the keyboard layout on this computer.",
+                )));
+                return rows;
+            }
+        },
+        Some(Err(_)) => {
+            rows.push(form.note(tr(
+                "Librelog cannot read the keyboard layout on this computer.",
+            )));
+            return rows;
+        }
+    };
+    let links = store::presets_of_layouts(&form.settings);
+    let mut listed: Vec<_> = found
+        .layouts
+        .iter()
+        .map(|layout| (layout.id.clone(), layout.name.clone()))
+        .collect();
+    // One that was taken out of the system keeps its link.
+    for id in links.keys() {
+        if !listed.iter().any(|(listed, _)| listed == id) {
+            listed.push((id.clone(), id.clone()));
+        }
+    }
+    let mut options = vec![(String::new(), tr("Do not switch"))];
+    options.extend(presets.iter().map(|it| (it.id.clone(), it.label())));
+    for (id, name) in listed {
+        let linked = links.get(&id).and_then(Value::as_str).unwrap_or_default();
+        let linked = presets.iter().find(|preset| preset.id == linked);
+        let in_use = (found.current.as_ref() == Some(&id)).then(|| {
+            div()
+                .text_size(TEXT_XS)
+                .text_color(theme(form.window).text_muted)
+                .child(tr("In use"))
+        });
+        let control = form.select(
+            SharedString::from(format!("layout-{id}")),
+            fill(tr("Preset for {name}"), "name", &name),
+            linked.map_or("", |preset| &preset.id),
+            options.clone(),
+            move |preset, cx| {
+                let mut links = store::presets_of_layouts(&chosen(cx));
+                if preset.is_empty() {
+                    links.remove(&id);
+                } else {
+                    links.insert(id.clone(), preset.into());
+                }
+                set(
+                    "dictation_preset_keyboard_layouts",
+                    Value::from(links).to_string(),
+                    cx,
+                );
+            },
+        );
+        rows.push(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_size(TEXT)
+                        .child(div().min_w_0().truncate().child(name))
+                        .children(in_use),
+                )
+                .child(div().w(px(224.)).flex_none().child(control))
+                .into_any_element(),
+        );
+    }
+    rows
 }
 
 pub fn presets(form: &mut Form) -> AnyElement {
@@ -150,7 +291,10 @@ pub fn presets(form: &mut Form) -> AnyElement {
     match presets.len() {
         1 => rows.push(form.note(tr("Add another preset to switch between them."))),
         0 => {}
-        _ => rows.push(form.shortcuts([Shortcut::of("dictation_preset_shortcut")])),
+        _ => {
+            rows.push(form.shortcuts([Shortcut::of("dictation_preset_shortcut")]));
+            rows.extend(layouts(form, &presets));
+        }
     }
     form.section(
         tr("Dictation presets"),

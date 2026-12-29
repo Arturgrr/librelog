@@ -194,6 +194,7 @@ async fn change(
             field: Some(&field),
             extra: None,
             prompt: None,
+            before: None,
         },
         stop,
     )

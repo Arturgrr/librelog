@@ -12,6 +12,7 @@ use super::{
     keys::{
         Binding, DICTATION, Shortcut, held, identity, labels, pressed, read, refused_inside, write,
     },
+    pages::dictation::set_prompt_shortcut,
 };
 use crate::{
     dictation::words::in_language,
@@ -30,6 +31,8 @@ use crate::{
 pub enum Slot {
     /// One of the ways to press a shortcut.
     Of(&'static str, usize),
+    /// The shortcut of a prompt of the cleanup, by its place in the list.
+    Prompt(usize),
     /// To look for the shortcuts that have them.
     Search,
 }
@@ -141,6 +144,7 @@ impl SettingsView {
         cx.notify();
         let takes = match recording.slot {
             Slot::Of(key, _) => Shortcut::of(key).kind == Kind::Dictation,
+            Slot::Prompt(_) => false,
             Slot::Search => true,
         };
         if let_go && takes && recording.alone && recording.ready {
@@ -178,6 +182,16 @@ impl SettingsView {
                     self.stop_recording(cx);
                 }
             }
+            Slot::Prompt(at) => match refused_by_computer(Kind::Action, &shortcut, cx) {
+                Some(problem) => {
+                    self.refused = Some((slot, problem));
+                    cx.notify();
+                }
+                None => {
+                    set_prompt_shortcut(at, &shortcut, cx);
+                    self.stop_recording(cx);
+                }
+            },
             Slot::Search => {
                 self.keys_sought = Some(shortcut);
                 self.stop_recording(cx);
@@ -206,12 +220,10 @@ impl SettingsView {
         } else if wanted.kind == Kind::App {
             refused_inside(&shortcut)
         } else {
-            cx.try_global::<RecordableKeys>()
-                .and_then(|keys| keys.0.check(wanted.kind, &shortcut).err())
-                .map(|problem| in_language(&problem))
+            refused_by_computer(wanted.kind, &shortcut, cx)
         };
         if let Some(problem) = refused {
-            self.refused = Some((key, problem));
+            self.refused = Some((Slot::Of(key, index), problem));
             cx.notify();
             return false;
         }
@@ -353,6 +365,11 @@ impl SettingsView {
                 ),
         )
     }
+}
+
+fn refused_by_computer(kind: Kind, shortcut: &str, cx: &App) -> Option<SharedString> {
+    let problem = cx.try_global::<RecordableKeys>()?.0.check(kind, shortcut);
+    Some(in_language(&problem.err()?))
 }
 
 pub fn store_shortcut(shortcut: &Shortcut, next: &super::keys::Bindings, cx: &mut App) {

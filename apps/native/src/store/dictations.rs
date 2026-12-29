@@ -779,6 +779,26 @@ async fn folders_of(
         .collect())
 }
 
+/// The dictations in a folder or under it, with the folders they are in.
+pub async fn dictations_in(db: &Db, folder: &str) -> anyhow::Result<Vec<(Dictation, Vec<String>)>> {
+    let filed: Vec<(String, String)> = sqlx::query_as(
+        "SELECT item_id, json_group_array(folder_path) FROM item_folders
+         WHERE item_type = 'dictation' GROUP BY item_id",
+    )
+    .fetch_all(db.pool())
+    .await?;
+    let mut found = Vec::new();
+    for (id, folders) in filed {
+        let folders = sorted(paths(&folders));
+        if folders.iter().any(|path| super::is_under(path, folder))
+            && let Some(entry) = load_dictation(db, &id).await?
+        {
+            found.push((entry, folders));
+        }
+    }
+    Ok(found)
+}
+
 pub async fn add_dictation_folder(db: &Db, id: &str, path: &str) -> anyhow::Result<()> {
     let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
     let path = folders::ensure(&mut transaction, path).await?;

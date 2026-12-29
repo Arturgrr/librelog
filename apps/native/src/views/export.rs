@@ -182,6 +182,7 @@ impl ExportDialog {
             div()
                 .id(kind.extension())
                 .debug_selector(move || format!("export-{}", kind.extension()))
+                .map(crate::ui::focus::stop)
                 .role(gpui::Role::RadioButton)
                 .aria_label(kind.label())
                 .aria_selected(on)

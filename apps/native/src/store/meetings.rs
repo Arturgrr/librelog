@@ -44,6 +44,36 @@ pub async fn meetings_since(db: &Db, since: &str) -> anyhow::Result<Vec<String>>
     .await?)
 }
 
+/// What was said in the last meetings, the newest first, with at most `longest`
+/// letters of each. Sensitive and locked notes stay out, as above.
+pub async fn last_transcripts(db: &Db, most: usize, longest: usize) -> anyhow::Result<Vec<String>> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM sessions
+         WHERE deleted_at IS NULL AND COALESCE(sensitive, 0) = 0 AND COALESCE(locked, 0) = 0
+           AND EXISTS (
+             SELECT 1 FROM transcripts
+             WHERE transcripts.session_id = sessions.id AND transcripts.deleted_at IS NULL
+               AND transcripts.words_json NOT IN ('', '[]')
+           )
+         ORDER BY created_at DESC, id LIMIT ?",
+    )
+    .bind(most as i64)
+    .fetch_all(db.pool())
+    .await?;
+    let mut texts = Vec::new();
+    for id in ids {
+        let rows = anlg_db_app::list_session_transcripts(db.pool(), &id).await?;
+        let words = rows.iter().flat_map(|row| words(&row.words_json));
+        let text: Vec<_> = words.map(|(word, _)| word).collect();
+        let text = text.join(" ");
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !text.is_empty() {
+            texts.push(text.chars().take(longest).collect());
+        }
+    }
+    Ok(texts)
+}
+
 pub async fn read_meeting(db: &Db, note: &str) -> anyhow::Result<Option<MeetingReading>> {
     let Some(read) = read_note(db, note).await? else {
         return Ok(None);

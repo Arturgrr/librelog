@@ -287,6 +287,9 @@ pub struct FakeSound {
     pub works: bool,
 }
 
+/// A microphone and a computer in a quiet room, where nobody speaks.
+pub struct QuietRoom;
+
 impl FakeSound {
     fn open(&self, rate: u32, size: usize) -> Result<CaptureStream, Error> {
         if !self.works {
@@ -308,6 +311,64 @@ impl FakeSound {
                 Some((Ok(frame), at + size))
             },
         )))
+    }
+}
+
+impl AudioProvider for QuietRoom {
+    fn open_capture(&self, config: CaptureConfig) -> Result<CaptureStream, Error> {
+        let (rate, size) = (config.sample_rate, config.chunk_size);
+        let pace = Duration::from_secs_f64(size as f64 / f64::from(rate));
+        let mut click = vec![0.; size];
+        click[0] = 0.00002;
+        Ok(CaptureStream::new(stream::unfold(
+            click,
+            move |now| async move {
+                tokio::time::sleep(pace).await;
+                let frame = CaptureFrame {
+                    raw_mic: now.clone().into(),
+                    raw_speaker: now.into(),
+                    aec_mic: None,
+                };
+                Some((Ok(frame), vec![0.; size]))
+            },
+        )))
+    }
+
+    fn open_speaker_capture(&self, _: u32, _: usize) -> Result<CaptureStream, Error> {
+        Err(Error::MicStreamInitializationFailed("nothing".into()))
+    }
+
+    fn open_mic_capture(
+        &self,
+        _: Option<String>,
+        _: u32,
+        _: usize,
+    ) -> Result<CaptureStream, Error> {
+        Err(Error::MicStreamInitializationFailed("nothing".into()))
+    }
+
+    fn default_device_name(&self) -> String {
+        "Microphone".into()
+    }
+
+    fn list_mic_devices(&self) -> Vec<String> {
+        vec![self.default_device_name()]
+    }
+
+    fn play_silence(&self) -> mpsc::Sender<()> {
+        mpsc::channel().0
+    }
+
+    fn play_bytes(&self, _: &'static [u8]) -> mpsc::Sender<()> {
+        mpsc::channel().0
+    }
+
+    fn probe_mic(&self, _: Option<String>) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn probe_speaker(&self) -> Result<(), Error> {
+        Ok(())
     }
 }
 

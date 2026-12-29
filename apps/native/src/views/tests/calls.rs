@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    audio::testing::QuietRoom,
     calls::testing::{FakeOutside as Computer, app},
     notices::{Answer, notices},
     preferences::preferences,
@@ -121,6 +122,33 @@ fn a_chosen_app_is_recorded_without_asking(cx: &mut TestAppContext) {
     wait_for(cx, Phase::Recording);
     wait_for_card(cx, "Recording your Slack call");
     stop_recording(cx);
+}
+
+#[gpui::test]
+fn a_recording_that_started_by_itself_goes_away_when_nobody_spoke(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let keys: store::Keys = Arc::new(|_| Ok(None));
+    cx.update(|_, cx| install(Arc::new(QuietRoom), keys, cx).unwrap());
+    let recording = |note: &str| store::recording(&store.files(), note).unwrap();
+    let recorded = |cx: &mut VisualTestContext, by_itself: bool, body: &str| {
+        let note = write_note(cx, &store, &shell, "", body);
+        // What was written is saved.
+        pass(cx, 1);
+        cx.update(|_, cx| {
+            recorder(cx).update(cx, |it, cx| match by_itself {
+                true => it.start_by_itself(note.clone(), cx),
+                false => it.start(note.clone(), cx),
+            });
+        });
+        wait_for(cx, Phase::Recording);
+        std::thread::sleep(Duration::from_millis(1500));
+        cx.update(|_, cx| recorder(cx).update(cx, |it, cx| it.stop(cx)));
+        wait_for(cx, Phase::Idle);
+        recording(&note).is_some()
+    };
+    assert!(!recorded(cx, true, ""));
+    assert!(recorded(cx, true, "a line"));
+    assert!(recorded(cx, false, ""));
 }
 
 #[gpui::test]

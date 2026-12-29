@@ -12,6 +12,7 @@ use gpui::{
 };
 
 use super::{
+    changes::Changes,
     clipboard,
     document::{Document, EditResult, NodeRef, utf8},
     files::{self, Pictures},
@@ -31,6 +32,7 @@ use crate::{
         input::{InputEvent, TextInput, TitleToEditorAction, register_editor_bridge},
         theme::{SANS, radius, theme},
     },
+    views::NoteDrag,
 };
 
 /// Blocks up to this size are laid out while drawing, bigger ones beside it.
@@ -83,6 +85,7 @@ pub struct EditorPane {
     pub(super) suggestions: Option<Suggestions>,
     pub(super) tags: Tags,
     pub(super) found: Found,
+    pub(super) changes: Changes,
     pub(super) link_input: Option<LinkEditor>,
     pub(super) viewport: Option<gpui::Bounds<Pixels>>,
     pub(super) wrap_end: bool,
@@ -148,6 +151,7 @@ impl EditorPane {
             suggestions: None,
             tags: Tags::default(),
             found: Found::default(),
+            changes: Changes::default(),
             link_input: None,
             viewport: None,
             wrap_end: false,
@@ -215,6 +219,8 @@ impl EditorPane {
         self.mention = None;
         self.link_input = None;
         self.learn_tags();
+        self.changes
+            .follow(self.model.as_ref().map(|model| &model.document));
         cx.notify();
     }
 
@@ -258,6 +264,7 @@ impl EditorPane {
         let changed = model.revision != before;
         if changed {
             model.ensure_image_trailing_paragraphs();
+            self.changes.follow(Some(&model.document));
             let count = model.document.root.children.render_blocks();
             let block = surface::block_index(&model.document, model.selection.head);
             if count != self.list_count {
@@ -270,6 +277,14 @@ impl EditorPane {
             self.emit_change(cx);
         }
         changed
+    }
+
+    /// Sections show more or less than before.
+    pub(super) fn sections_changed(&mut self) {
+        if let Some(model) = &self.model {
+            self.list_count = model.document.root.children.render_blocks();
+            self.reset_list();
+        }
     }
 
     fn reset_list(&mut self) {
@@ -579,7 +594,10 @@ impl EditorPane {
                         RowPlace::Body,
                         placeholder(row),
                         marked.clone(),
-                        &self.found,
+                        surface::Marks {
+                            found: &self.found,
+                            changes: &self.changes.places,
+                        },
                         window,
                         cx,
                     )
@@ -641,7 +659,10 @@ impl EditorPane {
                                 RowPlace::Cell,
                                 None,
                                 marked.clone(),
-                                &self.found,
+                                surface::Marks {
+                                    found: &self.found,
+                                    changes: &self.changes.places,
+                                },
                                 window,
                                 cx,
                             )
@@ -1331,6 +1352,7 @@ impl Render for EditorPane {
         let handler = cx.entity();
         div()
             .id("note-editor")
+            .debug_selector(|| "note-editor".into())
             .size_full()
             .relative()
             .flex()
@@ -1352,7 +1374,9 @@ impl Render for EditorPane {
                 cx.listener(|this, _, _, cx| this.finish_drag(cx)),
             )
             .drag_over::<ExternalPaths>(move |view, _, _, _| view.bg(colors.overlay_hover))
+            .drag_over::<NoteDrag>(move |view, _, _, _| view.bg(colors.overlay_hover))
             .on_drop(cx.listener(Self::drop_files))
+            .on_drop(cx.listener(Self::drop_note))
             .children(self.message.clone().map(|message| {
                 div()
                     .id("editor-message")

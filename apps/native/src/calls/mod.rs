@@ -336,7 +336,9 @@ impl Calls {
         self.triggers = ids(&apps);
         // What the recorder says of its start must not look for the apps again.
         self.phase = Phase::Starting;
-        recorder(cx).update(cx, |recorder, cx| recorder.start(note.clone(), cx));
+        recorder(cx).update(cx, |recorder, cx| {
+            recorder.start_by_itself(note.clone(), cx)
+        });
         keep_source_apps(note, &apps, cx);
     }
 

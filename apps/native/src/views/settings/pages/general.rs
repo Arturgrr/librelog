@@ -8,6 +8,7 @@ use super::{
     captures::{choose_folder, shortened},
 };
 use crate::{
+    clock::own_zone,
     i18n::{self, fill, language_code, language_name, tr},
     recorder::{Phase, recorder},
     startup,
@@ -55,6 +56,7 @@ pub fn page(form: &mut Form) -> Content {
         ),
         more_languages(form),
         detect(form),
+        time_zone(form),
         week_start(form),
     ];
     let mut network = super::storage::rows(form);
@@ -354,6 +356,57 @@ fn detect(form: &mut Form) -> AnyElement {
         tr("Detect the spoken language"),
         "spoken_language_auto",
         Some(tr("Your speech model works out which language you speak, so you can talk in any language it knows.")),
+    )
+}
+
+fn time_zone(form: &mut Form) -> AnyElement {
+    let zones = [
+        ("Pacific/Honolulu", tr("Hawaii"), "UTC-10"),
+        ("America/Anchorage", tr("Alaska"), "UTC-9"),
+        ("America/Los_Angeles", tr("Pacific Time"), "UTC-8"),
+        ("America/Denver", tr("Mountain Time"), "UTC-7"),
+        ("America/Chicago", tr("Central Time"), "UTC-6"),
+        ("America/New_York", tr("Eastern Time"), "UTC-5"),
+        ("America/Sao_Paulo", tr("Sao Paulo"), "UTC-3"),
+        ("Atlantic/Reykjavik", tr("Reykjavik"), "UTC+0"),
+        ("Europe/London", tr("London"), "UTC+0/+1"),
+        ("Europe/Paris", tr("Paris"), "UTC+1/+2"),
+        ("Europe/Berlin", tr("Berlin"), "UTC+1/+2"),
+        ("Africa/Cairo", tr("Cairo"), "UTC+2"),
+        ("Europe/Moscow", tr("Moscow"), "UTC+3"),
+        ("Asia/Dubai", tr("Dubai"), "UTC+4"),
+        ("Asia/Kolkata", tr("India"), "UTC+5:30"),
+        ("Asia/Bangkok", tr("Bangkok"), "UTC+7"),
+        ("Asia/Singapore", tr("Singapore"), "UTC+8"),
+        ("Asia/Shanghai", tr("China"), "UTC+8"),
+        ("Asia/Tokyo", tr("Tokyo"), "UTC+9"),
+        ("Asia/Seoul", tr("Seoul"), "UTC+9"),
+        ("Australia/Sydney", tr("Sydney"), "UTC+10/+11"),
+        ("Pacific/Auckland", tr("Auckland"), "UTC+12/+13"),
+    ];
+    let own = own_zone();
+    let mut options: Vec<(String, SharedString)> = zones
+        .into_iter()
+        .map(|(zone, name, hours)| (zone.to_owned(), format!("{name} ({hours})").into()))
+        .collect();
+    let value = form.settings.text("timezone");
+    let value = if value.is_empty() { own.clone() } else { value };
+    for zone in [&own, &value] {
+        if !options.iter().any(|(other, _)| other == zone) {
+            options.insert(0, (zone.clone(), zone.replace('_', " ").into()));
+        }
+    }
+    let control = form.select(
+        "timezone",
+        super::super::index::title("timezone"),
+        &value,
+        options,
+        move |zone, cx| set("timezone", if zone == own { "" } else { zone }, cx),
+    );
+    form.row(
+        "timezone",
+        Some(tr("Show the timeline in your preferred timezone.")),
+        control,
     )
 }
 

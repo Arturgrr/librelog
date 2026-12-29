@@ -74,8 +74,8 @@ contacts_command!(
 #[specta::specta]
 pub async fn search_system_contacts(
     query: String,
-) -> Result<Vec<crate::system::SystemContact>, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::system::search(&query))
+) -> Result<Vec<anlg_system_contacts::SystemContact>, String> {
+    tauri::async_runtime::spawn_blocking(move || anlg_system_contacts::search(&query))
         .await
         .map_err(|error| error.to_string())?
 }

@@ -2,7 +2,7 @@
 //! a preset. The observers are ported from Hex's
 //! `src/keyboard_input_sources/{macos,windows,x11}.rs` (MIT, Copyright (c)
 //! 2026 Christopher Langton); the debounce and the preset mapping live in the
-//! desktop app, which owns the presets.
+//! app, which owns the presets.
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -18,11 +18,12 @@ use macos as platform;
 #[cfg(target_os = "windows")]
 use windows as platform;
 
-use std::sync::Mutex;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
-use tauri_specta::Event;
+
+/// Runs something on the main thread, where macOS has its input sources.
+pub type OnMain = Arc<dyn Fn(Box<dyn FnOnce() + Send>) -> Result<(), String> + Send + Sync>;
 
 /// One keyboard layout the user can switch to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -62,13 +63,6 @@ impl KeyboardLayouts {
     }
 }
 
-/// The layout in use, once when watching starts and then on every change.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
-#[serde(rename_all = "camelCase")]
-pub struct KeyboardLayoutEvent {
-    pub id: String,
-}
-
 /// Reports a layout only when it differs from the one reported last; `None`
 /// (no layout to read, or one of Librelog's own windows) is no change.
 #[derive(Default)]
@@ -88,7 +82,7 @@ impl Changes {
 }
 
 /// Stops its observer when dropped.
-pub(crate) struct Watch(Option<Box<dyn FnOnce() + Send>>);
+pub struct Watch(Option<Box<dyn FnOnce() + Send>>);
 
 impl Watch {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -96,7 +90,7 @@ impl Watch {
         Self(None)
     }
 
-    pub(crate) fn new(stop: impl FnOnce() + Send + 'static) -> Self {
+    pub fn new(stop: impl FnOnce() + Send + 'static) -> Self {
         Self(Some(Box::new(stop)))
     }
 }
@@ -121,7 +115,6 @@ pub(crate) fn poll(
     mut read: impl FnMut() -> Option<Option<String>> + Send + 'static,
     emit: impl Fn(String) + Send + 'static,
 ) -> Watch {
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     let stop = Arc::new(AtomicBool::new(false));
@@ -147,23 +140,18 @@ pub(crate) fn poll(
         )
 }
 
-#[derive(Default)]
-pub(crate) struct Watching(Mutex<Option<Watch>>);
-
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 mod platform {
     use super::*;
 
-    pub(super) async fn layouts<R: tauri::Runtime>(
-        _app: &tauri::AppHandle<R>,
-    ) -> Result<KeyboardLayouts, String> {
+    pub(super) async fn layouts(_: OnMain) -> Result<KeyboardLayouts, String> {
         Ok(KeyboardLayouts::unsupported(
             KeyboardLayoutSupport::Unavailable,
         ))
     }
 
-    pub(super) fn watch<R: tauri::Runtime>(
-        _app: &tauri::AppHandle<R>,
+    pub(super) fn watch(
+        _: OnMain,
         _emit: impl Fn(String) + Send + 'static,
     ) -> Result<Watch, String> {
         Ok(Watch::none())
@@ -171,33 +159,15 @@ mod platform {
 }
 
 /// The keyboard layouts this computer has, and the one in use.
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn keyboard_layouts<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-) -> Result<KeyboardLayouts, String> {
-    platform::layouts(&app).await
+pub async fn layouts(on_main: OnMain) -> Result<KeyboardLayouts, String> {
+    platform::layouts(on_main).await
 }
 
-/// Starts (or starts over) or stops reporting the layout in use as `KeyboardLayoutEvent`s.
-#[tauri::command]
-#[specta::specta]
-pub(crate) async fn watch_keyboard_layout<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    on: bool,
-) -> Result<(), String> {
-    let state = app.state::<Watching>();
-    let mut watch = state.0.lock().unwrap_or_else(|error| error.into_inner());
-    // A webview that reloaded never turned its watch off, and waits for the layout in use: a
-    // new watch reports it. The old one stops first, since macOS keeps one observer.
-    watch.take();
-    if on {
-        let handle = app.clone();
-        *watch = Some(platform::watch(&app, move |id| {
-            let _ = KeyboardLayoutEvent { id }.emit(&handle);
-        })?);
-    }
-    Ok(())
+/// Reports the layout in use, and then every change, until the watch drops.
+/// Has to run inside a tokio runtime. macOS keeps one observer, so an old
+/// watch has to stop before a new one starts.
+pub fn watch(on_main: OnMain, emit: impl Fn(String) + Send + 'static) -> Result<Watch, String> {
+    platform::watch(on_main, emit)
 }
 
 /// A Windows layout's 32 bits as its stable ID, `04190419`; `None` for

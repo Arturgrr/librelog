@@ -189,6 +189,7 @@ anlg-permissions = { path = "crates/permissions", package = "permissions" }
 anlg-pii = { path = "crates/pii", package = "pii" }
 anlg-portable = { path = "crates/portable", package = "portable" }
 anlg-pyannote-local = { path = "crates/pyannote-local", package = "pyannote-local" }
+anlg-read-aloud = { path = "crates/read-aloud", package = "read-aloud" }
 anlg-recording-environment = { path = "crates/recording-environment", package = "recording-environment", default-features = false }
 anlg-resampler = { path = "crates/resampler", package = "resampler" }
 anlg-screen-history = { path = "crates/screen-history", package = "screen-history", default-features = false }
@@ -202,6 +203,7 @@ anlg-settings-core = { path = "crates/settings-core", package = "settings-core" 
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }
 anlg-storage = { path = "crates/storage", package = "storage" }
 anlg-summary = { path = "crates/summary", package = "summary" }
+anlg-system-contacts = { path = "crates/system-contacts", package = "system-contacts" }
 anlg-tcc = { path = "crates/tcc", package = "tcc" }
 anlg-template-app = { path = "crates/template-app", package = "template-app" }
 anlg-template-app-legacy = { path = "crates/template-app-legacy", package = "template-app-legacy" }

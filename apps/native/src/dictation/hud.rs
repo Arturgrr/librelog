@@ -8,7 +8,7 @@ pub mod indicator;
 mod model;
 mod paint;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-mod place;
+pub(crate) mod place;
 mod scope;
 pub(crate) mod spring;
 #[cfg(not(target_os = "macos"))]

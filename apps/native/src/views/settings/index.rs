@@ -154,6 +154,13 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("language summary"),
     },
     Entry {
+        id: "timezone",
+        page: Page::General,
+        part: None,
+        title: || tr("Timezone"),
+        keywords: || tr("time zone clock"),
+    },
+    Entry {
         id: "week-start",
         page: Page::General,
         part: None,
@@ -407,6 +414,13 @@ pub static ENTRIES: &[Entry] = &[
         part: None,
         title: || tr("Clean up typed text"),
         keywords: || tr("typed text cleanup rewrite shortcut"),
+    },
+    Entry {
+        id: "switch-with-keyboard-layout",
+        page: Page::Dictation,
+        part: Some("modes"),
+        title: || tr("Switch with keyboard layout"),
+        keywords: || tr("keyboard layout input source language"),
     },
     Entry {
         id: "wake-word",
@@ -882,6 +896,20 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("password manager privacy exclude apps history"),
     },
     Entry {
+        id: "live-chapters",
+        page: Page::Notes,
+        part: Some("models"),
+        title: || tr("Live chapters"),
+        keywords: || tr("chapters topics sections"),
+    },
+    Entry {
+        id: "floating-bar",
+        page: Page::Notes,
+        part: Some("recording"),
+        title: || tr("Show floating bar"),
+        keywords: || tr("floating bar widget controls"),
+    },
+    Entry {
         id: "auto-summary",
         page: Page::Notes,
         part: Some("models"),
@@ -964,6 +992,14 @@ pub static ENTRIES: &[Entry] = &[
         part: Some("sound"),
         title: || tr("Keep only my voice (experimental)"),
         keywords: || tr("own voice other people background speakers voiceprint isolate"),
+    },
+    #[cfg(target_os = "macos")]
+    Entry {
+        id: "participants-from-contacts",
+        page: Page::Notes,
+        part: Some("voices"),
+        title: || tr("Suggest participants from Contacts"),
+        keywords: || tr("contacts address book participants people macos"),
     },
     Entry {
         id: "remember-speakers",
@@ -1329,6 +1365,14 @@ pub static ENTRIES: &[Entry] = &[
         part: None,
         title: || tr("Skills"),
         keywords: || tr("skills skill.md instructions workflows chat assistant upload"),
+    },
+    #[cfg(not(windows))]
+    Entry {
+        id: "voice-chat-shortcut",
+        page: Page::Shortcuts,
+        part: None,
+        title: || tr("Voice chat shortcut"),
+        keywords: || tr("talk speak voice conversation hands-free read aloud answers shortcut"),
     },
     Entry {
         id: "mcp-servers",

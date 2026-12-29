@@ -339,6 +339,7 @@ impl Render for ConnectionForm {
                     kit::small("", window)
                         .id("advanced")
                         .debug_selector(|| "advanced".into())
+                        .map(crate::ui::focus::stop)
                         .role(gpui::Role::Button)
                         .aria_label(tr("Advanced"))
                         .aria_expanded(self.advanced)

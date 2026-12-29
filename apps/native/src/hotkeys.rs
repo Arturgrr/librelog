@@ -30,7 +30,7 @@ use crate::store::Store;
 
 type Handlers = HashMap<u32, Arc<dyn Fn(ShortcutState) + Send + Sync>>;
 type Listeners = Arc<Mutex<Vec<Box<dyn Fn(&Event) + Send + Sync>>>>;
-type Work = Box<dyn FnOnce() + Send>;
+pub type Work = Box<dyn FnOnce() + Send>;
 
 /// What each of the keys that were taken does, by its id.
 static HANDLERS: OnceLock<Mutex<Handlers>> = OnceLock::new();
@@ -105,6 +105,18 @@ impl Host for AppHost {
     fn portal_parent(&self) -> Option<anlg_global_shortcuts::WindowIdentifier> {
         None
     }
+}
+
+/// Does what it is sent on the main thread, in order.
+pub fn main_thread(cx: &App) -> UnboundedSender<Work> {
+    let (send, mut asked) = unbounded::<Work>();
+    cx.spawn(async move |_| {
+        while let Some(work) = asked.next().await {
+            work();
+        }
+    })
+    .detach();
+    send
 }
 
 fn handlers() -> MutexGuard<'static, Handlers> {
@@ -226,17 +238,10 @@ impl Hotkeys {
                 tracing::warn!(%error, "there are no global shortcuts");
                 None
             });
-        let (main_thread, mut asked) = unbounded::<Work>();
-        cx.spawn(async move |_| {
-            while let Some(work) = asked.next().await {
-                work();
-            }
-        })
-        .detach();
         let listeners = Listeners::default();
         let host = AppHost {
             listeners: listeners.clone(),
-            main_thread,
+            main_thread: main_thread(cx),
             keys: keys.map(Arc::new),
         };
         Arc::new(Self {

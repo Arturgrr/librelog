@@ -1,16 +1,20 @@
 use anlg_known_voices::{KnownVoices, forget_known_voices, list_known_voices};
-use gpui::{AnyElement, Entity, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Context, Entity, SharedString, div, prelude::*, px};
 
-use super::super::{Page, SettingsView, form::Form, index, open_settings};
+use super::super::{
+    Page, SettingsView, ThisComputer,
+    form::{Form, chosen},
+    index, open_settings,
+};
 use crate::{
-    i18n::{plural, tr},
+    i18n::{fill, plural, tr},
     library::Live,
     store::{self, Store},
     ui::{
         components::{TEXT, TEXT_XS, danger_button, text_button},
         theme::{Theme, radius, theme},
     },
-    voiceprints::voices,
+    voiceprints::{know_mine, voices},
 };
 
 #[derive(Default, PartialEq)]
@@ -19,10 +23,22 @@ pub struct Known {
     owner: String,
 }
 
+/// "Keep only my voice", tried on a short recording.
+#[derive(Default)]
+enum Trying {
+    #[default]
+    No,
+    Listening,
+    /// Whether it knew the voice, and how many seconds it silenced.
+    Done(bool, f32),
+    Failed,
+}
+
 /// The people whose voices the meetings recognize.
 #[derive(Default)]
 pub struct Listed {
     known: Option<Entity<Live<Known>>>,
+    trying: Trying,
     /// Asks before it forgets them all.
     confirming: bool,
     failed: bool,
@@ -71,7 +87,13 @@ pub fn own_voice(
         .iter()
         .any(|person| person.human_id == known.owner)
     {
-        return Some(form.toggle(id, key, Some(description)));
+        let toggle = form.toggle(id, key, Some(description));
+        if !form.settings.is_on(key) || form.cx.try_global::<ThisComputer>().is_none() {
+            return Some(toggle);
+        }
+        let attempt = try_it(form, id);
+        let rows = div().flex().flex_col().gap_4().child(toggle);
+        return Some(rows.child(attempt).into_any_element());
     }
     let open = text_button(
         SharedString::from(format!("open-voices-{id}")),
@@ -85,6 +107,70 @@ pub fn own_voice(
         Some(tr("Librelog doesn't know your voice yet. Turn on Remember speakers, then record a meeting with headphones on, or name yourself in a transcript.")),
         open,
     ))
+}
+
+fn try_it(form: &mut Form, id: &'static str) -> AnyElement {
+    let trying = &form.view.kept.voices.trying;
+    let listening = matches!(trying, Trying::Listening);
+    let text = match trying {
+        Trying::No => tr("Records eight seconds and plays them before and after."),
+        Trying::Listening => tr(
+            "Speak for four seconds, then let someone else speak for four. You hear the recording first, then what is kept.",
+        ),
+        Trying::Failed => tr("Librelog couldn't open the microphone."),
+        Trying::Done(false, _) => tr(
+            "Your voice wasn't recognized, so nothing was cut. Try closer to the microphone, or let more meetings learn your voice.",
+        ),
+        Trying::Done(true, silenced) if silenced.round() < 1. => {
+            tr("Your voice was recognized and nothing was cut.")
+        }
+        Trying::Done(true, silenced) => fill(
+            tr("Your voice was recognized. About {seconds} s of other sound was cut."),
+            "seconds",
+            &silenced.round().to_string(),
+        ),
+    };
+    let name = SharedString::from(format!("try-{id}"));
+    let start = text_button(name.clone(), tr("Preview"), form.window)
+        .when(listening, |view| view.opacity(0.5))
+        .on_click(form.cx.listener(|view, _, _, cx| view.try_own_voice(cx)));
+    form.named_row(name, tr("Try it"), Some(text), start)
+}
+
+impl SettingsView {
+    fn try_own_voice(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.kept.voices.trying, Trying::Listening) {
+            return;
+        }
+        let (Some(voices), Some(computer)) = (voices(cx), cx.try_global::<ThisComputer>()) else {
+            return;
+        };
+        let computer = computer.0.clone();
+        let microphone = chosen(cx).text("microphone_device");
+        let microphone = (!microphone.is_empty()).then_some(microphone);
+        let work = cx.global::<Store>().spawn(move |db| async move {
+            know_mine(&voices, &db).await;
+            let gate = anlg_voiceprint::own_voice::gate();
+            let gate = gate.ok_or_else(|| anyhow::anyhow!("the voice is not known"))?;
+            computer.try_voice(microphone, gate).await
+        });
+        self.kept.voices.trying = Trying::Listening;
+        cx.spawn(async move |view, cx| {
+            let done = work.await;
+            let _ = view.update(cx, |view, cx| {
+                view.kept.voices.trying = match done {
+                    Ok(Ok((known, silenced))) => Trying::Done(known, silenced),
+                    failed => {
+                        tracing::warn!(?failed, "the voice could not be tried");
+                        Trying::Failed
+                    }
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
 }
 
 fn forget(human: Option<String>, form: &mut gpui::Context<SettingsView>) {

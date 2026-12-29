@@ -5,6 +5,7 @@ mod input;
 mod message;
 mod scope;
 mod tools;
+mod voice;
 
 pub(super) use message::spinner;
 
@@ -16,8 +17,9 @@ use std::{
 
 use chrono::{DateTime, Local, Utc};
 use gpui::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, Pixels, Point, Render, ScrollEvent,
-    ScrollHandle, SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Pixels, Point, Render,
+    ScrollEvent, ScrollHandle, SharedString, Stateful, Subscription, Task, Window, div, prelude::*,
+    px,
 };
 
 use self::{input::Composer, message::Read};
@@ -35,9 +37,11 @@ use crate::{
     ui::{
         a11y::Accessible,
         components::{TEXT_SMALL, TEXT_XS, floating, icon, icon_button, primary_button},
+        selection::Selection,
         theme::{MEDIUM, radius, theme},
         tooltip::tooltip,
     },
+    view_state,
 };
 
 const WIDEST: Pixels = px(650.);
@@ -103,6 +107,10 @@ pub struct ChatView {
     undoable_load: Task<()>,
     history: Anchor,
     limit: Anchor,
+    voice: voice::Voice,
+    /// What is selected of the messages, and what has the keyboard then.
+    selection: Selection,
+    reads: FocusHandle,
     /// Part of the window that the panel takes.
     share: f32,
     _subscriptions: Vec<Subscription>,
@@ -145,7 +153,7 @@ impl ChatView {
                 cx.notify();
             }),
         ];
-        Self {
+        let mut this = Self {
             library,
             overlays,
             looking: Rc::new(looking),
@@ -163,9 +171,14 @@ impl ChatView {
             undoable_load: Task::ready(()),
             history: Anchor::default(),
             limit: Anchor::default(),
-            share: 0.3,
+            voice: voice::Voice::default(),
+            selection: Selection::default(),
+            reads: cx.focus_handle(),
+            share: view_state::chat_share(cx),
             _subscriptions: subscriptions,
-        }
+        };
+        this.follow_voice(cx);
+        this
     }
 
     pub fn mode(&self) -> Mode {
@@ -176,6 +189,7 @@ impl ChatView {
     pub fn dock(&mut self, docked: bool, cx: &mut Context<Self>) {
         if self.docked != docked {
             self.docked = docked;
+            self.hush(cx);
             self.follows = true;
             self.follow_draft(cx);
             self.look_for_undoable(cx);
@@ -184,7 +198,7 @@ impl ChatView {
     }
 
     pub fn is_writing(&self, window: &Window, cx: &App) -> bool {
-        self.composer.is_focused(window, cx)
+        self.composer.is_focused(window, cx) || self.reads.is_focused(window)
     }
 
     fn topic(&self) -> Topic {
@@ -200,6 +214,9 @@ impl ChatView {
     fn go(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.mode = mode;
         self.follows = true;
+        if self.mode() == Mode::Closed {
+            self.hush(cx);
+        }
         cx.emit(ChatEvent::Moved);
         cx.notify();
     }
@@ -237,6 +254,15 @@ impl ChatView {
             self.show(Mode::Floating, window, cx);
         } else {
             self.composer.focus(window, cx);
+        }
+    }
+
+    pub fn ask_help(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.mode() == Mode::Closed {
+            self.show(Mode::Floating, window, cx);
+        }
+        if !self.help {
+            self.toggle_help(window, cx);
         }
     }
 
@@ -512,6 +538,7 @@ impl ChatView {
                 talk.is_kept(),
             )
         };
+        self.selection.begin();
         let mut rows = Vec::new();
         if let Some(first) = messages.first() {
             rows.push(
@@ -578,8 +605,8 @@ impl ChatView {
             .flex_col()
             .when(panel, |view| view.flex_1())
             .child(
-                div()
-                    .id("chat-messages")
+                self.selection
+                    .over(div().id("chat-messages"), &self.reads, cx.entity_id())
                     .debug_selector(|| "chat-messages".into())
                     .a11y_group(gpui::Role::Log, tr("Chat"))
                     .min_h_0()
@@ -706,7 +733,9 @@ impl ChatView {
 
     pub fn resize(&mut self, to: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
         let whole = window.viewport_size().width;
-        self.share = ((whole - to.x) / whole).clamp(0.2, 0.5);
+        self.share =
+            ((whole - to.x) / whole).clamp(view_state::CHAT_SHARES.0, view_state::CHAT_SHARES.1);
+        view_state::set_chat_share(self.share, cx);
         cx.notify();
     }
 }

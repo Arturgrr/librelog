@@ -11,6 +11,7 @@ use anlg_audio::{AudioProvider, CaptureConfig, CaptureFrame, CaptureStream, Erro
 use anlg_dictation_engine::{
     insertion::{InsertMode, field::DictationField},
     target_app::TargetApp,
+    voice_turn::VoiceTurn,
 };
 use anlg_dictation_runtime::{DictationOutcome, DictationPhase, DictationStatus};
 use anlg_dictation_sounds::DictationCue;
@@ -20,8 +21,8 @@ use gpui::{Entity, TestAppContext};
 use serde_json::{Value, json};
 
 use super::{
-    Deed, Dictated, Dictation, Hold, VoiceCommand, WakeState, dictation, install,
-    testing::FakeDesktop,
+    Aim, Deed, Dictated, Dictation, Gauged, Hears, Hold, Listening, Model as Hearing, Trouble,
+    VoiceCommand, WakeState, dictation, install, testing::FakeDesktop,
 };
 use crate::{
     audio::testing::{Answer, FakeSound, serve_model, serve_speech},
@@ -596,6 +597,10 @@ fn dictation_that_is_off_holds_no_keys(cx: &mut TestAppContext) {
 
 impl Open<'_> {
     fn act(&mut self, id: &str) {
+        self.until("the dictation to be free", |it| {
+            it.dictation
+                .read_with(it.cx, |dictation, _| !dictation.last.busy)
+        });
         self.desktop.press(Event::Action { id: id.into() });
         self.cx.run_until_parked();
     }
@@ -639,7 +644,10 @@ fn the_last_dictation_is_pasted_repeated_and_undone(cx: &mut TestAppContext) {
     assert_eq!(it.typed()[3], typed);
 
     it.act("undo");
-    it.until("the undoing", |it| !it.desktop.computer().undone.is_empty());
+    it.until("the undoing", |it| {
+        let busy = it.dictation.read_with(it.cx, |it, _| it.last.busy);
+        !busy && !it.desktop.computer().undone.is_empty()
+    });
     assert_eq!(it.desktop.computer().undone, [typed]);
     it.act("undo");
     it.until("that it is all undone", |it| {
@@ -996,4 +1004,141 @@ fn a_spoken_task_waits_for_the_person(cx: &mut TestAppContext) {
     it.until("the microphone", |it| {
         it.status().phase == DictationPhase::Recording
     });
+}
+
+#[gpui::test]
+fn the_keyboard_layout_switches_the_preset(cx: &mut TestAppContext) {
+    let mut settings = settings("unused");
+    let preset = |id: &str, model: &str| json!({ "id": id, "language": id, "provider": "openai_compatible", "model": model });
+    let presets = json!([preset("en", "whisper"), preset("pt", "whisper-pt")]);
+    let links = json!({ "us": "en", "br": "pt" });
+    settings.extend([
+        ("dictation_presets", presets.to_string().into()),
+        ("dictation_preset_keyboard_switch", true.into()),
+        (
+            "dictation_preset_keyboard_layouts",
+            links.to_string().into(),
+        ),
+    ]);
+    let mut it = open(settings, always(), cx);
+    it.desktop.change_layout("us");
+    it.cx.run_until_parked();
+    it.desktop.change_layout("br");
+    let model = |it: &mut Open| {
+        let settings = it
+            .store
+            .block_on(|db| async move { store::Settings::load(&db).await });
+        settings.unwrap().text("dictation_preset_active")
+    };
+    it.until("the preset", |it| model(it) == "pt");
+}
+
+#[gpui::test]
+fn the_phrase_is_not_waited_for_while_the_keys_are_let_go(cx: &mut TestAppContext) {
+    let computer = FakeComputer::default();
+    computer.shelf().phrase = Some(String::new());
+    let mut settings = settings("unused");
+    settings.push(("dictation_wake_word", true.into()));
+    let mut it = open_with(computer, settings, now_and_then(), cx);
+    let state = |it: &mut Open| {
+        it.dictation
+            .read_with(it.cx, |dictation, _| dictation.wake_state().clone())
+    };
+    it.until("the microphone", |it| state(it) == WakeState::Listening);
+    it.desktop.let_go(true);
+    it.until("the pause", |it| state(it) == WakeState::Paused);
+    it.desktop.let_go(false);
+    it.until("the microphone", |it| state(it) == WakeState::Listening);
+}
+
+#[gpui::test]
+fn another_part_of_the_app_hears_the_person_with_dictation_off(cx: &mut TestAppContext) {
+    let mut settings = with_model(settings("make it polite"), |_| {
+        Answer::Write("<result>Could you give me that?</result>".into())
+    });
+    settings.retain(|(key, _)| *key != "dictation_enabled");
+    settings.extend([
+        ("dictation_voice_edit", true.into()),
+        ("voice_chat_shortcut", "F7".into()),
+    ]);
+    let mut it = open(settings, always(), cx);
+    it.until("the only key that works", |it| {
+        let computer = it.desktop.computer();
+        computer.held.iter().any(|hold| {
+            matches!(hold, Hold::Keys(keys) if keys.shortcuts.is_empty()
+                && keys.actions.iter().map(|it| &*it.id).eq(["voice-chat"]))
+        })
+    });
+    let ear = it
+        .dictation
+        .read_with(it.cx, |dictation, _| dictation.ear());
+    let (heard, hears) = mpsc::channel();
+    let listening = Listening {
+        turn: Some(VoiceTurn {
+            without_echo: false,
+        }),
+        silence: Some(Duration::from_secs(60)),
+        ..Listening::default()
+    };
+    let tell = Box::new(move |update| {
+        let _ = heard.send(update);
+    });
+    futures::executor::block_on(ear.listen(listening, tell)).unwrap();
+    let update = hears.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(update, Hears::Speech);
+    std::thread::sleep(Duration::from_millis(500));
+    let words = futures::executor::block_on(ear.take(Hearing::Notes)).unwrap();
+    assert_eq!(words.text, "make it polite");
+    let aim = Aim {
+        selection: Some("give me that".into()),
+        before: None,
+    };
+    let refined = futures::executor::block_on(ear.refine(words.text, aim)).unwrap();
+    assert!(refined.edit);
+    assert_eq!(refined.text, "Could you give me that?");
+
+    // The microphone is free again.
+    let again = ear.listen(Listening::default(), Box::new(|_| {}));
+    futures::executor::block_on(again).unwrap();
+    ear.cancel();
+    let gone = futures::executor::block_on(ear.take(Hearing::Dictation));
+    assert!(gone.is_err());
+}
+
+#[gpui::test]
+fn the_settings_try_the_microphone_and_a_text(cx: &mut TestAppContext) {
+    let settings = with_model(settings("unused"), |_| {
+        Answer::Write("Let's meet on Wednesday.".into())
+    });
+    let mut it = open(settings, always(), cx);
+    it.until("the settings", |it| !it.desktop.computer().held.is_empty());
+    let (said, levels) = mpsc::channel();
+    let gauge = it.dictation.read_with(it.cx, |dictation, _| {
+        dictation.gauge(move |gauged| {
+            let _ = said.send(gauged);
+        })
+    });
+    let level = levels.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert!(
+        matches!(level, Gauged::Level(peak) if peak > 0.),
+        "{level:?}"
+    );
+    drop(gauge);
+    // It lets go of all it had, so nothing more is said.
+    let end = Instant::now() + Duration::from_secs(20);
+    while levels.recv_timeout(Duration::from_secs(5)).is_ok() {
+        assert!(Instant::now() < end, "the level is still read");
+    }
+
+    let tried = it.dictation.read_with(it.cx, |dictation, _| {
+        dictation.clean_up("um let's meet on Tuesday, no, Wednesday".into())
+    });
+    let tried = futures::executor::block_on(tried).unwrap();
+    assert_eq!(tried.text, "Let's meet on Wednesday.");
+    assert_eq!(tried.raw, None);
+    let nothing = it
+        .dictation
+        .read_with(it.cx, |dictation, _| dictation.clean_up(" ".into()));
+    let nothing = futures::executor::block_on(nothing);
+    assert!(matches!(nothing, Err(Trouble::NothingHeard)));
 }

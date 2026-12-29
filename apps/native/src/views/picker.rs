@@ -12,6 +12,7 @@ use crate::{
         a11y::Accessible,
         components::{TEXT, TEXT_XS, field, floating, icon, title_or_untitled},
         input::{InputEvent, TextInput},
+        template_icon::folder_icon,
         theme::{radius, theme},
     },
 };
@@ -32,6 +33,8 @@ pub struct Choice {
     pub key: String,
     pub label: SharedString,
     pub icon: Option<&'static str>,
+    /// The folder whose icon it has.
+    pub folder: Option<String>,
     pub depth: usize,
     pub mark: Mark,
 }
@@ -190,6 +193,11 @@ impl Render for Picker {
                         .icon
                         .map(|name| icon(name, px(14.), colors.icon_muted)),
                 )
+                .children(
+                    choice
+                        .folder
+                        .map(|path| folder_icon(path, px(14.), colors.icon_muted)),
+                )
                 .child(div().min_w_0().flex_1().truncate().child(choice.label))
                 .children(match choice.mark {
                     Mark::None => None,
@@ -300,7 +308,8 @@ pub fn folder_choices(paths: &[String], query: &str, options: FolderChoices) -> 
             } else {
                 path.replace('/', " / ").into()
             },
-            icon: Some("Folder01Icon"),
+            folder: Some(path.clone()),
+            icon: None,
             depth: if wanted.is_empty() {
                 path.matches('/').count()
             } else {

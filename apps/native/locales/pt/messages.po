@@ -369,3 +369,12 @@ msgstr "Não dá para reproduzir o vídeo aqui, então ele abriu no seu reprodut
 
 msgid "This computer can't decode the video, so it opened in your video player. To play videos here, install GStreamer and its H.264 decoder."
 msgstr "Este computador não consegue decodificar o vídeo, então ele abriu no seu reprodutor de vídeo. Para reproduzir vídeos aqui, instale o GStreamer e seu decodificador H.264."
+
+msgid "Replace the recording of this note?"
+msgstr "Substituir a gravação desta nota?"
+
+msgid "The file takes its place and is transcribed. The recording it has now is deleted."
+msgstr "O arquivo toma o lugar dela e é transcrito. A gravação que ela tem agora é apagada."
+
+msgid "Choose a day"
+msgstr "Escolher um dia"

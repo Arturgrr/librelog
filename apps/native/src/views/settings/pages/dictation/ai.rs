@@ -1,6 +1,7 @@
 use gpui::{AnyElement, App, SharedString, div, prelude::*, px};
 use serde_json::{Value, json};
 
+use super::super::dictionary::try_cleanup;
 use super::lists::{LONGEST_PROMPT, Listed, MOST_LISTED, edit, items};
 use super::{MOST_LINES, Rows, open_apps, phrase, seconds};
 use crate::{
@@ -263,7 +264,7 @@ fn cleanup(form: &mut Form) -> Rows {
             "After each dictation, a notification lists the words cleanup changed.",
         )),
     );
-    let rows = vec![
+    let mut rows = vec![
         wait,
         skip,
         more,
@@ -273,6 +274,7 @@ fn cleanup(form: &mut Form) -> Rows {
         changes,
         instructions,
     ];
+    rows.extend(try_cleanup(form));
     let rows = form.rows(rows);
     vec![form.under(rows)]
 }
@@ -469,7 +471,7 @@ fn prompts(form: &mut Form) -> AnyElement {
     let row = form.row(
         "cleanup-prompts",
         Some(tr(
-            "Your AI model rewrites each dictation as the active prompt says, in place of cleanup, even with Clean up with AI off. Choose it here, or give a mode its own. If the model is slow or fails, your words are typed as you said them.",
+            "Your AI model rewrites each dictation as the active prompt says, in place of cleanup, even with Clean up with AI off. Switch prompts here, with a prompt's shortcut, even while you dictate, or give a mode its own. If the model is slow or fails, your words are typed as you said them.",
         )),
         control,
     );

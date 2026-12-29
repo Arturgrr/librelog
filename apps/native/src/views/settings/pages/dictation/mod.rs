@@ -1,7 +1,7 @@
 pub(super) mod ai;
 mod history;
 mod lists;
-mod presets;
+pub mod presets;
 pub mod scripts;
 mod sound;
 mod text;
@@ -10,7 +10,7 @@ mod wake;
 use gpui::{AnyElement, App, SharedString, div, prelude::*, px};
 use serde_json::json;
 
-pub use self::lists::Listed;
+pub use self::lists::{Listed, set_prompt_shortcut};
 use self::{
     ai::ai,
     history::history,

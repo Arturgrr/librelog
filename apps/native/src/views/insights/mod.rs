@@ -6,7 +6,7 @@ mod share;
 
 use std::rc::Rc;
 
-use chrono::{Days, Local, NaiveDate};
+use chrono::{Days, NaiveDate};
 use gpui::{
     Context, Entity, Render, SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
@@ -19,6 +19,7 @@ use super::{
     page::{Page, page_title},
 };
 use crate::{
+    clock::Zone,
     i18n::{fill, number, starts_on_sunday, tr, whole_weekday_name},
     insights::{Activity, Conversation, Dictated, Range, activity, dictated, typing_speed},
     library::Live,
@@ -43,7 +44,7 @@ pub(super) fn spoken_history(cx: &mut gpui::App) -> Entity<Live<SpokenHistory>> 
 pub(super) fn summary_of(history: &SpokenHistory, cx: &gpui::App) -> Dictated {
     let settings = preferences(cx).read(cx).settings();
     let speed = typing_speed(settings.number("dictation_typing_wpm"));
-    dictated(&history.rows, &Local::now(), starts_on_sunday(), speed)
+    dictated(&history.rows, &Zone::now(), starts_on_sunday(), speed)
 }
 
 pub struct InsightsPage {
@@ -113,7 +114,7 @@ impl InsightsPage {
         };
         let meetings = activity(
             &live.conversations.read(cx).value(),
-            &Local::now(),
+            &Zone::now(),
             starts_on_sunday(),
             Range::All,
         );
@@ -424,7 +425,7 @@ impl InsightsPage {
         cx: &mut Context<Self>,
     ) -> [gpui::Div; 4] {
         let colors = theme(window);
-        let stats = activity(records, &Local::now(), starts_on_sunday(), self.range);
+        let stats = activity(records, &Zone::now(), starts_on_sunday(), self.range);
         let overview = div()
             .flex()
             .flex_col()

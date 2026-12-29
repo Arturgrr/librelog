@@ -11,7 +11,7 @@ use anlg_note_library::attachments::{CatalogSessionAudioRequest, catalog_session
 use anyhow::Context as _;
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 
-use super::setting;
+use super::{Page, PageKind, setting};
 
 /// The recording of a note. Reads the disk, so not while drawing.
 pub fn recording(files: &FsSyncCore, note: &str) -> anyhow::Result<Option<PathBuf>> {
@@ -20,6 +20,57 @@ pub fn recording(files: &FsSyncCore, note: &str) -> anyhow::Result<Option<PathBu
         return Ok(None);
     }
     Ok(audio::path(&files.resolve_session_dir(note)?))
+}
+
+/// Deletes a recording that started by itself when nobody spoke in it and the
+/// note has nothing else, not even a title. The note stays. Says whether it did.
+pub async fn discard_silence(db: &Db, files: &FsSyncCore, note: &str) -> anyhow::Result<bool> {
+    let Some(path) = recording(files, note)? else {
+        return Ok(false);
+    };
+    let spoken = tokio::task::spawn_blocking(move || audio::has_speech(&path)).await??;
+    if spoken || !has_nothing(db, note).await? {
+        return Ok(false);
+    }
+    let folder = files.resolve_session_dir(note)?;
+    Ok(tokio::task::spawn_blocking(move || audio::delete(&folder)).await??)
+}
+
+async fn has_nothing(db: &Db, note: &str) -> anyhow::Result<bool> {
+    let found: Option<(String, String, String, i64)> = sqlx::query_as(
+        "SELECT sessions.title, COALESCE(body.id, ''), COALESCE(body.body, ''),
+           (SELECT COUNT(*) FROM transcripts
+            WHERE session_id = sessions.id AND deleted_at IS NULL)
+           + (SELECT COUNT(*) FROM session_documents
+              WHERE session_id = sessions.id AND deleted_at IS NULL
+                AND kind IN ('summary', 'template_output', 'meeting_chat', 'meeting_screen',
+                             'meeting_capture'))
+           + (SELECT COUNT(*) FROM session_participants
+              WHERE session_id = sessions.id AND source NOT IN ('auto', 'excluded')
+                AND human_id <> sessions.owner_user_id AND deleted_at IS NULL)
+           + (SELECT COUNT(*) FROM session_extra_folders WHERE session_id = sessions.id)
+           + (SELECT COUNT(*) FROM action_items
+              WHERE session_id = sessions.id AND deleted_at IS NULL)
+           + (SELECT COUNT(*) FROM session_attachments
+              WHERE session_id = sessions.id AND deleted_at IS NULL)
+         FROM sessions LEFT JOIN session_documents AS body
+           ON body.id = sessions.id AND body.kind = 'note' AND body.deleted_at IS NULL
+         WHERE sessions.id = ? AND sessions.deleted_at IS NULL",
+    )
+    .bind(note)
+    .fetch_optional(db.pool())
+    .await?;
+    let Some((title, id, body, others)) = found else {
+        return Ok(false);
+    };
+    let page = Page {
+        id,
+        note_id: note.to_owned(),
+        kind: PageKind::Note,
+        title: String::new(),
+        body: body.into(),
+    };
+    Ok(title.trim().is_empty() && others == 0 && !page.has_text(""))
 }
 
 /// How long the recording of a note already is, in milliseconds. Reads the

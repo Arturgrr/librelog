@@ -444,10 +444,20 @@ pub async fn undoable_edits(db: &Db, ids: &[String]) -> anyhow::Result<HashSet<S
     Ok(ids.into_iter().collect())
 }
 
+/// A change of the assistant that the note shows.
+#[derive(Clone, Debug, PartialEq, sqlx::FromRow)]
+pub struct ShownEdit {
+    pub id: String,
+    #[sqlx(rename = "before_body")]
+    pub before: String,
+    #[sqlx(rename = "after_body")]
+    pub after: String,
+}
+
 /// The assistant's latest change to a summary, while the note still shows it.
-pub async fn shown_summary_edit(db: &Db, page: &str) -> anyhow::Result<Option<String>> {
-    Ok(sqlx::query_scalar(
-        "SELECT edit.id FROM summary_edits AS edit
+pub async fn shown_summary_edit(db: &Db, page: &str) -> anyhow::Result<Option<ShownEdit>> {
+    Ok(sqlx::query_as(
+        "SELECT edit.id, edit.before_body, edit.after_body FROM summary_edits AS edit
          JOIN session_documents AS document ON document.id = edit.document_id
          WHERE edit.document_id = ? AND edit.generation = document.generation_metadata_json
            AND edit.status = 'applied'
@@ -946,10 +956,9 @@ mod tests {
                 edit("We start in May.").await.unwrap(),
                 SummaryEdit::Unchanged
             );
-            assert_eq!(
-                shown_summary_edit(&db, &page).await.unwrap(),
-                Some(id.clone())
-            );
+            let shown = shown_summary_edit(&db, &page).await.unwrap().unwrap();
+            assert_eq!(shown.id, id);
+            assert!(shown.before.contains("We start.") && shown.after.contains("in May"));
             assert_eq!(undo_summary_edit(&db, &id).await.unwrap(), Undone::Whole);
             assert_eq!(summary_of(&db, &note).await, "# Kickoff\n\nWe start.");
             assert_eq!(undo_summary_edit(&db, &id).await.unwrap(), Undone::Nothing);

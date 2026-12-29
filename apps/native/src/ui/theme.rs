@@ -101,6 +101,12 @@ pub fn set_accent(name: &str, cx: &mut App) {
     cx.refresh_windows();
 }
 
+/// Around what the keyboard is on, seen on light and on dark.
+pub fn focus_ring() -> gpui::Hsla {
+    let accent = ACCENTS.get(ACCENT.load(Ordering::Relaxed));
+    rgb(accent.map_or(0x808080, |(_, _, on_dark)| *on_dark)).into()
+}
+
 pub fn theme(window: &Window) -> Theme {
     let dark = is_dark(window);
     let mut theme = if dark { Theme::dark() } else { Theme::light() };

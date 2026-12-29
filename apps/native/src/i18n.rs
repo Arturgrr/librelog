@@ -299,6 +299,16 @@ pub fn long_date(date: chrono::NaiveDate) -> String {
     date.format_localized(format, dates()).to_string()
 }
 
+/// `Jan 5, 2026`.
+pub fn medium_date(date: chrono::NaiveDate) -> String {
+    let format = match language() {
+        SOURCE => "%b %-d, %Y",
+        "pt" | "es" => "%-d de %b de %Y",
+        _ => "%-d %b %Y",
+    };
+    date.format_localized(format, dates()).to_string()
+}
+
 /// `Jan`.
 pub fn short_month_name(date: chrono::NaiveDate) -> String {
     date.format_localized("%b", dates()).to_string()

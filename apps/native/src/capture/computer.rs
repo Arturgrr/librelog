@@ -22,7 +22,7 @@ use tokio::runtime::Handle;
 
 use super::{Answer, Message, Outside, SystemKeysWork};
 use crate::{
-    dictation::{Desktop as _, ThisComputer, copy_picture},
+    dictation::{copy_picture, copy_text},
     hotkeys::Hotkeys,
     store::CaptureKeys,
 };
@@ -373,7 +373,7 @@ impl Outside for Computer {
     }
 
     fn copy_text(&self, text: String) -> Answer<()> {
-        let copied = ThisComputer.copy(text);
+        let copied = copy_text(text);
         async move { copied.await.map_err(|error| error.to_string()) }.boxed()
     }
 

@@ -461,7 +461,7 @@ pub(super) fn heard_terms(settings: &Settings) -> RankRequest {
     terms
 }
 
-pub(super) fn replacements(settings: &Settings) -> Vec<Replacement> {
+pub fn replacements(settings: &Settings) -> Vec<Replacement> {
     settings
         .list("personalization_dictionary_replacements")
         .into_iter()
@@ -862,6 +862,12 @@ pub(super) async fn people(db: &Db, note: &str) -> anyhow::Result<(Vec<String>, 
     names.append(&mut places);
     let count = u32::try_from(voices.len()).ok().filter(|count| *count > 1);
     Ok((names, count))
+}
+
+pub async fn dictionary_terms(db: &Db) -> anyhow::Result<Vec<String>> {
+    let settings = Settings::load(db).await?;
+    let entries = dictionary(&settings).into_iter();
+    Ok(entries.map(|entry| entry.term).collect())
 }
 
 /// The terms with how they are misheard.

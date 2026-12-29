@@ -8,6 +8,13 @@ use crate::summarizer::summarizer;
 const FILES: &str = "You file a meeting note into folders";
 const BRIEFS: &str = "You create a living relationship brief";
 
+/// Opens the panel with the date, the type and the people of the note.
+fn open_info(cx: &mut VisualTestContext) {
+    click(cx, "note-more");
+    cx.simulate_keystrokes("down enter");
+    until(cx, "the panel", |cx| cx.debug_bounds("note-info"));
+}
+
 fn run(store: &Store, sql: &'static str) {
     store.block_on(|db| async move { sqlx::raw_sql(sql).execute(db.pool()).await.unwrap() });
 }
@@ -121,6 +128,7 @@ fn a_note_gets_a_type_that_is_made_on_the_way(cx: &mut TestAppContext) {
             .unwrap()
     };
     let name = |id: &str| types(&store).find(id).map(|it| it.name.clone());
+    open_info(cx);
     for (button, text) in [("note-type", "Class"), ("note-subtype", "Maths")] {
         click(cx, button);
         cx.run_until_parked();
@@ -133,6 +141,7 @@ fn a_note_gets_a_type_that_is_made_on_the_way(cx: &mut TestAppContext) {
         });
     }
 
+    cx.simulate_keystrokes("escape");
     click(cx, "nav-templates");
     click(cx, "note-types-row");
     until(cx, "the types", |cx| cx.debug_bounds("rename-Class"));
@@ -228,5 +237,67 @@ fn the_format_is_learned_from_examples_and_read_before_it_is_kept(cx: &mut TestA
     click(cx, "format-save");
     until(cx, "the format", |_| {
         (format() == "- Short bullets").then_some(())
+    });
+}
+
+#[gpui::test]
+fn a_meeting_has_a_date_and_people(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let note = write_note(cx, &store, &shell, "First", "");
+    run(
+        &store,
+        "INSERT INTO humans (id, name, owner_user_id) VALUES ('lia', 'Lia Reis', 'me')",
+    );
+    let info = |store: &Store| {
+        let note = note.clone();
+        store
+            .block_on(|db| async move { store::load_meeting_info(&db, &note).await })
+            .unwrap()
+    };
+    let people = |store: &Store| -> Vec<String> {
+        let people = info(store).people;
+        people.into_iter().map(|it| it.name).collect()
+    };
+    open_info(cx);
+    until(cx, "the panel to be read", |cx| {
+        cx.debug_bounds("note-date-edit")
+    });
+    click(cx, "note-people");
+    cx.simulate_input("lia");
+    until(cx, "the offer", |cx| cx.debug_bounds("offer-Lia Reis"));
+    cx.simulate_keystrokes("down enter");
+    until(cx, "the first", |_| {
+        (people(&store).last()? == "Lia Reis").then_some(())
+    });
+    cx.simulate_input("Rui");
+    cx.simulate_keystrokes("tab");
+    click(cx, "person-remove-Lia Reis");
+    until(cx, "only the new one", |_| {
+        let people = people(&store);
+        (people.contains(&"Rui".into()) && !people.contains(&"Lia Reis".into())).then_some(())
+    });
+    until(cx, "their chip", |cx| cx.debug_bounds("person-Rui"));
+    click(cx, "note-people");
+    cx.simulate_keystrokes("backspace");
+    until(cx, "nobody", |_| {
+        (!people(&store).contains(&"Rui".into())).then_some(())
+    });
+
+    click(cx, "note-date-edit");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    });
+    cx.simulate_input("2026-07-02 25:00");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("note-date-save").is_some());
+    cx.simulate_keystrokes("backspace backspace backspace backspace backspace");
+    cx.simulate_input("09:30");
+    cx.simulate_keystrokes("enter");
+    until(cx, "the date", |_| {
+        let at = info(&store).at?.with_timezone(&chrono::Local);
+        (at.format("%Y-%m-%d %H:%M").to_string() == "2026-07-02 09:30").then_some(())
     });
 }

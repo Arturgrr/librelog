@@ -4,6 +4,7 @@ use gpui::{
 };
 
 use super::{
+    folder_things::{FiledEvent, FiledItems, Materials},
     new_task::NewTask,
     overlays::{Anchor, Overlays, succeeded},
     page::{Page, page_title},
@@ -16,10 +17,11 @@ use crate::{
     ui::{
         a11y::Accessible,
         components::{
-            TEXT, TEXT_XS, button, empty_state, field, icon, icon_button, segment, segments,
+            TEXT, TEXT_XS, button, empty_state, field, icon_button, segment, segments,
             title_or_untitled,
         },
         input::TextInput,
+        template_icon::folder_icon,
         theme::{MEDIUM, radius, theme},
     },
 };
@@ -30,6 +32,8 @@ pub enum FolderPageEvent {
     NewNote,
     /// Answers from its notes.
     Ask,
+    OpenCapture(String),
+    OpenDictation(String),
     Menu(Point<Pixels>),
 }
 
@@ -37,6 +41,8 @@ pub enum FolderPageEvent {
 enum Tab {
     Notes,
     Tasks,
+    Items,
+    Materials,
     Context,
 }
 
@@ -51,6 +57,9 @@ pub struct FolderPage {
     context: Entity<TextInput>,
     /// The context as it is stored; nothing until it is loaded.
     stored: Option<String>,
+    /// Made when their tabs are first opened.
+    items: Option<(Entity<FiledItems>, Subscription)>,
+    materials: Option<Entity<Materials>>,
     menu_anchor: Anchor,
     _load: Task<()>,
     _subscriptions: [Subscription; 3],
@@ -119,6 +128,8 @@ impl FolderPage {
             new_task,
             context,
             stored: None,
+            items: None,
+            materials: None,
             menu_anchor: Anchor::default(),
             _load: load,
             _subscriptions: subscriptions,
@@ -189,7 +200,7 @@ impl FolderPage {
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(icon("Folder01Icon", px(20.), colors.icon_muted))
+                .child(folder_icon(&self.path, px(20.), colors.icon_muted))
                 .child(page_title(folders::name(&self.path).to_owned().into()).flex_1())
                 .child(
                     button(
@@ -205,6 +216,7 @@ impl FolderPage {
                 .child(
                     button("folder-note", tr("New note here"), "NoteEditIcon", window)
                         .flex_shrink_0()
+                        .debug_selector(|| "folder-note".into())
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(FolderPageEvent::NewNote))),
                 )
                 .child(
@@ -256,7 +268,7 @@ impl FolderPage {
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(FolderPageEvent::OpenFolder(opened.clone()));
                     }))
-                    .child(icon("Folder01Icon", px(18.), colors.icon_muted))
+                    .child(folder_icon(path, px(18.), colors.icon_muted))
                     .child(
                         div()
                             .min_w_0()
@@ -300,8 +312,8 @@ impl FolderPage {
             .count();
         let mut detail = format!(
             "{} {}",
-            day(note.created_at.date_naive(), false),
-            time_text(note.created_at.time())
+            day(note.at().date_naive(), false),
+            time_text(note.at().time())
         );
         if open > 0 {
             let count = fill(tr("Open tasks: {open}"), "open", &open.to_string());
@@ -335,8 +347,31 @@ impl FolderPage {
             )
     }
 
+    fn items(&mut self, cx: &mut Context<Self>) -> Entity<FiledItems> {
+        if let Some((items, _)) = &self.items {
+            return items.clone();
+        }
+        let path = self.path.clone();
+        let items = cx.new(|cx| FiledItems::new(path, cx));
+        let events = cx.subscribe(&items, |_, _, event, cx| {
+            cx.emit(match event {
+                FiledEvent::OpenCapture(id) => FolderPageEvent::OpenCapture(id.clone()),
+                FiledEvent::OpenDictation(id) => FolderPageEvent::OpenDictation(id.clone()),
+            });
+        });
+        self.items = Some((items.clone(), events));
+        items
+    }
+
+    pub(super) fn materials(&mut self, cx: &mut Context<Self>) -> Entity<Materials> {
+        let (path, overlays) = (self.path.clone(), self.overlays.clone());
+        self.materials
+            .get_or_insert_with(|| cx.new(|cx| Materials::new(path, overlays, cx)))
+            .clone()
+    }
+
     fn render_tab(
-        &self,
+        &mut self,
         contents: &Contents,
         window: &Window,
         cx: &mut Context<Self>,
@@ -377,6 +412,8 @@ impl FolderPage {
                             .child(tr("No open task in this folder.")),
                     )
                 }),
+            Tab::Items => div().child(self.items(cx)),
+            Tab::Materials => div().child(self.materials(cx)),
             Tab::Context => div()
                 .flex()
                 .flex_col()
@@ -406,6 +443,8 @@ impl Render for FolderPage {
         let tabs = [
             ("folder-notes", tr("Notes"), Tab::Notes),
             ("folder-tasks", tr("Tasks"), Tab::Tasks),
+            ("folder-items", tr("Captures and dictations"), Tab::Items),
+            ("folder-materials", tr("Materials"), Tab::Materials),
             ("folder-context", tr("Context"), Tab::Context),
         ]
         .map(|(id, label, tab)| {

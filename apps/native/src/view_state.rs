@@ -22,10 +22,14 @@ const COLLAPSED: &str = "librelog:collapsed-folders";
 const EXPANDED: &str = "librelog:sidebar-expanded";
 const LIST_WIDTH: &str = "librelog:list-width";
 const LAST_SCREEN: &str = "librelog.last-screen";
+/// Of this app only: the current one keeps it where only itself can read.
+const CHAT_SHARE: &str = "librelog:chat-panel-share";
 const EMOJIS: &str = "librelog.template-picker.recent-emojis";
 
 const LIST_WIDTHS: std::ops::RangeInclusive<f32> = 200.0..=360.0;
 const USUAL_LIST_WIDTH: f32 = 252.;
+pub const CHAT_SHARES: (f32, f32) = (0.2, 0.5);
+const USUAL_CHAT_SHARE: f32 = 0.3;
 const MOST_EMOJIS: usize = 24;
 
 type Values = BTreeMap<String, String>;
@@ -210,6 +214,17 @@ pub fn set_last_screen(screen: LastScreen, cx: &mut App) {
         tab["id"] = id.into();
     }
     set(LAST_SCREEN, tab.to_string(), cx);
+}
+
+/// The part of the window that the chat takes when it is beside the page.
+pub fn chat_share(cx: &App) -> f32 {
+    let kept = state(cx).and_then(|state| state.values.get(CHAT_SHARE)?.parse().ok());
+    kept.filter(|share| (CHAT_SHARES.0..=CHAT_SHARES.1).contains(share))
+        .unwrap_or(USUAL_CHAT_SHARE)
+}
+
+pub fn set_chat_share(share: f32, cx: &mut App) {
+    set(CHAT_SHARE, format!("{share:.3}"), cx);
 }
 
 /// The emojis picked last, by their short codes.

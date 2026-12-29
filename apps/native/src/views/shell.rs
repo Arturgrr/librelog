@@ -25,12 +25,14 @@ use super::{
     folder_page::{FolderPage, FolderPageEvent},
     folders::{Dragged, FolderDrag, NoteDrag},
     insights::InsightsPage,
+    list_column::open_lists,
     lock_screen::lock_screen,
     note::{NoteView, NoteViewEvent},
     notes::{NotesEvent, NotesList, visible_folders},
     onboarding::{Onboarding, SetupEvent},
     overlays::{Action, Overlays},
     record,
+    review::{Review, Settle},
     screen_memory::{Runs, ScreenMemoryPage, indicator},
     settings::{AskedPlace, Page, Place, SettingsEvent, SettingsView, learn_spelling},
     summary,
@@ -41,7 +43,7 @@ use super::{
 use crate::{
     agents::agents,
     annotate::{self, Annotated, act_name, annotate},
-    assistant::{Around, assistant},
+    assistant::{Around, AssistantEvent, assistant},
     automations::{AutomationsEvent, automations},
     calls::{CallsEvent, calls},
     capture::{self, CaptureNews, captures},
@@ -55,16 +57,18 @@ use crate::{
     preferences::{NotStored, preferences},
     recorder::{Phase, RecorderEvent, recorder},
     screen_history::{self, HistoryNews, screen_history},
-    store::{self, Store, folder_counts, folders},
+    store::{self, EditOf, Store, folder_counts, folders},
     summarizer::{SummarizerEvent, summarizer},
     transcriber::{TranscriberEvent, transcriber},
     tray::{self, Closing},
     ui::{
         a11y::Accessible,
         components::{
-            NavRow, button, count, empty_state, floating, icon, icon_button, nav_row,
-            primary_icon_button, raise, small_label, title_or_untitled,
+            NavRow, button, count, empty_state, floating, icon, icon_button, marked_nav_row,
+            nav_row, primary_icon_button, raise, small_label, title_or_untitled,
         },
+        focus,
+        template_icon::folder_icon,
         theme::{SANS, is_dark, radius, theme},
     },
     view_state::{self, LastScreen},
@@ -225,6 +229,8 @@ pub struct Shell {
     keeping_recent: Task<()>,
     /// What a version brought, over the page that is open.
     changelog: Option<(Entity<Changelog>, Subscription)>,
+    /// A change of the assistant that is read in place of the page.
+    review: Option<(Entity<Review>, [Subscription; 2])>,
     pub(super) note: Option<Entity<NoteView>>,
     note_events: Option<Subscription>,
     /// Shows the note over the page of the folder it was opened from.
@@ -308,6 +314,15 @@ impl Shell {
                 this.open_note(id.clone(), false, window, cx);
             }),
             cx.subscribe_in(&chat, window, Self::follow_chat),
+            cx.subscribe_in(&assistant(cx), window, |_, _, event, window, cx| {
+                if let AssistantEvent::Proposed { call, .. } = event {
+                    // It waits from after this event.
+                    let call = call.clone();
+                    cx.defer_in(window, move |this, window, cx| {
+                        this.show_review(&call, window, cx);
+                    });
+                }
+            }),
             cx.subscribe_in(&automated, window, |this, _, event, window, cx| {
                 let AutomationsViewEvent::OpenNote { note, ms } = event;
                 this.open_moment(note.clone(), *ms, window, cx);
@@ -318,10 +333,15 @@ impl Shell {
                     AutomationsEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
                 });
             }),
-            cx.subscribe(&settings, |this, _, event, cx| match event {
-                SettingsEvent::OpenTemplates => this.show(Screen::Templates, cx),
-                SettingsEvent::OpenScreenMemory => this.show(Screen::Memory, cx),
-            }),
+            cx.subscribe_in(
+                &settings,
+                window,
+                |this, _, event, window, cx| match event {
+                    SettingsEvent::OpenTemplates => this.show(Screen::Templates, cx),
+                    SettingsEvent::EditFolder(path) => this.edit_folder(path, window, cx),
+                    SettingsEvent::OpenScreenMemory => this.show(Screen::Memory, cx),
+                },
+            ),
             cx.observe_global_in::<AskedPlace>(window, |this, window, cx| {
                 if let Some(place) = AskedPlace::take(cx) {
                     this.open_settings(place, cx);
@@ -504,6 +524,7 @@ impl Shell {
             recent: commands::recent(cx),
             keeping_recent: Task::ready(()),
             changelog: None,
+            review: None,
             note: None,
             note_events: None,
             reading: false,
@@ -683,6 +704,62 @@ impl Shell {
         }
     }
 
+    fn show_review(&mut self, call: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let assistant = assistant(cx);
+        let found = assistant.read(cx).proposals().find(|it| it.call == call);
+        let Some(proposal) = found.cloned() else {
+            return;
+        };
+        let title = {
+            let contents = self.library.read(cx).contents();
+            let note = contents.notes.iter().find(|it| it.id == proposal.note);
+            title_or_untitled(note.map_or("", |note| &note.title))
+        };
+        let page = match proposal.of {
+            EditOf::Memo => tr("Memo"),
+            EditOf::Summary => self
+                .note
+                .as_ref()
+                .and_then(|note| note.read(cx).title_of(&proposal.page))
+                .unwrap_or_else(|| tr("Summary")),
+        };
+        let review = cx.new(|cx| Review::new(&proposal, title, page, cx));
+        let follow = [
+            cx.subscribe(&review, |this, _, settled: &Settle, cx| {
+                let (call, agreed) = (settled.call.clone(), settled.agreed);
+                this.settle(call, agreed, cx);
+            }),
+            cx.subscribe_in(
+                &review,
+                window,
+                |this, review, _: &DismissEvent, window, cx| {
+                    if this.review.as_ref().is_some_and(|(open, _)| open == review) {
+                        this.review = None;
+                        if this.chat.read(cx).mode() == Mode::Floating {
+                            this.chat
+                                .update(cx, |chat, cx| chat.show(Mode::Floating, window, cx));
+                        }
+                        cx.notify();
+                    }
+                },
+            ),
+        ];
+        self.review = Some((review, follow));
+        // The chat over the page is out of sight until it closes.
+        let chat = self.chat.read(cx);
+        if chat.mode() == Mode::Floating && chat.is_writing(window, cx) {
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    /// What is being typed in the note is stored first.
+    fn settle(&self, call: String, agreed: bool, cx: &mut Context<Self>) {
+        self.once_saved(cx, move |cx| {
+            assistant(cx).update(cx, |it, cx| it.settle(&call, agreed, cx));
+        });
+    }
+
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.may_close(window, cx) {
             window.remove_window();
@@ -801,6 +878,28 @@ impl Shell {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn chat(&self) -> &Entity<ChatView> {
+        &self.chat
+    }
+
+    fn open_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.chat.update(cx, |chat, cx| match chat.mode() {
+            Mode::Closed => chat.toggle(window, cx),
+            mode => chat.show(mode, window, cx),
+        });
+    }
+
+    /// Opens the chat and talks with it.
+    pub fn talk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.chat.update(cx, |chat, cx| {
+            if chat.mode() == Mode::Closed {
+                chat.show(Mode::Floating, window, cx);
+            }
+            chat.talk(cx);
+        });
+    }
+
     fn follow_chat(
         &mut self,
         _: &Entity<ChatView>,
@@ -814,10 +913,7 @@ impl Shell {
             }
             ChatEvent::OpenAiSettings => self.open_settings(Place::page(Page::Intelligence), cx),
             ChatEvent::Settle { call, agreed } => {
-                let (call, agreed) = (call.clone(), *agreed);
-                self.once_saved(cx, move |cx| {
-                    assistant(cx).update(cx, |it, cx| it.settle(&call, agreed, cx));
-                });
+                self.settle(call.clone(), *agreed, cx);
             }
             ChatEvent::Undo(edit) => {
                 let (edit, overlays) = (edit.clone(), self.overlays.clone());
@@ -889,6 +985,7 @@ impl Shell {
             note.unsaved(cx) || note.chooses(cx)
         });
         if self.changelog.is_some()
+            || self.review.is_some()
             || !self.shows_note()
             || busy
             || self.chat.read(cx).mode() != Mode::Closed
@@ -969,6 +1066,7 @@ impl Shell {
     }
 
     fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        open_lists(cx);
         let folder = match &screen {
             Screen::Folder(path) => Some(path.clone()),
             _ => None,
@@ -1002,6 +1100,7 @@ impl Shell {
             _ => page.leave(cx),
         });
         self.changelog = None;
+        self.review = None;
         if screen == Screen::Captures {
             self.captures.update(cx, |captures, cx| captures.load(cx));
         }
@@ -1075,7 +1174,17 @@ impl Shell {
             }
             FolderPageEvent::Menu(position) => {
                 let path = page.read(cx).path().to_owned();
-                this.folder_menu(&path, *position, window, cx);
+                this.folder_page_menu(&path, *position, window, cx);
+            }
+            FolderPageEvent::OpenCapture(id) => {
+                this.captures
+                    .update(cx, |captures, cx| captures.open(id.clone(), cx));
+                this.show(Screen::Captures, cx);
+            }
+            FolderPageEvent::OpenDictation(id) => {
+                this.dictations
+                    .update(cx, |dictations, cx| dictations.open(id.clone(), cx));
+                this.show(Screen::Dictations, cx);
             }
         });
         self.folder = Some((page.clone(), events));
@@ -1133,6 +1242,10 @@ impl Shell {
                     let id = note.read(cx).id().to_owned();
                     this.choose_note_folders(&id, *position, window, cx);
                 }
+                NoteViewEvent::More(items, position) => {
+                    let id = note.read(cx).id().to_owned();
+                    this.open_note_more(&id, items.clone(), *position, window, cx);
+                }
                 NoteViewEvent::OpenNote(id) => this.open_note(id.clone(), false, window, cx),
                 NoteViewEvent::OpenFolder(path) => this.show_folder(path.clone(), cx),
                 NoteViewEvent::OpenContact(contact) => {
@@ -1163,6 +1276,7 @@ impl Shell {
 
     fn open_note(&mut self, id: String, fresh: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.changelog = None;
+        self.review = None;
         if self
             .note
             .as_ref()
@@ -1331,7 +1445,8 @@ impl Shell {
                 let (over, drag) = (path.clone(), FolderDrag(path.clone()));
                 let shell = cx.weak_entity();
                 let highlight = colors.overlay_pressed;
-                nav_row(
+                let mark = folder_icon(path, px(16.), colors.icon_muted);
+                marked_nav_row(
                     NavRow {
                         id: SharedString::from(format!("folder-{path}")).into(),
                         label: name.into(),
@@ -1340,6 +1455,7 @@ impl Shell {
                         active: self.screen == screen,
                         rail: false,
                     },
+                    mark.into_any_element(),
                     Some(aside.into_any_element()),
                     window,
                     cx.listener(move |this, _, _, cx| this.show_folder(opened.clone(), cx)),
@@ -1772,8 +1888,8 @@ impl Shell {
         self.note.clone()
     }
 
-    pub(super) fn chat(&self) -> &Entity<ChatView> {
-        &self.chat
+    pub(super) fn open_folder(&self) -> Option<Entity<FolderPage>> {
+        self.folder.as_ref().map(|(page, _)| page.clone())
     }
 
     pub(super) fn dictations(&self) -> &Entity<DictationsView> {
@@ -1824,6 +1940,10 @@ impl Render for Shell {
         }
         let mode = self.chat.read(cx).mode();
         let content = match (self.screen.clone(), &self.note) {
+            _ if self.review.is_some() => {
+                let page = self.review.as_ref().map(|(page, _)| page.clone());
+                div().size_full().children(page).into_any_element()
+            }
             _ if self.changelog.is_some() => {
                 let page = self.changelog.as_ref().map(|(page, _)| page.clone());
                 div().size_full().children(page).into_any_element()
@@ -1865,6 +1985,12 @@ impl Render for Shell {
             .text_size(px(13.))
             .text_color(colors.text_base)
             .capture_key_down(cx.listener(Self::palette_key))
+            .capture_any_mouse_down(|_, window, _| focus::by_mouse(window))
+            .on_key_down(|event, window, cx| {
+                if focus::step(event, None, window, cx) {
+                    cx.stop_propagation();
+                }
+            })
             .on_action(cx.listener(|this, _: &Search, window, cx| this.search(false, window, cx)))
             .on_action(cx.listener(|this, _: &NewNote, window, cx| {
                 this.new_note(false, window, cx);
@@ -1898,6 +2024,7 @@ impl Render for Shell {
                     // The other screens with a list draw this around their page.
                     .when(
                         self.changelog.is_some()
+                            || self.review.is_some()
                             || !matches!(
                                 self.screen,
                                 Screen::Automations
@@ -1915,7 +2042,9 @@ impl Render for Shell {
                     )
                     .child(content)
                     .children(self.render_ask(window, cx))
-                    .when(mode == Mode::Floating, |view| view.child(self.chat.clone())),
+                    .when(mode == Mode::Floating && self.review.is_none(), |view| {
+                        view.child(self.chat.clone())
+                    }),
             )
             .when(mode == Mode::Panel, |view| {
                 view.child(self.render_chat_panel(window, cx))

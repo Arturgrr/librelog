@@ -41,8 +41,25 @@ pub fn pages(
         });
     });
     click(cx, window, 80., 151.);
-    click(cx, window, 340., 150.);
+    // Each setup before this left a note at the top.
+    let first = match appearance {
+        Appearance::Dark => 200.,
+        _ => 260.,
+    };
+    click(cx, window, 340., first);
     picture(cx, "note-filing");
+    click(cx, window, 1176., 24.);
+    press(cx, window, "down enter");
+    picture(cx, "note-info");
+    press(cx, window, "l i");
+    picture(cx, "note-info-people");
+    press(cx, window, "escape");
+    click(cx, window, 80., 307.);
+    picture(cx, "folder-page");
+    click(cx, window, 1151., 54.);
+    press(cx, window, "down enter");
+    picture(cx, "folder-edit");
+    press(cx, window, "escape");
     click(cx, window, 80., 467.);
     click(cx, window, 340., 98.);
     picture(cx, "contact-writing");

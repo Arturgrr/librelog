@@ -1,6 +1,6 @@
 //! Waits for the phrase that starts a dictation, and during one for the phrase
-//! that ends it. It lets go of the microphone in a meeting and while the screen
-//! is locked.
+//! that ends it. It lets go of the microphone in a meeting, while the screen is
+//! locked and while the shortcuts are paused.
 
 use std::{
     sync::{Arc, atomic::Ordering},
@@ -23,7 +23,10 @@ pub enum WakeState {
     /// Its model is not downloaded.
     NoModel,
     InMeeting,
+    InVoiceChat,
     Locked,
+    /// With the shortcuts.
+    Paused,
     Starting,
     Listening,
     Failed(SharedString),
@@ -31,7 +34,7 @@ pub enum WakeState {
 
 impl WakeState {
     /// It needs the microphone open.
-    pub(super) fn listens(&self) -> bool {
+    pub fn listens(&self) -> bool {
         matches!(self, Self::Starting | Self::Listening)
     }
 }
@@ -40,16 +43,24 @@ impl WakeState {
 async fn held_by(desk: &Desk) -> Option<WakeState> {
     if desk.meeting.load(Ordering::Relaxed) {
         Some(WakeState::InMeeting)
+    } else if desk.conversing.load(Ordering::Relaxed) {
+        Some(WakeState::InVoiceChat)
     } else if desk.desktop.locked().await {
         Some(WakeState::Locked)
+    } else if desk.keys_let_go.load(Ordering::Relaxed) {
+        Some(WakeState::Paused)
     } else {
         None
     }
 }
 
+async fn wait_to_look(desk: &Desk) {
+    let _ = tokio::time::timeout(LOOK_AGAIN, desk.look_again.notified()).await;
+}
+
 async fn until_held(desk: &Desk) -> WakeState {
     loop {
-        tokio::time::sleep(LOOK_AGAIN).await;
+        wait_to_look(desk).await;
         if let Some(state) = held_by(desk).await {
             return state;
         }
@@ -62,7 +73,7 @@ pub async fn wait(desk: Arc<Desk>, wake: WakeWord) {
     loop {
         if let Some(state) = held_by(&desk).await {
             tell(state);
-            tokio::time::sleep(LOOK_AGAIN).await;
+            wait_to_look(&desk).await;
             continue;
         }
         let languages = phrases.languages.clone();

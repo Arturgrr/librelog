@@ -6,6 +6,8 @@ use gpui::{
     accesskit,
 };
 
+use super::focus;
+
 #[derive(Default)]
 struct BlockedWindows {
     windows: HashSet<AnyWindowHandle>,
@@ -33,35 +35,39 @@ pub fn is_window_input_blocked(window: &Window, cx: &App) -> bool {
         .is_some_and(|state| state.windows.contains(&window.window_handle()))
 }
 
-pub trait Accessible: StatefulInteractiveElement {
+pub trait Accessible: StatefulInteractiveElement + Sized {
     fn a11y_button(self, label: impl Into<SharedString>) -> Self {
-        self.role(Role::Button).aria_label(label)
+        focus::stop(self).role(Role::Button).aria_label(label)
     }
 
     fn a11y_link(self, label: impl Into<SharedString>) -> Self {
-        self.role(Role::Link).aria_label(label)
+        focus::stop(self).role(Role::Link).aria_label(label)
     }
 
     fn a11y_switch(self, label: impl Into<SharedString>, on: bool) -> Self {
-        self.role(Role::Switch)
+        focus::stop(self)
+            .role(Role::Switch)
             .aria_label(label)
             .aria_toggled(toggled(on))
     }
 
     fn a11y_checkbox(self, label: impl Into<SharedString>, checked: bool) -> Self {
-        self.role(Role::CheckBox)
+        focus::stop(self)
+            .role(Role::CheckBox)
             .aria_label(label)
             .aria_toggled(toggled(checked))
     }
 
     fn a11y_radio(self, label: impl Into<SharedString>, checked: bool) -> Self {
-        self.role(Role::RadioButton)
+        focus::stop(self)
+            .role(Role::RadioButton)
             .aria_label(label)
             .aria_toggled(toggled(checked))
     }
 
     fn a11y_tab(self, label: impl Into<SharedString>, selected: bool) -> Self {
-        self.role(Role::Tab)
+        focus::stop(self)
+            .role(Role::Tab)
             .aria_label(label)
             .aria_selected(selected)
     }
@@ -83,7 +89,8 @@ pub trait Accessible: StatefulInteractiveElement {
     }
 
     fn a11y_row(self, label: impl Into<SharedString>, selected: bool) -> Self {
-        self.role(Role::Button)
+        focus::stop(self)
+            .role(Role::Button)
             .aria_label(label)
             .aria_selected(selected)
     }

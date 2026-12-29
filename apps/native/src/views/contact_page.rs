@@ -977,7 +977,7 @@ impl ContactPage {
                     div()
                         .text_size(TEXT_XS)
                         .text_color(colors.text_muted)
-                        .child(day(note.created_at.date_naive(), false)),
+                        .child(day(note.at().date_naive(), false)),
                 )
         });
         section(window)
@@ -1329,6 +1329,7 @@ fn company_choices(
             label: organization_label(organization),
             icon: Some("Building03Icon"),
             depth: 0,
+            folder: None,
             mark: if chosen == Some(&organization.id) {
                 Mark::Chosen
             } else {

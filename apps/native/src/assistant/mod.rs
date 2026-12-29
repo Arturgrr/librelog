@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 pub use self::{
     citations::Citation,
-    message::{Message, Ref, Role, Source, To, ToolPart, Use},
+    message::{Message, Ref, Role, Source, To, ToolPart, Use, texts},
     scope::{QuestionScope, Range, Reach, ScopeNote},
     skills::{
         BadSkill, LONGEST_PROMPT, LONGEST_PROMPT_NAME, LONGEST_SKILL, MOST_SKILLS, SavedPrompt,
@@ -179,7 +179,7 @@ pub enum AssistantEvent {
     /// Something to tell the person in passing.
     Said(SharedString),
     /// An edit waits for the person, in this note.
-    Proposed { note: String },
+    Proposed { note: String, call: String },
     /// A conversation got a message, or another one is open.
     Moved,
 }
@@ -646,8 +646,10 @@ impl Assistant {
         };
         talk.follow();
         if let Question::Edit(proposal) = &question {
-            let note = proposal.note.clone();
-            cx.emit(AssistantEvent::Proposed { note });
+            cx.emit(AssistantEvent::Proposed {
+                note: proposal.note.clone(),
+                call: proposal.call.clone(),
+            });
         }
         talk.approvals.push(Approval { question, reply });
         cx.notify();

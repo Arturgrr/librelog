@@ -2,7 +2,7 @@
 
 use std::{path::Path, sync::Mutex, time::Duration};
 
-use gpui::{AppContext as _, HeadlessAppContext, WindowHandle, px, size};
+use gpui::{AppContext as _, Context, HeadlessAppContext, WindowHandle, px, size};
 use librelog_native::{
     assistant::{Around, Topic, assistant, servers::testing::echo},
     audio::testing::Answer,
@@ -10,7 +10,7 @@ use librelog_native::{
     store::{Store, set_setting},
     ui::theme::Appearance,
     views::{
-        Shell,
+        ChatView, Shell,
         settings::{Page, open_settings},
     },
 };
@@ -97,6 +97,22 @@ pub fn pages(
     picture(cx, "not-set-up");
     write_with(cx, "custom");
     picture(cx, "suggestions");
+    let chat = |cx: &mut HeadlessAppContext, change: fn(&mut ChatView, &mut Context<ChatView>)| {
+        let shell = cx.update_window(window.into(), |view, _, _| view.downcast::<Shell>());
+        let shell = shell.unwrap().unwrap();
+        cx.update(|cx| {
+            let chat = shell.read(cx).chat().clone();
+            chat.update(cx, change);
+        });
+    };
+    chat(cx, |chat, cx| chat.hears_since(8, cx));
+    picture(cx, "hears");
+    chat(cx, |chat, cx| {
+        chat.hears_nobody(cx);
+        chat.talk(cx);
+    });
+    picture(cx, "talks");
+    chat(cx, |chat, cx| chat.hears_nobody(cx));
     // The field is new: the shortcut puts the cursor in it.
     press(cx, window, "ctrl-j");
     press(cx, window, "ctrl-j");

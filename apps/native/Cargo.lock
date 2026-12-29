@@ -6303,6 +6303,7 @@ dependencies = [
  "dirs 6.0.0",
  "embedding",
  "emojis",
+ "encoding_rs",
  "export-core",
  "file",
  "fs-sync-core",
@@ -6314,6 +6315,7 @@ dependencies = [
  "gpui_platform",
  "hooks",
  "html5ever",
+ "iana-time-zone",
  "icu_segmenter 2.4.0",
  "image",
  "intl_pluralrules",
@@ -6341,6 +6343,7 @@ dependencies = [
  "notification-interface",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "owhisper-interface",
  "pdf-extract",
  "percent-encoding",
@@ -6348,6 +6351,7 @@ dependencies = [
  "pii",
  "ractor",
  "raw-window-handle",
+ "read-aloud",
  "recording-environment",
  "regex",
  "reqwest",
@@ -6366,6 +6370,7 @@ dependencies = [
  "strsim",
  "summary",
  "sys-locale",
+ "system-contacts",
  "tempfile",
  "template-app",
  "thiserror 2.0.27",
@@ -6387,6 +6392,7 @@ dependencies = [
  "url",
  "uuid",
  "video-player",
+ "voiceprint",
  "x11rb",
 ]
 
@@ -7857,6 +7863,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "73ad74d880bb43877038da939b7427bba67e9dd42004a18b809ba7d87cee241c"
 dependencies = [
  "bitflags 2.13.2",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
+name = "objc2-contacts"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b034b578389f89a85c055eacc8d8b368be5f04a6c1b07f672bf3aec21d0ef621"
+dependencies = [
+ "block2 0.6.2",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
 ]
@@ -10124,6 +10141,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "read-aloud"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "read-fonts"
 version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12349,6 +12373,18 @@ checksum = "8e1d1b10ced5ca923a1fcb8d03e96b8d3268065d724548c0211415ff6ac6bac4"
 dependencies = [
  "core-foundation-sys",
  "libc",
+]
+
+[[package]]
+name = "system-contacts"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "objc2 0.6.5",
+ "objc2-contacts",
+ "objc2-foundation 0.3.2",
+ "serde",
+ "specta",
 ]
 
 [[package]]

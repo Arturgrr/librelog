@@ -369,3 +369,12 @@ msgstr "The video can't be played here, so it opened in your video player."
 
 msgid "This computer can't decode the video, so it opened in your video player. To play videos here, install GStreamer and its H.264 decoder."
 msgstr "This computer can't decode the video, so it opened in your video player. To play videos here, install GStreamer and its H.264 decoder."
+
+msgid "Replace the recording of this note?"
+msgstr "Replace the recording of this note?"
+
+msgid "The file takes its place and is transcribed. The recording it has now is deleted."
+msgstr "The file takes its place and is transcribed. The recording it has now is deleted."
+
+msgid "Choose a day"
+msgstr "Choose a day"

@@ -85,6 +85,16 @@ fn store_list(of: Listed, list: Vec<Value>, cx: &mut App) {
     set(of.key(), json!(list).to_string(), cx);
 }
 
+/// Gives a prompt its shortcut, or takes it away with an empty one.
+pub fn set_prompt_shortcut(at: usize, shortcut: &str, cx: &mut App) {
+    let mut list = chosen(cx).list(Listed::Prompt.key());
+    let mut listed = list.iter_mut().filter(|item| item["id"].is_string());
+    if let Some(prompt) = listed.nth(at) {
+        prompt["shortcut"] = shortcut.into();
+        store_list(Listed::Prompt, list, cx);
+    }
+}
+
 /// Opens the dialog of an item, or of a new one.
 pub fn edit(view: &mut SettingsView, of: Listed, item: &Value, cx: &mut Context<SettingsView>) {
     let id = item["id"]
@@ -226,36 +236,46 @@ pub fn items(form: &mut Form, of: Listed) -> Option<AnyElement> {
             list.retain(|item| item["id"] != id);
             store_list(of, list, cx);
         });
+        let shortcut = (of == Listed::Prompt).then(|| {
+            let keys = item["shortcut"].as_str().unwrap_or_default();
+            form.prompt_shortcut(at, &name, keys)
+        });
+        let line = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(TEXT)
+                            .font_weight(MEDIUM)
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_color(colors.text_muted)
+                            .child(of.about(item)),
+                    ),
+            )
+            .child(change)
+            .child(remove);
         view = view.child(
             div()
                 .px_3()
                 .py_2()
                 .flex()
-                .items_center()
-                .gap_2()
+                .flex_col()
+                .gap_3()
                 .when(at > 0, |view| {
                     view.border_t_1().border_color(colors.border_muted)
                 })
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex_1()
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(TEXT)
-                                .font_weight(MEDIUM)
-                                .child(name),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .text_color(colors.text_muted)
-                                .child(of.about(item)),
-                        ),
-                )
-                .child(change)
-                .child(remove),
+                .child(line)
+                .children(shortcut),
         );
     }
     Some(view.into_any_element())

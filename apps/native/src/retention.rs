@@ -1,7 +1,7 @@
 //! Deletes the recordings and transcripts that are older than the person wants
 //! to keep, by the rules of `anlg_audio_retention`.
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{collections::HashSet, path::PathBuf, sync::Arc, time::Duration};
 
 use anlg_audio_retention::{Recordings, SessionAudioLocks};
 use anlg_fs_sync_core::{FsSyncCore, audio};
@@ -71,6 +71,8 @@ impl Recordings for Kept {
 
 pub struct Retention {
     kept: Arc<Kept>,
+    /// Marked as sensitive while they were recorded or transcribed.
+    waiting: HashSet<String>,
     _answers: Task<()>,
     _sweeps: [Task<()>; 2],
 }
@@ -97,7 +99,10 @@ pub fn install(cx: &mut App) {
     let sweeping = kept.clone();
     let recordings = cx.spawn(async move |cx| {
         loop {
-            let sweep = cx.update(|cx| sweep(sweeping.clone(), cx));
+            let sweep = cx.update(|cx| {
+                delete_waiting(cx);
+                sweep(sweeping.clone(), cx)
+            });
             sweep.await;
             cx.background_executor().timer(SWEEP).await;
         }
@@ -110,6 +115,7 @@ pub fn install(cx: &mut App) {
     });
     cx.set_global(Retention {
         kept,
+        waiting: HashSet::new(),
         _answers: answers,
         _sweeps: [recordings, transcripts],
     });
@@ -148,16 +154,65 @@ fn sweep(kept: Arc<Kept>, cx: &mut App) -> Task<()> {
         if let Err(error) = anlg_audio_retention::sweep(&*kept, db.pool()).await {
             tracing::warn!(error, "could not delete the old recordings");
         }
+        if let Err(error) = anlg_audio_retention::sweep_sensitive(&*kept, db.pool()).await {
+            tracing::warn!(
+                error,
+                "could not delete the recordings of the sensitive meetings"
+            );
+        }
     });
     cx.spawn(async move |_| {
         let _ = work.await;
     })
 }
 
+/// Deletes the recording of a note that was marked as sensitive, now or when it
+/// isn't recorded or transcribed any more. Whether it is now.
+pub fn forget_recording(note: String, cx: &mut App) -> bool {
+    let now = is_idle(&note, cx);
+    if cx.has_global::<Retention>() {
+        cx.global_mut::<Retention>().waiting.insert(note);
+        delete_waiting(cx);
+    }
+    now
+}
+
+fn delete_waiting(cx: &mut App) {
+    if !cx.has_global::<Retention>() {
+        return;
+    }
+    let waiting = cx.global::<Retention>().waiting.clone();
+    for note in waiting
+        .into_iter()
+        .filter(|note| is_idle(note, cx))
+        .collect::<Vec<_>>()
+    {
+        let retention = cx.global_mut::<Retention>();
+        retention.waiting.remove(&note);
+        let kept = retention.kept.clone();
+        cx.global::<Store>().spawn(move |db| async move {
+            let deleted =
+                anlg_audio_retention::delete_sensitive(&*kept, db.pool(), &note, false).await;
+            if let Err(error) = deleted {
+                tracing::warn!(
+                    error,
+                    "could not delete the recording of a sensitive meeting"
+                );
+            }
+        });
+    }
+}
+
 fn processed(note: String, cx: &mut App) {
+    delete_waiting(cx);
     let kept = cx.global::<Retention>().kept.clone();
     cx.global::<Store>().spawn(move |db| async move {
-        let deleted = anlg_audio_retention::delete_processed(&*kept, db.pool(), &note).await;
+        let deleted = match anlg_audio_retention::delete_processed(&*kept, db.pool(), &note).await {
+            Ok(false) => {
+                anlg_audio_retention::delete_sensitive(&*kept, db.pool(), &note, true).await
+            }
+            done => done,
+        };
         if let Err(error) = deleted {
             tracing::warn!(error, "could not delete a recording that has its text");
         }

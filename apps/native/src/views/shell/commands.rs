@@ -6,8 +6,9 @@ use gpui::{App, Context, KeyDownEvent, SharedString, Window, prelude::*};
 
 use super::{KEPT_RECENT, MAX_RECENT, Screen, Shell, shows_captures};
 use crate::{
+    chapters,
     dictation::dictation,
-    flags,
+    flags, float,
     i18n::{fill, tr},
     preferences::preferences,
     recorder::{Phase, recorder},
@@ -24,10 +25,12 @@ use crate::{
 };
 
 /// The switches that the palette turns, by their rows.
-const TOGGLES: [(&str, &str); 5] = [
+const TOGGLES: [(&str, &str); 7] = [
     ("dictation_enabled", "enable-dictation"),
     ("dictation_live_preview", "live-preview"),
     ("auto_summary", "auto-summary"),
+    (chapters::SETTING, "live-chapters"),
+    (float::SHOWN, "floating-bar"),
     (
         "hide_windows_from_screen_share",
         "hide-windows-from-screen-share",
@@ -206,6 +209,28 @@ impl Shell {
         actions.push(Offer {
             words: tr("create note blank"),
             ..note
+        });
+        let chat = self.offer(tr("Open chat"), "MessageCircleIcon", Self::open_chat, cx);
+        actions.push(Offer {
+            words: tr("chat ask assistant AI question"),
+            ..chat
+        });
+        let help = self.offer(
+            tr("Ask how to use Librelog"),
+            "BookOpenTextIcon",
+            |shell, window, cx| shell.chat.update(cx, |chat, cx| chat.ask_help(window, cx)),
+            cx,
+        );
+        actions.push(Offer {
+            words: tr("help how do I documentation support question"),
+            ..help
+        });
+        actions.push(Offer {
+            label: tr("Run diagnostics"),
+            words: tr("doctor check problem troubleshoot microphone model disk gpu"),
+            hint: None,
+            icon: "StethoscopeIcon",
+            run: on(|_, cx| settings::open_settings(settings::Page::Diagnostics, None, cx)),
         });
         actions.extend(of_the_settings(cx));
         actions

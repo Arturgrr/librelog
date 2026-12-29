@@ -12,12 +12,14 @@ mod imports;
 mod insights;
 mod intelligence;
 mod learning;
+mod materials;
 mod meetings;
 mod mentions;
 mod met;
 mod note_types;
 mod note_words;
 mod outside_dictations;
+mod participants;
 mod pictures;
 mod presets;
 mod reading;
@@ -50,7 +52,7 @@ use anlg_db_core::Db;
 use anlg_fs_sync_core::FsSyncCore;
 use anlg_tiptap::merge::{MergeSide, merge_documents};
 use anyhow::Context as _;
-use chrono::{DateTime, Local, SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use gpui::Global;
 use serde_json::Value;
 use sqlx::Row as _;
@@ -60,7 +62,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::identity;
+use crate::{clock::Zone, identity};
 
 pub use annotate::{AnnotateChoices, AnnotateKeys, AnnotateMicrophone, Kept};
 pub use captures::{
@@ -77,27 +79,28 @@ pub use contacts::{
 };
 pub use dictation::{
     Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext,
-    PROMPT_ACTION, Prompt, Refining, Script, SoundRules, WAKE_MODELS, WakeWord, dictation_prompts,
-    dictation_scripts, wake_model,
+    PROMPT_ACTION, Prompt, Refining, Script, SoundRules, VOICE_CHAT, WAKE_MODELS, WakeWord,
+    dictation_prompts, dictation_scripts, wake_model,
 };
 pub(crate) use dictation::{excluded_of, shortcuts_of};
 pub use dictations::{
     Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
     RecentDictation, add_dictation_folder, clear_dictations, delete_dictations, dictation_audio,
-    dictation_note, keep_dictation_text, last_kept_dictation, load_dictation, load_dictations,
-    pin_dictation, purge_dictations, recent_dictations, record_dictation, remove_dictation_folder,
-    replace_dictation_text, restore_dictation,
+    dictation_note, dictations_in, keep_dictation_text, last_kept_dictation, load_dictation,
+    load_dictations, pin_dictation, purge_dictations, recent_dictations, record_dictation,
+    remove_dictation_folder, replace_dictation_text, restore_dictation,
 };
 pub use edits::{
-    Correction, EditOf, MoveRefusal, Moved, Proposal, SummaryEdit, TranscriptText, Undone,
-    apply_edit, correct_note, decline_edit, edit_summary, keep_summary_edit, move_contents,
+    Correction, EditOf, MoveRefusal, Moved, Proposal, ShownEdit, SummaryEdit, TranscriptText,
+    Undone, apply_edit, correct_note, decline_edit, edit_summary, keep_summary_edit, move_contents,
     propose_edit, shown_summary_edit, transcript_texts, undo_summary_edit, undoable_edits,
 };
 pub use export::{Export, FileKind, export_note, file_name};
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
-    add_note_folder, create_folder, delete_folder, filed, folder_instructions, folder_paths,
-    just_filed, move_folder, move_note, remove_note_folder, set_folder_instructions,
+    FolderDefaults, add_note_folder, create_folder, delete_folder, filed, folder_defaults,
+    folder_instructions, folder_paths, folders_with_defaults, just_filed, move_folder, move_note,
+    remove_note_folder, set_folder_defaults, set_folder_icon, set_folder_instructions,
 };
 pub use imports::{Import, keep_importing, next_import, set_import, watched_folder};
 pub use insights::{SpokenHistory, load_conversations, load_spoken};
@@ -107,8 +110,13 @@ pub use intelligence::{
     is_local_server, load_assistant, load_recap_writer, load_writers, recaps_stay_here,
     runs_a_program, text_address, text_takes_no_key,
 };
-pub use learning::{learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms};
-pub use meetings::{MOST_MEETINGS, MeetingReading, Recorded, meetings_since, read_meeting};
+pub use learning::{
+    dismissed_terms, learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms,
+};
+pub use materials::{Material, add_material, folder_materials, remove_material};
+pub use meetings::{
+    MOST_MEETINGS, MeetingReading, Recorded, last_transcripts, meetings_since, read_meeting,
+};
 pub use mentions::{file_by_tag, folder_of_tag, suggest_mentions, suggest_tags};
 pub use met::{MeetingText, Met, load_met, meeting_text, save_contact_summary};
 pub use note_types::{
@@ -118,24 +126,28 @@ pub use note_types::{
 pub use outside_dictations::{
     Blocked, DictationImport, import_dictations, preview_dictation_import,
 };
+pub use participants::{
+    Joining, MeetingInfo, Origin, Participant, add_person, load_meeting_info, only_new,
+    remove_participant, set_note_date,
+};
 pub use pictures::{Picture, pictures_in, pictures_in_text, read_pictures};
 pub use presets::{Preset, preset_in_use, presets, presets_of_layouts, use_preset};
 pub use reading::{
-    Material, NoteReading, SummaryText, folder_materials, locked_notes, memo_page, notes_in_folder,
-    read_lines, read_note, read_transcript, sensitive_notes,
+    NoteReading, SummaryText, locked_notes, memo_page, notes_in_folder, read_lines, read_note,
+    read_transcript, sensitive_notes,
 };
 pub use recordings::{
-    Change, change_recording, delete_recording, export_clip, import_recording, is_trimmed,
-    list_missing_recordings, microphones, recorded_before, recording, settle_recording,
+    Change, change_recording, delete_recording, discard_silence, export_clip, import_recording,
+    is_trimmed, list_missing_recordings, microphones, recorded_before, recording, settle_recording,
 };
 pub use separate::{Unseparated, has_two_voices, load_unseparated};
 pub use settings::{SETTINGS_TABLES, Settings, forget_provider, is_managed_row, set_settings};
 pub use source_apps::{SourceApp, add_source_apps};
 pub use speech::{
     Keys, LiveModel, LiveSpeech, Speech, SpeechChoice, SpeechError, SpeechModel, dictation_model,
-    load_annotate_speech, load_dictation_speech, load_live_speech, load_speech,
-    local_annotate_speech, local_speech, only_recordings, reaches_speech, speech_address,
-    speech_takes_no_key, spoken_codes, transcribes, unknown_languages,
+    dictionary_terms, load_annotate_speech, load_dictation_speech, load_live_speech, load_speech,
+    local_annotate_speech, local_speech, only_recordings, reaches_speech, replacements,
+    speech_address, speech_takes_no_key, spoken_codes, transcribes, unknown_languages,
 };
 pub use spreadsheet::{Sheet, spreadsheet};
 pub use summary::{
@@ -154,9 +166,10 @@ pub use templates::{
     template_file_name, toggle_favorite,
 };
 pub use transcript::{
-    Chapter, Doubt, HIDE_HESITATIONS, Mark, SHOW_DOUBTS, Speaker, Spoken, Transcript,
-    TranscriptVersion, Turn, Voice, add_mark, clear_transcript, delete_version, just_named,
-    load_transcript, remove_mark, restore_version, speaker_label,
+    Chapter, Doubt, HIDE_HESITATIONS, Line, Mark, SHOW_DOUBTS, Said, Speaker, Spoken,
+    StoredChapters, Transcript, TranscriptVersion, Turn, Voice, add_mark, clear_transcript,
+    delete_version, just_named, load_chapters, load_said, load_transcript, remove_mark,
+    restore_version, save_chapters, speaker_label,
 };
 pub use transcript_edit::{
     Candidate, Part, Person as Spoke, Reach, join_voices, load_candidates, name_voice,
@@ -187,16 +200,27 @@ const DEFAULT_OWNER: &str = "00000000-0000-0000-0000-000000000000";
 pub struct NoteItem {
     pub id: String,
     pub title: String,
-    pub created_at: DateTime<Local>,
+    pub created_at: DateTime<Utc>,
     /// Its main folder first, then the others it is in.
     pub folders: Vec<String>,
     pub locked: bool,
+    /// Kept from agents and without its recording.
+    pub sensitive: bool,
+}
+
+impl NoteItem {
+    /// When it was made, by the clock the person chose.
+    pub fn at(&self) -> DateTime<Zone> {
+        self.created_at.with_timezone(&Zone)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Contents {
     pub notes: Vec<NoteItem>,
     pub folders: Vec<String>,
+    /// The folders with an icon that isn't the usual one.
+    pub folder_icons: HashMap<String, TemplateIcon>,
     pub tasks: Vec<Task>,
     pub trash: Vec<TrashedNote>,
     pub owner_id: String,
@@ -396,7 +420,7 @@ fn sorted(mut paths: Vec<String>) -> Vec<String> {
 
 pub async fn load(db: &Db) -> anyhow::Result<Contents> {
     let notes = sqlx::query(
-        "SELECT id, title, created_at, folder_path, locked,
+        "SELECT id, title, created_at, folder_path, locked, sensitive,
            (SELECT json_group_array(folder_path) FROM session_extra_folders
             WHERE session_id = sessions.id) AS extra
          FROM sessions
@@ -420,10 +444,11 @@ pub async fn load(db: &Db) -> anyhow::Result<Contents> {
             id: row.try_get("id")?,
             title: row.try_get("title")?,
             created_at: DateTime::parse_from_rfc3339(&created)
-                .map(|date| date.with_timezone(&Local))
+                .map(|date| date.with_timezone(&Utc))
                 .unwrap_or_default(),
             folders,
             locked: row.try_get::<i64, _>("locked")? != 0,
+            sensitive: row.try_get::<i64, _>("sensitive")? != 0,
         })
     })
     .collect::<Result<_, sqlx::Error>>()?;
@@ -485,6 +510,7 @@ pub async fn load(db: &Db) -> anyhow::Result<Contents> {
     Ok(Contents {
         notes,
         folders,
+        folder_icons: folders::icons(db).await?,
         tasks,
         trash: trash::list(db).await?,
         owner_id: owner(db).await?,
@@ -564,6 +590,11 @@ async fn write_note(db: &Db, folder: &str, title: &str, body: &str) -> anyhow::R
     anlg_db_app::insert_owner_session_participant(&mut transaction, &participant, &id, &now)
         .await?;
     transaction.commit().await?;
+    if !folder.is_empty()
+        && let Err(error) = folders::add_default_folders(db, &id, folder).await
+    {
+        tracing::error!(%error, "could not add the folders that the folder gives");
+    }
     Ok(id)
 }
 
@@ -649,6 +680,19 @@ pub async fn set_note_locked(db: &Db, id: &str, locked: bool) -> anyhow::Result<
         "UPDATE sessions SET locked = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(locked)
+    .bind(now())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    anyhow::ensure!(changed.rows_affected() == 1, "the note is gone");
+    Ok(())
+}
+
+pub async fn set_note_sensitive(db: &Db, id: &str, sensitive: bool) -> anyhow::Result<()> {
+    let changed = sqlx::query(
+        "UPDATE sessions SET sensitive = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(sensitive)
     .bind(now())
     .bind(id)
     .execute(db.pool())
@@ -974,7 +1018,10 @@ mod tests {
                 .unwrap();
             let task = load(&db).await.unwrap().tasks.remove(0);
             assert_eq!(task.text, "call the bank");
-            assert_eq!(task.due, Local::now().format("%Y-%m-%d").to_string());
+            assert_eq!(
+                task.due,
+                chrono::Local::now().format("%Y-%m-%d").to_string()
+            );
             assert_eq!(task.folders, ["home"]);
             assert!(!task.done);
             set_task_done(&db, &task.id, true).await.unwrap();
@@ -987,9 +1034,10 @@ mod tests {
         let note = |folders: &[&str]| NoteItem {
             id: String::new(),
             title: String::new(),
-            created_at: Local::now(),
+            created_at: Utc::now(),
             folders: folders.iter().map(|path| (*path).to_owned()).collect(),
             locked: false,
+            sensitive: false,
         };
         let counts = folder_counts(&[note(&["a/b", "a/c"]), note(&["a"]), note(&["ab"])]);
         assert_eq!((counts["a"], counts["a/b"], counts["ab"]), (2, 1, 1));

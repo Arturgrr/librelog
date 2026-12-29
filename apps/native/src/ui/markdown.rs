@@ -3,13 +3,14 @@
 use std::{ops::Range, rc::Rc};
 
 use gpui::{
-    App, Div, ElementId, FontStyle, FontWeight, HighlightStyle, InteractiveText, SharedString,
+    App, Div, FontStyle, FontWeight, HighlightStyle, InteractiveText, SharedString,
     StrikethroughStyle, StyledText, UnderlineStyle, Window, div, prelude::*, px,
 };
 use markdown::{ParseOptions, mdast::Node, to_mdast};
 
 use super::{
-    components::{TEXT_XS, mono},
+    components::{TEXT_XS, mono, mono_style},
+    selection::Selection,
     theme::{MEDIUM, radius, theme},
 };
 
@@ -59,6 +60,8 @@ pub type LinkHint = Rc<dyn Fn(&str, &mut Window, &mut App) -> Option<gpui::AnyVi
 pub struct Links {
     pub open: OpenLink,
     pub hint: LinkHint,
+    /// Where a part of the text can be selected.
+    pub selection: Option<Selection>,
 }
 
 impl Rich {
@@ -131,7 +134,13 @@ impl Rich {
         }
     }
 
-    fn draw(&self, id: ElementId, links: &Links, window: &Window) -> InteractiveText {
+    fn draw(
+        &self,
+        id: SharedString,
+        beside: bool,
+        links: &Links,
+        window: &Window,
+    ) -> InteractiveText {
         let colors = theme(window);
         let marks = self.marks.iter().map(|(range, marks)| {
             let is_source = marks.linked
@@ -161,7 +170,12 @@ impl Rich {
             };
             (range.clone(), style)
         });
-        let text = StyledText::new(self.text.clone()).with_highlights(marks);
+        let text = match &links.selection {
+            Some(selection) => {
+                selection.draw(id.clone(), self.text.clone().into(), beside, marks, window)
+            }
+            None => StyledText::new(self.text.clone()).with_highlights(marks),
+        };
         let (ranges, urls): (Vec<_>, Vec<_>) = self.links.iter().cloned().unzip();
         let (over, addresses) = (ranges.clone(), urls.clone());
         let (open, hint) = (links.open.clone(), links.hint.clone());
@@ -260,8 +274,7 @@ fn draw_blocks(blocks: &[Block], id: &str, links: &Links, window: &Window) -> Di
 
 fn draw_block(block: &Block, id: &str, links: &Links, window: &Window) -> Div {
     let colors = theme(window);
-    let rich =
-        |rich: &Rich, id: &str| rich.draw(SharedString::from(id.to_owned()).into(), links, window);
+    let rich = |rich: &Rich, id: &str| rich.draw(id.to_owned().into(), false, links, window);
     match block {
         Block::Text(text) => div().w_full().child(rich(text, id)),
         Block::Heading(level, text) => div()
@@ -304,7 +317,16 @@ fn draw_block(block: &Block, id: &str, links: &Links, window: &Window) -> Div {
             .py_2()
             .rounded(radius::MD)
             .bg(colors.layer_2)
-            .child(mono(code.clone())),
+            .child(match &links.selection {
+                Some(selection) => mono_style().child(selection.draw(
+                    id.to_owned().into(),
+                    code.clone(),
+                    false,
+                    [],
+                    window,
+                )),
+                None => mono(code.clone()),
+            }),
         Block::Quote(inside) => div()
             .pl_3()
             .border_l_2()
@@ -325,12 +347,12 @@ fn draw_block(block: &Block, id: &str, links: &Links, window: &Window) -> Div {
                     })
                     .when(row == 0, |view| view.font_weight(FontWeight::SEMIBOLD))
                     .children(cells.iter().enumerate().map(|(column, cell)| {
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .px_2()
-                            .py_1()
-                            .child(rich(cell, &format!("{id}-{row}-{column}")))
+                        div().flex_1().min_w_0().px_2().py_1().child(cell.draw(
+                            format!("{id}-{row}-{column}").into(),
+                            column > 0,
+                            links,
+                            window,
+                        ))
                     }))
             })),
         Block::Rule => div().w_full().h(px(1.)).my_1().bg(colors.border_muted),

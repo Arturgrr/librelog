@@ -12,15 +12,19 @@ use super::super::{
 use super::{imports, known_voices, outside};
 use crate::{
     calls::RECORDED,
+    chapters, float,
     i18n::{fill, tr},
     library::Live,
     models::For,
     providers::Writes,
     recorder::HoldsComputer,
-    store::load_templates,
+    store::{folders, folders_with_defaults, load_templates},
     ui::{
-        components::{TEXT, TEXT_XS, checkbox, icon_button, text_button, title_or_untitled},
-        theme::theme,
+        a11y::Accessible,
+        components::{
+            TEXT, TEXT_XS, checkbox, folder_line, icon_button, text_button, title_or_untitled,
+        },
+        theme::{radius, theme},
     },
     views::meeting_audio::source_choices,
 };
@@ -57,6 +61,11 @@ fn summary(form: &mut Form) -> Vec<AnyElement> {
             Some(tr("Write the summary as soon as a meeting ends or a recording is transcribed. When off, choose Generate summary in the note's Summary tab.")),
         ),
         template(form),
+        form.toggle(
+            "live-chapters",
+            chapters::SETTING,
+            Some(tr("Split the transcript into topics while you record, using your Intelligence model. Sends new transcript to it about every three minutes.")),
+        ),
     ];
     let text = vec![form.toggle(
         "note-full-width",
@@ -158,11 +167,77 @@ fn folders(form: &mut Form) -> Vec<AnyElement> {
             "Put them in folders too, so a folder gathers everything about a subject.",
         )),
     ));
+    let given = starting_folders(form);
     vec![form.section(
         tr("Folders of each note"),
         Some(tr("A note can be in several. Write # in it or use the row under its title. A slash makes a subfolder, as in project/checkout.")),
         rows,
-    )]
+    ), given]
+}
+
+/// The folders whose notes start in others too.
+fn starting_folders(form: &mut Form) -> AnyElement {
+    let given = form.view.kept.folders_given.get_or_insert_with(|| {
+        let given = Live::new(
+            &["folders"],
+            |db| Box::pin(async move { folders_with_defaults(&db).await }),
+            form.cx,
+        );
+        form.cx.observe(&given, |_, _, cx| cx.notify()).detach();
+        given
+    });
+    let given = given.read(form.cx).value();
+    let colors = theme(form.window);
+    let rows = given
+        .iter()
+        .filter(|folder| !folder.folders.is_empty())
+        .enumerate()
+        .map(|(at, folder)| {
+            let path = folder.path.clone();
+            div()
+                .id(SharedString::from(format!("starts-{path}")))
+                .debug_selector(|| format!("starts-{path}"))
+                .a11y_button(path.clone())
+                .when(at > 0, |view| {
+                    view.border_t_1().border_color(colors.border_muted)
+                })
+                .px(px(14.))
+                .py(px(10.))
+                .flex()
+                .items_center()
+                .gap_3()
+                .text_size(TEXT)
+                .cursor_pointer()
+                .hover(|view| view.bg(colors.overlay_hover))
+                .on_click(form.cx.listener(move |_, _, _, cx| {
+                    cx.emit(SettingsEvent::EditFolder(path.clone()));
+                }))
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .truncate()
+                        .child(folders::name(&folder.path).to_owned()),
+                )
+                .children(folder_line(&folder.folders, colors))
+        })
+        .collect::<Vec<_>>();
+    let rows = (!rows.is_empty()).then(|| {
+        div()
+            .rounded(radius::LG)
+            .overflow_hidden()
+            .border_1()
+            .border_color(colors.border_base)
+            .children(rows)
+            .into_any_element()
+    });
+    form.section(
+        tr("Notes that start in other folders"),
+        Some(tr(
+            "A new note in one of these starts in the folders on the right too. Choose them when you edit a folder.",
+        )),
+        rows.into_iter().collect(),
+    )
 }
 
 fn recording(form: &mut Form) -> Vec<AnyElement> {
@@ -192,8 +267,14 @@ fn recording(form: &mut Form) -> Vec<AnyElement> {
         ),
     ]);
     audio.extend(own_voice);
+    let bar = form.toggle(
+        "floating-bar",
+        float::SHOWN,
+        Some(tr("Control listening without reopening Librelog.")),
+    );
     vec![
         form.section(tr("Audio"), None, audio),
+        form.section(tr("While recording"), None, vec![bar]),
         super::shortcuts::group(
             form,
             tr("Shortcuts"),
@@ -308,6 +389,12 @@ fn voices(form: &mut Form) -> Vec<AnyElement> {
         "meeting-live-diarization",
         "meeting_live_diarization",
         Some(tr("While a meeting records with an on-device model, tell apart the people in the call, or around your microphone when there is no call, as they speak. Uses more of your computer, and stops on its own if it can't keep up.")),
+        ),
+        #[cfg(target_os = "macos")]
+        form.toggle(
+            "participants-from-contacts",
+            crate::views::note_info::FROM_CONTACTS,
+            Some(tr("While you add a meeting's participants, also suggest people from the Contacts app, with their email, company and job title. macOS asks for access to your contacts the first time. They are only read on this Mac.")),
         ),
         form.toggle(
             "remember-speakers",

@@ -7,20 +7,23 @@ use super::{
     export::{ExportDialog, folder},
     meeting::MeetingView,
     menu::MenuItem,
-    note::NoteView,
+    note::{NoteView, NoteViewEvent, is_wide},
+    note_info::{NoteInfo, NoteInfoEvent},
     transcribe_options::{Source, TranscribeOptions, upload_transcript},
 };
 use crate::{
     coding_agent::{self, Draft},
+    float,
     i18n::tr,
-    recorder::recorder,
+    preferences::preferences,
+    recorder::{Phase, recorder},
     store::{self, Store},
     transcriber::transcriber,
 };
 
 impl NoteView {
     /// What can be done with the whole note.
-    pub(super) fn open_more(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_more(&self, cx: &mut Context<Self>) {
         let idle = !recorder(cx).read(cx).holds(self.id())
             && transcriber(cx).read(cx).progress(self.id()).is_none();
         let item =
@@ -110,16 +113,54 @@ impl NoteView {
         let export = item("FileDownloadIcon", tr("Export"), |view, window, cx| {
             view.ask_export(window, cx);
         });
-        items.push(if items.is_empty() {
-            export
-        } else {
-            export.apart()
+        items.push(export.apart());
+        let info = item("Calendar03Icon", tr("Meeting info"), |view, window, cx| {
+            view.open_info(window, cx);
         });
         // An agent is given no sensitive note.
         items.push(code.off(self.sensitive));
+        let first = items.remove(0).apart();
+        items.splice(0..0, [info, first]);
+        let of = recorder(cx).read(cx);
+        if of.phase() == Phase::Recording && of.holds(self.id()) {
+            let on = preferences(cx).read(cx).settings().is_on(float::SHOWN);
+            let label = if on {
+                tr("Hide floating bar")
+            } else {
+                tr("Show floating bar")
+            };
+            items.push(MenuItem::new("PictureInPictureIcon", label, |_, cx| {
+                float::toggle(cx);
+            }));
+        }
+        let wide = is_wide(cx);
+        let (image, label) = if wide {
+            ("ArrowShrinkIcon", tr("Center note text"))
+        } else {
+            ("ArrowExpandIcon", tr("Use full width"))
+        };
+        items.push(MenuItem::new(image, label, move |_, cx| {
+            preferences(cx).update(cx, |preferences, cx| {
+                preferences.set([("note_full_width", (!wide).into())], cx);
+            });
+        }));
+        let position = self.more_anchor.below();
+        cx.emit(NoteViewEvent::More(items, position));
+    }
+
+    /// When it was, its type and who was there.
+    fn open_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (note, overlays) = (self.id().to_owned(), self.overlays.clone());
+        let info = cx.new(|cx| NoteInfo::new(note, overlays, cx));
+        cx.subscribe(&info, |_, _, event, cx| match event {
+            NoteInfoEvent::OpenContact(contact) => {
+                cx.emit(NoteViewEvent::OpenContact(contact.clone()));
+            }
+        })
+        .detach();
         let position = self.more_anchor.below();
         self.overlays.update(cx, |overlays, cx| {
-            overlays.open_menu(items, position, window, cx);
+            overlays.open_at(position, info, window, cx);
         });
     }
 

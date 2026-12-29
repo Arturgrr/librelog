@@ -202,9 +202,28 @@ pub fn nav_row(
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let colors = theme(window);
+    let color = if row.active {
+        colors.icon_base
+    } else {
+        colors.icon_muted
+    };
+    let mark = icon(row.icon, px(16.), color).into_any_element();
+    marked_nav_row(row, mark, aside, window, on_click)
+}
+
+/// The same row, with something else in the place of its icon.
+pub fn marked_nav_row(
+    row: NavRow,
+    mark: gpui::AnyElement,
+    aside: Option<gpui::AnyElement>,
+    window: &Window,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let colors = theme(window);
     div()
         .debug_selector(|| row.id.to_string())
         .id(row.id)
+        .map(super::focus::stop)
         .role(gpui::Role::Link)
         .aria_label(row.label.clone())
         .aria_selected(row.active)
@@ -234,15 +253,7 @@ pub fn nav_row(
             }
         })
         .on_click(on_click)
-        .child(icon(
-            row.icon,
-            px(16.),
-            if row.active {
-                colors.icon_base
-            } else {
-                colors.icon_muted
-            },
-        ))
+        .child(mark)
         .when(!row.rail, |view| {
             view.child(div().min_w_0().flex_1().truncate().child(row.label))
                 .children(aside)
@@ -354,7 +365,9 @@ pub fn segment(
     window: &Window,
 ) -> Stateful<Div> {
     let colors = theme(window);
+    let id = id.into();
     div()
+        .debug_selector(|| id.to_string())
         .id(id)
         .a11y_button(label.clone())
         .aria_toggled(toggled(on))
@@ -440,8 +453,9 @@ pub fn title_or_untitled(title: &str) -> SharedString {
 }
 
 pub fn mono(text: impl Into<SharedString>) -> Div {
-    div()
-        .font_family(MONO)
-        .text_size(TEXT_XS)
-        .child(text.into())
+    mono_style().child(text.into())
+}
+
+pub fn mono_style() -> Div {
+    div().font_family(MONO).text_size(TEXT_XS)
 }

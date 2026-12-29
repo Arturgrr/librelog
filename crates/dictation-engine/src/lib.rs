@@ -11,6 +11,7 @@ pub mod front_place;
 pub mod history;
 pub mod hud;
 pub mod insertion;
+pub mod keyboard_layout;
 #[cfg(target_os = "linux")]
 pub mod kwin;
 pub mod language;

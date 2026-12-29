@@ -13,6 +13,7 @@ use crate::{
 pub const MAX_SHORTCUTS: usize = 6;
 pub const DICTATION: &str = "dictation_shortcuts";
 pub const PALETTE: &str = "command_palette_shortcut";
+pub const VOICE_CHAT: &str = "voice_chat_shortcut";
 const BESIDE: &str = "shortcut_bindings";
 const DOUBLE_TAP: &str = "DoubleTap+";
 
@@ -369,6 +370,16 @@ pub const SHORTCUTS: &[Shortcut] = &[
                 "Press it, say what the coding agent should do and press it again. You check the text before it runs. Needs dictation on.",
             )
         },
+    },
+    // No voice of Windows is spoken with yet.
+    #[cfg(not(windows))]
+    Shortcut {
+        key: VOICE_CHAT,
+        id: "voice-chat-shortcut",
+        group: Group::Assistant,
+        kind: Kind::Action,
+        switch: None,
+        description: || tr("Opens the chat and starts listening. Press it again to end."),
     },
 ];
 

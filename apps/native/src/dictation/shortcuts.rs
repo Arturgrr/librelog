@@ -60,6 +60,7 @@ impl GlobalKeys {
                 match change {
                     Hold::LetGo(on, done) => {
                         is_let_go = on;
+                        let _ = messages.unbounded_send(Message::LetGo(on));
                         let held = if on { Default::default() } else { keys.clone() };
                         if let Err(problem) = apply(&all, Hold::Keys(held)).await {
                             let _ = messages.unbounded_send(Message::Held(Some(problem)));

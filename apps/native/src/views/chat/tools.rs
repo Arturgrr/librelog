@@ -363,6 +363,7 @@ impl ChatView {
                 div()
                     .id(SharedString::from(format!("{id}-{note}")))
                     .debug_selector(|| "chat-found".into())
+                    .map(crate::ui::focus::stop)
                     .role(gpui::Role::Link)
                     .aria_label(title.clone())
                     .w(px(190.))

@@ -9,6 +9,7 @@ use serde_json::{Map, json};
 use super::{
     clipboard,
     document::{Document, NodeId, NodeRef},
+    model::Selection,
     pane::{EditorEvent, EditorPane},
     sequence::Measured,
 };
@@ -16,8 +17,12 @@ use crate::{
     i18n::tr,
     ui::{
         a11y::Accessible,
+        avatar::avatar,
+        components::icon,
+        template_icon::folder_icon,
         theme::{radius, theme},
     },
+    views::NoteDrag,
 };
 
 const MOST: usize = 5;
@@ -272,6 +277,34 @@ impl EditorPane {
         self.edited(before, result, cx);
     }
 
+    /// A note dragged from the list becomes a mention where it is dropped.
+    pub(super) fn drop_note(
+        &mut self,
+        dropped: &NoteDrag,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let place = self.hit_with_affinity(window.mouse_position());
+        let Some(model) = self.model.as_mut().filter(|model| !model.read_only) else {
+            return;
+        };
+        let before = model.revision;
+        let result = model.transaction(|model| {
+            if let Some((position, _)) = place {
+                model.select(Selection::caret(position));
+            }
+            let attrs = json!({
+                "id": dropped.id, "type": "session", "label": dropped.title.as_ref(),
+            });
+            let attrs = attrs.as_object().cloned().unwrap_or_default();
+            model.insert_inline_atom("mention-@", attrs)?;
+            let caret = model.selection.head;
+            model.replace(caret..caret, " ")
+        });
+        self.focus.focus(window, cx);
+        self.edited(before, result, cx);
+    }
+
     /// Opens what the text points to there.
     pub(super) fn open_pointed(
         &mut self,
@@ -340,12 +373,19 @@ impl EditorPane {
         let position = self.popup_position(caret, 280., height, true);
         let row = |(index, item): (usize, &Mention)| {
             let label = SharedString::from(item.label.clone());
-            let icon = match item.kind.as_str() {
-                "session" => Some("icons/NoteIcon.svg"),
-                "organization" => Some("icons/Building03Icon.svg"),
-                "folder" => Some("icons/Folder01Icon.svg"),
-                "tag" => None,
-                _ => Some("icons/UserIcon.svg"),
+            let mark = match item.kind.as_str() {
+                "session" => icon("NoteIcon", px(16.), colors.icon_muted).into_any_element(),
+                "organization" => {
+                    icon("Building03Icon", px(16.), colors.icon_muted).into_any_element()
+                }
+                "folder" => folder_icon(&item.id, px(16.), colors.icon_muted).into_any_element(),
+                "tag" => div()
+                    .w_4()
+                    .text_center()
+                    .text_color(colors.icon_muted)
+                    .child("#")
+                    .into_any_element(),
+                _ => avatar(&item.label, None, px(16.)).into_any_element(),
             };
             div()
                 .id(("mention", index))
@@ -378,20 +418,7 @@ impl EditorPane {
                         cx.stop_propagation();
                     }),
                 )
-                .child(match icon {
-                    Some(icon) => gpui::svg()
-                        .path(icon)
-                        .size_4()
-                        .flex_shrink_0()
-                        .text_color(colors.icon_muted)
-                        .into_any_element(),
-                    None => div()
-                        .w_4()
-                        .text_center()
-                        .text_color(colors.icon_muted)
-                        .child("#")
-                        .into_any_element(),
-                })
+                .child(mark)
                 .child(div().min_w_0().truncate().child(label))
         };
         let hint = tr("Puts the note in the folder. Use / for a subfolder, like project/checkout.");

@@ -4,7 +4,10 @@ use anlg_db_core::Db;
 use futures::future::BoxFuture;
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 
-use crate::store::{self, Contents, SETTINGS_TABLES, Store};
+use crate::{
+    store::{self, Contents, SETTINGS_TABLES, Store},
+    ui::template_icon::FolderIcons,
+};
 
 const TABLES: &[&str] = &[
     "sessions",
@@ -25,7 +28,7 @@ pub enum LibraryEvent {
     SettingsChanged,
 }
 
-const TRANSCRIPT_TABLES: &[&str] = &[
+pub const TRANSCRIPT_TABLES: &[&str] = &[
     "transcripts",
     "transcript_highlights",
     "transcript_live_deltas",
@@ -114,6 +117,7 @@ impl Library {
             let _ = library.update(cx, |library, cx| {
                 library.loaded = true;
                 if *library.contents != contents {
+                    cx.set_global(FolderIcons(contents.folder_icons.clone()));
                     library.contents = Rc::new(contents);
                 }
                 cx.notify();

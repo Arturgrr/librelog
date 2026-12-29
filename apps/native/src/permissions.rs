@@ -136,6 +136,16 @@ impl Permissions {
         self.known.get(&permission).cloned().unwrap_or_default()
     }
 
+    /// Looks once, for what no screen shows.
+    pub fn check(&self, permission: Permission, cx: &App) -> Task<bool> {
+        let Some(system) = &self.system else {
+            return Task::ready(false);
+        };
+        let read = system.check(permission);
+        cx.background_executor()
+            .spawn(async move { matches!(read.await, Ok(PermissionStatus::Authorized)) })
+    }
+
     pub fn screen(&self) -> Option<ScreenAccess> {
         self.screen
     }

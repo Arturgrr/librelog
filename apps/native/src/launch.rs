@@ -19,11 +19,11 @@ use crate::{
     audio::OutputOf,
     automations,
     bridge::{self, Current, CurrentLibrary, Guard, Problem},
-    calls, capture,
+    calls, capture, chapters,
     chime::Speaker,
     coding_agent,
     dictation::{self, GlobalKeys, ThisComputer, hud},
-    dock, finished, hooks,
+    dock, finished, float, hooks,
     hotkeys::{Hotkeys, RecordableKeys},
     identity::{self, APP_ID, NAME},
     importer,
@@ -36,7 +36,7 @@ use crate::{
     recorder::{self, HoldsComputer},
     retention, screen_history, sharing, startup,
     store::Store,
-    subscriptions, summarizer, transcriber,
+    subscriptions, summarizer, talk, transcriber,
     tray::{self, Closing},
     ui::{assets::Assets, theme::load_fonts},
     updates::{self, Source},
@@ -203,6 +203,7 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     transcriber::install(keys.clone(), cx)?;
     summarizer::install(keys.clone(), cx)?;
     assistant::install(keys.clone(), cx)?;
+    chapters::install(cx);
     automations::install(cx);
     hooks::install(cx);
     voiceprints::install(Arc::new(voiceprints::Keychain), cx);
@@ -223,7 +224,7 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     dictation::install(
         Arc::new(ActualAudio),
         transcriber::keys_of_the_computer(),
-        Arc::new(ThisComputer),
+        Arc::new(ThisComputer::new(cx)),
         |runtime, messages| GlobalKeys::new(&hotkeys, runtime, messages),
         cx,
     )?;
@@ -231,6 +232,8 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     let files = cx.global::<Store>().profile().join("coding-agents");
     coding_agent::install(Arc::new(coding_agent::ThisComputer::new(files)), cx);
     coding_agent::install_spoken(&hotkeys, cx);
+    #[cfg(not(windows))]
+    talk::install(Arc::new(talk::ThisVoice), cx);
     annotate::install(
         transcriber::keys_of_the_computer(),
         annotate::computer(&hotkeys, cx),
@@ -254,6 +257,7 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     crate::web_pictures::install(cx);
     meeting_shortcut::install(&hotkeys, cx);
     notices::install(Box::new(notices::Corner::default()), cx);
+    float::install(Some(Box::new(float::OnTop::default())), cx);
     calls::install(Arc::new(calls::ThisComputer::default()), cx)?;
     finished::install(cx);
     retention::install(cx);

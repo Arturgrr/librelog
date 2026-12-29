@@ -22,6 +22,7 @@ use crate::{
             title_or_untitled,
         },
         input::{InputEvent, TextInput},
+        template_icon::folder_icon,
         theme::{MEDIUM, MONO, radius, theme},
     },
 };
@@ -723,7 +724,7 @@ pub fn folder_chip(
         .bg(surface)
         .text_color(text)
         .text_size(TEXT_XS)
-        .child(icon("Folder01Icon", px(12.), text))
+        .child(folder_icon(path, px(12.), text))
         .child(
             div()
                 .min_w_0()

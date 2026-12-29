@@ -467,7 +467,7 @@ impl TextInput {
     pub fn new(placeholder: impl Into<String>, cx: &mut Context<Self>) -> Self {
         Self {
             buffer: TextBuffer::default(),
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true).tab_index(0),
             layout: None,
             ellipsized: None,
             placeholder: placeholder.into(),
@@ -614,6 +614,11 @@ impl TextInput {
         self.preferred_x = None;
         self.reset_caret(cx);
         cx.notify();
+    }
+
+    /// Writes over the selection, as when it is typed.
+    pub fn insert(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
+        self.replace_text(None, text, cx)
     }
 
     pub fn select_all(&mut self, cx: &mut Context<Self>) {

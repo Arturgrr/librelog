@@ -26,7 +26,11 @@ use std::{collections::HashMap, rc::Rc};
 use gpui::{AnyView, Entity, Subscription};
 
 use super::{ai::ModelChoice, computer::Looking};
-use crate::{library::Live, store::Templates, views::screen_memory::Watched};
+use crate::{
+    library::Live,
+    store::{FolderDefaults, Templates},
+    views::screen_memory::Watched,
+};
 
 /// What a page keeps while it is open.
 #[derive(Default)]
@@ -57,8 +61,13 @@ pub struct Kept {
     pub models: Option<AnyView>,
     pub imports: imports::Imports,
     pub outside: outside::Outside,
+    pub layouts: dictation::presets::Layouts,
     pub scripts: dictation::scripts::Checked,
     pub voices: known_voices::Listed,
+    pub dictionary: dictionary::Kept,
+    pub attempt: dictionary::Attempt,
+    pub level: Option<Entity<super::level::Level>>,
+    pub folders_given: Option<Entity<Live<Vec<FolderDefaults>>>>,
     pub choices: HashMap<&'static str, Entity<ModelChoice>>,
 }
 

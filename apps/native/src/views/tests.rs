@@ -4,6 +4,8 @@ mod captures;
 mod chat;
 mod dictations;
 mod filing;
+mod float;
+mod folders;
 mod imports;
 mod life;
 mod screen_memory;

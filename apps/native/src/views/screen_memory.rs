@@ -653,6 +653,7 @@ impl ScreenMemoryPage {
                 }
             }),
             hint: Rc::new(|_, _, _| None),
+            selection: None,
         };
         let days = div()
             .flex()

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use gpui::AppContext as _;
 use serde_json::{Value, json};
 
 use super::{
@@ -1851,4 +1852,53 @@ fn the_blocks_of_the_current_app_are_pasted_from_its_html() {
     assert_eq!(value["content"][1]["content"][0]["type"], "toggleSummary");
     assert_eq!(value["content"][2]["type"], "tableOfContents");
     assert_eq!(value["content"][3]["content"][0]["text"], "x^2");
+}
+
+#[gpui::test]
+fn what_is_in_a_closed_section_is_found_and_shown(cx: &mut gpui::TestAppContext) {
+    let text = |text: &str| json!({"type":"paragraph","content":[{"type":"text","text":text}]});
+    let body = json!({"type":"doc","content":[
+        text("plan"),
+        {"type":"toggle","attrs":{"open":false},"content":[
+            {"type":"toggleSummary","content":[{"type":"text","text":"More"}]},
+            {"type":"toggle","attrs":{"open":false},"content":[
+                {"type":"toggleSummary","content":[{"type":"text","text":"Deeper"}]},
+                text("the plan b")
+            ]}
+        ]}
+    ]});
+    let (_folder, _store, _shell, cx) = crate::views::tests::open(cx);
+    let text = body.to_string().into();
+    let pane = cx.update(|window, cx| cx.new(|cx| super::EditorPane::new(text, window, cx)));
+    let closed = |cx: &mut gpui::VisualTestContext| {
+        pane.read_with(cx, |pane, _| {
+            let document = &pane.model.as_ref().unwrap().document;
+            [&[1][..], &[1, 1]].map(|path| document.node(path).unwrap().is_closed())
+        })
+    };
+    let find = |at: usize, cx: &mut gpui::VisualTestContext| {
+        pane.update(cx, |pane, cx| {
+            pane.find(
+                crate::views::find::Query {
+                    text: "plan".into(),
+                    ..Default::default()
+                },
+                at,
+                cx,
+            )
+        })
+    };
+    assert_eq!(find(0, cx), 2);
+    assert_eq!(closed(cx), [true, true]);
+    assert_eq!(find(1, cx), 2);
+    assert_eq!(closed(cx), [false, false]);
+    assert_eq!(find(0, cx), 2);
+    assert_eq!(closed(cx), [true, true]);
+    find(1, cx);
+    pane.update(cx, |pane, cx| {
+        pane.find(Default::default(), 0, cx);
+        let model = pane.model.as_ref().unwrap();
+        assert_eq!(model.document.root.value(), body);
+        assert_eq!(model.revision, 0);
+    });
 }
