@@ -14,6 +14,7 @@ todo = "deny"
 too_many_arguments = "allow"
 
 [dependencies]
+anlg-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
 anlg-annotate-engine = { path = "../../crates/annotate-engine", package = "annotate-engine", default-features = false, features = ["async-io"] }
 anlg-annotate-runtime = { path = "../../crates/annotate-runtime", package = "annotate-runtime" }
 anlg-audio = { path = "../../crates/audio", package = "audio" }
@@ -21,6 +22,7 @@ anlg-audio-actual = { path = "../../crates/audio-actual", package = "audio-actua
 anlg-audio-retention = { path = "../../crates/audio-retention", package = "audio-retention" }
 anlg-audio-utils = { path = "../../crates/audio-utils", package = "audio-utils" }
 anlg-backup = { path = "../../crates/backup", package = "backup" }
+anlg-automation-runtime = { path = "../../crates/automation-runtime", package = "automation-runtime" }
 anlg-capture-editor = { path = "../../crates/capture-editor", package = "capture-editor" }
 anlg-capture-engine = { path = "../../crates/capture-engine", package = "capture-engine", default-features = false, features = ["async-io"] }
 anlg-capture-runtime = { path = "../../crates/capture-runtime", package = "capture-runtime" }
@@ -42,6 +44,8 @@ anlg-local-llm = { path = "../../crates/local-llm", package = "local-llm" }
 anlg-local-stt-engine = { path = "../../crates/local-stt-engine", package = "local-stt-engine" }
 anlg-managed-policy = { path = "../../crates/managed-policy", package = "managed-policy" }
 anlg-meeting-detect = { path = "../../crates/meeting-detect", package = "meeting-detect", default-features = false, features = ["async-io", "sleep", "zoom"] }
+anlg-mcp-client = { path = "../../crates/mcp-client", package = "mcp-client" }
+anlg-meeting-files = { path = "../../crates/meeting-files", package = "meeting-files" }
 anlg-meeting-runtime = { path = "../../crates/meeting-runtime", package = "meeting-runtime" }
 anlg-meeting-transcripts = { path = "../../crates/meeting-transcripts", package = "meeting-transcripts" }
 anlg-model-downloader = { path = "../../crates/model-downloader", package = "model-downloader" }
@@ -52,6 +56,7 @@ anlg-permissions = { path = "../../crates/permissions", package = "permissions" 
 anlg-pii = { path = "../../crates/pii", package = "pii" }
 anlg-recording-environment = { path = "../../crates/recording-environment", package = "recording-environment", default-features = false, features = ["async-io"] }
 anlg-secure-store = { path = "../../crates/secure-store", package = "secure-store" }
+anlg-semantic-index = { path = "../../crates/semantic-index", package = "semantic-index" }
 anlg-settings-core = { path = "../../crates/settings-core", package = "settings-core" }
 anlg-storage = { path = "../../crates/storage", package = "storage" }
 anlg-summary = { path = "../../crates/summary", package = "summary" }
@@ -76,9 +81,12 @@ html5ever = "=0.38.0"
 icu_segmenter = "2"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 intl_pluralrules = "7"
+markdown = "1"
 markup5ever_rcdom = "=0.38.0"
 mime_guess = "2"
 owhisper-interface = { path = "../../crates/owhisper-interface" }
+pdf-extract = "0.12"
+percent-encoding = "2"
 ractor = { version = "0.15", features = ["async-trait"] }
 raw-window-handle = "0.6"
 regex = "1"
@@ -88,6 +96,7 @@ rodio = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "=0.9.0-alpha.1", default-features = false, features = ["runtime-tokio", "sqlite", "sqlite-unbundled"] }
+strsim = "0.11"
 sys-locale = "0.3"
 tempfile = "3"
 thiserror = "2"

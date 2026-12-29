@@ -207,3 +207,33 @@ msgstr "{minutes} min"
 
 msgid "GNOME shows tray icons only with the AppIndicator extension. Until it's on, closing the window minimizes Librelog instead of hiding it. To quit Librelog, press Control + Q."
 msgstr "GNOME shows tray icons only with the AppIndicator extension. Until it's on, closing the window minimizes Librelog instead of hiding it. To quit Librelog, press Control + Q."
+
+msgid "Could not branch this chat."
+msgstr "Could not branch this chat."
+
+msgid "The AI model could not answer."
+msgstr "The AI model could not answer."
+
+msgid "This conversation is too long for this AI model. Choose one that reads more."
+msgstr "This conversation is too long for this AI model. Choose one that reads more."
+
+msgid "A skill holds at most {0} characters."
+msgstr "A skill holds at most {0} characters."
+
+msgid "The file is empty."
+msgstr "The file is empty."
+
+msgid "Answers in the chat. It can be different from the one that writes summaries."
+msgstr "Answers in the chat. It can be different from the one that writes summaries."
+
+msgid "See what the chat would change in a summary and accept it. When off, changes are made at once and can be undone."
+msgstr "See what the chat would change in a summary and accept it. When off, changes are made at once and can be undone."
+
+msgid "In the text"
+msgstr "In the text"
+
+msgid "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
+msgstr "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
+
+msgid "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."
+msgstr "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."

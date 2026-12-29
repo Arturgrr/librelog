@@ -1,5 +1,6 @@
 //! Draws the main screens to `LIBRELOG_SCREENS_DIR`, in dark and in light. Does
-//! nothing without it. Needs a graphics driver; a software one is enough.
+//! nothing without it. `LIBRELOG_SCREENS_ONLY=chat` draws that part alone. Needs
+//! a graphics driver; a software one is enough.
 
 use std::{
     path::Path,
@@ -18,11 +19,12 @@ use anlg_meeting_detect::detect::InstalledApp;
 use futures::{FutureExt as _, future::BoxFuture};
 use gpui::{
     AnyWindowHandle, App, AppContext as _, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Task, WindowHandle, point, px,
-    size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, ScrollDelta, ScrollEvent, Task,
+    WindowHandle, point, px, size,
 };
 use librelog_native::{
     annotate::{self, testing::FakeOutside},
+    assistant,
     audio::testing::{
         Answer, FakeSound, say_live, serve_live, serve_model, serve_speech, write_call,
     },
@@ -30,6 +32,7 @@ use librelog_native::{
     dictation::{self, hud::indicator::Indicator, testing::FakeDesktop},
     i18n, launch,
     lock::Locks,
+    meaning,
     preferences::preferences,
     recorder::{self, recorder},
     store::{Ask, Keys, Store, add_capture_folder, set_setting},
@@ -45,6 +48,12 @@ use librelog_native::{
 
 #[path = "screens/ai.rs"]
 mod ai;
+#[path = "screens/automations.rs"]
+mod automations;
+#[path = "screens/chat.rs"]
+mod chat;
+#[path = "screens/filing.rs"]
+mod filing;
 #[path = "screens/life.rs"]
 mod life;
 
@@ -89,7 +98,10 @@ fn main() {
     let address = serde_json::json!({ "base_url": address.unwrap(), "api_key": "" });
     let works = Arc::new(AtomicBool::new(true));
     let working = works.clone();
-    let model = serve_model(move |_| {
+    let model = serve_model(move |question| {
+        if let Some(answer) = chat::answer(question) {
+            return answer;
+        }
         if working.load(Ordering::Relaxed) {
             Answer::Begin(SUMMARY.into())
         } else {
@@ -138,7 +150,11 @@ fn main() {
         annotate::install(keys.clone(), |_, messages| outside.listen(messages), cx).unwrap();
         capture::install(|_, messages| screen.listen(messages), cx).unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
-        summarizer::install(keys, cx).unwrap();
+        summarizer::install(keys.clone(), cx).unwrap();
+        meaning::testing::put_model(cx.global::<Store>().profile());
+        meaning::install(meaning::testing::engine("", ""), cx);
+        assistant::install(keys, cx).unwrap();
+        librelog_native::automations::install(cx);
     });
     i18n::set_language(&std::env::var("LIBRELOG_SCREENS_LANG").unwrap_or("en".into()));
     let window = cx
@@ -174,6 +190,16 @@ fn main() {
             out.join(format!("{name}-{}.png", appearance.name()))
         });
         if std::env::var_os("LIBRELOG_SCREENS_ONLY").is_some_and(|only| only == "life") {
+            continue;
+        }
+        let part = match std::env::var("LIBRELOG_SCREENS_ONLY").as_deref() {
+            Ok("chat") => Some(chat::pages as Part),
+            Ok("filing") => Some(filing::pages as Part),
+            Ok("automations") => Some(automations::pages as Part),
+            _ => None,
+        };
+        if let Some(part) = part {
+            part(&mut cx, window, appearance, out);
             continue;
         }
         click(&mut cx, window, 80., 121.);
@@ -332,8 +358,13 @@ fn main() {
         #[cfg(target_os = "linux")]
         annotation(&mut cx, appearance, out);
         ai::pages(&mut cx, appearance, out);
+        chat::pages(&mut cx, window, appearance, out);
+        filing::pages(&mut cx, window, appearance, out);
+        automations::pages(&mut cx, window, appearance, out);
     }
 }
+
+type Part = fn(&mut HeadlessAppContext, WindowHandle<Shell>, Appearance, &Path);
 
 /// The computer that the settings look at.
 struct Desk;
@@ -911,6 +942,18 @@ fn capture(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, path
     cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
     cx.capture_screenshot(window).unwrap().save(path).unwrap();
+}
+
+fn scroll(cx: &mut HeadlessAppContext, window: WindowHandle<Shell>, x: f32, y: f32, by: f32) {
+    let event = PlatformInput::Scroll(ScrollEvent {
+        position: point(px(x), px(y)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(by))),
+        ..Default::default()
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_event(event, cx);
+    })
+    .unwrap();
 }
 
 fn click(cx: &mut HeadlessAppContext, window: impl Into<AnyWindowHandle>, x: f32, y: f32) {

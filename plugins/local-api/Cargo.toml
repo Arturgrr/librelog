@@ -20,6 +20,7 @@ anlg-ai-task-runtime = { workspace = true }
 anlg-audio-utils = { workspace = true }
 anlg-automation-runtime = { workspace = true }
 anlg-db-app = { workspace = true }
+anlg-meeting-files = { workspace = true }
 anlg-portable = { workspace = true }
 tauri-plugin-db = { workspace = true }
 tauri-plugin-fs-sync = { workspace = true }
@@ -35,7 +36,6 @@ futures-util = { workspace = true }
 hmac = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
 rodio = { workspace = true }
-same-file = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

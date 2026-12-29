@@ -140,6 +140,11 @@ fn terms(settings: &Settings) -> Vec<Term> {
 }
 
 fn store_terms(terms: &[Term], cx: &mut App) {
+    set_all(stored(terms), cx);
+}
+
+/// The settings that hold the terms.
+fn stored(terms: &[Term]) -> [(&'static str, Value); 3] {
     let whole = |term: &Term| json!({ "term": term.term, "soundsLike": term.misheard });
     let on = || terms.iter().filter(|term| term.on);
     let names: Vec<_> = on().map(|term| &term.term).collect();
@@ -148,15 +153,58 @@ fn store_terms(terms: &[Term], cx: &mut App) {
         .map(whole)
         .collect();
     let off: Vec<_> = terms.iter().filter(|term| !term.on).map(whole).collect();
-    set_all(
-        [
-            ("personalization_dictionary_terms", json!(names)),
-            ("personalization_dictionary_sounds_like", json!(spelled)),
-            ("personalization_dictionary_disabled", json!(off)),
-        ]
-        .map(|(key, value)| (key, value.to_string().into())),
-        cx,
-    );
+    [
+        ("personalization_dictionary_terms", json!(names)),
+        ("personalization_dictionary_sounds_like", json!(spelled)),
+        ("personalization_dictionary_disabled", json!(off)),
+    ]
+    .map(|(key, value)| (key, value.to_string().into()))
+}
+
+/// The settings with more terms in them, and how many were new and how many
+/// there are, for who adds them outside this page.
+pub fn with_more_terms(
+    settings: &Settings,
+    new: &[String],
+    misheard: &[String],
+) -> ([(&'static str, Value); 3], usize, usize) {
+    let list = terms(settings);
+    let before = list.len();
+    let misheard = if new.len() == 1 {
+        misheard.join(", ")
+    } else {
+        String::new()
+    };
+    let mut next = with_terms(list, &new.join(", "), &misheard);
+    next.truncate(MOST_TERMS.max(before));
+    (stored(&next), next.len() - before, next.len())
+}
+
+/// The setting with one more replacement, and whether it took the place of
+/// another. None when there is no room.
+pub fn with_replacement(
+    settings: &Settings,
+    from: &str,
+    to: &str,
+) -> Option<((&'static str, Value), bool)> {
+    let mut list = replacements(settings);
+    let new = Replacement {
+        from: from.trim().to_owned(),
+        to: to.trim().to_owned(),
+    };
+    let known = list.iter().position(|entry| same(&entry.from, &new.from));
+    let replaced = known.is_some();
+    match known {
+        Some(index) => list[index] = new,
+        None if list.len() >= MOST_REPLACEMENTS => return None,
+        None => list.push(new),
+    }
+    let list: Vec<_> = list
+        .iter()
+        .map(|entry| json!({ "from": entry.from, "to": entry.to }))
+        .collect();
+    let value = json!(list).to_string().into();
+    Some((("personalization_dictionary_replacements", value), replaced))
 }
 
 /// Why the typed terms and spellings can't be kept, if they can't. `editing` is

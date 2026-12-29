@@ -1,12 +1,19 @@
 mod annotate;
 mod captures;
+mod chats;
 mod contacts;
 mod dictation;
 mod dictations;
+mod edits;
 mod files;
 pub mod folders;
 mod insights;
 mod intelligence;
+mod meetings;
+mod met;
+mod note_types;
+mod pictures;
+mod reading;
 mod recordings;
 mod settings;
 mod source_apps;
@@ -18,6 +25,7 @@ mod templates;
 mod transcript;
 mod transcription;
 mod trash;
+mod workflows;
 
 use std::{
     collections::{BTreeSet, HashMap},
@@ -43,8 +51,12 @@ use tokio::{
 
 pub use annotate::{AnnotateChoices, AnnotateKeys, AnnotateMicrophone, Kept};
 pub use captures::{
-    CaptureChoices, CaptureKeys, add_capture_folder, capture_folders, meeting_captures,
-    remove_capture_folder, remove_meeting_capture, save_capture_options,
+    CaptureChoices, CaptureKeys, add_capture_folder, capture_folders, meeting_capture_lines,
+    meeting_captures, remove_capture_folder, remove_meeting_capture, save_capture_options,
+};
+pub use chats::{
+    Chat, Chats, archive_chat, branch_chat, delete_chat, load_chats, load_messages, name_chat,
+    save_message,
 };
 pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
@@ -62,15 +74,32 @@ pub use dictations::{
     recent_dictations, record_dictation, remove_dictation_folder, replace_dictation_text,
     restore_dictation,
 };
+pub use edits::{
+    Correction, EditOf, MoveRefusal, Moved, Proposal, SummaryEdit, TranscriptText, Undone,
+    apply_edit, correct_note, decline_edit, edit_summary, keep_summary_edit, move_contents,
+    propose_edit, shown_summary_edit, transcript_texts, undo_summary_edit, undoable_edits,
+};
 pub use files::{AddedFile, NewFile, NoteFiles, add_file, load_files};
 pub use folders::{
-    add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
-    remove_note_folder, set_folder_instructions,
+    add_note_folder, create_folder, delete_folder, filed, folder_instructions, just_filed,
+    move_folder, move_note, remove_note_folder, set_folder_instructions,
 };
 pub use insights::{SpokenHistory, load_conversations, load_spoken};
 pub use intelligence::{
-    DictationWriters, ModelError, TextModel, Writers, greeting, has_text_model, http_client,
-    is_cleanup_only, is_local_server, load_writers, text_address, text_takes_no_key,
+    AssistantModel, DictationWriters, ModelError, TextModel, Writers, greeting,
+    has_assistant_model, has_text_model, http_client, is_cleanup_only, is_local_server,
+    load_assistant, load_writers, text_address, text_takes_no_key,
+};
+pub use meetings::{MOST_MEETINGS, MeetingReading, Recorded, meetings_since, read_meeting};
+pub use met::{MeetingText, Met, load_met, meeting_text, save_contact_summary};
+pub use note_types::{
+    NoteType, NoteTypes, create_note_type, delete_note_type, load_note_types, rename_note_type,
+    same_name, set_note_type,
+};
+pub use pictures::{Picture, pictures_in, pictures_in_text, read_pictures};
+pub use reading::{
+    Material, NoteReading, SummaryText, folder_materials, locked_notes, memo_page, notes_in_folder,
+    read_lines, read_note, read_transcript, sensitive_notes,
 };
 pub use recordings::{
     delete_recording, list_missing_recordings, microphones, recorded_before, recording,
@@ -100,13 +129,19 @@ pub use templates::{
     load_templates, remove_template_folder, save_format, save_template, set_default_template,
     template_file_name, toggle_favorite,
 };
-pub use transcript::{Speaker, Spoken, Transcript, Turn, load_transcript};
+pub use transcript::{Speaker, Spoken, Transcript, Turn, just_named, load_transcript};
 pub use transcription::{
     Capture, Saved, has_transcript, live_transcript, save_transcription, settle_live,
     text_is_complete,
 };
 pub use trash::{
     TrashedNote, delete_forever, empty_trash, purge_expired, restore_note, trash_note,
+};
+
+pub use workflows::{
+    Action, Conditions, Period, Step, Trigger, Workflow, change_workflows, delete_workflow,
+    exports_something, has_ran, is_filed_in, is_time, mark_ran, save_workflow, type_of_note,
+    workflows,
 };
 
 pub const EMPTY_NOTE: &str = r#"{"type":"doc","content":[{"type":"paragraph"}]}"#;
@@ -303,7 +338,7 @@ impl Store {
     }
 }
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
@@ -457,6 +492,16 @@ pub async fn create_note(db: &Db, folder: &str) -> anyhow::Result<String> {
     write_note(db, folder, "", EMPTY_NOTE).await
 }
 
+/// Makes a note with a title and what is written in it, in Markdown.
+pub async fn create_written_note(
+    db: &Db,
+    folder: &str,
+    title: &str,
+    text: &str,
+) -> anyhow::Result<String> {
+    write_note(db, folder, title, &text_page(text)).await
+}
+
 async fn write_note(db: &Db, folder: &str, title: &str, body: &str) -> anyhow::Result<String> {
     let id = uuid::Uuid::new_v4().to_string();
     let participant = uuid::Uuid::new_v4().to_string();
@@ -521,7 +566,13 @@ pub async fn welcome_note(db: &Db, note: WelcomeNote) -> anyhow::Result<String> 
     Ok(id)
 }
 
+/// Changes the title, also where the summaries start with it.
 pub async fn rename_note(db: &Db, id: &str, title: &str) -> anyhow::Result<()> {
+    match summary::rename_with_headings(db, id, title).await {
+        Ok(true) => return Ok(()),
+        Ok(false) => {}
+        Err(error) => tracing::warn!(%error, "the summaries keep the old title"),
+    }
     let renamed = sqlx::query(
         "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
     )

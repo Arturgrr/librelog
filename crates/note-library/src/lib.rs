@@ -6,3 +6,4 @@ pub mod captures;
 pub mod contacts;
 pub mod deletion;
 pub mod folder_catalog;
+pub mod move_contents;

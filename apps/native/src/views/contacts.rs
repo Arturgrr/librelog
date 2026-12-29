@@ -118,6 +118,10 @@ impl ContactsView {
     }
 
     /// The chosen one, or the first when nothing is chosen or it is gone.
+    pub fn contacts(&self) -> &Entity<Live<Contacts>> {
+        &self.contacts
+    }
+
     fn shown(&self, contacts: &Contacts) -> Option<Contact> {
         let first = || {
             let person = contacts

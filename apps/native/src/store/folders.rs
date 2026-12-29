@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use anlg_db_core::Db;
 use anlg_fs_sync_core::{FsSyncCore, path::normalize_folder_path};
 use anlg_note_library::folder_catalog::{
@@ -6,7 +8,12 @@ use anlg_note_library::folder_catalog::{
 };
 use anyhow::Context as _;
 
-use super::{is_under, now};
+use super::{Settings, is_under, now, set_settings};
+
+/// Not a table: comes before the note that was put in a folder.
+const FILED: &str = "filed:";
+/// The folder that the watched recordings go to.
+const WATCHED: &str = "watched_folder_destination";
 
 /// How folders are ordered: by their names at each level, whatever their case.
 pub fn sort_key(path: &str) -> Vec<String> {
@@ -110,7 +117,9 @@ pub async fn move_folder(
     };
     rename_folder_catalog(db.pool(), files, request)
         .await
-        .map_err(anyhow::Error::msg)
+        .map_err(anyhow::Error::msg)?;
+    follow(db, from, Some(to)).await;
+    Ok(())
 }
 
 /// Deletes the folder and its subfolders. The notes and tasks in them stay.
@@ -120,7 +129,24 @@ pub async fn delete_folder(db: &Db, files: &FsSyncCore, path: &str) -> anyhow::R
     };
     delete_folder_catalog(db.pool(), files, request)
         .await
-        .map_err(anyhow::Error::msg)
+        .map_err(anyhow::Error::msg)?;
+    follow(db, path, None).await;
+    Ok(())
+}
+
+/// What the settings and the automations say of a folder that is elsewhere now.
+async fn follow(db: &Db, from: &str, to: Option<&str>) {
+    let followed = async {
+        let watched = Settings::load(db).await?.text(WATCHED);
+        if is_under(&watched, from) {
+            let path = moved(&watched, from, to).unwrap_or_default();
+            set_settings(db, [(WATCHED.into(), path.into())]).await?;
+        }
+        super::workflows::follow_folder(db, from, to).await
+    };
+    if let Err(error) = followed.await {
+        tracing::error!(%error, "the automations keep the old folder");
+    }
 }
 
 /// Something was put in a folder or taken out of one. SQLite says nothing of what
@@ -128,6 +154,17 @@ pub async fn delete_folder(db: &Db, files: &FsSyncCore, path: &str) -> anyhow::R
 pub(crate) fn tell(db: &Db) {
     db.change_notifier()
         .notify_external_change(&["item_folders".into(), "session_extra_folders".into()]);
+}
+
+/// Says that the note was put in a folder, for what waits for that.
+pub fn tell_filed(db: &Db, note: &str) {
+    db.change_notifier()
+        .notify_external_change(&[format!("{FILED}{note}")]);
+}
+
+/// The note that a change says was put in a folder.
+pub fn just_filed(table: &str) -> Option<&str> {
+    table.strip_prefix(FILED)
 }
 
 /// Makes `path` the main folder of the note.
@@ -153,6 +190,30 @@ pub async fn move_note(db: &Db, note_id: &str, path: &str) -> anyhow::Result<()>
     Ok(())
 }
 
+/// The title of a note, the folders it is in and every folder there is.
+pub async fn filed(
+    db: &Db,
+    note_id: &str,
+) -> anyhow::Result<(String, Vec<String>, BTreeSet<String>)> {
+    let (title, main): (String, String) = sqlx::query_as(
+        "SELECT title, folder_path FROM sessions WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(note_id)
+    .fetch_optional(db.pool())
+    .await?
+    .context("the note is gone")?;
+    let more: Vec<String> = sqlx::query_scalar(
+        "SELECT folder_path FROM session_extra_folders WHERE session_id = ? ORDER BY 1",
+    )
+    .bind(note_id)
+    .fetch_all(db.pool())
+    .await?;
+    let current = std::iter::once(main).chain(more);
+    let current = current.filter(|path| !path.is_empty()).collect();
+    let every = anlg_db_app::list_folder_paths(db.pool()).await?;
+    Ok((title, current, every.into_iter().collect()))
+}
+
 /// Puts the note in one more folder. A note in none gets it as its main one.
 pub async fn add_note_folder(db: &Db, note_id: &str, path: &str) -> anyhow::Result<()> {
     let mut transaction = db.pool().begin_with("BEGIN IMMEDIATE").await?;
@@ -175,6 +236,7 @@ pub async fn add_note_folder(db: &Db, note_id: &str, path: &str) -> anyhow::Resu
     }
     transaction.commit().await?;
     tell(db);
+    tell_filed(db, note_id);
     Ok(())
 }
 

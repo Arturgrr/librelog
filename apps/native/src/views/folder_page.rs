@@ -28,6 +28,8 @@ pub enum FolderPageEvent {
     OpenNote(String),
     OpenFolder(String),
     NewNote,
+    /// Answers from its notes.
+    Ask,
     Menu(Point<Pixels>),
 }
 
@@ -189,6 +191,17 @@ impl FolderPage {
                 .gap_2()
                 .child(icon("Folder01Icon", px(20.), colors.icon_muted))
                 .child(page_title(folders::name(&self.path).to_owned().into()).flex_1())
+                .child(
+                    button(
+                        "folder-ask",
+                        tr("Ask about the folder"),
+                        "MessageCircleIcon",
+                        window,
+                    )
+                    .debug_selector(|| "folder-ask".into())
+                    .flex_shrink_0()
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(FolderPageEvent::Ask))),
+                )
                 .child(
                     button("folder-note", tr("New note here"), "NoteEditIcon", window)
                         .flex_shrink_0()

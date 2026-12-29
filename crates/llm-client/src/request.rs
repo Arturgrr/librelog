@@ -6,7 +6,7 @@ use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, ORIGIN};
 use serde_json::{Map, Value, json};
 
 use crate::error::Failure;
-use crate::{Effort, Error, Image, Model, Protocol, Request};
+use crate::{Conversation, Effort, Error, Image, Message, Model, Protocol, Said, Tool, ToolCall};
 
 // App attribution per https://openrouter.ai/docs/app-attribution
 const APP_URL: &str = "https://github.com/Arturgrr/librelog";
@@ -21,7 +21,7 @@ pub struct Call {
 }
 
 impl Call {
-    pub fn new(model: &Model, request: &Request) -> Result<Self, Error> {
+    pub fn new(model: &Model, request: &Conversation) -> Result<Self, Error> {
         let url = url(model)?;
         let headers = headers(model, &url)?;
         let body = match model.protocol {
@@ -153,15 +153,41 @@ fn data_url(image: &Image) -> String {
     format!("data:{};base64,{data}", media_type(image))
 }
 
-/// The text of the prompt as `text` puts it, followed by its images as `image` does.
+/// A text as `put` puts it, followed by its images as `image` does.
 fn content(
-    request: &Request,
-    text: impl FnOnce(&str) -> Value,
+    text: &str,
+    images: &[Image],
+    put: impl FnOnce(&str) -> Value,
     image: impl FnMut(&Image) -> Value,
 ) -> Vec<Value> {
-    std::iter::once(text(&request.prompt))
-        .chain(request.images.iter().map(image))
+    std::iter::once(put(text))
+        .chain(images.iter().map(image))
         .collect()
+}
+
+/// The output of a tool as the text that most providers want.
+fn output(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        value => value.to_string(),
+    }
+}
+
+/// What the model wrote may not be JSON, and the providers refuse anything but an object.
+fn arguments(call: &ToolCall) -> Value {
+    if call.input.is_object() {
+        call.input.clone()
+    } else {
+        json!({})
+    }
+}
+
+fn tools(request: &Conversation, put: impl Fn(&Tool) -> Value) -> Option<Value> {
+    (!request.tools.is_empty()).then(|| request.tools.iter().map(put).collect())
+}
+
+fn no_tools(request: &Conversation, value: Value) -> Option<Value> {
+    (request.only_text && !request.tools.is_empty()).then_some(value)
 }
 
 /// The most tokens a model writes, for those known to accept fewer than the default.
@@ -180,7 +206,7 @@ fn anthropic_limit(model: &str) -> Option<u32> {
     .map(|(_, limit)| *limit)
 }
 
-fn anthropic(model: &Model, request: &Request) -> Value {
+fn anthropic(model: &Model, request: &Conversation) -> Value {
     const DEFAULT_MAX_TOKENS: u32 = 64_000;
     let limit = anthropic_limit(&model.model);
     let max_tokens = request
@@ -192,17 +218,6 @@ fn anthropic(model: &Model, request: &Request) -> Value {
     // Its own models take one of the two; others behind the same protocol may need both.
     let only_one = temperature.is_some() && (limit.is_some() || model.model.starts_with("claude-"));
     let top_p = request.top_p.filter(|_| !thinks && !only_one);
-    let content = content(
-        request,
-        |text| json!({"type": "text", "text": text}),
-        |image| {
-            json!({"type": "image", "source": {
-                "type": "base64",
-                "media_type": media_type(image),
-                "data": BASE64_STANDARD.encode(&image.bytes),
-            }})
-        },
-    );
     object([
         ("model", Some(json!(model.model))),
         ("max_tokens", Some(json!(max_tokens))),
@@ -220,12 +235,82 @@ fn anthropic(model: &Model, request: &Request) -> Value {
             "system",
             (!request.system.is_empty()).then(|| json!([{"type": "text", "text": request.system}])),
         ),
+        ("messages", Some(anthropic_messages(request))),
         (
-            "messages",
-            Some(json!([{"role": "user", "content": content}])),
+            "tools",
+            tools(request, |tool| {
+                json!({
+                    "name": tool.name,
+                    "description": tool.description,
+                    "input_schema": tool.input,
+                })
+            }),
         ),
+        ("tool_choice", no_tools(request, json!({"type": "none"}))),
         ("stream", Some(json!(true))),
     ])
+}
+
+fn anthropic_messages(request: &Conversation) -> Value {
+    let message = |message: &Message| match message {
+        Message::User { text, images } => json!({"role": "user", "content": content(
+            text,
+            images,
+            |text| json!({"type": "text", "text": text}),
+            |image| {
+                json!({"type": "image", "source": {
+                    "type": "base64",
+                    "media_type": media_type(image),
+                    "data": BASE64_STANDARD.encode(&image.bytes),
+                }})
+            },
+        )}),
+        Message::Assistant(said) => {
+            let content: Vec<_> = said
+                .iter()
+                .filter_map(|said| match said {
+                    Said::Thought { text, kept } => {
+                        let kept = &kept["anthropic"];
+                        if let Some(signature) = kept["signature"].as_str() {
+                            Some(json!({
+                                "type": "thinking",
+                                "thinking": text,
+                                "signature": signature,
+                            }))
+                        } else {
+                            kept["redactedData"]
+                                .as_str()
+                                .map(|data| json!({"type": "redacted_thinking", "data": data}))
+                        }
+                    }
+                    Said::Text(text) => (!text.trim().is_empty())
+                        .then(|| json!({"type": "text", "text": text.trim_end()})),
+                    Said::Call(call) => Some(json!({
+                        "type": "tool_use",
+                        "id": call.id,
+                        "name": call.name,
+                        "input": arguments(call),
+                    })),
+                })
+                .collect();
+            json!({"role": "assistant", "content": content})
+        }
+        Message::Tools(results) => {
+            let content: Vec<_> = results
+                .iter()
+                .map(|result| {
+                    json!({
+                        "type": "tool_result",
+                        "tool_use_id": result.id,
+                        "content": output(&result.output),
+                        "is_error": result.failed,
+                    })
+                })
+                .collect();
+            json!({"role": "user", "content": content})
+        }
+    };
+    request.messages.iter().map(message).collect()
 }
 
 /// OpenAI's models that refuse a temperature and take instructions as from the developer.
@@ -236,18 +321,9 @@ fn openai_reasons(model: &str) -> bool {
         && !model.starts_with("gpt-5-chat")
 }
 
-fn openai_chat(model: &Model, request: &Request) -> Value {
+fn openai_chat(model: &Model, request: &Conversation) -> Value {
     let from_openai = matches!(model.provider.as_str(), "openai" | "azure_openai");
     let reasons = from_openai && openai_reasons(&model.model);
-    let user = if request.images.is_empty() {
-        json!(request.prompt)
-    } else {
-        Value::Array(content(
-            request,
-            |text| json!({"type": "text", "text": text}),
-            |image| json!({"type": "image_url", "image_url": {"url": data_url(image)}}),
-        ))
-    };
     let (reasoning, reasoning_effort) = match (model.provider.as_str(), model.effort) {
         // Built-in models run with thinking off.
         (_, None) | ("builtin", _) => (None, None),
@@ -262,7 +338,7 @@ fn openai_chat(model: &Model, request: &Request) -> Value {
     };
     object([
         ("model", Some(json!(model.model))),
-        ("messages", Some(messages(request, reasons, user))),
+        ("messages", Some(chat_messages(model, request, reasons))),
         (limit, number(request.max_tokens)),
         (
             "temperature",
@@ -271,20 +347,95 @@ fn openai_chat(model: &Model, request: &Request) -> Value {
         ("top_p", number(request.top_p.filter(|_| !reasons))),
         ("reasoning", reasoning),
         ("reasoning_effort", reasoning_effort),
+        (
+            "tools",
+            tools(request, |tool| {
+                json!({"type": "function", "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.input,
+                }})
+            }),
+        ),
+        ("tool_choice", no_tools(request, json!("none"))),
         ("stream", Some(json!(true))),
     ])
 }
 
-fn openai_responses(model: &Model, request: &Request) -> Value {
+fn chat_messages(model: &Model, request: &Conversation, reasons: bool) -> Value {
+    let mut messages = system(request, reasons);
+    for message in &request.messages {
+        match message {
+            Message::User { text, images } => {
+                let content = if images.is_empty() {
+                    json!(text)
+                } else {
+                    Value::Array(content(
+                        text,
+                        images,
+                        |text| json!({"type": "text", "text": text}),
+                        |image| json!({"type": "image_url", "image_url": {"url": data_url(image)}}),
+                    ))
+                };
+                messages.push(json!({"role": "user", "content": content}));
+            }
+            Message::Assistant(said) => messages.push(chat_answer(model, said)),
+            Message::Tools(results) => messages.extend(results.iter().map(|result| {
+                json!({
+                    "role": "tool",
+                    "tool_call_id": result.id,
+                    "content": output(&result.output),
+                })
+            })),
+        }
+    }
+    Value::Array(messages)
+}
+
+/// Thoughts go back in the field they came in, and only to who sent them so.
+fn chat_answer(model: &Model, said: &[Said]) -> Value {
+    let mut text = String::new();
+    let mut calls = Vec::new();
+    let mut thoughts = Map::new();
+    for said in said {
+        match said {
+            Said::Text(more) => text.push_str(more),
+            Said::Call(call) => calls.push(json!({
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": arguments(call).to_string()},
+            })),
+            Said::Thought { text, kept } => {
+                if model.provider == "openrouter" {
+                    let details = &kept["openrouter"]["reasoning_details"];
+                    if details.is_array() {
+                        thoughts.insert("reasoning_details".into(), details.clone());
+                    }
+                } else if let Some(field) = kept["openaiCompatible"]["field"].as_str() {
+                    thoughts.insert(field.into(), json!(text));
+                }
+            }
+        }
+    }
+    let mut message = Map::from_iter([("role".to_string(), json!("assistant"))]);
+    let content = if text.is_empty() && !calls.is_empty() {
+        Value::Null
+    } else {
+        json!(text)
+    };
+    message.insert("content".into(), content);
+    if !calls.is_empty() {
+        message.insert("tool_calls".into(), json!(calls));
+    }
+    message.extend(thoughts);
+    Value::Object(message)
+}
+
+fn openai_responses(model: &Model, request: &Conversation) -> Value {
     let reasons = openai_reasons(&model.model);
-    let user = Value::Array(content(
-        request,
-        |text| json!({"type": "input_text", "text": text}),
-        |image| json!({"type": "input_image", "image_url": data_url(image)}),
-    ));
     object([
         ("model", Some(json!(model.model))),
-        ("input", Some(messages(request, reasons, user))),
+        ("input", Some(responses_input(request, reasons))),
         ("max_output_tokens", number(request.max_tokens)),
         (
             "temperature",
@@ -298,16 +449,80 @@ fn openai_responses(model: &Model, request: &Request) -> Value {
                 .filter(|_| reasons)
                 .map(|effort| json!({"effort": effort})),
         ),
+        (
+            "tools",
+            tools(request, |tool| {
+                json!({
+                    "type": "function",
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.input,
+                    "strict": false,
+                })
+            }),
+        ),
+        ("tool_choice", no_tools(request, json!("none"))),
+        (
+            "include",
+            (reasons && !request.tools.is_empty()).then(|| json!(["reasoning.encrypted_content"])),
+        ),
         ("stream", Some(json!(true))),
     ])
 }
 
-fn messages(request: &Request, reasons: bool, user: Value) -> Value {
+fn responses_input(request: &Conversation, reasons: bool) -> Value {
+    let mut input = system(request, reasons);
+    for message in &request.messages {
+        match message {
+            Message::User { text, images } => {
+                let content = content(
+                    text,
+                    images,
+                    |text| json!({"type": "input_text", "text": text}),
+                    |image| json!({"type": "input_image", "image_url": data_url(image)}),
+                );
+                input.push(json!({"role": "user", "content": content}));
+            }
+            Message::Assistant(said) => input.extend(said.iter().filter_map(|said| match said {
+                Said::Thought { kept, .. } => {
+                    let kept = &kept["openai"];
+                    let encrypted = kept["reasoningEncryptedContent"].as_str()?;
+                    Some(json!({
+                        "type": "reasoning",
+                        "id": kept["itemId"],
+                        "summary": [],
+                        "encrypted_content": encrypted,
+                    }))
+                }
+                Said::Text(text) => Some(json!({
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": text}],
+                })),
+                Said::Call(call) => Some(json!({
+                    "type": "function_call",
+                    "call_id": call.id,
+                    "name": call.name,
+                    "arguments": arguments(call).to_string(),
+                })),
+            })),
+            Message::Tools(results) => input.extend(results.iter().map(|result| {
+                json!({
+                    "type": "function_call_output",
+                    "call_id": result.id,
+                    "output": output(&result.output),
+                })
+            })),
+        }
+    }
+    Value::Array(input)
+}
+
+fn system(request: &Conversation, reasons: bool) -> Vec<Value> {
     let role = if reasons { "developer" } else { "system" };
-    let system =
-        (!request.system.is_empty()).then(|| json!({"role": role, "content": request.system}));
-    let user = json!({"role": "user", "content": user});
-    Value::Array(system.into_iter().chain([user]).collect())
+    (!request.system.is_empty())
+        .then(|| json!({"role": role, "content": request.system}))
+        .into_iter()
+        .collect()
 }
 
 fn google_path(model: &Model) -> String {
@@ -318,22 +533,17 @@ fn google_path(model: &Model) -> String {
     }
 }
 
-fn google(model: &Model, request: &Request) -> Value {
+fn google(model: &Model, request: &Conversation) -> Value {
     let name = google_path(model).to_lowercase();
     // Gemma has no system instruction, so it reads it before the prompt.
     let gemma = name.starts_with("models/gemma-");
     let system = (!request.system.is_empty()).then_some(&request.system);
-    let mut parts = content(
-        request,
-        |text| json!({"text": text}),
-        |image| {
-            json!({"inlineData": {
-                "mimeType": media_type(image),
-                "data": BASE64_STANDARD.encode(&image.bytes),
-            }})
-        },
-    );
-    if let Some(system) = system.filter(|_| gemma) {
+    let mut contents = google_contents(request, &name);
+    if let Some(system) = system.filter(|_| gemma)
+        && let Some(parts) = contents
+            .first_mut()
+            .and_then(|it| it["parts"].as_array_mut())
+    {
         parts.insert(0, json!({"text": format!("{system}\n\n")}));
     }
     let settings = object([
@@ -349,14 +559,143 @@ fn google(model: &Model, request: &Request) -> Value {
     ]);
     object([
         ("generationConfig", Some(settings)),
-        ("contents", Some(json!([{"role": "user", "parts": parts}]))),
+        ("contents", Some(json!(contents))),
         (
             "systemInstruction",
             system
                 .filter(|_| !gemma)
                 .map(|system| json!({"parts": [{"text": system}]})),
         ),
+        (
+            "tools",
+            tools(request, |tool| {
+                object([
+                    ("name", Some(json!(tool.name))),
+                    ("description", Some(json!(tool.description))),
+                    ("parameters", google_schema(&tool.input)),
+                ])
+            })
+            .map(|tools| json!([{"functionDeclarations": tools}])),
+        ),
+        (
+            "toolConfig",
+            no_tools(request, json!({"functionCallingConfig": {"mode": "NONE"}})),
+        ),
     ])
+}
+
+fn google_contents(request: &Conversation, name: &str) -> Vec<Value> {
+    let signed = name.contains("gemini-3");
+    let message = |message: &Message| match message {
+        Message::User { text, images } => json!({"role": "user", "parts": content(
+            text,
+            images,
+            |text| json!({"text": text}),
+            |image| {
+                json!({"inlineData": {
+                    "mimeType": media_type(image),
+                    "data": BASE64_STANDARD.encode(&image.bytes),
+                }})
+            },
+        )}),
+        Message::Assistant(said) => {
+            let mut first_call = true;
+            let parts: Vec<_> = said
+                .iter()
+                .filter_map(|said| match said {
+                    Said::Thought { .. } => None,
+                    Said::Text(text) => Some(json!({"text": text})),
+                    Said::Call(call) => {
+                        let first = std::mem::take(&mut first_call);
+                        let signature = match &call.kept["google"]["thoughtSignature"] {
+                            // Gemini 3 refuses the calls of other models without this.
+                            Value::Null if signed && first => {
+                                Some(json!("skip_thought_signature_validator"))
+                            }
+                            Value::Null => None,
+                            signature => Some(signature.clone()),
+                        };
+                        Some(object([
+                            (
+                                "functionCall",
+                                Some(json!({"name": call.name, "args": arguments(call)})),
+                            ),
+                            ("thoughtSignature", signature),
+                        ]))
+                    }
+                })
+                .collect();
+            json!({"role": "model", "parts": parts})
+        }
+        Message::Tools(results) => {
+            let parts: Vec<_> = results
+                .iter()
+                .map(|result| {
+                    let field = if result.failed { "error" } else { "output" };
+                    json!({"functionResponse": {
+                        "name": result.name,
+                        "response": {field: result.output},
+                    }})
+                })
+                .collect();
+            json!({"role": "user", "parts": parts})
+        }
+    };
+    request.messages.iter().map(message).collect()
+}
+
+/// The part of JSON schema that Google knows; it refuses the rest, and an object with no fields.
+fn google_schema(schema: &Value) -> Option<Value> {
+    let mut known = Map::new();
+    for (name, value) in schema.as_object()? {
+        let value = match (name.as_str(), value) {
+            ("type", Value::Array(types)) => {
+                if types.iter().any(|it| it == "null") {
+                    known.insert("nullable".into(), json!(true));
+                }
+                types.iter().find(|it| *it != "null").cloned()
+            }
+            ("properties", Value::Object(fields)) => {
+                let fields: Map<_, _> = fields
+                    .iter()
+                    .map(|(name, field)| {
+                        let field = google_schema(field).unwrap_or(json!({"type": "object"}));
+                        (name.clone(), field)
+                    })
+                    .collect();
+                if fields.is_empty() {
+                    return None;
+                }
+                Some(Value::Object(fields))
+            }
+            ("items", value) => google_schema(value),
+            ("anyOf" | "oneOf", Value::Array(any)) => {
+                known.insert(
+                    "anyOf".into(),
+                    any.iter().filter_map(google_schema).collect(),
+                );
+                None
+            }
+            ("const", Value::String(value)) => {
+                known.insert("enum".into(), json!([value]));
+                None
+            }
+            // Only the choices of a text may be named.
+            ("enum", Value::Array(choices)) => {
+                choices.iter().all(Value::is_string).then(|| value.clone())
+            }
+            (
+                "type" | "format" | "description" | "nullable" | "required" | "minItems"
+                | "maxItems" | "minimum" | "maximum",
+                value,
+            ) => Some(value.clone()),
+            _ => None,
+        };
+        if let Some(value) = value {
+            known.insert(name.clone(), value);
+        }
+    }
+    Some(Value::Object(known))
 }
 
 /// Gemini 2.5 only understands a token budget, a level came with 3, and older ones refuse both.

@@ -10,10 +10,11 @@ use anlg_language::Language;
 use anlg_meeting_runtime::SummaryMode;
 use anlg_note_summaries::{
     ACTION_ITEMS_PROMPT, Freshness, OpenItem, Owner, PendingSummary, SaveGeneratedSummaryRequest,
-    SummaryDocument, TitleCorrection, action_items_request, ensure_summary, freshness,
-    has_summary_content, list_pending_summaries, list_summaries, main_summary, promise_summary,
-    read_action_items, record_generation, replace_summary_template, save_action_items,
-    save_generated_summary, transcript_signature,
+    SaveGeneratedTitleRequest, SessionDocumentUpdate, SummaryDocument, TitleCorrection,
+    action_items_request, ensure_summary, freshness, has_summary_content, list_pending_summaries,
+    list_summaries, main_summary, promise_summary, read_action_items, record_generation,
+    replace_summary_template, save_action_items, save_generated_summary, save_generated_title,
+    transcript_signature,
 };
 use anlg_summary::{
     ComposeGeneratedSummaryRequest, MemoHeadings, PrepareGeneratedSummaryRequest,
@@ -28,10 +29,12 @@ use anlg_template_app::{
 };
 use anyhow::Context as _;
 use chrono::{DateTime, Local};
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use super::workflows::workflow_template;
 use super::{
     EMPTY_NOTE, is_under,
+    pictures::{Picture, pictures_in, pictures_in_text},
     settings::Settings,
     speech::{dictionary, spelling},
     transcript,
@@ -42,6 +45,7 @@ const LEAST_WORDS: usize = 5;
 const LEAST_CHARACTERS: usize = 160;
 const MOST_OF_PREVIOUS: usize = 4_000;
 const MOST_CHAT: i64 = 1_000;
+const WITH_PICTURES: &str = "Attached note images are included as visual context. Use visible text, diagrams, screenshots, and other image content when it materially improves the summary.";
 const UNTITLED: &str = "Untitled";
 const SUMMARY: &str = "Summary";
 
@@ -90,6 +94,8 @@ pub struct Draft {
     new_template: Option<(String, String)>,
     user: EnhanceUser,
     guidance: String,
+    /// What the note shows, for a model that sees.
+    pub pictures: Vec<Picture>,
     sources: Sources,
     signature: String,
     names: String,
@@ -103,9 +109,9 @@ impl Draft {
         &self.user.transcripts
     }
 
-    /// The question that has the whole meeting.
-    pub fn whole(&self) -> anyhow::Result<String> {
-        self.finish(self.user.clone())
+    /// The question that has the whole meeting, which `sees` its pictures.
+    pub fn whole(&self, sees: bool) -> anyhow::Result<String> {
+        self.finish(self.user.clone(), sees)
     }
 
     /// The question about a part of a long meeting.
@@ -135,12 +141,13 @@ impl Draft {
     }
 
     /// The question that makes the summary out of its parts.
-    pub fn combine(&self, texts: Vec<String>) -> anyhow::Result<String> {
-        self.finish(EnhanceUser {
+    pub fn combine(&self, texts: Vec<String>, sees: bool) -> anyhow::Result<String> {
+        let user = EnhanceUser {
             transcripts: Vec::new(),
             partial_summaries: texts,
             ..self.user.clone()
-        })
+        };
+        self.finish(user, sees)
     }
 
     fn bare(&self, index: usize, total: usize) -> EnhanceUser {
@@ -160,8 +167,13 @@ impl Draft {
         }
     }
 
-    fn finish(&self, user: EnhanceUser) -> anyhow::Result<String> {
-        Ok(sections([ask(user)?, self.guidance.clone()]))
+    fn finish(&self, user: EnhanceUser, sees: bool) -> anyhow::Result<String> {
+        let pictures = if sees { WITH_PICTURES } else { "" };
+        Ok(sections([
+            ask(user)?,
+            pictures.into(),
+            self.guidance.clone(),
+        ]))
     }
 
     /// The model's text as it is kept, or nothing when there is none.
@@ -252,13 +264,16 @@ pub async fn list_promised(db: &Db) -> anyhow::Result<Vec<PendingSummary>> {
 }
 
 /// What was said in a note's meeting.
-struct Said {
-    segments: Vec<Segment>,
+pub(super) struct Said {
+    pub segments: Vec<Segment>,
     words: usize,
 }
 
 impl Said {
-    async fn load(db: &Db, note: &str) -> anyhow::Result<(Self, Option<u64>, Option<u64>, String)> {
+    pub async fn load(
+        db: &Db,
+        note: &str,
+    ) -> anyhow::Result<(Self, Option<u64>, Option<u64>, String)> {
         let metadata: String = sqlx::query_scalar(
             "SELECT metadata_json FROM sessions WHERE id = ? AND deleted_at IS NULL",
         )
@@ -455,7 +470,7 @@ impl Memo {
     }
 }
 
-fn read_document(body: &str, format: &str) -> (Value, String) {
+pub(super) fn read_document(body: &str, format: &str) -> (Value, String) {
     if format == "markdown" {
         let document = anlg_tiptap::md_to_tiptap_json(body).unwrap_or_default();
         return (document, body.to_owned());
@@ -634,7 +649,7 @@ pub async fn prepare_summary(db: &Db, note: &str, wanted: &Ask) -> Result<Draft,
     let context = [
         memo.markdown.clone(),
         platforms(&about.source_apps),
-        chat(db, note).await?,
+        section("## Meeting chat", &chat_lines(db, note).await?),
         if settings.is_on("meeting_screen_descriptions_in_summary") {
             screens(db, note).await?
         } else {
@@ -649,6 +664,8 @@ pub async fn prepare_summary(db: &Db, note: &str, wanted: &Ask) -> Result<Draft,
             .map(|previous| previous.meeting)
     };
     let people = people(db, note, &about.owner).await?;
+    let mut pictures = pictures_in_text(&pre_meeting_memo);
+    pictures.extend(pictures_in(&memo.document));
     let user = EnhanceUser {
         session: Session {
             title: Some(about.title).filter(|title| !title.is_empty()),
@@ -704,6 +721,7 @@ pub async fn prepare_summary(db: &Db, note: &str, wanted: &Ask) -> Result<Draft,
         sources: collect_sources(&user.transcripts, !user.post_meeting_memo.is_empty()),
         user,
         guidance,
+        pictures,
         signature,
         names,
         language,
@@ -766,10 +784,13 @@ impl Place {
         let template = match &wanted.template {
             Some(template) => template.clone(),
             None if !memo.template.is_empty() => memo.template.clone(),
-            None => match folder_template(db, note).await? {
-                Some(template) => template,
-                None => settings.text("selected_template_id"),
-            },
+            None => {
+                let mut found = workflow_template(db, settings, note).await?;
+                if found.is_none() {
+                    found = folder_template(db, note).await?;
+                }
+                found.unwrap_or_else(|| settings.text("selected_template_id"))
+            }
         };
         let main = (brief || wanted.after_meeting.is_some())
             .then(|| main_summary(&there, title, &template))
@@ -854,7 +875,11 @@ fn summary_language(settings: &Settings, metadata: &Value, texts: &[String]) -> 
 }
 
 /// Who else was in the meeting, without the entries that are the person too.
-async fn people(db: &Db, note: &str, owner: &str) -> anyhow::Result<Vec<SessionParticipantRow>> {
+pub(super) async fn people(
+    db: &Db,
+    note: &str,
+    owner: &str,
+) -> anyhow::Result<Vec<SessionParticipantRow>> {
     let own: Option<(String, String)> =
         sqlx::query_as("SELECT email, metadata_json FROM humans WHERE id = ?")
             .bind(owner)
@@ -899,7 +924,8 @@ fn platforms(source_apps: &str) -> String {
 }
 
 /// What people wrote to each other while the meeting went on.
-async fn chat(db: &Db, note: &str) -> anyhow::Result<String> {
+/// What was written in the chat of the meeting, a line for each message.
+pub(super) async fn chat_lines(db: &Db, note: &str) -> anyhow::Result<Vec<String>> {
     let messages: Vec<String> = sqlx::query_scalar(
         "SELECT body FROM (
            SELECT id, body, created_at, sort_order FROM session_documents
@@ -911,7 +937,7 @@ async fn chat(db: &Db, note: &str) -> anyhow::Result<String> {
     .bind(MOST_CHAT)
     .fetch_all(db.pool())
     .await?;
-    let lines: Vec<String> = messages
+    Ok(messages
         .iter()
         .filter_map(|message| {
             let message: Value = serde_json::from_str(message).ok()?;
@@ -942,8 +968,7 @@ async fn chat(db: &Db, note: &str) -> anyhow::Result<String> {
             let text = message["text"].as_str()?.replace('\n', "\n  ");
             Some(format!("- {}\n  {text}", about.join(" · ")))
         })
-        .collect();
-    Ok(section("## Meeting chat", &lines))
+        .collect())
 }
 
 /// What a model saw in the screens that were shared.
@@ -1076,6 +1101,82 @@ pub async fn is_untitled(db: &Db, note: &str) -> anyhow::Result<bool> {
 
 pub async fn title_of(db: &Db, note: &str) -> anyhow::Result<String> {
     Ok(load_about(db, note).await?.title)
+}
+
+/// Renames a note together with the first line of the summaries that start with
+/// its title. Says no when there is none, and then nothing changed.
+pub(super) async fn rename_with_headings(db: &Db, note: &str, title: &str) -> anyhow::Result<bool> {
+    let current: Option<String> =
+        sqlx::query_scalar("SELECT title FROM sessions WHERE id = ? AND deleted_at IS NULL")
+            .bind(note)
+            .fetch_optional(db.pool())
+            .await?;
+    let Some(current) = current else {
+        return Ok(false);
+    };
+    // One that is owed is only written over the text it was promised for.
+    let owed = list_pending_summaries(db.pool()).await?;
+    let summaries: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT id, body, body_format FROM session_documents
+         WHERE session_id = ? AND kind IN ('summary', 'template_output')
+           AND deleted_at IS NULL AND trim(body) <> ''",
+    )
+    .bind(note)
+    .fetch_all(db.pool())
+    .await?;
+    let documents: Vec<_> = summaries
+        .into_iter()
+        .filter(|(id, body, _)| !owed.iter().any(|it| it.note_id == *id && it.body == *body))
+        .filter_map(|(id, body, format)| {
+            let (mut document, _) = read_document(&body, &format);
+            retitle(&mut document, &current, title).then(|| SessionDocumentUpdate {
+                id,
+                current_body: body,
+                current_body_format: format,
+                next_body: document.to_string(),
+            })
+        })
+        .collect();
+    if documents.is_empty() {
+        return Ok(false);
+    }
+    let request = SaveGeneratedTitleRequest {
+        session_id: note.to_owned(),
+        current_title: current,
+        next_title: title.to_owned(),
+        documents,
+    };
+    save_generated_title(db.pool(), request)
+        .await
+        .map_err(anyhow::Error::msg)?;
+    Ok(true)
+}
+
+/// Changes the title that a document starts with, when it does.
+fn retitle(document: &mut Value, from: &str, to: &str) -> bool {
+    let to = to.trim();
+    let Some(first) = document["content"].get_mut(0) else {
+        return false;
+    };
+    let written = plain_text(first);
+    if first["type"] != "heading"
+        || first["attrs"]["level"] != 1
+        || written.trim() != from.trim()
+        || written.trim() == to
+    {
+        return false;
+    }
+    *first = json!({ "type": "heading", "attrs": { "level": 1 } });
+    if !to.is_empty() {
+        first["content"] = json!([{ "type": "text", "text": to }]);
+    }
+    true
+}
+
+fn plain_text(node: &Value) -> String {
+    let own = node["text"].as_str().unwrap_or_default().to_owned();
+    let children = node["content"].as_array().into_iter().flatten();
+    children.fold(own, |text, child| text + &plain_text(child))
 }
 
 /// Writes the summary into the note, with a title when the note has none, and

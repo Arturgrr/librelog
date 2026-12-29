@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, Focusable as _, PathPromptOptions, Render,
@@ -6,6 +6,7 @@ use gpui::{
 };
 
 use super::{
+    chat::spinner,
     dialog::Dialog,
     menu::MenuItem,
     overlays::{Anchor, Overlays, succeeded},
@@ -13,6 +14,7 @@ use super::{
     saver::Saver,
 };
 use crate::{
+    helper::{Helper, contact},
     i18n::{day, fill, plural, tr},
     library::{Library, Live},
     store::{
@@ -21,7 +23,9 @@ use crate::{
     ui::{
         a11y::Accessible,
         avatar::avatar,
-        components::{TEXT, TEXT_XS, field, icon, icon_button, primary_button, title_or_untitled},
+        components::{
+            TEXT, TEXT_XS, field, icon, icon_button, primary_button, text_button, title_or_untitled,
+        },
         input::{InputEvent, TextInput},
         theme::{MEDIUM, radius, theme},
     },
@@ -29,6 +33,8 @@ use crate::{
 
 const FIELD: gpui::Pixels = px(14.);
 const NEW: &str = "new:";
+/// How long the notes must be left alone before the summary follows them.
+const SETTLE: Duration = Duration::from_secs(3);
 
 pub enum ContactPageEvent {
     OpenNote(String),
@@ -108,6 +114,18 @@ struct Entry {
     stored: String,
 }
 
+/// The summary of a person, which is written again when their notes change.
+#[derive(Default)]
+struct Brief {
+    writing: bool,
+    /// The notes changed while it was being written.
+    again: bool,
+    /// The notes that it could not be written from.
+    failed: Option<String>,
+    wait: Option<Task<()>>,
+    work: Option<Task<()>>,
+}
+
 /// A person or an organization, whose fields are stored as they are written.
 pub struct ContactPage {
     contact: Contact,
@@ -123,6 +141,7 @@ pub struct ContactPage {
     company_anchor: Anchor,
     sort_anchor: Anchor,
     saver: Saver,
+    brief: Brief,
     typed: Vec<Subscription>,
     _subscriptions: [Subscription; 3],
 }
@@ -149,7 +168,10 @@ impl ContactPage {
                 this.follow(window, cx);
                 cx.notify();
             }),
-            cx.observe(&library, |_, _, cx| cx.notify()),
+            cx.observe(&library, |this, _, cx| {
+                this.follow_notes(cx);
+                cx.notify();
+            }),
             cx.observe(&search, |_, _, cx| cx.notify()),
         ];
         let mut page = Self {
@@ -166,6 +188,7 @@ impl ContactPage {
             company_anchor: Anchor::default(),
             sort_anchor: Anchor::default(),
             saver: Saver::default(),
+            brief: Brief::default(),
             typed: Vec::new(),
             _subscriptions: subscriptions,
         };
@@ -194,6 +217,7 @@ impl ContactPage {
             });
         }
         page.follow(window, cx);
+        page.write_brief(cx);
         page
     }
 
@@ -219,6 +243,62 @@ impl ContactPage {
                 }
                 InputEvent::Rejected => {}
             }));
+    }
+
+    fn follow_notes(&mut self, cx: &mut Context<Self>) {
+        self.brief.wait = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETTLE).await;
+            let _ = this.update(cx, |this, cx| this.write_brief(cx));
+        }));
+    }
+
+    /// Writes the summary when it is not of the notes as they are.
+    fn write_brief(&mut self, cx: &mut Context<Self>) {
+        if self.contact.kind != ContactKind::Human {
+            return;
+        }
+        if self.brief.work.is_some() {
+            self.brief.again = true;
+            return;
+        }
+        let (helper, id) = (Helper::of(cx), self.contact.id.clone());
+        let of = id.clone();
+        let store = cx.global::<Store>().clone();
+        let due = store.spawn(|db| async move { contact::due(&db, &of).await });
+        self.brief.work = Some(cx.spawn(async move |this, cx| {
+            let due = match due.await {
+                Ok(Ok(due)) => due,
+                failed => {
+                    tracing::error!(?failed, "could not read the notes of a contact");
+                    None
+                }
+            };
+            let begins = this.update(cx, |this, cx| {
+                this.brief.writing = due.is_some() && due != this.brief.failed;
+                cx.notify();
+                this.brief.writing
+            });
+            if begins.unwrap_or_default() {
+                let written = store.spawn(|_| async move { contact::write(&helper, &id).await });
+                let failed = match written.await {
+                    Ok(Ok(())) => None,
+                    Ok(Err(failure)) => {
+                        tracing::warn!(%failure, "the summary of a contact was not written");
+                        due
+                    }
+                    Err(_) => due,
+                };
+                let _ = this.update(cx, |this, _| this.brief.failed = failed);
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.brief.writing = false;
+                this.brief.work = None;
+                if std::mem::take(&mut this.brief.again) {
+                    this.follow_notes(cx);
+                }
+                cx.notify();
+            });
+        }));
     }
 
     /// Shows what changed elsewhere, except where the person is writing.
@@ -781,30 +861,67 @@ impl ContactPage {
         )
     }
 
-    fn render_facts(&self, person: &Person, window: &Window) -> Option<gpui::Div> {
+    fn render_facts(&self, person: &Person, window: &Window, cx: &mut Context<Self>) -> gpui::Div {
         let colors = theme(window);
-        (!person.facts.is_empty()).then(|| {
-            section(window)
-                .border_b_1()
-                .border_color(colors.border_muted)
-                .child(section_title(tr("Summary"), window))
-                .child(
-                    div()
-                        .p_4()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .rounded(radius::LG)
-                        .bg(colors.surface_raised_base)
-                        .children(person.facts.iter().map(|fact| {
-                            div()
-                                .flex()
-                                .gap_2()
-                                .child("•")
-                                .child(div().min_w_0().flex_1().child(fact.clone()))
-                        })),
-                )
-        })
+        let card = div()
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .rounded(radius::LG)
+            .bg(colors.surface_raised_base);
+        let writing = self.brief.writing;
+        let card = if !person.facts.is_empty() {
+            card.children(person.facts.iter().map(|fact| {
+                div()
+                    .flex()
+                    .gap_2()
+                    .child("•")
+                    .child(div().min_w_0().flex_1().child(fact.clone()))
+            }))
+        } else if writing {
+            card.children([0.8, 0.66, 0.6].map(|part| {
+                div()
+                    .my_1()
+                    .h_3()
+                    .w(gpui::relative(part))
+                    .rounded(radius::SM)
+                    .bg(colors.overlay_hover)
+            }))
+        } else if self.brief.failed.is_some() {
+            card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .text_color(colors.text_muted)
+                    .child(tr("Summary generation failed"))
+                    .child(
+                        text_button("facts-again", tr("Try again"), window)
+                            .debug_selector(|| "facts-again".into())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.brief.failed = None;
+                                this.write_brief(cx);
+                            })),
+                    ),
+            )
+        } else {
+            card.child(div().text_color(colors.text_muted).child(tr("AI-generated summary of all interactions and notes with this contact will appear here. This will synthesize key discussion points, action items, and relationship context across all meetings and notes.")))
+        };
+        section(window)
+            .border_b_1()
+            .border_color(colors.border_muted)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(section_title(tr("Summary"), window))
+                    .when(writing, |view| {
+                        view.child(spinner("facts-busy", px(14.), window))
+                    }),
+            )
+            .child(card)
     }
 
     fn render_notes(
@@ -1009,7 +1126,7 @@ impl ContactPage {
         add(self.render_entry(Column::Phone, window));
         add(self.render_entry(Column::LinkedIn, window));
         add(self.render_entry(Column::Memo, window));
-        add(self.render_facts(person, window));
+        add(Some(self.render_facts(person, window, cx)));
         views.push(self.render_notes(person, window, cx).into_any_element());
         views
     }

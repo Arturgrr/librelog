@@ -1,5 +1,6 @@
 pub mod annotate;
 pub mod appearance;
+pub mod assistant;
 pub mod captures;
 pub mod dictation;
 pub mod dictionary;
@@ -8,6 +9,7 @@ pub mod notes;
 pub mod notifications;
 mod permissions;
 pub mod privacy;
+pub mod servers;
 pub mod setup;
 pub mod shortcuts;
 pub mod storage;
@@ -29,6 +31,11 @@ pub struct Kept {
     pub templates: Option<Entity<Live<Templates>>>,
     /// The word of the Dictionary, or the replacement, that is being changed.
     pub word: Option<String>,
+    /// The saved prompt that is being written, or "new".
+    pub prompt: Option<String>,
+    /// Why the last file could not be a skill.
+    pub skill_problem: Option<gpui::SharedString>,
+    pub servers: servers::Kept,
     pub draft: Option<Draft>,
     pub storage: storage::Kept,
     /// The permissions are read while this is kept.

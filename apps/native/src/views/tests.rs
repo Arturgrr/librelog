@@ -1,6 +1,9 @@
+mod automations;
 mod calls;
 mod captures;
+mod chat;
 mod dictations;
+mod filing;
 mod life;
 mod tray;
 
@@ -15,6 +18,7 @@ use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, po
 use super::{Shell, bind_keys};
 use crate::{
     annotate::{self, testing::FakeOutside},
+    assistant,
     audio::{
         Player, State,
         testing::{
@@ -23,7 +27,7 @@ use crate::{
     },
     dictation::{self, testing::FakeDesktop},
     lock::{Ask, Locks},
-    main_window,
+    main_window, meaning,
     models::{
         self, For, Model,
         testing::{FakeComputer, SPEECH, TEXT, heard_here},
@@ -94,6 +98,10 @@ pub(super) fn open(
         cx.set_global(Screen(screen));
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys.clone(), cx).unwrap();
+        assistant::install(keys.clone(), cx).unwrap();
+        crate::automations::install(cx);
+        meaning::testing::put_model(store.profile());
+        meaning::install(meaning::testing::engine("", ""), cx);
         providers::install(Arc::new(providers::testing::FakeVault::default()), cx);
         models::follow_meetings(keys, cx);
         let computer = crate::calls::testing::FakeOutside::default();
@@ -262,6 +270,55 @@ fn a_note_that_could_not_be_saved_comes_back(cx: &mut TestAppContext) {
     until(cx, "the save after the failure", |_| {
         body(&store, &first).body.contains("unsaved").then_some(())
     });
+}
+
+#[gpui::test]
+fn the_search_finds_what_a_note_says_and_what_it_is_about(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let first = write_note(cx, &store, &shell, "First", "the budget is ten");
+    let locked = write_note(cx, &store, &shell, "Second", "the budget is twenty");
+    until(cx, "both to be saved", |_| {
+        let saved = body(&store, &first).body.contains("ten")
+            && body(&store, &locked).body.contains("twenty");
+        saved.then_some(())
+    });
+    write_note(cx, &store, &shell, "Elsewhere", "");
+    store
+        .block_on(|db| async move {
+            store::set_setting(&db, "semantic_search", true.into()).await?;
+            sqlx::query("UPDATE sessions SET locked = 1 WHERE id = ?")
+                .bind(locked)
+                .execute(db.pool())
+                .await?;
+            anyhow::Ok(())
+        })
+        .unwrap();
+    until(cx, "the index", |cx| {
+        cx.update(|_, cx| {
+            let meaning = meaning::meaning(cx).unwrap();
+            let found = meaning.read(cx).status()?.index.indexed_meetings;
+            (found == 2).then_some(())
+        })
+    });
+    let search = if cfg!(target_os = "macos") {
+        "cmd-k"
+    } else {
+        "ctrl-k"
+    };
+    // One has the words, and the other is only about them.
+    for query in ["budget is", "money"] {
+        cx.simulate_keystrokes(search);
+        cx.simulate_input(query);
+        until(cx, query, |cx| cx.debug_bounds("passage-0"));
+        assert!(cx.debug_bounds("passage-1").is_none(), "{query}");
+        click(cx, "passage-0");
+        until(cx, "the note", |cx| {
+            let open = shell.read_with(cx, |shell, cx| {
+                shell.open_view().map(|note| note.read(cx).id().to_owned())
+            });
+            (open.as_deref() == Some(&*first)).then_some(())
+        });
+    }
 }
 
 fn contents(store: &Store) -> store::Contents {
@@ -1252,9 +1309,7 @@ fn a_summary_can_be_stopped_and_tried_again_after_it_fails(cx: &mut TestAppConte
     let given = next.clone();
     let address = serve_model(move |question| match &*given.lock().unwrap() {
         _ if is_about_tasks(question) => Answer::Write(r#"{"items":[]}"#.into()),
-        Answer::Refuse(status) => Answer::Refuse(*status),
-        Answer::Begin(text) => Answer::Begin(text.clone()),
-        Answer::Write(text) => Answer::Write(text.clone()),
+        answer => answer.clone(),
     });
     choose_model(&store, &address.unwrap());
     let note = write_note(cx, &store, &shell, "First", "a");

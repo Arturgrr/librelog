@@ -8,9 +8,9 @@ use tokio::net::{TcpListener, TcpStream};
 
 use crate::*;
 
-struct Received {
-    head: String,
-    body: Value,
+pub struct Received {
+    pub head: String,
+    pub body: Value,
 }
 
 impl Received {
@@ -26,7 +26,7 @@ impl Received {
     }
 }
 
-struct Server {
+pub struct Server {
     url: String,
     received: Arc<Mutex<Vec<Received>>>,
 }
@@ -58,7 +58,7 @@ impl Server {
         Self { url, received }
     }
 
-    async fn streaming(events: &[Value]) -> Self {
+    pub async fn streaming(events: &[Value]) -> Self {
         Self::new(vec![("200 OK", sse(events))]).await
     }
 
@@ -66,12 +66,12 @@ impl Server {
         self.received.lock().unwrap().len()
     }
 
-    fn only_request(&self) -> Received {
+    pub fn only_request(&self) -> Received {
         assert_eq!(self.requests(), 1);
         self.received.lock().unwrap().remove(0)
     }
 
-    fn model(&self, protocol: Protocol, provider: &str, model: &str) -> Model {
+    pub fn model(&self, protocol: Protocol, provider: &str, model: &str) -> Model {
         Model {
             protocol,
             provider: provider.into(),
@@ -83,7 +83,7 @@ impl Server {
         }
     }
 
-    fn chat(&self) -> Model {
+    pub fn chat(&self) -> Model {
         self.model(Protocol::OpenAiChat, "custom", "some-model")
     }
 }

@@ -13,6 +13,8 @@ const OWN_LOCALES: &str = "locales";
 /// What changed in each version, by language.
 const CHANGELOGS: &str = "../../packages/changelog/content/desktop";
 const SOURCES: &str = "src";
+/// The user docs, which the help answers from.
+const DOCS: &str = "../../docs";
 
 fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
@@ -25,6 +27,8 @@ fn main() {
     fs::write(out.join("tokens.rs"), palette(&css)).expect("generated palette");
     fs::write(out.join("catalogs.rs"), catalogs()).expect("generated catalogs");
     fs::write(out.join("changelogs.rs"), changelogs()).expect("generated changelogs");
+    println!("cargo:rerun-if-changed={DOCS}");
+    fs::write(out.join("docs.rs"), docs()).expect("generated docs");
 }
 
 /// The English notes are in the folder, and each translation in one of its own.
@@ -70,6 +74,33 @@ fn changelogs() -> String {
             writeln!(output, "({locale:?}, include_str!({file:?})),").expect("string");
         }
         output.push_str("]),\n");
+    }
+    output.push_str("];\n");
+    output
+}
+
+/// Each page with its path in the docs, such as `dictation`.
+fn docs() -> String {
+    let root = Path::new(DOCS).canonicalize().expect("docs");
+    let mut pages = Vec::new();
+    let mut folders = vec![root.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).expect("docs") {
+            let path = entry.expect("docs").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|kind| kind == "mdx") {
+                pages.push(path);
+            }
+        }
+    }
+    pages.sort();
+    let mut output = String::from("const PAGES: &[(&str, &str)] = &[\n");
+    for path in pages {
+        let page = path.strip_prefix(&root).expect("inside").with_extension("");
+        let page = page.to_string_lossy().replace('\\', "/");
+        let path = path.to_string_lossy();
+        writeln!(output, "({page:?}, include_str!({path:?})),").expect("string");
     }
     output.push_str("];\n");
     output

@@ -870,6 +870,8 @@ pub enum Writes {
     Cleanup,
     /// The notes, when their model fails.
     Fallback,
+    /// The chat.
+    Assistant,
 }
 
 impl Writes {
@@ -878,6 +880,7 @@ impl Writes {
             Self::Notes => "current_llm",
             Self::Cleanup => "dictation_cleanup",
             Self::Fallback => "summary_fallback",
+            Self::Assistant => "assistant_llm",
         }
     }
 }
@@ -919,7 +922,9 @@ pub fn speech_of(settings: &Settings, whose: For) -> (Option<(String, String)>, 
 pub fn text_of(settings: &Settings, whose: Writes) -> (Option<(String, String)>, bool) {
     match chosen_model(settings, whose.setting()) {
         Some(own) => (Some(own), true),
-        None if whose == Writes::Cleanup => (chosen_model(settings, "current_llm"), false),
+        None if matches!(whose, Writes::Cleanup | Writes::Assistant) => {
+            (chosen_model(settings, "current_llm"), false)
+        }
         None => (None, true),
     }
 }

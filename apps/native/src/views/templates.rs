@@ -10,6 +10,7 @@ use super::{
     format_page::FormatPage,
     list_column::{list_column, list_header},
     menu::MenuItem,
+    note_types::NoteTypesPage,
     overlays::{Anchor, Overlays, succeeded},
     template_page::{TemplatePage, TemplatePageEvent},
 };
@@ -19,7 +20,7 @@ use crate::{
     store::{self, ImportError, Store, Template, TemplateText, Templates},
     ui::{
         a11y::Accessible,
-        components::{TEXT, TEXT_XS, field, icon, icon_button, title_or_untitled},
+        components::{NavRow, TEXT, TEXT_XS, field, icon, icon_button, nav_row, title_or_untitled},
         input::TextInput,
         template_icon::template_icon,
         theme::{MEDIUM, radius, theme},
@@ -39,10 +40,12 @@ enum Shown {
     #[default]
     Auto,
     Template(String),
+    NoteTypes,
 }
 
 enum Page {
     Auto(Entity<FormatPage>),
+    NoteTypes(Entity<NoteTypesPage>),
     Template {
         page: Entity<TemplatePage>,
         _events: Subscription,
@@ -99,7 +102,7 @@ impl TemplatesView {
     pub fn save(&self, cx: &mut Context<Self>) -> Option<Task<()>> {
         match self.page.as_ref()? {
             Page::Template { page, .. } => page.update(cx, |page, cx| page.save(cx)),
-            Page::Auto(_) => None,
+            Page::Auto(_) | Page::NoteTypes(_) => None,
         }
     }
 
@@ -111,7 +114,7 @@ impl TemplatesView {
     fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         // The template just made is not in the list yet.
         let known = match &self.selected {
-            Shown::Auto => true,
+            Shown::Auto | Shown::NoteTypes => true,
             Shown::Template(id) => self
                 .templates
                 .read(cx)
@@ -125,6 +128,9 @@ impl TemplatesView {
         }
         match (&self.selected, &self.page) {
             (Shown::Auto, Some(Page::Auto(page))) => return Some(page.clone().into_any_element()),
+            (Shown::NoteTypes, Some(Page::NoteTypes(page))) => {
+                return Some(page.clone().into_any_element());
+            }
             (Shown::Template(id), Some(Page::Template { page, .. }))
                 if page.read(cx).id() == id =>
             {
@@ -140,6 +146,10 @@ impl TemplatesView {
             Shown::Auto => {
                 let page = cx.new(|cx| FormatPage::new(templates, overlays, window, cx));
                 (Page::Auto(page.clone()), page.into_any_element())
+            }
+            Shown::NoteTypes => {
+                let page = cx.new(|cx| NoteTypesPage::new(overlays, cx));
+                (Page::NoteTypes(page.clone()), page.into_any_element())
             }
             Shown::Template(id) => {
                 let library = self.library.clone();
@@ -365,6 +375,7 @@ impl TemplatesView {
         let id = match &shown {
             Shown::Auto => SharedString::from("template-auto"),
             Shown::Template(id) => format!("template-{id}").into(),
+            Shown::NoteTypes => "template-types".into(),
         };
         let row = div()
             .id(id.clone())
@@ -475,6 +486,27 @@ impl TemplatesView {
             } else {
                 list.mt_2().flex_1().min_h_0().into_any_element()
             })
+            .child(
+                div()
+                    .mt_auto()
+                    .flex_shrink_0()
+                    .pt_2()
+                    .border_t_1()
+                    .border_color(colors.border_muted)
+                    .child(nav_row(
+                        NavRow {
+                            id: "note-types-row".into(),
+                            label: tr("Note types"),
+                            icon: "LeftToRightListBulletIcon",
+                            indent: 0,
+                            active: self.selected == Shown::NoteTypes,
+                            rail: false,
+                        },
+                        None,
+                        window,
+                        cx.listener(|this, _, _, cx| this.select(Shown::NoteTypes, cx)),
+                    )),
+            )
     }
 }
 

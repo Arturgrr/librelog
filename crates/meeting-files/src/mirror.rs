@@ -8,12 +8,19 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sqlx::SqlitePool;
-use tauri::Manager;
+use tokio::sync::broadcast::{
+    Receiver,
+    error::{RecvError, TryRecvError},
+};
 
-use crate::MarkdownExportOptions;
-use crate::commands::{
-    configured_markdown_filename, load_setting, persist_markdown_export, record_automation_run,
-    selected_export_content, sha256_hex,
+use anlg_db_change::TableChange;
+
+use crate::{
+    MarkdownExportOptions,
+    export::{
+        configured_markdown_filename, persist_markdown_export, selected_export_content, sha256_hex,
+    },
+    load_setting, record_automation_run,
 };
 
 const ENABLED_KEY: &str = "automation_markdown_mirror_enabled";
@@ -49,36 +56,22 @@ const OWNED_PROPERTIES: &[&str] = &[
     "decisions",
 ];
 
-pub(crate) fn spawn<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
-    tauri::async_runtime::spawn(async move {
-        let runtime = loop {
-            if let Some(runtime) = app.try_state::<tauri_plugin_db::ManagedState>() {
-                break runtime.inner().clone();
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        };
-        if let Err(error) = runtime.wait_until_ready().await {
-            tracing::error!(%error, "markdown mirror waiting for the database failed");
-            return;
-        }
-        let mut changes = runtime.subscribe_changes();
-        let mut mirror = Mirror::default();
+/// Keeps the folder up to date for as long as `changes` says that the database changed.
+pub async fn follow(pool: SqlitePool, mut changes: Receiver<TableChange>) {
+    let mut mirror = Mirror::default();
+    loop {
+        mirror.sync(&pool).await;
         loop {
-            mirror.sync(runtime.pool()).await;
-            loop {
-                match changes.recv().await {
-                    Ok(change) if WATCHED_TABLES.contains(&change.table.as_str()) => break,
-                    Ok(_) => {}
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => break,
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
-                }
+            match changes.recv().await {
+                Ok(change) if WATCHED_TABLES.contains(&change.table.as_str()) => break,
+                Ok(_) => {}
+                Err(RecvError::Lagged(_)) => break,
+                Err(RecvError::Closed) => return,
             }
-            tokio::time::sleep(DEBOUNCE).await;
-            while let Ok(_) | Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) =
-                changes.try_recv()
-            {}
         }
-    });
+        tokio::time::sleep(DEBOUNCE).await;
+        while let Ok(_) | Err(TryRecvError::Lagged(_)) = changes.try_recv() {}
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -95,7 +88,7 @@ struct Mirrored {
 }
 
 #[derive(Default)]
-pub(crate) struct Mirror {
+pub struct Mirror {
     config: Option<Config>,
     files: HashMap<String, Mirrored>,
 }
@@ -111,7 +104,7 @@ struct SessionState {
 impl Mirror {
     /// Brings the folder up to date and records the run when it changed
     /// anything or failed.
-    pub(crate) async fn sync(&mut self, pool: &SqlitePool) {
+    pub async fn sync(&mut self, pool: &SqlitePool) {
         let Some(config) = load_config(pool).await else {
             self.config = None;
             self.files.clear();

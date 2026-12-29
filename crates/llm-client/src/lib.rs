@@ -2,6 +2,9 @@
 //! the settings call private is hidden before anything is sent and put back in the answer.
 
 mod answer;
+mod conversation;
+#[cfg(test)]
+mod conversation_tests;
 mod error;
 mod private;
 mod reply;
@@ -16,6 +19,7 @@ use std::time::Duration;
 use futures_util::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 
+pub use conversation::{Conversation, Message, Said, Tool, ToolCall, ToolResult, Turn};
 pub use error::Error;
 
 use answer::Answer;
@@ -103,17 +107,48 @@ pub fn ask(
     model: &Model,
     request: Request,
 ) -> impl Stream<Item = Result<Event, Error>> + Send + 'static + use<> {
+    let turns = converse(http, model, request.into());
+    async_stream::stream! {
+        let mut turns = std::pin::pin!(turns);
+        let mut blank = true;
+        while let Some(turn) = turns.next().await {
+            match turn {
+                Ok(Turn::Text(text)) => {
+                    blank &= text.trim().is_empty();
+                    yield Ok(Event::Text(text));
+                }
+                Ok(Turn::ThoughtOver(_)) => {}
+                Ok(_) => yield Ok(Event::Thinking),
+                Err(error) => {
+                    yield Err(error);
+                    return;
+                }
+            }
+        }
+        if blank {
+            yield Err(Error::Empty);
+        }
+    }
+}
+
+/// Streams the next turn of the model in a conversation, in which it may call tools. As [`ask`],
+/// but an empty turn is no error.
+pub fn converse(
+    http: &reqwest::Client,
+    model: &Model,
+    conversation: Conversation,
+) -> impl Stream<Item = Result<Turn, Error>> + Send + 'static + use<> {
     let http = http.clone();
     let model = model.clone();
     async_stream::stream! {
-        let (request, hidden) = match private::hide(request, &model.hidden).await {
+        let (conversation, hidden) = match private::hide(conversation, &model.hidden).await {
             Ok(hidden) => hidden,
             Err(error) => {
                 yield Err(error);
                 return;
             }
         };
-        let call = match Call::new(&model, &request) {
+        let call = match Call::new(&model, &conversation) {
             Ok(call) => call,
             Err(error) => {
                 yield Err(error);
@@ -121,8 +156,8 @@ pub fn ask(
             }
         };
         // Nothing but the memory of this computer cuts such an answer.
-        let whole = model.provider == "builtin" && request.max_tokens.is_none();
-        drop(request);
+        let whole = model.provider == "builtin" && conversation.max_tokens.is_none();
+        drop(conversation);
 
         let mut answer = Answer::new(hidden);
         let mut begun = false;
@@ -137,11 +172,13 @@ pub fn ask(
                     match reply.next().await {
                         Ok(Some(part)) => {
                             begun = true;
-                            yield Ok(answer.push(part));
+                            for turn in answer.push(part) {
+                                yield Ok(turn);
+                            }
                         }
                         Ok(None) => {
-                            for last in answer.finish() {
-                                yield last;
+                            for turn in answer.finish() {
+                                yield Ok(turn);
                             }
                             return;
                         }

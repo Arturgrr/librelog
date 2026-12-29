@@ -9,9 +9,11 @@ use gpui::{
 use tokio::task::JoinHandle;
 
 use super::{
+    chat::undo_edit,
     lock_screen,
     meeting::{MeetingEvent, MeetingView},
     meeting_captures::MeetingCaptures,
+    note_filing::{NoteTypeView, SuggestedFolders},
     overlays::{Anchor, Overlays},
     record,
     summary::{SummaryEvent, SummaryView},
@@ -103,6 +105,10 @@ pub struct NoteView {
     failed: bool,
     summarizing: bool,
     folders_anchor: Anchor,
+    note_type: Entity<NoteTypeView>,
+    suggested: Entity<SuggestedFolders>,
+    /// A time of the meeting to show once it is loaded.
+    moment: Option<i64>,
     /// One write or reload of this note at a time.
     turn: Arc<Mutex<()>>,
     save_timer: Task<()>,
@@ -132,9 +138,9 @@ impl NoteView {
         title.update(cx, |title, _| title.set_editor_keys(true));
         let summary = cx.new(|cx| SummaryView::new(id.clone(), overlays.clone(), window, cx));
         let subscriptions = [
-            cx.subscribe(&summary, |this, _, event, cx| {
-                let SummaryEvent::Write(ask) = event;
-                this.write_summary(ask.clone(), cx);
+            cx.subscribe(&summary, |this, _, event, cx| match event {
+                SummaryEvent::Write(ask) => this.write_summary(ask.clone(), cx),
+                SummaryEvent::Undo(edit) => this.undo_edit(edit.clone(), cx),
             }),
             cx.observe_in(&summary, window, |this, _, window, cx| {
                 this.follow_summary(window, cx)
@@ -167,9 +173,14 @@ impl NoteView {
         ];
         let recording = recorder(cx).read(cx).holds(&id);
         let heard = recorder(cx).read(cx).hears(&id);
+        let note_type = cx.new(|cx| NoteTypeView::new(id.clone(), overlays.clone(), cx));
+        let suggested =
+            cx.new(|cx| SuggestedFolders::new(id.clone(), library.clone(), overlays.clone(), cx));
         let mut view = Self {
             id,
             library,
+            note_type,
+            suggested,
             state: State::Loading,
             title,
             stored_title: String::new(),
@@ -187,6 +198,7 @@ impl NoteView {
             failed: false,
             summarizing: false,
             folders_anchor: Anchor::default(),
+            moment: None,
             turn: Arc::default(),
             save_timer: Task::ready(()),
             load: Task::ready(()),
@@ -199,6 +211,29 @@ impl NoteView {
 
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// The summary on screen.
+    pub fn summary(&self) -> Option<&Page> {
+        let open = self.pages.get(self.active)?;
+        let shown = self.spot == Spot::Page && open.page.kind == PageKind::Summary;
+        shown.then_some(&open.page)
+    }
+
+    /// Shows what was said at a time of the meeting, once the note is open.
+    pub fn show_moment(&mut self, ms: i64, cx: &mut Context<Self>) {
+        self.moment = Some(ms);
+        self.follow_moment(cx);
+    }
+
+    fn follow_moment(&mut self, cx: &mut Context<Self>) {
+        let Some((meeting, _)) = &self.meeting else {
+            return;
+        };
+        let Some(ms) = self.moment.take() else { return };
+        self.spot = Spot::Meeting;
+        meeting.update(cx, |meeting, cx| meeting.show_moment(ms, cx));
+        cx.notify();
     }
 
     #[cfg(test)]
@@ -418,6 +453,16 @@ impl NoteView {
         .detach();
     }
 
+    fn undo_edit(&mut self, edit: String, cx: &mut Context<Self>) {
+        let (saved, overlays) = (self.save(cx), self.overlays.clone());
+        cx.spawn(async move |_, cx| {
+            if saved.await {
+                cx.update(|cx| undo_edit(edit, &overlays, cx));
+            }
+        })
+        .detach();
+    }
+
     /// Whether the summary has a tab of its own, because it is not a page yet.
     fn has_summary_tab(&self, cx: &gpui::App) -> bool {
         let summary = self.summary.read(cx);
@@ -475,6 +520,7 @@ impl NoteView {
             (meeting, events)
         });
         meeting.update(cx, |meeting, cx| meeting.show(transcript, recording, cx));
+        self.follow_moment(cx);
     }
 
     fn show_files(&mut self, files: NoteFiles, cx: &mut Context<Self>) {
@@ -699,12 +745,12 @@ impl NoteView {
                 .join(", ")
                 .into()
         };
-        div().flex().child(
+        div().min_w_0().flex().child(
             div()
                 .id("note-folders")
                 .a11y_button(label.clone())
                 .relative()
-                .max_w_full()
+                .min_w_0()
                 .h_6()
                 .px(px(6.))
                 .ml(px(-6.))
@@ -977,7 +1023,15 @@ impl Render for NoteView {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(self.render_folders(&folders, window, cx))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(self.render_folders(&folders, window, cx))
+                            .child(self.note_type.clone()),
+                    )
+                    .child(self.suggested.clone())
                     .child(
                         div()
                             .font_weight(gpui::FontWeight::SEMIBOLD)

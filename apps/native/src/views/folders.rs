@@ -255,9 +255,13 @@ impl Shell {
 
     pub(super) fn move_note(&self, note_id: &str, path: &str, cx: &mut Context<Self>) {
         let (id, to) = (note_id.to_owned(), path.to_owned());
-        let work = cx
-            .global::<Store>()
-            .spawn(move |db| async move { store::move_note(&db, &id, &to).await });
+        let work = cx.global::<Store>().spawn(move |db| async move {
+            {
+                store::move_note(&db, &id, &to).await?;
+                store::folders::tell_filed(&db, &id);
+                Ok(())
+            }
+        });
         let said = fill(tr("Note moved to {path}"), "path", path);
         let overlays = self.overlays.clone();
         cx.spawn(async move |_, cx| {

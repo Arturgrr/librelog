@@ -49,6 +49,11 @@ impl Locks {
         self.asking
     }
 
+    /// The locked notes that were opened.
+    pub fn revealed(&self) -> &HashSet<String> {
+        &self.revealed
+    }
+
     pub fn is_revealed(&self, note: &str) -> bool {
         self.revealed.contains(note)
     }

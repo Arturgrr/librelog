@@ -207,3 +207,33 @@ msgstr "{minutes} min"
 
 msgid "GNOME shows tray icons only with the AppIndicator extension. Until it's on, closing the window minimizes Librelog instead of hiding it. To quit Librelog, press Control + Q."
 msgstr "O GNOME só mostra ícones na bandeja com a extensão AppIndicator. Até ela ser ativada, fechar a janela minimiza o Librelog em vez de escondê-lo. Para sair do Librelog, pressione Control + Q."
+
+msgid "Could not branch this chat."
+msgstr "Não foi possível ramificar esta conversa."
+
+msgid "The AI model could not answer."
+msgstr "O modelo de IA não conseguiu responder."
+
+msgid "This conversation is too long for this AI model. Choose one that reads more."
+msgstr "Esta conversa é longa demais para este modelo de IA. Escolha um que leia mais."
+
+msgid "A skill holds at most {0} characters."
+msgstr "Uma skill tem no máximo {0} caracteres."
+
+msgid "The file is empty."
+msgstr "O arquivo está vazio."
+
+msgid "Answers in the chat. It can be different from the one that writes summaries."
+msgstr "Responde no chat. Pode ser diferente do que escreve os resumos."
+
+msgid "See what the chat would change in a summary and accept it. When off, changes are made at once and can be undone."
+msgstr "Veja o que o chat mudaria em um resumo e aceite. Quando desligado, as mudanças são feitas na hora e podem ser desfeitas."
+
+msgid "In the text"
+msgstr "No texto"
+
+msgid "Find meetings by what they were about, even without the exact words, in the search bar and the chat. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
+msgstr "Encontre reuniões pelo assunto, mesmo sem as palavras exatas, na busca e no chat. Um modelo roda no seu computador para indexar suas notas, resumos e transcrições; nada é enviado para lugar nenhum. Reuniões sensíveis nunca são indexadas."
+
+msgid "Group notes by type and subtype, like a class and its subject or a client and a recurring meeting. Set them beside the folders of a note."
+msgstr "Agrupe as notas por tipo e subtipo, como uma aula e sua matéria ou um cliente e uma reunião recorrente. Escolha ao lado das pastas de uma nota."

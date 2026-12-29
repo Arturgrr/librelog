@@ -1,19 +1,30 @@
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+    sync::LazyLock,
+    time::Duration,
+};
 
+use anlg_agent_access::{MeetingListItem, SearchMeetingsInput};
+use anlg_db_core::Db;
 use gpui::{
     AnyElement, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
     KeyDownEvent, Render, ScrollStrategy, SharedString, Subscription, Task,
     UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 
+use regex::Regex;
+
 use super::overlays::Action;
 use crate::{
+    assistant::citations::format_time,
     i18n::tr,
     library::Library,
+    meaning::{SemanticIndex, SemanticSearchInput, meaning},
     store::{self, Contents, Store},
     ui::{
         a11y::Accessible,
-        components::{TEXT, floating, icon, icon_button, title_or_untitled},
+        components::{TEXT, TEXT_XS, floating, icon, icon_button, title_or_untitled},
         input::{InputEvent, TextInput},
         theme::{MEDIUM, radius, theme},
     },
@@ -25,8 +36,13 @@ const SUGGESTED_ACTIONS: usize = 5;
 const MAX_ACTIONS: usize = 8;
 const MAX_SETTINGS: usize = 8;
 
+/// Less than this is in too many notes.
+const SHORTEST_INSIDE: usize = 3;
+const MOST_INSIDE: usize = 8;
+const PAUSE: Duration = Duration::from_millis(300);
 const ROW: gpui::Pixels = px(28.);
 
+type OpenMoment = Rc<dyn Fn(String, i64, &mut Window, &mut App)>;
 type OpenNamed = Rc<dyn Fn(String, &mut Window, &mut App)>;
 
 /// A screen, or something to do, that the search offers beside the notes.
@@ -54,6 +70,8 @@ pub struct Offers {
     /// The notes opened last, the last one first.
     pub recent: Vec<String>,
     pub open_note: OpenNamed,
+    /// At a time of its meeting.
+    pub open_moment: OpenMoment,
     pub open_folder: OpenNamed,
 }
 
@@ -65,6 +83,8 @@ enum Heading {
     Recent,
     Folders,
     Notes,
+    Text,
+    Meaning,
 }
 
 impl Heading {
@@ -76,6 +96,8 @@ impl Heading {
             Self::Recent => tr("Recent"),
             Self::Folders => tr("Folders"),
             Self::Notes => tr("All Notes"),
+            Self::Text => tr("In the text"),
+            Self::Meaning => tr("By meaning"),
         }
     }
 }
@@ -88,15 +110,38 @@ enum Row {
     Setting(usize),
     Folder(String),
     Note(usize),
+    /// Something that a note says, and under it the words.
+    Passage(usize),
+    Excerpt(usize),
 }
 
-/// Finds notes, folders and screens by name from anywhere.
+impl Row {
+    fn opens(&self) -> bool {
+        !matches!(self, Self::Heading(_) | Self::Excerpt(_))
+    }
+}
+
+/// A note found by what is in it.
+#[derive(Clone, Debug, PartialEq)]
+struct Passage {
+    by_meaning: bool,
+    note: String,
+    title: String,
+    excerpt: String,
+    /// When it was said.
+    ms: Option<i64>,
+}
+
+/// Finds notes, folders and screens by name, and notes by what is in them, from
+/// anywhere.
 pub struct Palette {
     query: Entity<TextInput>,
     library: Entity<Library>,
     offers: Offers,
     /// Who was in each note, in lowercase.
     people: HashMap<String, String>,
+    passages: Vec<Passage>,
+    look: Task<()>,
     rows: Rc<Vec<Row>>,
     active: usize,
     scroll: UniformListScrollHandle,
@@ -131,6 +176,7 @@ impl Palette {
                 if matches!(event, InputEvent::Changed) {
                     this.active = 0;
                     this.arrange(cx);
+                    this.look_inside(cx);
                     this.scroll.scroll_to_item(0, ScrollStrategy::Top);
                 }
             }),
@@ -152,6 +198,8 @@ impl Palette {
             library,
             offers,
             people: HashMap::new(),
+            passages: Vec::new(),
+            look: Task::ready(()),
             rows: Rc::default(),
             active: 0,
             scroll: UniformListScrollHandle::new(),
@@ -165,13 +213,53 @@ impl Palette {
     fn arrange(&mut self, cx: &mut Context<Self>) {
         let query = self.query.read(cx).buffer.text.clone();
         let contents = self.library.read(cx).contents();
-        self.rows = Rc::new(rows(&contents, &self.offers, &self.people, &query));
+        self.rows = Rc::new(rows(
+            &contents,
+            &self.offers,
+            &self.people,
+            &self.passages,
+            &query,
+        ));
         cx.notify();
+    }
+
+    /// Finds the notes that say what was typed, once the typing stops.
+    fn look_inside(&mut self, cx: &mut Context<Self>) {
+        let query = self.query.read(cx).buffer.text.trim().to_owned();
+        if query.chars().count() < SHORTEST_INSIDE {
+            self.look = Task::ready(());
+            if !self.passages.is_empty() {
+                self.passages.clear();
+                self.arrange(cx);
+            }
+            return;
+        }
+        let index = meaning(cx)
+            .map(|it| it.read(cx))
+            .filter(|it| it.is_ready(cx))
+            .map(|it| it.index().clone());
+        self.look = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PAUSE).await;
+            let Ok(found) = this.update(cx, |this, cx| {
+                let contents = this.library.read(cx).contents();
+                let locked = contents.notes.iter().filter(|note| note.locked);
+                let locked = locked.map(|note| note.id.clone()).collect();
+                cx.global::<Store>()
+                    .spawn(|db| async move { look_inside(&db, index, query, locked).await })
+            }) else {
+                return;
+            };
+            let Ok(found) = found.await else { return };
+            let _ = this.update(cx, |this, cx| {
+                this.passages = found;
+                this.arrange(cx);
+            });
+        });
     }
 
     /// The row that Enter opens, which is never a heading.
     fn chosen(&self) -> Option<usize> {
-        let open = |index: &usize| !matches!(self.rows[*index], Row::Heading(_));
+        let open = |index: &usize| self.rows[*index].opens();
         (self.active..self.rows.len())
             .find(open)
             .or_else(|| (0..self.rows.len()).find(open))
@@ -183,7 +271,7 @@ impl Palette {
         };
         loop {
             at = if back { at + len - 1 } else { at + 1 } % len;
-            if !matches!(self.rows[at], Row::Heading(_)) {
+            if self.rows[at].opens() {
                 break;
             }
         }
@@ -224,6 +312,22 @@ impl Palette {
                 };
                 let (open, id) = (self.offers.open_note.clone(), note.id.clone());
                 Rc::new(move |window, cx| open(id.clone(), window, cx))
+            }
+            Some(Row::Passage(index) | Row::Excerpt(index)) => {
+                let Some(passage) = self.passages.get(index) else {
+                    return;
+                };
+                let id = passage.note.clone();
+                match passage.ms {
+                    Some(ms) => {
+                        let open = self.offers.open_moment.clone();
+                        Rc::new(move |window, cx| open(id.clone(), ms, window, cx))
+                    }
+                    None => {
+                        let open = self.offers.open_note.clone();
+                        Rc::new(move |window, cx| open(id.clone(), window, cx))
+                    }
+                }
             }
             Some(Row::Heading(_)) | None => return,
         };
@@ -270,6 +374,17 @@ impl Palette {
                 let title = title_or_untitled(title.unwrap_or_default());
                 (title, "FileTextIcon", None)
             }
+            Row::Passage(index) => {
+                let passage = &self.passages[*index];
+                let icon_name = if passage.by_meaning {
+                    "SparkleIcon"
+                } else {
+                    "FileTextIcon"
+                };
+                let hint = passage.ms.map(|ms| format_time(ms).into());
+                (title_or_untitled(&passage.title), icon_name, hint)
+            }
+            Row::Excerpt(at) => return self.render_excerpt(index, *at, window, cx),
         };
         let active = self.chosen() == Some(index);
         div()
@@ -301,6 +416,43 @@ impl Palette {
                     .text_color(colors.text_faint)
                     .child(hint)
             }))
+            .into_any_element()
+    }
+
+    /// The words under the note that has them, which are one with it.
+    fn render_excerpt(
+        &self,
+        index: usize,
+        passage: usize,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let colors = theme(window);
+        let active = self.chosen() == Some(index - 1);
+        div()
+            .id(("excerpt", index))
+            .debug_selector(move || format!("passage-{passage}"))
+            .h(ROW)
+            .w_full()
+            .pl(px(34.))
+            .pr_3()
+            .rounded(radius::SM)
+            .cursor_pointer()
+            .when(active, |view| view.bg(colors.overlay_hover))
+            .on_mouse_move(cx.listener(move |this, _, _, cx| {
+                if this.active != index - 1 {
+                    this.active = index - 1;
+                    cx.notify();
+                }
+            }))
+            .on_click(cx.listener(move |this, _, window, cx| this.open(index, window, cx)))
+            .text_size(TEXT_XS)
+            .text_color(colors.text_muted)
+            .child(
+                div()
+                    .truncate()
+                    .child(SharedString::from(self.passages[passage].excerpt.clone())),
+            )
             .into_any_element()
     }
 }
@@ -358,6 +510,87 @@ impl Render for Palette {
     }
 }
 
+/// The notes that have the words, and then the ones about them. A locked note
+/// isn't found by what is in it.
+async fn look_inside(
+    db: &Db,
+    index: Option<SemanticIndex>,
+    query: String,
+    locked: HashSet<String>,
+) -> Vec<Passage> {
+    let limit = Some((MOST_INSIDE + locked.len()) as u32);
+    let open = |it: &MeetingListItem| !locked.contains(&it.id);
+    let mut found = Vec::new();
+    let words = SearchMeetingsInput {
+        query: Some(query.clone()),
+        limit,
+        ..SearchMeetingsInput::default()
+    };
+    match anlg_agent_access::search_meetings(db.pool(), words).await {
+        Ok(page) => {
+            let page = page.meetings.into_iter().filter(|it| open(&it.meeting));
+            let page = page.filter_map(|it| {
+                Some(Passage {
+                    by_meaning: false,
+                    note: it.meeting.id,
+                    title: it.meeting.title,
+                    excerpt: one_line(&it.excerpt?),
+                    ms: None,
+                })
+            });
+            found.extend(page.take(MOST_INSIDE));
+        }
+        Err(error) => tracing::warn!(%error, "could not search inside the notes"),
+    }
+    if let Some(index) = index {
+        let about = SemanticSearchInput {
+            query,
+            limit,
+            ..SemanticSearchInput::default()
+        };
+        match index.search(about).await {
+            Ok(page) => {
+                let page = page.meetings.into_iter().filter(|it| open(&it.meeting));
+                let page = page.take(MOST_INSIDE).map(|it| {
+                    let passage = it.passages.first();
+                    Passage {
+                        by_meaning: true,
+                        note: it.meeting.id,
+                        title: it.meeting.title,
+                        excerpt: passage.map_or_else(String::new, |it| one_line(&it.excerpt)),
+                        ms: passage
+                            .filter(|it| it.source == "transcript")
+                            .and_then(|it| it.start_ms),
+                    }
+                });
+                found.extend(page);
+            }
+            Err(error) => tracing::warn!(%error, "could not search by meaning"),
+        }
+    }
+    found
+}
+
+/// The words of a piece of Markdown, without its marks.
+fn one_line(text: &str) -> String {
+    static PICTURE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"!\[[^\]]*\]\([^)]*\)").unwrap());
+    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]*)\]\([^)]*\)").unwrap());
+    static MARK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?:^|\s)(?:#{1,6}|>|[-*+](?: \[[ xX]\])?)(?:\s|$)|\*\*|~~|`").unwrap()
+    });
+    let text = PICTURE.replace_all(text, " ");
+    let text = LINK.replace_all(&text, "$1");
+    let text = MARK.replace_all(&text, |mark: &regex::Captures| {
+        if mark[0].trim().len() < mark[0].len() {
+            " "
+        } else {
+            ""
+        }
+    });
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Lowercase and without accents, to compare what is typed with a name.
 pub fn plain(text: &str) -> String {
     use unicode_normalization::{UnicodeNormalization as _, char::is_combining_mark};
@@ -391,6 +624,7 @@ fn rows(
     contents: &Contents,
     offers: &Offers,
     people: &HashMap<String, String>,
+    passages: &[Passage],
     typed: &str,
 ) -> Vec<Row> {
     let query = plain(typed.trim());
@@ -457,6 +691,27 @@ fn rows(
         .cloned()
         .map(Row::Folder)
         .collect();
+    let named: Vec<&str> = (0..contents.notes.len())
+        .filter(&matches)
+        .map(|index| &*contents.notes[index].id)
+        .collect();
+    let mut seen: Vec<&str> = Vec::new();
+    let mut inside = [Vec::new(), Vec::new()];
+    for (index, passage) in passages.iter().enumerate() {
+        let id = &*passage.note;
+        let open = contents.notes.iter().any(|it| it.id == id && !it.locked);
+        let shown = !offers.commands && !query.is_empty();
+        if !shown || !open || named.contains(&id) || seen.contains(&id) {
+            continue;
+        }
+        seen.push(id);
+        let rows = &mut inside[usize::from(passage.by_meaning)];
+        rows.push(Row::Passage(index));
+        if !passage.excerpt.is_empty() {
+            rows.push(Row::Excerpt(index));
+        }
+    }
+    let [text, meaning] = inside;
     let mut sections: Vec<(Heading, Vec<Row>)> = vec![
         (Heading::Actions, actions),
         (Heading::Screens, screens),
@@ -464,6 +719,8 @@ fn rows(
         (Heading::Recent, recent),
         (Heading::Folders, folders),
         (Heading::Notes, notes),
+        (Heading::Text, text),
+        (Heading::Meaning, meaning),
     ];
     if offers.commands {
         sections[1..4].rotate_right(1);
@@ -520,9 +777,10 @@ mod tests {
             recent: vec!["c".into(), "gone".into()],
             open_note: Rc::new(|_, _, _| {}),
             open_folder: Rc::new(|_, _, _| {}),
+            open_moment: Rc::new(|_, _, _, _| {}),
         };
         let people = HashMap::from([("b".to_owned(), "rafa lima rafa@aurora.com".to_owned())]);
-        let found = |offers: &Offers, typed| rows(&contents, offers, &people, typed);
+        let found = |offers: &Offers, typed| rows(&contents, offers, &people, &[], typed);
         let rows = |typed| found(&offers, typed);
         assert_eq!(
             rows(""),
@@ -572,5 +830,15 @@ mod tests {
             ]
         );
         assert!(found(&offers, "lanca").is_empty());
+    }
+
+    #[test]
+    fn an_excerpt_has_the_words_without_the_marks() {
+        let text = "# Decisions\n\n- [x] It is **15 January**, see [the plan](https://a.b)\n\
+            - A smaller - group\n\nThe screen:![](a.png)The numbers";
+        assert_eq!(
+            one_line(text),
+            "Decisions It is 15 January, see the plan A smaller group The screen: The numbers"
+        );
     }
 }

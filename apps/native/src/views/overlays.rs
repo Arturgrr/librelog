@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use super::{
-    NewNote, Search, ToggleSidebar,
+    NewNote, Search, ToggleChat, ToggleSidebar,
     menu::{Menu, MenuItem},
 };
 use crate::{
@@ -260,6 +260,7 @@ impl Overlays {
             .on_action(|_: &NewNote, _, _| {})
             .on_action(|_: &Search, _, _| {})
             .on_action(|_: &ToggleSidebar, _, _| {})
+            .on_action(|_: &ToggleChat, _, _| {})
             .child(content)
     }
 

@@ -165,6 +165,7 @@ anlg-local-stt-engine = { path = "crates/local-stt-engine", package = "local-stt
 anlg-managed-policy = { path = "crates/managed-policy", package = "managed-policy" }
 anlg-mcp-client = { path = "crates/mcp-client", package = "mcp-client" }
 anlg-meeting-detect = { path = "crates/meeting-detect", package = "meeting-detect", default-features = false }
+anlg-meeting-files = { path = "crates/meeting-files", package = "meeting-files" }
 anlg-meeting-import = { path = "crates/meeting-import", package = "meeting-import" }
 anlg-meeting-runtime = { path = "crates/meeting-runtime", package = "meeting-runtime" }
 anlg-meeting-transcripts = { path = "crates/meeting-transcripts", package = "meeting-transcripts" }
@@ -189,6 +190,7 @@ anlg-screen-movie = { path = "crates/screen-movie", package = "screen-movie" }
 anlg-screen-ocr = { path = "crates/screen-ocr", package = "screen-ocr" }
 anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }
 anlg-secure-store = { path = "crates/secure-store", package = "secure-store" }
+anlg-semantic-index = { path = "crates/semantic-index", package = "semantic-index" }
 anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
 anlg-settings-core = { path = "crates/settings-core", package = "settings-core" }
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }

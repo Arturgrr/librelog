@@ -223,6 +223,7 @@ impl Shell {
         screens.extend([
             (tr("Contacts"), "UsersIcon", Screen::Contacts),
             (tr("Note templates"), "FileTextIcon", Screen::Templates),
+            (tr("Automations"), "ZapIcon", Screen::Automations),
             (tr("Insights"), "ChartLineData01Icon", Screen::Insights),
             (tr("Trash"), "TrashIcon", Screen::Trash),
             (tr("Settings"), "Settings02Icon", Screen::Settings),
@@ -263,7 +264,7 @@ impl Shell {
                 settings::open_settings(settings::Page::General, Some(row.id), cx);
             }),
         };
-        let (notes, folders) = (cx.weak_entity(), cx.weak_entity());
+        let (notes, folders, moments) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
         let offers = Offers {
             commands,
             actions: self.actions(cx),
@@ -274,7 +275,16 @@ impl Shell {
             open_note: Rc::new(move |id, window, cx| {
                 let _ = notes.update(cx, |shell, cx| {
                     shell.show(Screen::Notes, cx);
-                    shell.open_note(id, false, window, cx);
+                    shell.go_to_note(id, window, cx);
+                });
+            }),
+            open_moment: Rc::new(move |id, ms, window, cx| {
+                let _ = moments.update(cx, |shell, cx| {
+                    shell.show(Screen::Notes, cx);
+                    shell.go_to_note(id, window, cx);
+                    if let Some(note) = &shell.note {
+                        note.update(cx, |note, cx| note.show_moment(ms, cx));
+                    }
                 });
             }),
             open_folder: Rc::new(move |path, _, cx| {

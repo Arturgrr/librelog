@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::SqlitePool;
 
-pub(crate) const PENDING_AUTO_ENHANCE_SETTING_PREFIX: &str = "auto_enhance_pending:";
+pub const PENDING_AUTO_ENHANCE_SETTING_PREFIX: &str = "auto_enhance_pending:";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct PendingAutoEnhanceGuard {

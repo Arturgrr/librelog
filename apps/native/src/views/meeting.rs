@@ -4,9 +4,9 @@ use anlg_fs_sync_core::audio::AudioPeaks;
 use gpui::{
     App, AppContext as _, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
     Focusable, FollowMode, HighlightStyle, Hsla, InteractiveText, KeyDownEvent, ListAlignment,
-    ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
-    Rgba, SharedString, StyledText, Subscription, Window, canvas, div, fill, list, point,
-    prelude::*, px, size,
+    ListOffset, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    Point, Render, Rgba, SharedString, StyledText, Subscription, Window, canvas, div, fill, list,
+    point, prelude::*, px, size,
 };
 
 use super::{
@@ -162,6 +162,20 @@ impl MeetingView {
                 ]
             });
         }
+        cx.notify();
+    }
+
+    /// Brings what was said at a time into sight, and the recording to it.
+    pub fn show_moment(&mut self, ms: i64, cx: &mut Context<Self>) {
+        // A time to the second can be a bit before its words.
+        let began = |turn: &store::Turn| turn.words.first().is_some_and(|it| it.start <= ms + 999);
+        let turn = self.transcript.turns.iter().rposition(began).unwrap_or(0);
+        self.turns.scroll_to(ListOffset {
+            item_ix: turn,
+            offset_in_item: px(0.),
+        });
+        let place = Duration::from_millis(ms.max(0) as u64);
+        self.with_player(cx, |player, cx| player.seek(place, cx));
         cx.notify();
     }
 

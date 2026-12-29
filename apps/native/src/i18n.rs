@@ -217,6 +217,23 @@ pub fn plural(message: SharedString, count: usize) -> SharedString {
     form.replace('#', &count.to_string()).into()
 }
 
+/// How long ago it was, to go inside a sentence.
+pub fn ago(at: chrono::DateTime<chrono::Utc>) -> SharedString {
+    let since = chrono::Utc::now() - at;
+    let some = |text, name, count: i64| fill(tr(text), name, &count.to_string());
+    match since.num_days() {
+        0 if since.num_minutes() < 1 => tr("Just now").to_lowercase().into(),
+        0 if since.num_hours() < 1 => some("{minutes} min ago", "minutes", since.num_minutes()),
+        0 => some("{hours} h ago", "hours", since.num_hours()),
+        1 => tr("Yesterday").to_lowercase().into(),
+        days @ 2..7 => some("{days} days ago", "days", days),
+        7..14 => tr("a week ago"),
+        days @ 14..30 => some("{weeks} weeks ago", "weeks", days / 7),
+        30..60 => tr("a month ago"),
+        days => some("{months} months ago", "months", days / 30),
+    }
+}
+
 /// The text of `name` in `{count, plural, one {…} other {…}}`.
 fn plural_form<'a>(message: &'a str, name: &str) -> Option<&'a str> {
     let forms = message.split_once(" plural,")?.1;

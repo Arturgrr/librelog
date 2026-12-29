@@ -12,16 +12,16 @@ use gpui::{
 };
 
 use crate::{
-    annotate,
+    annotate, assistant,
     audio::OutputOf,
-    calls, capture,
+    automations, calls, capture,
     chime::Speaker,
     dictation::{self, GlobalKeys, ThisComputer, hud},
     dock, finished,
     hotkeys::{Hotkeys, RecordableKeys},
     i18n::tr,
     lock::Locks,
-    main_window, meeting_shortcut, models, notices,
+    main_window, meaning, meeting_shortcut, models, notices,
     permissions::{self, ThisSystem},
     preferences, providers, recorder, retention, sharing, startup,
     store::Store,
@@ -99,7 +99,10 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
     recorder::install(Arc::new(ActualAudio), keys.clone(), cx)?;
     transcriber::install(keys.clone(), cx)?;
     summarizer::install(keys.clone(), cx)?;
+    assistant::install(keys.clone(), cx)?;
+    automations::install(cx);
     models::follow_meetings(keys, cx);
+    meaning::install(meaning::Engine::of_the_computer(), cx);
     providers::install(Arc::new(providers::Keychain), cx);
     Ok(())
 }

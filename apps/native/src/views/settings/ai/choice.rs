@@ -50,6 +50,7 @@ impl Picks {
             Self::Speech(For::Notes) | Self::Text(Writes::Notes) => None,
             Self::Speech(_) => Some(tr("Same as notes")),
             Self::Text(Writes::Cleanup) => Some(tr("Same as your AI model")),
+            Self::Text(Writes::Assistant) => Some(tr("Same as summaries")),
             Self::SpeechFallback | Self::Text(Writes::Fallback) => Some(tr("None")),
         }
     }
@@ -61,6 +62,7 @@ impl Picks {
             Self::Text(Writes::Notes) => tr("Summary model"),
             Self::Text(Writes::Cleanup) => tr("Cleanup model"),
             Self::Text(Writes::Fallback) => tr("Fallback summary model"),
+            Self::Text(Writes::Assistant) => tr("Assistant model"),
         }
     }
 
@@ -80,6 +82,9 @@ impl Picks {
             Self::Text(Writes::Cleanup) => tr(
                 "A fast model just for cleaning up dictation, from the providers you set up in Intelligence. Edits by voice still use your selected AI model.",
             ),
+            Self::Text(Writes::Assistant) => {
+                tr("Answers in the chat. It can be different from the one that writes summaries.")
+            }
             Self::Text(Writes::Fallback) => tr(
                 "When the summary model fails, this one writes the summary and the title, and the note says so.",
             ),

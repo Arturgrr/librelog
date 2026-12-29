@@ -68,6 +68,11 @@ impl Settings {
         Ok(Self { rows })
     }
 
+    /// Whether the organization decides a setting.
+    pub fn is_managed(key: &str) -> bool {
+        managed(key).is_some()
+    }
+
     /// What is stored under a name that is not one of the settings.
     pub fn row(&self, id: &str) -> Option<&Value> {
         self.rows.get(id)

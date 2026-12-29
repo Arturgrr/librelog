@@ -1,8 +1,10 @@
+mod automations;
 mod calendar;
 pub mod capture_editor;
 mod capture_page;
 mod captures;
 pub mod changelog;
+mod chat;
 mod contact_page;
 mod contacts;
 mod dialog;
@@ -10,6 +12,7 @@ mod dictation_audio;
 mod dictation_page;
 mod dictations;
 mod diff;
+mod examples;
 mod folder_page;
 mod folders;
 mod format_page;
@@ -23,6 +26,8 @@ mod menu;
 mod model_names;
 mod new_task;
 mod note;
+mod note_filing;
+mod note_types;
 mod notes;
 pub mod onboarding;
 pub(crate) mod overlays;
@@ -45,5 +50,6 @@ mod tests;
 mod trash;
 
 pub use shell::{
-    Left, NewNote, OpenSettings, Quit, Search, Shell, ToggleSidebar, bind_keys, set_up_again,
+    Left, NewNote, OpenSettings, Quit, Search, Shell, ToggleChat, ToggleSidebar, bind_keys,
+    set_up_again,
 };
