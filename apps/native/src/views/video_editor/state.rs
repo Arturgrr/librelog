@@ -154,8 +154,12 @@ impl State {
             return;
         }
         match self.selection.take() {
-            Some(Selection::Clip(at)) => self.apply(|edit| drop(edit.clips.remove(at))),
-            Some(Selection::Zoom(at)) => self.apply(|edit| drop(edit.zooms.remove(at))),
+            Some(Selection::Clip(at)) => self.apply(|edit| {
+                edit.clips.remove(at);
+            }),
+            Some(Selection::Zoom(at)) => self.apply(|edit| {
+                edit.zooms.remove(at);
+            }),
             None => {}
         }
     }

@@ -18,9 +18,11 @@ const TURN: Duration = Duration::from_millis(16);
 /// Turns to go on asking once nothing is expected.
 const CALM: u32 = 12;
 
+type Open = dyn Fn(&Path, Options) -> Box<dyn Movie>;
+
 /// Opens movies. It is a setting of the app so that tests need no decoder.
 #[derive(Clone)]
-pub struct MoviesOf(pub Rc<dyn Fn(&Path, Options) -> Box<dyn Movie>>);
+pub struct MoviesOf(pub Rc<Open>);
 
 impl Global for MoviesOf {}
 

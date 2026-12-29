@@ -327,8 +327,7 @@ fn the_buttons_of_a_card_open_the_editor_and_the_file(cx: &mut TestAppContext) {
     open.cx.update(|cx| movies.install(cx));
     press(&open, &video.id, CardActionKind::Edit);
     open.until("the editor of the video", |open| {
-        (open.cx.windows().len() == 2 && movies.reel().path == PathBuf::from(&video.path))
-            .then_some(())
+        (open.cx.windows().len() == 2 && movies.reel().path == *video.path).then_some(())
     });
 }
 

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use anlg_capture_engine::{CameraPlace, VideoEdit};
 use gpui::{
     Context, Hsla, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Window, canvas, div,
@@ -30,7 +32,7 @@ const HEAD: u32 = 0xef4444;
 pub enum Grab {
     Scrub,
     Span {
-        base: VideoEdit,
+        base: Arc<VideoEdit>,
         which: Selection,
         part: Part,
         /// The time under the pointer when it was pressed.
@@ -94,7 +96,7 @@ impl VideoEditor {
             self.seek((start + end) / 2., cx);
         }
         self.grab = Some(Grab::Span {
-            base: self.state.edit().clone(),
+            base: Arc::new(self.state.edit().clone()),
             which,
             part,
             from,
