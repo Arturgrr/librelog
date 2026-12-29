@@ -19,12 +19,26 @@ use crate::{
     i18n::{fill, plural, tr, tr_in},
     lock::{self, Locks},
     recorder::recorder,
+    retention::forget_recording,
     store::{self, NoteItem, Store, folder_counts, folders, is_under},
     ui::{
         components::{TEXT, floating, icon, title_or_untitled},
         theme::theme,
     },
 };
+
+fn sensitive_failed() -> SharedString {
+    tr("Could not change whether this meeting is sensitive.")
+}
+
+fn set_sensitive(
+    id: String,
+    sensitive: bool,
+    cx: &App,
+) -> tokio::task::JoinHandle<anyhow::Result<()>> {
+    cx.global::<Store>()
+        .spawn(move |db| async move { store::set_note_sensitive(&db, &id, sensitive).await })
+}
 
 /// A folder being dragged in the sidebar.
 #[derive(Clone)]
@@ -165,8 +179,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let shell = cx.weak_entity();
-        let (filed, deleted) = (note.id.clone(), note.clone());
+        let (shell, filed) = (cx.weak_entity(), note.id.clone());
         let mut items = vec![MenuItem::new(
             "Folder01Icon",
             tr("Folders"),
@@ -174,6 +187,32 @@ impl Shell {
                 this.choose_note_folders(&filed, position, window, cx);
             }),
         )];
+        items.extend(self.keep_items(note, cx));
+        self.open_menu(items, position, window, cx);
+    }
+
+    /// The menu of the open note, after what the note offers itself.
+    pub(super) fn open_note_more(
+        &self,
+        id: &str,
+        mut items: Vec<MenuItem>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let contents = self.library.read(cx).contents();
+        if let Some(note) = contents.notes.iter().find(|note| note.id == id) {
+            let mut kept = self.keep_items(note, cx).into_iter();
+            items.extend(kept.next().map(MenuItem::apart));
+            items.extend(kept);
+        }
+        self.open_menu(items, position, window, cx);
+    }
+
+    /// Who sees a note, and whether it stays.
+    fn keep_items(&self, note: &NoteItem, cx: &mut Context<Self>) -> Vec<MenuItem> {
+        let (shell, deleted) = (cx.weak_entity(), note.clone());
+        let mut items = Vec::new();
         if cx.global::<Locks>().available() {
             let (id, lock) = (note.id.clone(), !note.locked);
             let (image, label) = if lock {
@@ -187,6 +226,26 @@ impl Shell {
                 shell_action(&shell, move |this, _, cx| this.lock_note(&id, lock, cx)),
             ));
         }
+        let (id, mark) = (note.id.clone(), !note.sensitive);
+        let (image, label) = if mark {
+            ("Shield01Icon", tr("Mark Sensitive"))
+        } else {
+            ("ShieldCheckIcon", tr("Unmark Sensitive"))
+        };
+        items.push(MenuItem::new(
+            image,
+            label,
+            shell_action(&shell, move |this, window, cx| {
+                if mark {
+                    this.ask_sensitive(id.clone(), window, cx);
+                } else {
+                    let work = set_sensitive(id.clone(), false, cx);
+                    this.overlays.update(cx, |overlays, cx| {
+                        overlays.watch(work, sensitive_failed(), cx);
+                    });
+                }
+            }),
+        ));
         items.push(
             MenuItem::new(
                 "TrashIcon",
@@ -198,7 +257,40 @@ impl Shell {
             .danger()
             .apart(),
         );
-        self.open_menu(items, position, window, cx);
+        items
+    }
+
+    fn ask_sensitive(&self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let overlays = self.overlays.clone();
+        let run: Confirm = Rc::new(move |_, _, cx| {
+            let (work, id) = (set_sensitive(id.clone(), true, cx), id.clone());
+            let overlays = overlays.clone();
+            cx.spawn(async move |cx| {
+                if !succeeded(work).await {
+                    return Err(sensitive_failed());
+                }
+                let now = cx.update(|cx| forget_recording(id, cx));
+                if !now {
+                    overlays.update(cx, |overlays, cx| {
+                        let text = tr("The recording is deleted once this meeting stops.");
+                        overlays.say(text, None, cx);
+                    });
+                }
+                Ok(())
+            })
+        });
+        let dialog = cx.new(|cx| {
+            Dialog::new(
+                tr("Mark this meeting sensitive?"),
+                tr("Agents, the Librelog CLI and MCP won't see this meeting, and its recording is deleted now and not kept from now on. Its notes and transcript stay."),
+                tr("Mark sensitive"),
+                run,
+                cx,
+            )
+            .danger()
+        });
+        self.overlays
+            .update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
     }
 
     fn lock_note(&mut self, id: &str, lock: bool, cx: &mut Context<Self>) {

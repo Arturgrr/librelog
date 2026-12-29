@@ -7,7 +7,7 @@ use super::{
     export::{ExportDialog, folder},
     meeting::MeetingView,
     menu::MenuItem,
-    note::{NoteView, NoteViewEvent},
+    note::{NoteView, NoteViewEvent, is_wide},
     note_info::{NoteInfo, NoteInfoEvent},
     transcribe_options::{Source, TranscribeOptions, upload_transcript},
 };
@@ -22,7 +22,7 @@ use crate::{
 
 impl NoteView {
     /// What can be done with the whole note.
-    pub(super) fn open_more(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_more(&self, cx: &mut Context<Self>) {
         let idle = !recorder(cx).read(cx).holds(self.id())
             && transcriber(cx).read(cx).progress(self.id()).is_none();
         let item =
@@ -122,10 +122,19 @@ impl NoteView {
                 float::toggle(cx);
             }));
         }
+        let wide = is_wide(cx);
+        let (image, label) = if wide {
+            ("ArrowShrinkIcon", tr("Center note text"))
+        } else {
+            ("ArrowExpandIcon", tr("Use full width"))
+        };
+        items.push(MenuItem::new(image, label, move |_, cx| {
+            preferences(cx).update(cx, |preferences, cx| {
+                preferences.set([("note_full_width", (!wide).into())], cx);
+            });
+        }));
         let position = self.more_anchor.below();
-        self.overlays.update(cx, |overlays, cx| {
-            overlays.open_menu(items, position, window, cx);
-        });
+        cx.emit(NoteViewEvent::More(items, position));
     }
 
     /// When it was, its type and who was there.

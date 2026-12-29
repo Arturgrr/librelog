@@ -7,7 +7,7 @@ use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global};
 use serde_json::Value;
 
 use crate::{
-    i18n,
+    clock, i18n,
     library::Live,
     store::{self, SETTINGS_TABLES, Settings, Store},
     ui::theme::{Appearance, set_accent, set_appearance},
@@ -124,6 +124,7 @@ struct Look {
     language: String,
     clock: Option<Value>,
     week: Option<Value>,
+    zone: String,
     appearance: Option<Appearance>,
     accent: String,
 }
@@ -134,6 +135,7 @@ impl Look {
             language: language(settings, &sys_locale::get_locale().unwrap_or_default()),
             clock: settings.chosen("use_24_hour_time"),
             week: settings.chosen("week_start"),
+            zone: settings.text("timezone"),
             appearance: settings
                 .chosen("theme")
                 .and_then(|name| Appearance::parse(name.as_str()?)),
@@ -145,6 +147,7 @@ impl Look {
         if before.is_none_or(|before| before.language != self.language) {
             i18n::set_language(&self.language);
         }
+        clock::set_zone(&self.zone);
         i18n::set_24_hour_clock(self.clock.as_ref().and_then(Value::as_bool));
         i18n::set_sunday_first(match self.week.as_ref().and_then(Value::as_str) {
             Some("sunday") => Some(true),

@@ -223,6 +223,7 @@ pub fn marked_nav_row(
     div()
         .debug_selector(|| row.id.to_string())
         .id(row.id)
+        .map(super::focus::stop)
         .role(gpui::Role::Link)
         .aria_label(row.label.clone())
         .aria_selected(row.active)

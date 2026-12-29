@@ -52,7 +52,7 @@ use anlg_db_core::Db;
 use anlg_fs_sync_core::FsSyncCore;
 use anlg_tiptap::merge::{MergeSide, merge_documents};
 use anyhow::Context as _;
-use chrono::{DateTime, Local, SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use gpui::Global;
 use serde_json::Value;
 use sqlx::Row as _;
@@ -62,7 +62,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::identity;
+use crate::{clock::Zone, identity};
 
 pub use annotate::{AnnotateChoices, AnnotateKeys, AnnotateMicrophone, Kept};
 pub use captures::{
@@ -200,10 +200,19 @@ const DEFAULT_OWNER: &str = "00000000-0000-0000-0000-000000000000";
 pub struct NoteItem {
     pub id: String,
     pub title: String,
-    pub created_at: DateTime<Local>,
+    pub created_at: DateTime<Utc>,
     /// Its main folder first, then the others it is in.
     pub folders: Vec<String>,
     pub locked: bool,
+    /// Kept from agents and without its recording.
+    pub sensitive: bool,
+}
+
+impl NoteItem {
+    /// When it was made, by the clock the person chose.
+    pub fn at(&self) -> DateTime<Zone> {
+        self.created_at.with_timezone(&Zone)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -409,7 +418,7 @@ fn sorted(mut paths: Vec<String>) -> Vec<String> {
 
 pub async fn load(db: &Db) -> anyhow::Result<Contents> {
     let notes = sqlx::query(
-        "SELECT id, title, created_at, folder_path, locked,
+        "SELECT id, title, created_at, folder_path, locked, sensitive,
            (SELECT json_group_array(folder_path) FROM session_extra_folders
             WHERE session_id = sessions.id) AS extra
          FROM sessions
@@ -433,10 +442,11 @@ pub async fn load(db: &Db) -> anyhow::Result<Contents> {
             id: row.try_get("id")?,
             title: row.try_get("title")?,
             created_at: DateTime::parse_from_rfc3339(&created)
-                .map(|date| date.with_timezone(&Local))
+                .map(|date| date.with_timezone(&Utc))
                 .unwrap_or_default(),
             folders,
             locked: row.try_get::<i64, _>("locked")? != 0,
+            sensitive: row.try_get::<i64, _>("sensitive")? != 0,
         })
     })
     .collect::<Result<_, sqlx::Error>>()?;
@@ -668,6 +678,19 @@ pub async fn set_note_locked(db: &Db, id: &str, locked: bool) -> anyhow::Result<
         "UPDATE sessions SET locked = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(locked)
+    .bind(now())
+    .bind(id)
+    .execute(db.pool())
+    .await?;
+    anyhow::ensure!(changed.rows_affected() == 1, "the note is gone");
+    Ok(())
+}
+
+pub async fn set_note_sensitive(db: &Db, id: &str, sensitive: bool) -> anyhow::Result<()> {
+    let changed = sqlx::query(
+        "UPDATE sessions SET sensitive = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(sensitive)
     .bind(now())
     .bind(id)
     .execute(db.pool())
@@ -986,7 +1009,10 @@ mod tests {
                 .unwrap();
             let task = load(&db).await.unwrap().tasks.remove(0);
             assert_eq!(task.text, "call the bank");
-            assert_eq!(task.due, Local::now().format("%Y-%m-%d").to_string());
+            assert_eq!(
+                task.due,
+                chrono::Local::now().format("%Y-%m-%d").to_string()
+            );
             assert_eq!(task.folders, ["home"]);
             assert!(!task.done);
             set_task_done(&db, &task.id, true).await.unwrap();
@@ -999,9 +1025,10 @@ mod tests {
         let note = |folders: &[&str]| NoteItem {
             id: String::new(),
             title: String::new(),
-            created_at: Local::now(),
+            created_at: Utc::now(),
             folders: folders.iter().map(|path| (*path).to_owned()).collect(),
             locked: false,
+            sensitive: false,
         };
         let counts = folder_counts(&[note(&["a/b", "a/c"]), note(&["a"]), note(&["ab"])]);
         assert_eq!((counts["a"], counts["a/b"], counts["ab"]), (2, 1, 1));

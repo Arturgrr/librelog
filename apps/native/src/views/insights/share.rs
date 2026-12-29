@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use chrono::Local;
 use gpui::{
     Context, DismissEvent, EventEmitter, FocusHandle, Focusable, Render, RenderImage, SharedString,
     Task, Window, div, img, prelude::*, px,
@@ -8,6 +7,7 @@ use gpui::{
 
 use super::{count, dictated::duration};
 use crate::{
+    clock::Zone,
     dictation::copy_picture,
     i18n::{fill, long_date, number, tr},
     insights::{Activity, Card, CardSection, Dictated},
@@ -21,7 +21,7 @@ use crate::{
 
 pub fn card(meetings: &Activity, spoken: &Dictated) -> Card {
     let figure = |label: SharedString, value: String| (label.to_string(), value);
-    let date = long_date(Local::now().date_naive());
+    let date = long_date(Zone::now().date_naive());
     Card {
         title: tr("My Librelog insights").into(),
         subtitle: fill(tr("All time, as of {0}"), "0", &date).into(),

@@ -83,6 +83,7 @@ anyhow = "1"
 arboard = { version = "=3.6.1", features = ["wayland-data-control"] }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["unstable-locales"] }
+chrono-tz = "0.9"
 dirs = "6"
 emojis = "0.7"
 encoding_rs = "0.8"
@@ -91,6 +92,7 @@ global-hotkey = "0.8"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6" }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }
 html5ever = "=0.38.0"
+iana-time-zone = "0.1"
 icu_segmenter = "2"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 intl_pluralrules = "7"
@@ -156,7 +158,6 @@ harness = false
 required-features = ["test-support"]
 
 [dev-dependencies]
-chrono-tz = "0.9"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["test-support"] }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit", "test-support"] }
 tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }

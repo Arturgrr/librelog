@@ -9,6 +9,7 @@ pub mod calls;
 pub mod capture;
 pub mod chapters;
 pub mod chime;
+pub mod clock;
 pub mod dictation;
 pub mod dock;
 pub mod editor;

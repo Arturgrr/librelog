@@ -467,7 +467,7 @@ impl TextInput {
     pub fn new(placeholder: impl Into<String>, cx: &mut Context<Self>) -> Self {
         Self {
             buffer: TextBuffer::default(),
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true).tab_index(0),
             layout: None,
             ellipsized: None,
             placeholder: placeholder.into(),

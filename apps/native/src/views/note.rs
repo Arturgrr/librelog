@@ -16,6 +16,7 @@ use super::{
     meeting::{MeetingEvent, MeetingView},
     meeting_audio::MeetingAudio,
     meeting_captures::MeetingCaptures,
+    menu::MenuItem,
     note_filing::SuggestedFolders,
     overlays::{Anchor, Overlays},
     record,
@@ -88,6 +89,8 @@ enum Spot {
 
 pub enum NoteViewEvent {
     ChooseFolders(Point<Pixels>),
+    /// What the note offers in its menu, which the shell adds to.
+    More(Vec<MenuItem>, Point<Pixels>),
     /// A file could not be added.
     FileFailed,
     OpenNote(String),
@@ -1368,7 +1371,7 @@ impl Render for NoteView {
                     icon_button("note-more", tr("More"), "MoreHorizontalIcon", window)
                         .relative()
                         .child(self.more_anchor.track())
-                        .on_click(cx.listener(|this, _, window, cx| this.open_more(window, cx))),
+                        .on_click(cx.listener(|this, _, _, cx| this.open_more(cx))),
                 ),
         )
         .children(self.find.as_ref().map(|(bar, _)| {

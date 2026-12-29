@@ -474,6 +474,7 @@ impl Render for Palette {
         )
         .track_scroll(&self.scroll);
         floating(window)
+            .debug_selector(|| "palette".into())
             .w(px(480.))
             .capture_key_down(cx.listener(Self::key))
             .text_size(TEXT)
@@ -744,9 +745,10 @@ mod tests {
         let note = |id: &str, title: &str| NoteItem {
             id: id.into(),
             title: title.into(),
-            created_at: chrono::Local::now(),
+            created_at: chrono::Utc::now(),
             folders: Vec::new(),
             locked: false,
+            sensitive: false,
         };
         let contents = Contents {
             notes: vec![

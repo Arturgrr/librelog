@@ -227,6 +227,10 @@ fn main() {
         }
         click(&mut cx, window, 80., 121.);
         picture(&mut cx, "tasks");
+        press(&mut cx, window, "tab");
+        press(&mut cx, window, "tab");
+        settle(&mut cx);
+        picture(&mut cx, "focus");
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         picture(&mut cx, "note");

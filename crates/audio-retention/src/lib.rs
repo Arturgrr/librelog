@@ -40,6 +40,10 @@ enum Eligibility {
     LogicallyDeleted,
     /// Made before this time (Unix milliseconds), with its transcript saved.
     OlderThan(i64),
+    /// Of a meeting marked as sensitive, from when it has its transcript.
+    Sensitive {
+        once_processed: bool,
+    },
 }
 
 async fn is_eligible(
@@ -57,6 +61,16 @@ async fn is_eligible(
             let candidate =
                 anlg_db_app::get_session_audio_retention_candidate(pool, session_id).await?;
             Ok(candidate.is_some_and(|candidate| is_older(&candidate, cutoff_ms)))
+        }
+        Eligibility::Sensitive { once_processed } => {
+            let sensitive: Option<bool> =
+                sqlx::query_scalar("SELECT sensitive <> 0 FROM sessions WHERE id = ?")
+                    .bind(session_id)
+                    .fetch_optional(pool)
+                    .await?;
+            Ok(sensitive == Some(true)
+                && (!once_processed
+                    || anlg_db_app::session_audio_is_processed(pool, session_id).await?))
         }
     }
 }
@@ -137,6 +151,40 @@ pub async fn delete_processed(
         return Ok(false);
     }
     delete_local_audio(recordings, pool, session_id, Eligibility::Processed).await
+}
+
+/// Deletes the recording of a meeting marked as sensitive, which keeps none:
+/// now, or only if it has its transcript.
+pub async fn delete_sensitive(
+    recordings: &impl Recordings,
+    pool: &SqlitePool,
+    session_id: &str,
+    once_processed: bool,
+) -> Result<bool, String> {
+    let eligibility = Eligibility::Sensitive { once_processed };
+    delete_local_audio(recordings, pool, session_id, eligibility).await
+}
+
+/// Deletes the recordings that the sensitive meetings still have and that have
+/// their transcripts.
+pub async fn sweep_sensitive(
+    recordings: &impl Recordings,
+    pool: &SqlitePool,
+) -> Result<(), String> {
+    let sensitive: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT session.id FROM sessions AS session
+         JOIN session_attachments AS file ON file.session_id = session.id
+         WHERE session.sensitive <> 0 AND file.deleted_at IS NULL",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|error| error.to_string())?;
+    for session_id in sensitive {
+        if let Err(error) = delete_sensitive(recordings, pool, &session_id, true).await {
+            tracing::warn!(%session_id, %error, "sensitive_session_audio_cleanup_failed");
+        }
+    }
+    Ok(())
 }
 
 /// Deletes the recordings of notes older than `days` whose transcript is
@@ -315,6 +363,23 @@ mod tests {
         }
         sweep(&files, db.pool()).await.unwrap();
         assert_eq!(files.kept(), ["empty", "held", "processing"]);
+    }
+
+    #[tokio::test]
+    async fn a_sensitive_meeting_keeps_no_recording() {
+        let db = meetings().await;
+        let files = recordings();
+        for session in ["held", "new", "empty"] {
+            let mark = "UPDATE sessions SET sensitive = 1 WHERE id = ?";
+            run(&db, mark, &[session]).await;
+        }
+        keep(&db, "forever").await;
+        sweep_sensitive(&files, db.pool()).await.unwrap();
+        assert_eq!(files.kept(), ["empty", "held", "old", "processing"]);
+        for session in ["empty", "held", "old"] {
+            let deleted = delete_sensitive(&files, db.pool(), session, false).await;
+            assert_eq!(deleted.unwrap(), session == "empty");
+        }
     }
 
     #[tokio::test]

@@ -18,6 +18,7 @@ use crate::{
     ui::{
         a11y::Accessible,
         components::{TEXT, floating, icon_button, text_button},
+        focus,
         theme::{MEDIUM, theme},
     },
 };
@@ -53,6 +54,8 @@ enum Place {
 }
 
 struct Layer {
+    /// Tab stays inside of it.
+    focus: FocusHandle,
     place: Place,
     view: AnyView,
     _dismissed: Subscription,
@@ -165,6 +168,7 @@ impl Overlays {
         });
         view.focus_handle(cx).focus(window, cx);
         self.layer = Some(Layer {
+            focus: cx.focus_handle(),
             place,
             view: view.into(),
             _dismissed: dismissed,
@@ -275,6 +279,15 @@ impl Overlays {
             .w(window.viewport_size().width)
             .h(window.viewport_size().height)
             .occlude()
+            .track_focus(&layer.focus)
+            .on_key_down({
+                let within = layer.focus.clone();
+                move |event, window, cx| {
+                    if focus::step(event, Some(&within), window, cx) {
+                        cx.stop_propagation();
+                    }
+                }
+            })
             .map(|view| match layer.place {
                 Place::At(_) => view,
                 Place::Middle => view

@@ -249,6 +249,17 @@ fn the_palette_does_what_the_app_can_do(cx: &mut TestAppContext) {
     until(cx, "the end", |cx| {
         recorder.read_with(cx, |it, _| (it.phase() == Phase::Idle).then_some(()))
     });
+
+    let shows = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, cx| {
+            shell.chat().read(cx).mode() != crate::views::chat::Mode::Closed
+        })
+    };
+    assert!(!shows(cx));
+    choose(cx, "ctrl-alt-p", "how do i");
+    assert!(shows(cx));
+    choose(cx, "ctrl-alt-p", "run diagnostics");
+    until(cx, "the settings", |cx| cx.debug_bounds("test-microphone"));
 }
 
 #[gpui::test]
@@ -339,4 +350,69 @@ fn a_new_note_leaves_the_focus_to_what_is_over_it(cx: &mut TestAppContext) {
     until(cx, "the title", |_| {
         (notes(&store)[0].title == "Plan").then_some(())
     });
+}
+
+#[gpui::test]
+fn a_sensitive_meeting_loses_its_recording(cx: &mut TestAppContext) {
+    let (_folder, store, shell, cx) = open(cx);
+    let (note, recording) = meeting(&store);
+    cx.update(|_, cx| retention::install(cx));
+    until(cx, "the note", |cx| {
+        let row: &'static str = format!("note-row-{note}").leak();
+        click(cx, "nav-notes");
+        cx.debug_bounds(row).map(|_| click(cx, row))
+    });
+    until(cx, "it to open", |cx| {
+        shell.read_with(cx, |shell, _| shell.open_note_view().map(|_| ()))
+    });
+    click(cx, "note-more");
+    // Under it there is only the one that deletes the note.
+    cx.simulate_keystrokes("up up enter");
+    until(cx, "the question", |cx| cx.debug_bounds("dialog"));
+    assert!(recording.exists());
+    cx.simulate_keystrokes("tab enter");
+    until(cx, "it to go", |_| (!recording.exists()).then_some(()));
+    assert!(notes(&store)[0].sensitive);
+    click(cx, "note-more");
+    cx.simulate_keystrokes("up up enter");
+    until(cx, "the mark to go", |_| {
+        (!notes(&store)[0].sensitive).then_some(())
+    });
+}
+
+#[gpui::test]
+fn tab_goes_from_one_control_to_the_next(cx: &mut TestAppContext) {
+    let (_folder, _store, _shell, cx) = open(cx);
+    let focused = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.update(|window, cx| window.focused(cx))
+    };
+    cx.simulate_keystrokes("tab");
+    let first = focused(cx).unwrap();
+    cx.simulate_keystrokes("tab");
+    let second = focused(cx).unwrap();
+    assert!(first != second);
+    cx.simulate_keystrokes("shift-tab");
+    assert!(focused(cx) == Some(first));
+    // Enter presses what it is on, and the search is the first of the sidebar.
+    for _ in 0..12 {
+        if cx.debug_bounds("palette").is_some() {
+            break;
+        }
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").unwrap(),
+        });
+        cx.run_until_parked();
+        if cx.debug_bounds("palette").is_none() {
+            cx.simulate_keystrokes("tab");
+        }
+    }
+    assert!(cx.debug_bounds("palette").is_some());
+    cx.simulate_keystrokes("escape");
+    // A click gives the keyboard back to the window.
+    click(cx, "nav-tasks");
+    let after = focused(cx).unwrap();
+    cx.simulate_keystrokes("enter");
+    assert!(focused(cx) == Some(after));
 }

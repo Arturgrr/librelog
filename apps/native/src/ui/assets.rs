@@ -156,6 +156,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "Search01Icon",
     "Settings02Icon",
     "Share08Icon",
+    "Shield01Icon",
     "ShieldCheckIcon",
     "ShoppingBag01Icon",
     "ShuffleIcon",

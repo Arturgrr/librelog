@@ -3,7 +3,7 @@
 use std::{rc::Rc, time::Duration};
 
 use anlg_system_contacts::SystemContact;
-use chrono::{DateTime, Local, NaiveDateTime, NaiveTime, TimeZone as _, Utc};
+use chrono::{DateTime, NaiveDateTime, NaiveTime, TimeZone as _, Utc};
 use gpui::{
     AnyElement, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
     KeyDownEvent, Render, SharedString, Subscription, Task, Window, anchored, deferred, div,
@@ -17,6 +17,7 @@ use super::{
     overlays::{Anchor, Overlays, succeeded},
 };
 use crate::{
+    clock::Zone,
     i18n::{fill, medium_date, time_text, tr},
     library::Live,
     preferences::preferences,
@@ -124,7 +125,7 @@ fn read_date(text: &str) -> Result<DateTime<Utc>, SharedString> {
     }
     NaiveDateTime::parse_from_str(&text, DATE)
         .ok()
-        .and_then(|at| Local.from_local_datetime(&at).earliest())
+        .and_then(|at| Zone.from_local_datetime(&at).earliest())
         .map(|at| at.with_timezone(&Utc))
         .ok_or_else(|| tr("Enter a valid date and time"))
 }
@@ -244,7 +245,7 @@ impl NoteInfo {
     }
 
     fn edit_date(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let at = self.at(cx).unwrap_or_else(Utc::now).with_timezone(&Local);
+        let at = self.at(cx).unwrap_or_else(Utc::now).with_timezone(&Zone);
         let input = cx.new(|cx| {
             let mut input = TextInput::new("2026-12-31 09:30", cx)
                 .inline()
@@ -300,7 +301,7 @@ impl NoteInfo {
             return;
         };
         let now = read_date(&input.read(cx).buffer.text).ok();
-        let now = now.map(|at| at.with_timezone(&Local).naive_local());
+        let now = now.map(|at| at.with_timezone(&Zone).naive_local());
         let time = now.map_or(NaiveTime::MIN, |at| at.time());
         let input = input.clone();
         let calendar = cx.new(|cx| {
@@ -387,7 +388,7 @@ impl NoteInfo {
             let text = self.at(cx).map_or_else(
                 || tr("Unknown date"),
                 |at| {
-                    let at = at.with_timezone(&Local);
+                    let at = at.with_timezone(&Zone);
                     format!("{} {}", medium_date(at.date_naive()), time_text(at.time())).into()
                 },
             );

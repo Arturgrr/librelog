@@ -210,6 +210,28 @@ impl Shell {
             words: tr("create note blank"),
             ..note
         });
+        let chat = self.offer(tr("Open chat"), "MessageCircleIcon", Self::open_chat, cx);
+        actions.push(Offer {
+            words: tr("chat ask assistant AI question"),
+            ..chat
+        });
+        let help = self.offer(
+            tr("Ask how to use Librelog"),
+            "BookOpenTextIcon",
+            |shell, window, cx| shell.chat.update(cx, |chat, cx| chat.ask_help(window, cx)),
+            cx,
+        );
+        actions.push(Offer {
+            words: tr("help how do I documentation support question"),
+            ..help
+        });
+        actions.push(Offer {
+            label: tr("Run diagnostics"),
+            words: tr("doctor check problem troubleshoot microphone model disk gpu"),
+            hint: None,
+            icon: "StethoscopeIcon",
+            run: on(|_, cx| settings::open_settings(settings::Page::Diagnostics, None, cx)),
+        });
         actions.extend(of_the_settings(cx));
         actions
     }

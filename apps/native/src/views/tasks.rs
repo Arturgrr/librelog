@@ -217,8 +217,8 @@ impl TasksPage {
             let title = title_or_untitled(&note.title);
             let mut detail = format!(
                 "{} {}",
-                day(note.created_at.date_naive(), false),
-                time_text(note.created_at.time())
+                day(note.at().date_naive(), false),
+                time_text(note.at().time())
             );
             if open > 0 {
                 let count = fill(tr("Open tasks: {open}"), "open", &open.to_string());

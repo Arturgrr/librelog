@@ -390,6 +390,12 @@ fn voices(form: &mut Form) -> Vec<AnyElement> {
         "meeting_live_diarization",
         Some(tr("While a meeting records with an on-device model, tell apart the people in the call, or around your microphone when there is no call, as they speak. Uses more of your computer, and stops on its own if it can't keep up.")),
         ),
+        #[cfg(target_os = "macos")]
+        form.toggle(
+            "participants-from-contacts",
+            crate::views::note_info::FROM_CONTACTS,
+            Some(tr("While you add a meeting's participants, also suggest people from the Contacts app, with their email, company and job title. macOS asks for access to your contacts the first time. They are only read on this Mac.")),
+        ),
         form.toggle(
             "remember-speakers",
             "remember_speakers",

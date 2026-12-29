@@ -4,6 +4,7 @@ pub mod avatar;
 pub mod caret;
 pub mod components;
 pub mod controls;
+pub mod focus;
 pub mod input;
 pub mod markdown;
 pub mod pictures;

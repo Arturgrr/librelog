@@ -257,6 +257,15 @@ impl ChatView {
         }
     }
 
+    pub fn ask_help(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.mode() == Mode::Closed {
+            self.show(Mode::Floating, window, cx);
+        }
+        if !self.help {
+            self.toggle_help(window, cx);
+        }
+    }
+
     fn toggle_help(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.help = !self.help;
         self.follows = true;

@@ -544,6 +544,7 @@ impl ChatView {
         let help: Option<Stateful<Div>> = too_long.then(|| {
             div()
                 .id("chat-error-help")
+                .map(crate::ui::focus::stop)
                 .role(gpui::Role::Link)
                 .aria_label(tr("Learn how to fix this"))
                 .mt_2()

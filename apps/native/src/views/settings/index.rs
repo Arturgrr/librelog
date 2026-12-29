@@ -151,6 +151,13 @@ pub static ENTRIES: &[Entry] = &[
         keywords: || tr("language summary"),
     },
     Entry {
+        id: "timezone",
+        page: Page::General,
+        part: None,
+        title: || tr("Timezone"),
+        keywords: || tr("time zone clock"),
+    },
+    Entry {
         id: "week-start",
         page: Page::General,
         part: None,
@@ -982,6 +989,14 @@ pub static ENTRIES: &[Entry] = &[
         part: Some("sound"),
         title: || tr("Keep only my voice (experimental)"),
         keywords: || tr("own voice other people background speakers voiceprint isolate"),
+    },
+    #[cfg(target_os = "macos")]
+    Entry {
+        id: "participants-from-contacts",
+        page: Page::Notes,
+        part: Some("voices"),
+        title: || tr("Suggest participants from Contacts"),
+        keywords: || tr("contacts address book participants people macos"),
     },
     Entry {
         id: "remember-speakers",

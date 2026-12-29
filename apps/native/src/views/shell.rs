@@ -66,6 +66,7 @@ use crate::{
             NavRow, button, count, empty_state, floating, icon, icon_button, marked_nav_row,
             nav_row, primary_icon_button, raise, small_label, title_or_untitled,
         },
+        focus,
         template_icon::folder_icon,
         theme::{SANS, is_dark, radius, theme},
     },
@@ -876,6 +877,13 @@ impl Shell {
         &self.chat
     }
 
+    fn open_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.chat.update(cx, |chat, cx| match chat.mode() {
+            Mode::Closed => chat.toggle(window, cx),
+            mode => chat.show(mode, window, cx),
+        });
+    }
+
     /// Opens the chat and talks with it.
     pub fn talk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.chat.update(cx, |chat, cx| {
@@ -1219,6 +1227,10 @@ impl Shell {
                 NoteViewEvent::ChooseFolders(position) => {
                     let id = note.read(cx).id().to_owned();
                     this.choose_note_folders(&id, *position, window, cx);
+                }
+                NoteViewEvent::More(items, position) => {
+                    let id = note.read(cx).id().to_owned();
+                    this.open_note_more(&id, items.clone(), *position, window, cx);
                 }
                 NoteViewEvent::OpenNote(id) => this.open_note(id.clone(), false, window, cx),
                 NoteViewEvent::OpenFolder(path) => this.show_folder(path.clone(), cx),
@@ -1958,6 +1970,12 @@ impl Render for Shell {
             .text_size(px(13.))
             .text_color(colors.text_base)
             .capture_key_down(cx.listener(Self::palette_key))
+            .capture_any_mouse_down(|_, window, _| focus::by_mouse(window))
+            .on_key_down(|event, window, cx| {
+                if focus::step(event, None, window, cx) {
+                    cx.stop_propagation();
+                }
+            })
             .on_action(cx.listener(|this, _: &Search, window, cx| this.search(false, window, cx)))
             .on_action(cx.listener(|this, _: &NewNote, window, cx| {
                 this.new_note(false, window, cx);
