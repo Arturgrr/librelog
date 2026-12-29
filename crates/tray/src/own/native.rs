@@ -120,15 +120,12 @@ fn image(look: &Look) -> Result<tray_icon::Icon, Error> {
 fn build(items: &[Item]) -> Result<Menu, Error> {
     let menu = Menu::new();
     for item in items {
-        with(item, |item| menu.append(item))?;
+        with(item, &|item| menu.append(item))?;
     }
     Ok(menu)
 }
 
-fn with(
-    item: &Item,
-    add: impl FnOnce(&dyn muda::IsMenuItem) -> muda::Result<()>,
-) -> Result<(), Error> {
+fn with(item: &Item, add: &dyn Fn(&dyn muda::IsMenuItem) -> muda::Result<()>) -> Result<(), Error> {
     // One & marks a key.
     let literal = |label: &str| label.replace('&', "&&");
     let added = match item {
@@ -141,7 +138,7 @@ fn with(
         Item::Menu { label, items } => {
             let menu = Submenu::new(literal(label), true);
             for item in items {
-                with(item, |item| menu.append(item))?;
+                with(item, &|item| menu.append(item))?;
             }
             add(&menu)
         }
