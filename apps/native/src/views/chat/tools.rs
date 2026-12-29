@@ -1,24 +1,30 @@
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 
 use chrono::{DateTime, Local, Utc};
 use gpui::{
-    AnyElement, ClipboardItem, Context, Div, SharedString, Stateful, Window, div, prelude::*, px,
+    AnyElement, ClipboardItem, Context, Div, HighlightStyle, SharedString, Stateful, StyledText,
+    Window, div, prelude::*, px,
 };
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{ChatEvent, ChatView, message::spinner};
+use super::{
+    ChatEvent, ChatView,
+    message::{Fold, spinner},
+};
 use crate::{
     assistant::{
         Question, ToolPart, Use, assistant,
         drafts::{EmailDraft, EventDraft},
         editable,
+        servers::{is_of_a_server, text_of},
     },
     i18n::{date_text, fill, plural, time_text, tr},
     store::{EditOf, Proposal},
     ui::{
         components::{
-            TEXT, TEXT_SMALL, TEXT_XS, icon, primary_button, raise, text_button, title_or_untitled,
+            TEXT, TEXT_SMALL, TEXT_XS, icon, mono, primary_button, raise, text_button,
+            title_or_untitled,
         },
         markdown::Markdown,
         theme::{MEDIUM, radius, theme},
@@ -120,6 +126,43 @@ fn search_details(input: &Value) -> (SharedString, Vec<SharedString>) {
     (title, details)
 }
 
+/// What a tool was given, one thing a line.
+fn given(input: &Value) -> Vec<SharedString> {
+    let given = input.as_object().into_iter().flatten();
+    let given = given.map(|(key, value)| {
+        let value = value
+            .as_str()
+            .map_or_else(|| value.to_string(), str::to_owned);
+        SharedString::from(format!("{key}: {value}"))
+    });
+    given.collect()
+}
+
+/// A message with `<0>{0}</0>` where the first of `values` goes, and where the
+/// values are in it. What is in a value is never read as part of the message.
+fn in_bold(message: &str, values: &[&str]) -> (String, Vec<Range<usize>>) {
+    let mut text = String::new();
+    let mut places = Vec::new();
+    let mut rest = message;
+    while let Some((at, mark, value)) = values
+        .iter()
+        .enumerate()
+        .filter_map(|(index, value)| {
+            let mark = format!("<{index}>{{{index}}}</{index}>");
+            Some((rest.find(&mark)?, mark, value))
+        })
+        .min_by_key(|(at, ..)| *at)
+    {
+        text.push_str(&rest[..at]);
+        let start = text.len();
+        text.push_str(value);
+        places.push(start..text.len());
+        rest = &rest[at + mark.len()..];
+    }
+    text.push_str(rest);
+    (text, places)
+}
+
 impl ChatView {
     /// A use of a tool that asks for nothing, between the thoughts.
     pub(super) fn render_quiet_tool(
@@ -141,14 +184,7 @@ impl ChatView {
             };
             (fill(label, "titleQuery", &title), details)
         } else {
-            let given = tool.input.as_object().into_iter().flatten();
-            let given = given.map(|(key, value)| {
-                let value = value
-                    .as_str()
-                    .map_or_else(|| value.to_string(), str::to_owned);
-                SharedString::from(format!("{key}: {value}"))
-            });
-            (Self::tool_label(tool), given.collect())
+            (Self::tool_label(tool), given(tool.input))
         };
         let image = if running {
             spinner(SharedString::from(format!("{id}-spinner")), px(12.), window)
@@ -160,45 +196,7 @@ impl ChatView {
             };
             icon(name, px(12.), colors.text_muted).into_any_element()
         };
-        let mut body = div()
-            .pl_5()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .text_size(TEXT_SMALL)
-            .children(details);
-        match tool.state {
-            Use::Failed(reason) => {
-                body = body.child(
-                    div()
-                        .text_color(colors.danger)
-                        .child(Self::failed_text(reason)),
-                );
-            }
-            Use::Done(output) if search => {
-                body = body.child(self.render_found(id, output, window, cx));
-            }
-            Use::Done(output) => {
-                let text = match output {
-                    Value::String(text) => text.clone(),
-                    output => {
-                        let mut output = output.clone();
-                        if let Some(output) = output.as_object_mut() {
-                            output.remove("contextText");
-                        }
-                        serde_json::to_string_pretty(&output).unwrap_or_default()
-                    }
-                };
-                body = body.child(
-                    div()
-                        .id(SharedString::from(format!("{id}-output")))
-                        .max_h(px(160.))
-                        .overflow_y_scroll()
-                        .child(SharedString::from(text)),
-                );
-            }
-            Use::Running => {}
-        }
+        let body = self.render_what_it_did(id, tool, details, window, cx);
         div()
             .flex()
             .flex_col()
@@ -211,7 +209,131 @@ impl ChatView {
                     .child(image)
                     .child(div().min_w_0().flex_1().truncate().child(label)),
             )
-            .child(body)
+            .child(body.pl_5())
+            .into_any_element()
+    }
+
+    fn render_what_it_did(
+        &self,
+        id: &str,
+        tool: &ToolPart,
+        details: Vec<SharedString>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .text_size(TEXT_SMALL)
+            .children(details);
+        match tool.state {
+            Use::Failed(reason) => {
+                body = body.child(
+                    div()
+                        .text_color(theme(window).danger)
+                        .child(Self::failed_text(reason)),
+                );
+            }
+            Use::Done(output) if is_search(tool.name) => {
+                body = body.child(self.render_found(id, output, window, cx));
+            }
+            Use::Done(output) => {
+                let text = text_of(output).unwrap_or_else(|| match output {
+                    Value::String(text) => text.clone(),
+                    output => {
+                        let mut output = output.clone();
+                        if let Some(output) = output.as_object_mut() {
+                            output.remove("contextText");
+                        }
+                        serde_json::to_string_pretty(&output).unwrap_or_default()
+                    }
+                });
+                body = body.child(
+                    div()
+                        .id(SharedString::from(format!("{id}-output")))
+                        .max_h(px(160.))
+                        .overflow_y_scroll()
+                        .child(SharedString::from(text)),
+                );
+            }
+            Use::Running => {}
+        }
+        body
+    }
+
+    /// A use of a tool of an MCP server, which can wait for the person.
+    fn render_of_a_server(
+        &self,
+        id: &str,
+        tool: &ToolPart,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let waiting = {
+            let assistant = assistant(cx);
+            let talk = assistant.read(cx).talk(self.topic());
+            match talk.approval(tool.id).map(|it| &it.question) {
+                Some(Question::Server { server, tool, .. }) => Some((server.clone(), tool.clone())),
+                _ => None,
+            }
+        };
+        let Some((server, name)) = waiting else {
+            let running = tool.state == Use::Running;
+            let image = if running {
+                spinner(SharedString::from(format!("{id}-spinner")), px(12.), window)
+            } else {
+                icon("Wrench01Icon", px(12.), theme(window).text_muted).into_any_element()
+            };
+            let did = self.render_what_it_did(id, tool, given(tool.input), window, cx);
+            let fold = Fold {
+                selector: "chat-server-tool",
+                id: id.to_owned(),
+                label: Self::tool_label(tool),
+                image,
+                opens: !running,
+                inside: vec![did.into_any_element()],
+            };
+            return self.render_fold(fold, window, cx).into_any_element();
+        };
+        let colors = theme(window);
+        let (text, strong) = in_bold(
+            &tr("Allow <0>{0}</0> on the MCP server <1>{1}</1>?"),
+            &[&name, &server],
+        );
+        let bold = HighlightStyle {
+            font_weight: Some(MEDIUM),
+            ..HighlightStyle::default()
+        };
+        let text =
+            StyledText::new(text).with_highlights(strong.into_iter().map(|range| (range, bold)));
+        let input = serde_json::to_string_pretty(tool.input).unwrap_or_default();
+        div()
+            .my_2()
+            .px(px(14.))
+            .py(px(10.))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .rounded(radius::MD)
+            .border_1()
+            .border_color(colors.border_base)
+            .text_size(TEXT_XS)
+            .line_height(px(16.))
+            .child(div().child(text))
+            .child(
+                mono(input)
+                    .id(SharedString::from(format!("{id}-input")))
+                    .max_h(px(160.))
+                    .overflow_y_scroll()
+                    .text_size(TEXT_XS)
+                    .text_color(colors.text_muted),
+            )
+            .child(
+                self.render_answer(tool.id, tr("Decline"), tr("Allow"), window, cx)
+                    .flex()
+                    .gap_2(),
+            )
             .into_any_element()
     }
 
@@ -301,6 +423,7 @@ impl ChatView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match tool.name {
+            name if is_of_a_server(name) => self.render_of_a_server(id, tool, window, cx),
             "edit_memo" => self.render_edit(id, tool, EditOf::Memo, window, cx),
             "edit_summary" => self.render_edit(id, tool, EditOf::Summary, window, cx),
             "change_setting" => self.render_setting(id, tool, window, cx),
@@ -764,5 +887,13 @@ mod tests {
     fn the_file_of_an_event_stays_in_its_folder() {
         assert_eq!(event_name("../a/b: c"), "a b  c.ics");
         assert_eq!(event_name(" "), "event.ics");
+    }
+
+    #[test]
+    fn a_name_is_never_read_as_part_of_the_question() {
+        let message = "No <1>{1}</1>, permitir <0>{0}</0>?";
+        let (text, places) = in_bold(message, &["<1>{1}</1>", "Linear"]);
+        assert_eq!(text, "No Linear, permitir <1>{1}</1>?");
+        assert_eq!(places, [3..9, 20..30]);
     }
 }

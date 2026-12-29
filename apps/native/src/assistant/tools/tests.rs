@@ -4,9 +4,12 @@ use futures::StreamExt as _;
 
 use super::*;
 use crate::{
-    assistant::scope::{LOCKED, OUTSIDE, ScopeNote},
+    assistant::{
+        scope::{LOCKED, OUTSIDE, ScopeNote},
+        servers::{Ask, testing::echo},
+    },
     meaning::testing::{engine as made_up, put_model},
-    store::{self, Settings, Store, create_note, folders, read_note, rename_note},
+    store::{self, Settings, Store, create_note, folders, read_note, rename_note, set_setting},
 };
 
 struct Library {
@@ -60,6 +63,8 @@ impl Library {
             started_at: chrono::Utc::now().timestamp_millis(),
             desk,
             meaning: None,
+            servers: Servers::new(tokio::runtime::Handle::current()),
+            offered: Vec::new(),
         }
     }
 }
@@ -385,4 +390,78 @@ fn a_search_by_meaning_never_tells_a_locked_or_private_note() {
         assert_eq!(results[0]["meeting_id"], json!(seen));
         assert!(!found.to_string().contains("Twenty"));
     });
+}
+
+#[cfg(unix)]
+#[test]
+fn the_tools_of_a_server_ask_first_and_never_get_private_data() {
+    let folder = tempfile::tempdir().unwrap();
+    let log = folder.path().join("asked");
+    let said = || std::fs::read_to_string(&log).unwrap_or_default();
+    for says in [false, true] {
+        let server = echo("linear", &log);
+        let log = &said;
+        with(says, async move |library| {
+            let store_list = |servers: Value| {
+                let db = library.db.clone();
+                async move {
+                    let servers = servers.to_string().into();
+                    set_setting(&db, "chat_mcp_servers", servers).await.unwrap();
+                    Settings::load(&db).await.unwrap()
+                }
+            };
+            let kinds = r#"["emails"]"#.into();
+            set_setting(&library.db, "privacy_redact_kinds", kinds)
+                .await
+                .unwrap();
+            let mut toolbox = library.toolbox(None, &[]).await;
+            let settings = store_list(json!([server])).await;
+            toolbox.offered = toolbox.servers.offered(&settings).await;
+            let names: Vec<_> = toolbox
+                .definitions()
+                .into_iter()
+                .map(|it| it.name)
+                .collect();
+            let (read, write) = ("mcp__Linear_Tools__read", "mcp__Linear_Tools__write");
+            assert!(names.ends_with(&[read.to_owned(), write.to_owned()]));
+
+            // One that only reads doesn't ask, and no address leaves.
+            let input = || json!({"text": "of ana@example.com"});
+            let answer = run(&toolbox, read, input()).await.unwrap();
+            assert_eq!(answer["content"][0]["text"], "echo: of ana@example.com");
+            assert!(log().contains("[EMAIL 1]") && !log().contains("ana@example.com"));
+
+            let before = log();
+            let answer = run(&toolbox, write, input()).await.unwrap();
+            if says {
+                assert_eq!(answer["content"][0]["text"], "echo: of ana@example.com");
+            } else {
+                assert_eq!(answer["status"], "declined");
+                assert_eq!(log(), before);
+            }
+
+            let mut server = server;
+            server.ask = Ask::Always;
+            server.disabled = vec!["write".into()];
+            let mut off = server.clone();
+            (off.id, off.name, off.enabled) = ("off".into(), "Off".into(), false);
+            let settings = store_list(json!([server, off])).await;
+            toolbox.offered = toolbox.servers.offered(&settings).await;
+            assert_eq!(toolbox.offered.len(), 1);
+            let answer = run(&toolbox, read, input()).await.unwrap();
+            assert_eq!(answer["status"] == "declined", !says);
+
+            // What to hide can't be read: nothing is sent.
+            let kinds = "junk".into();
+            set_setting(&library.db, "privacy_redact_kinds", kinds)
+                .await
+                .unwrap();
+            let before = log();
+            if says {
+                run(&toolbox, read, input()).await.unwrap_err();
+            }
+            assert_eq!(log(), before);
+            toolbox.servers.disconnect_all().await;
+        });
+    }
 }

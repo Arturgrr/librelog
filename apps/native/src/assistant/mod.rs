@@ -6,6 +6,7 @@ pub mod drafts;
 mod help;
 mod message;
 mod scope;
+pub mod servers;
 mod skills;
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,7 @@ pub use self::{
     tools::{Editable, Question, editable},
 };
 use self::{
+    servers::Servers,
     titles::{fallback_title, generate_title},
     turn::{Failure, Job, Live, last_question},
 };
@@ -109,7 +111,7 @@ impl Approval {
     pub fn call(&self) -> &str {
         match &self.question {
             Question::Edit(proposal) => &proposal.call,
-            Question::Setting { call, .. } => call,
+            Question::Setting { call, .. } | Question::Server { call, .. } => call,
             Question::IsBusy(_) => "",
         }
     }
@@ -192,6 +194,7 @@ pub struct Assistant {
     pub scope: QuestionScope,
     around: Around,
     lists: HashMap<Topic, Chats>,
+    servers: Servers,
 }
 
 impl EventEmitter<AssistantEvent> for Assistant {}
@@ -213,6 +216,9 @@ pub fn install(keys: Keys, cx: &mut App) -> anyhow::Result<()> {
         .enable_all()
         .build()?;
     let assistant = cx.new(|cx| {
+        let servers = Servers::new(runtime.handle().clone());
+        cx.on_app_quit(|this: &mut Assistant, _| this.servers.disconnect_all())
+            .detach();
         let mut this = Assistant {
             runtime,
             keys,
@@ -221,6 +227,7 @@ pub fn install(keys: Keys, cx: &mut App) -> anyhow::Result<()> {
             scope: QuestionScope::default(),
             around: Around::default(),
             lists: HashMap::new(),
+            servers,
         };
         for topic in [Topic::General, Topic::Automations, Topic::Help] {
             this.new_talk(topic, cx);
@@ -246,6 +253,11 @@ impl Assistant {
 
     pub fn chats(&self, topic: Topic) -> &Chats {
         &self.lists[&topic]
+    }
+
+    /// The connections to the MCP servers of the person.
+    pub fn servers(&self) -> &Servers {
+        &self.servers
     }
 
     pub fn around(&self) -> &Around {
@@ -540,6 +552,7 @@ impl Assistant {
             recording,
             desk,
             meaning: meaning(cx).map(|it| it.read(cx).index().clone()),
+            servers: self.servers.clone(),
         };
         let shown_live = live.to_look_at();
         let work = {

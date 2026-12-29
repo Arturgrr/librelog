@@ -10,6 +10,7 @@ use super::super::{
     form::{FieldLook, Form, chosen, set},
     open_settings,
 };
+use super::servers;
 use crate::{
     assistant::{
         BadSkill, LONGEST_PROMPT, LONGEST_PROMPT_NAME, LONGEST_SKILL, MOST_SKILLS, SavedPrompt,
@@ -46,6 +47,7 @@ pub fn page(form: &mut Form) -> Content {
         about_you(form),
         prompts(form),
         skills(form),
+        servers::section(form),
     ];
     Content::new(tr("Assistant"), body)
 }
@@ -114,7 +116,7 @@ fn about_you(form: &mut Form) -> AnyElement {
     )
 }
 
-fn store_list(key: &'static str, list: &[impl Serialize], cx: &mut App) {
+pub fn store_list(key: &'static str, list: &[impl Serialize], cx: &mut App) {
     match serde_json::to_string(list) {
         Ok(list) => set(key, list, cx),
         Err(error) => tracing::error!(%error, key, "could not write a list of the settings"),

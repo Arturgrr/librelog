@@ -7,6 +7,7 @@ pub mod dictionary;
 pub mod general;
 pub mod notes;
 pub mod privacy;
+pub mod servers;
 pub mod shortcuts;
 
 use std::collections::HashMap;
@@ -28,6 +29,7 @@ pub struct Kept {
     pub prompt: Option<String>,
     /// Why the last file could not be a skill.
     pub skill_problem: Option<gpui::SharedString>,
+    pub servers: servers::Kept,
     pub draft: Option<Draft>,
     /// The page of the models, which is one of its own.
     pub models: Option<AnyView>,

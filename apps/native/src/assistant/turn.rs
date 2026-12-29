@@ -20,6 +20,7 @@ use super::{
     Topic, help,
     message::{Message, READ_TEXT, Ref, Role, Source, To, ToolPart, Use},
     scope::Reach,
+    servers::Servers,
     skills::{self, Skill},
     tools::{self, Asked, Toolbox, note_context, render_contexts, scope_of},
 };
@@ -192,6 +193,7 @@ pub(super) struct Job {
     pub recording: Option<String>,
     pub desk: mpsc::UnboundedSender<Asked>,
     pub meaning: Option<SemanticIndex>,
+    pub servers: Servers,
 }
 
 impl Job {
@@ -214,6 +216,12 @@ impl Job {
                 _ => None,
             })
         });
+        let asks_help = self.topic == Topic::Help;
+        let offered = if asks_help || reach.is_limited() {
+            Vec::new()
+        } else {
+            self.servers.offered(&settings).await
+        };
         let toolbox = Toolbox {
             db: self.db.clone(),
             files: self.files.clone(),
@@ -224,12 +232,13 @@ impl Job {
             started_at,
             desk: self.desk.clone(),
             meaning: self.meaning.clone(),
+            servers: self.servers.clone(),
+            offered,
         };
 
         let language = Some(settings.text("ai_language"))
             .filter(|language| !language.is_empty())
             .unwrap_or_else(|| "en".to_owned());
-        let asks_help = self.topic == Topic::Help;
         let mut context = Vec::new();
         if let (Some(scope), Some(allowed)) = (&scope, toolbox.reach.allowed()) {
             context.push(scope.describe(allowed.len()));
@@ -248,7 +257,7 @@ impl Job {
         let tools = if asks_help {
             Vec::new()
         } else {
-            tools::definitions(toolbox.reach.is_limited())
+            toolbox.definitions()
         };
         let mut messages = self.history(&toolbox, &context.join("\n\n")).await?;
 

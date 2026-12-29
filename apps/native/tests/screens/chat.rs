@@ -4,7 +4,7 @@ use std::{path::Path, sync::Mutex, time::Duration};
 
 use gpui::{AppContext as _, HeadlessAppContext, WindowHandle, px, size};
 use librelog_native::{
-    assistant::{Around, Topic, assistant},
+    assistant::{Around, Topic, assistant, servers::testing::echo},
     audio::testing::Answer,
     meaning,
     store::{Store, set_setting},
@@ -132,7 +132,33 @@ pub fn pages(
     ]);
     ask(cx, "Escreve um email para a Ana");
     picture(cx, "email");
-    cx.update(|cx| assistant(cx).update(cx, |it, cx| it.new_talk(Topic::General, cx)));
+    let new_talk = |cx: &mut HeadlessAppContext| {
+        cx.update(|cx| assistant(cx).update(cx, |it, cx| it.new_talk(Topic::General, cx)));
+    };
+    new_talk(cx);
+    let store = cx.update(|cx| cx.global::<Store>().clone());
+    let servers = json!([
+        echo("linear", Path::new("/dev/null")),
+        { "id": "files", "name": "Arquivos", "transport": {
+            "kind": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem"],
+        } },
+    ]);
+    store
+        .block_on(|db| async move {
+            set_setting(&db, "chat_mcp_servers", servers.to_string().into()).await
+        })
+        .unwrap();
+    says([
+        Answer::Call("mcp__Linear_Tools__read", json!({ "text": "lançamento" })),
+        Answer::Call(
+            "mcp__Linear_Tools__write",
+            json!({ "text": "Escolher o grupo menor da primeira semana" }),
+        ),
+    ]);
+    ask(cx, "Cria uma tarefa para o Rafa");
+    picture(cx, "server");
+    cx.update(|cx| assistant(cx).update(cx, |it, cx| it.stop(Topic::General, cx)));
+    new_talk(cx);
     let prompts =
         json!([{ "id": "1", "name": "tldr", "text": "Resuma esta reunião em três pontos." }]);
     let skills = json!([{ "id": "1", "name": "Relatório semanal", "description": "Junta as decisões e as pendências da semana.", "content": "x", "enabled": true }]);
@@ -168,10 +194,15 @@ pub fn pages(
     for (name, page, row) in [
         ("settings", Page::Assistant, None),
         ("settings-end", Page::Assistant, Some("chat-skills")),
+        ("settings-servers", Page::Assistant, Some("mcp-servers")),
         ("settings-meaning", Page::OtherModels, None),
     ] {
         cx.update(|cx| open_settings(page, row, cx));
         settle(cx);
+        if row == Some("mcp-servers") {
+            std::thread::sleep(Duration::from_millis(500));
+            settle(cx);
+        }
         let name = format!("chat-{name}-{}.png", appearance.name());
         capture(cx, main, &out.join(name));
     }

@@ -17,7 +17,10 @@ use futures::channel::{mpsc, oneshot};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 
-use super::scope::{QuestionScope, Reach};
+use super::{
+    scope::{QuestionScope, Reach},
+    servers::{Offered, Servers},
+};
 use crate::{
     meaning::SemanticIndex,
     store::{Proposal, notes_in_folder, sensitive_notes},
@@ -53,7 +56,7 @@ const WITHIN_A_SCOPE: &[&str] = &[
     "draft_calendar_event",
 ];
 
-pub fn definitions(limited: bool) -> Vec<Tool> {
+fn definitions(limited: bool) -> Vec<Tool> {
     DEFINITIONS
         .iter()
         .filter(|tool| !limited || WITHIN_A_SCOPE.contains(&&*tool.name))
@@ -74,6 +77,12 @@ pub enum Question {
         call: String,
         key: String,
         value: Value,
+    },
+    /// May this tool of an MCP server run?
+    Server {
+        call: String,
+        server: String,
+        tool: String,
     },
     /// Is this note being recorded or transcribed?
     IsBusy(String),
@@ -97,6 +106,9 @@ pub struct Toolbox {
     pub desk: mpsc::UnboundedSender<Asked>,
     /// Where it was installed.
     pub meaning: Option<SemanticIndex>,
+    pub servers: Servers,
+    /// The tools of the MCP servers.
+    pub offered: Vec<Offered>,
 }
 
 type Outcome = Result<Value, String>;
@@ -121,6 +133,27 @@ fn error(message: &str) -> Value {
 }
 
 impl Toolbox {
+    pub fn definitions(&self) -> Vec<Tool> {
+        let mut tools = definitions(self.reach.is_limited());
+        tools.extend(self.offered.iter().map(Offered::definition));
+        tools
+    }
+
+    async fn run_of_a_server(&self, call: &ToolCall, tool: &Offered) -> Outcome {
+        let question = || Question::Server {
+            call: call.id.clone(),
+            server: tool.server_name().to_owned(),
+            tool: tool.title().to_owned(),
+        };
+        if tool.asks() && !self.ask(question()).await {
+            return Ok(json!({
+                "status": "declined",
+                "message": "The user declined this call. Don't retry it unless they ask.",
+            }));
+        }
+        self.servers.call(&self.db, tool, &call.input).await
+    }
+
     /// Runs a tool that the model asked for.
     pub async fn run(&self, call: &ToolCall) -> Outcome {
         if self.reach.is_limited() && !WITHIN_A_SCOPE.contains(&&*call.name) {
@@ -155,7 +188,10 @@ impl Toolbox {
             "load_skill" => self.load_skill(input(call)?).await,
             "draft_email" => Ok(others::check_email(input(call)?)),
             "draft_calendar_event" => Ok(others::check_event(&call.input)),
-            name => Err(format!("There is no tool {name}.")),
+            name => match self.offered.iter().find(|tool| tool.name() == name) {
+                Some(tool) => self.run_of_a_server(call, tool).await,
+                None => Err(format!("There is no tool {name}.")),
+            },
         }
     }
 

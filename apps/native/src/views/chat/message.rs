@@ -12,6 +12,7 @@ use crate::{
     assistant::{
         Citation, Message, Role, ToolPart, Use, assistant,
         citations::{format_time, link, strip},
+        servers::is_of_a_server,
     },
     i18n::{fill, time_text, tr},
     ui::{
@@ -27,6 +28,16 @@ const COPIED_TIME: Duration = Duration::from_secs(2);
 const LONGEST_FILE_NAME: usize = 60;
 const DOCS: &str =
     "https://github.com/Arturgrr/librelog/blob/main/docs/models-and-providers.mdx#on-device-models";
+
+/// What a line of an answer opens.
+pub(super) struct Fold {
+    pub selector: &'static str,
+    pub id: String,
+    pub label: SharedString,
+    pub image: AnyElement,
+    pub opens: bool,
+    pub inside: Vec<AnyElement>,
+}
 
 /// A text of an answer as it was read, with what it cites.
 #[derive(Clone)]
@@ -95,7 +106,7 @@ fn tools_in_sight(name: &str) -> bool {
     matches!(
         name,
         "edit_memo" | "edit_summary" | "change_setting" | "draft_email" | "draft_calendar_event"
-    )
+    ) || is_of_a_server(name)
 }
 
 fn is_running(part: &Value) -> bool {
@@ -244,58 +255,76 @@ impl ChatView {
         } else {
             Vec::new()
         };
-        let toggled = id.clone();
-        Some(
-            div()
-                .my_2()
-                .px_2()
-                .py_1()
-                .rounded(radius::MD)
-                .border_1()
-                .border_color(colors.border_base)
-                .text_size(TEXT_XS)
-                .line_height(px(16.))
-                .text_color(colors.text_muted)
-                .child(
+        Some(self.render_fold(
+            Fold {
+                selector: "chat-activity",
+                id,
+                label: tr("Activity"),
+                image,
+                opens: true,
+                inside,
+            },
+            window,
+            cx,
+        ))
+    }
+
+    /// A line that opens what is under it.
+    pub(super) fn render_fold(&self, fold: Fold, window: &Window, cx: &mut Context<Self>) -> Div {
+        let colors = theme(window);
+        let open = self.unfolded.contains(&fold.id) && fold.opens;
+        let toggled = fold.id.clone();
+        div()
+            .my_2()
+            .px_2()
+            .py_1()
+            .rounded(radius::MD)
+            .border_1()
+            .border_color(colors.border_base)
+            .text_size(TEXT_XS)
+            .line_height(px(16.))
+            .text_color(colors.text_muted)
+            .child(
+                div()
+                    .debug_selector(|| fold.selector.into())
+                    .id(SharedString::from(fold.id))
+                    .a11y_button(fold.label.clone())
+                    .aria_expanded(open)
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .when(fold.opens, |view| {
+                        view.cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.fold(toggled.clone(), cx);
+                            }))
+                    })
+                    .child(fold.image)
+                    .child(div().min_w_0().flex_1().truncate().child(fold.label))
+                    .child(icon(
+                        if open {
+                            "ArrowDown01Icon"
+                        } else {
+                            "ArrowRight01Icon"
+                        },
+                        px(12.),
+                        colors.text_muted,
+                    )),
+            )
+            .when(open, |view| {
+                view.child(
                     div()
-                        .id(SharedString::from(id))
-                        .debug_selector(|| "chat-activity".into())
-                        .a11y_button(tr("Activity"))
-                        .aria_expanded(open)
+                        .mt_1()
+                        .pt_2()
+                        .px_1()
+                        .border_t_1()
+                        .border_color(colors.border_base)
                         .flex()
-                        .items_center()
-                        .gap_2()
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.fold(toggled.clone(), cx);
-                        }))
-                        .child(image)
-                        .child(div().flex_1().child(tr("Activity")))
-                        .child(icon(
-                            if open {
-                                "ArrowDown01Icon"
-                            } else {
-                                "ArrowRight01Icon"
-                            },
-                            px(12.),
-                            colors.text_muted,
-                        )),
+                        .flex_col()
+                        .gap(px(6.))
+                        .children(fold.inside),
                 )
-                .when(open, |view| {
-                    view.child(
-                        div()
-                            .mt_1()
-                            .pt_2()
-                            .px_1()
-                            .border_t_1()
-                            .border_color(colors.border_base)
-                            .flex()
-                            .flex_col()
-                            .gap(px(6.))
-                            .children(inside),
-                    )
-                }),
-        )
+            })
     }
 
     fn render_step(

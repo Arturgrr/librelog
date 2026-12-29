@@ -829,6 +829,13 @@ pub static ENTRIES: &[Entry] = &[
         title: || tr("Skills"),
         keywords: || tr("skills skill.md instructions workflows chat assistant upload"),
     },
+    Entry {
+        id: "mcp-servers",
+        page: Page::Assistant,
+        part: None,
+        title: || tr("MCP servers"),
+        keywords: || tr("mcp tools servers codex claude code integrations external chat"),
+    },
 ];
 
 /// Settings that had another name when tags were not folders yet.

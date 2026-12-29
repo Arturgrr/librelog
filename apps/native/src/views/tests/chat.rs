@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::*;
 use crate::{
-    assistant::{QuestionScope, Role, SavedPrompt, Topic, assistant},
+    assistant::{QuestionScope, Role, SavedPrompt, Topic, assistant, servers::testing::echo},
     views::chat::Mode,
 };
 
@@ -168,6 +168,49 @@ fn an_edit_is_applied_only_when_agreed_and_keeps_what_was_typed(cx: &mut TestApp
     until(cx, "the note on screen", |cx| {
         let shown = shell.read_with(cx, |shell, cx| shell.open_text(cx))?;
         shown.contains("typed meanwhile").then_some(())
+    });
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_tool_of_a_server_runs_only_when_agreed(cx: &mut TestAppContext) {
+    let (folder, store, _shell, cx) = open(cx);
+    let log = folder.path().join("asked");
+    let calls = || {
+        let said = std::fs::read_to_string(&log).unwrap_or_default();
+        said.matches("tools/call").count()
+    };
+    let servers = json!([echo("linear", &log)]).to_string();
+    store
+        .block_on(
+            |db| async move { store::set_setting(&db, "chat_mcp_servers", servers.into()).await },
+        )
+        .unwrap();
+    let create = || Answer::Call("mcp__Linear_Tools__write", json!({ "text": "Launch" }));
+    let provider = Provider::begin(cx, &store, create());
+    cx.simulate_keystrokes(TOGGLE);
+    until(cx, "the chat", |cx| cx.debug_bounds("chat-panel"));
+    ask(cx, "Create an issue");
+    until(cx, "the question", |cx| cx.debug_bounds("chat-decline"));
+    assert_eq!(calls(), 0);
+    click(cx, "chat-decline");
+    wait_for_answer(cx, "Done.");
+    assert_eq!(calls(), 0);
+    assert!(
+        provider
+            .last_asked()
+            .contains("The user declined this call")
+    );
+
+    provider.says(create());
+    ask(cx, "Create it now");
+    until(cx, "the question", |cx| cx.debug_bounds("chat-agree"));
+    click(cx, "chat-agree");
+    wait_for_answer(cx, "Done.");
+    assert_eq!(calls(), 1);
+    assert!(provider.last_asked().contains("echo: Launch"));
+    until(cx, "the call in the answer", |cx| {
+        cx.debug_bounds("chat-server-tool")
     });
 }
 

@@ -3,14 +3,15 @@ use std::sync::{Arc, Mutex};
 use anlg_dictation_sounds::SoundSet;
 use futures::{FutureExt as _, future::BoxFuture};
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{
     AskedPlace, Computer, Found, Page, Place, SettingsView, ThisComputer, index, open_settings,
-    pages::assistant::add_skill, record_shortcut, settings_link,
+    pages::{assistant::add_skill, servers::import},
+    record_shortcut, settings_link,
 };
 use crate::{
-    assistant::{SavedPrompt, Skill},
+    assistant::{SavedPrompt, Skill, servers::testing::echo},
     hotkeys::{Kind, Recordable, RecordableKeys},
     store::{self, Settings, Store, set_setting},
     views::tests::{open, until},
@@ -420,4 +421,85 @@ fn prompts_and_skills_of_the_assistant_are_kept(cx: &mut TestAppContext) {
             (list.len() == 1 && list[0].description == description).then_some(())
         });
     }
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn mcp_servers_are_added_imported_and_turned_on(cx: &mut TestAppContext) {
+    let mut it = opened(cx);
+    let store = it.store.clone();
+    let servers = || -> Vec<Value> {
+        let list = stored(&store, "chat_mcp_servers").unwrap_or_default();
+        serde_json::from_str(list.as_str().unwrap_or("[]")).unwrap()
+    };
+    it.cx
+        .simulate_resize(gpui::size(gpui::px(1200.), gpui::px(2400.)));
+    it.cx.run_until_parked();
+    it.go_to("mcp-servers");
+    it.click("add-server");
+    it.click("save-server");
+    for problem in ["server-name-problem", "server-target-problem"] {
+        assert!(it.cx.debug_bounds(problem).is_some(), "{problem}");
+    }
+    it.click("field-server-name");
+    it.cx.simulate_input("Files");
+    it.click("server-address");
+    it.click("field-server-target");
+    it.cx.simulate_input("example.com");
+    it.click("save-server");
+    assert!(it.cx.debug_bounds("server-target-problem").is_some());
+    it.click("server-command");
+    it.click("field-server-target");
+    it.cx.simulate_input("npx -y \"my server\"");
+    it.click("field-server-extra");
+    it.cx.simulate_input("API_KEY=a:b");
+    it.click("save-server");
+    until(it.cx, "the server", |cx| {
+        cx.debug_bounds("remove-server-Files")
+    });
+    let transport = json!({"kind": "stdio", "command": "npx", "args": ["-y", "my server"], "env": {"API_KEY": "a:b"}});
+    assert_eq!(servers()[0]["transport"], transport);
+    assert_eq!(servers()[0]["enabled"], false);
+
+    // Those of the other apps come once, turned off.
+    let home = tempfile::tempdir().unwrap();
+    let other =
+        json!({"mcpServers": {"notes": {"type": "http", "url": "https://example.com/mcp"}}});
+    std::fs::write(home.path().join(".claude.json"), other.to_string()).unwrap();
+    for _ in 0..2 {
+        it.view
+            .update(it.cx, |view, cx| import(home.path(), view, cx));
+        until(it.cx, "what was imported", |cx| {
+            cx.debug_bounds("remove-server-notes")
+        });
+        assert_eq!(servers().len(), 2);
+        assert_eq!(servers()[1]["enabled"], false);
+    }
+    it.click("remove-server-notes");
+    until(it.cx, "it to go", |_| (servers().len() == 1).then_some(()));
+
+    let mut echo = echo("linear", &home.path().join("asked"));
+    echo.enabled = false;
+    let list = json!([echo]).to_string();
+    it.store
+        .block_on(|db| async move { set_setting(&db, "chat_mcp_servers", list.into()).await })
+        .unwrap();
+    until(it.cx, "the other server", |cx| {
+        cx.debug_bounds("use-server-Linear Tools")
+    });
+    it.cx
+        .simulate_resize(gpui::size(gpui::px(1200.), gpui::px(2400.)));
+    it.cx.run_until_parked();
+    it.click("use-server-Linear Tools");
+    until(it.cx, "its tools", |cx| {
+        cx.debug_bounds("use-tool-Linear Tools-write")
+    });
+    it.click("use-tool-Linear Tools-write");
+    until(it.cx, "the tool to be off", |_| {
+        (servers()[0]["disabledTools"] == json!(["write"])).then_some(())
+    });
+    it.click("ask-always-Linear Tools");
+    until(it.cx, "it to ask always", |_| {
+        (servers()[0]["ask"] == "always").then_some(())
+    });
 }
