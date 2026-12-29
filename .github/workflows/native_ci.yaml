@@ -206,4 +206,14 @@ jobs:
       # For the Metal toolchain, which building the on-device models takes.
       - uses: $/.github/actions/install_desktop_deps
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
-      - run: cargo test --locked --lib
+      - env:
+          NEXTEST_URL: https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-universal-apple-darwin.tar.gz
+          NEXTEST_SHA256: 0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nextest.tar.gz" "$NEXTEST_URL"
+          echo "$NEXTEST_SHA256  $RUNNER_TEMP/nextest.tar.gz" | shasum -a 256 --check --strict
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$HOME/.cargo/bin" cargo-nextest
+      # One process for each test: the threads of the apps that all of them open
+      # add up to more than macOS gives a single one.
+      - run: cargo nextest run --locked --lib --no-fail-fast

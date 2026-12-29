@@ -174,7 +174,7 @@ fn a_provider_is_connected_and_becomes_the_one_in_use(cx: &mut TestAppContext) {
     open.click("advanced");
     open.until("the address", |it| it.cx.debug_bounds("provider-address"));
     open.click("provider-address");
-    open.cx.simulate_keystrokes("ctrl-a");
+    open.cx.simulate_keystrokes("secondary-a");
     open.cx.simulate_input(&server.address);
     open.type_in("provider-key", "wrong");
     open.until("the refusal", |_| {
@@ -183,7 +183,7 @@ fn a_provider_is_connected_and_becomes_the_one_in_use(cx: &mut TestAppContext) {
     });
     assert!(open.vault.keys().is_empty());
     open.click("provider-key");
-    open.cx.simulate_keystrokes("ctrl-a");
+    open.cx.simulate_keystrokes("secondary-a");
     open.cx.simulate_input("right");
     open.until("the key", |it| {
         (it.vault.keys().get("stt:deepgram")? == "right").then_some(())
@@ -278,7 +278,7 @@ fn the_model_that_writes_is_chosen_with_its_limits(cx: &mut TestAppContext) {
     open.click("save-limits");
     assert_eq!(open.settings().text("llm_model_parameters"), "{}");
     open.click("temperature");
-    open.cx.simulate_keystrokes("ctrl-a");
+    open.cx.simulate_keystrokes("secondary-a");
     open.cx.simulate_input("0.5");
     open.click("save-limits");
     open.chose(&[(

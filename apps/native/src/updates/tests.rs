@@ -113,6 +113,9 @@ fn a_new_version_is_downloaded_checked_and_put_in_place(cx: &mut TestAppContext)
     updates.update(cx, |it, cx| it.download(cx));
     wait(cx, &updates, |status| *status == Status::Ready);
     assert_eq!(std::fs::read(&program).unwrap(), b"old");
+    // The updates came after the window, which doesn't follow them.
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
     assert!(cx.debug_bounds("update-card").is_some());
 
     // Looking again keeps what is here.

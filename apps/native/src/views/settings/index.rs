@@ -531,6 +531,7 @@ pub static ENTRIES: &[Entry] = &[
         title: || tr("Indicator height"),
         keywords: || tr("indicator hud dock taskbar bottom gap offset"),
     },
+    #[cfg(not(target_os = "macos"))]
     Entry {
         id: "dictation-hud-size",
         page: Page::Dictation,
@@ -545,6 +546,7 @@ pub static ENTRIES: &[Entry] = &[
         title: || tr("Indicator opacity"),
         keywords: || tr("indicator hud opacity transparency transparent"),
     },
+    #[cfg(not(target_os = "macos"))]
     Entry {
         id: "dictation-hud-color",
         page: Page::Dictation,

@@ -22,6 +22,13 @@ fn click(cx: &mut VisualTestContext, id: &'static str) {
 
 fn begin(shell: &Entity<Shell>, again: bool, cx: &mut VisualTestContext) {
     shell.update_in(cx, |shell, window, cx| shell.set_up(again, window, cx));
+    // What a Mac asks for first is never given here.
+    let setup = shell.read_with(cx, |shell, _| shell.setup().unwrap());
+    setup.update(cx, |setup, cx| {
+        if setup.step == Step::Permissions {
+            setup.go_to(Step::Transcription, cx);
+        }
+    });
 }
 
 fn choose_models(cx: &mut VisualTestContext) {

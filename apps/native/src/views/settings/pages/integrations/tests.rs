@@ -210,11 +210,11 @@ fn the_api_takes_a_port_and_a_new_token(cx: &mut TestAppContext) {
         copy(cx).filter(|token| *token != first)
     });
     it.click("field-api-upload");
-    it.cx.simulate_keystrokes("ctrl-a");
+    it.cx.simulate_keystrokes("secondary-a");
     it.cx.simulate_input("9999");
     it.click("save-api");
     it.click("field-api-upload");
-    it.cx.simulate_keystrokes("ctrl-a");
+    it.cx.simulate_keystrokes("secondary-a");
     it.cx.simulate_input("50");
     it.click("save-api");
     it.wait_for("local_transcription_api_max_upload_mb", 50.into());
