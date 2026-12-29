@@ -97,6 +97,9 @@ pub fn pages(
     picture(cx, "not-set-up");
     write_with(cx, "custom");
     picture(cx, "suggestions");
+    // The field is new: the shortcut puts the cursor in it.
+    press(cx, window, "ctrl-j");
+    press(cx, window, "ctrl-j");
     press(cx, window, "@ c o n");
     picture(cx, "mentions");
     press(cx, window, "backspace backspace backspace backspace");

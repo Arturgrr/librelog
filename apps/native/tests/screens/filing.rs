@@ -44,7 +44,7 @@ pub fn pages(
     click(cx, window, 340., 150.);
     picture(cx, "note-filing");
     click(cx, window, 80., 467.);
-    click(cx, window, 340., 105.);
+    click(cx, window, 340., 98.);
     picture(cx, "contact-writing");
     click(cx, window, 340., 289.);
     picture(cx, "contact-empty");

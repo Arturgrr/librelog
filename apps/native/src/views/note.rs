@@ -262,6 +262,12 @@ impl NoteView {
         self.follow_moment(cx);
     }
 
+    /// The bar of the chosen turns takes the bottom of the note.
+    pub(super) fn chooses(&self, cx: &App) -> bool {
+        let meeting = self.meeting.as_ref();
+        self.spot == Spot::Meeting && meeting.is_some_and(|(meeting, _)| meeting.read(cx).chooses())
+    }
+
     fn follow_moment(&mut self, cx: &mut Context<Self>) {
         let Some((meeting, _)) = &self.meeting else {
             return;

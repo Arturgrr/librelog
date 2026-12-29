@@ -94,6 +94,11 @@ impl MeetingView {
     }
 
     /// Lets go of the turns that are no longer in the transcript.
+    /// What can be done with the chosen turns shows over the bottom.
+    pub fn chooses(&self) -> bool {
+        !self.chosen.keys.is_empty()
+    }
+
     pub(super) fn follow_chosen(&mut self) {
         let left: HashSet<String> = self.transcript.turns.iter().filter_map(turn_key).collect();
         self.chosen.keys.retain(|key| left.contains(key));

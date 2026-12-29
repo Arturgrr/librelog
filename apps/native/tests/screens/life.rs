@@ -101,7 +101,7 @@ fn palette(
 ) {
     super::press(cx, window, "ctrl-shift-k");
     picture(cx, "palette");
-    super::press(cx, window, "s h o r t c u t space m");
+    super::press(cx, window, "m o");
     picture(cx, "palette-search");
     super::press(cx, window, "escape");
 }
@@ -136,8 +136,7 @@ fn insights(
                 .unwrap();
         }
     });
-    super::press(cx, window, "ctrl-shift-k");
-    super::press(cx, window, "i n s i g h t s enter");
+    super::click(cx, window, 80., 527.);
     for _ in 0..5 {
         settle(cx);
     }
@@ -151,8 +150,7 @@ fn insights(
     super::click(cx, window, 1006., 54.);
     picture(cx, "share-card");
     super::press(cx, window, "escape");
-    super::press(cx, window, "ctrl-shift-k");
-    super::press(cx, window, "d i c t a t i o n s enter");
+    super::click(cx, window, 80., 181.);
     settle(cx);
     picture(cx, "dictation-figures");
     store.block_on(|db| async move {

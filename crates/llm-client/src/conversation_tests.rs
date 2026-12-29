@@ -11,6 +11,7 @@ fn user(text: &str) -> Message {
     Message::User {
         text: text.into(),
         images: Vec::new(),
+        audio: None,
     }
 }
 

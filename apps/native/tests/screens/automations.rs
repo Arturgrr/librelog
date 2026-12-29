@@ -85,7 +85,7 @@ pub fn pages(
         })
         .unwrap();
     settle(cx);
-    click(cx, window, 80., 527.);
+    click(cx, window, 80., 557.);
     picture(cx, "automations");
     scroll(cx, window, 600., 500., -2000.);
     picture(cx, "automations-below");

@@ -787,13 +787,13 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let colors = theme(window);
-        let writing = self
-            .note
-            .as_ref()
-            .is_some_and(|note| note.read(cx).unsaved(cx));
+        let busy = self.note.as_ref().is_some_and(|note| {
+            let note = note.read(cx);
+            note.unsaved(cx) || note.chooses(cx)
+        });
         if self.changelog.is_some()
             || !self.shows_note()
-            || writing
+            || busy
             || self.chat.read(cx).mode() != Mode::Closed
         {
             return None;

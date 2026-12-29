@@ -400,13 +400,15 @@ fn a_conversation_stays_with_its_automation(cx: &mut TestAppContext) {
     right_click(cx, at);
     cx.simulate_keystrokes("up enter");
     until(cx, "it gone", |_| list(&store).is_empty().then_some(()));
-    let left = store.block_on(|db| async move {
-        store::load_chats(&db, Topic::Automations, 5)
-            .await
-            .unwrap()
-            .recent
+    until(cx, "its conversation gone too", |_| {
+        let left = store.block_on(|db| async move {
+            store::load_chats(&db, Topic::Automations, 5)
+                .await
+                .unwrap()
+                .recent
+        });
+        left.is_empty().then_some(())
     });
-    assert!(left.is_empty());
 }
 
 #[gpui::test]
