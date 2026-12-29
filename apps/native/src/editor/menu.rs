@@ -13,10 +13,14 @@ pub enum BlockCommand {
     Divider,
     TaskList,
     Table,
+    Callout,
+    Toggle,
+    TableOfContents,
+    Formula,
 }
 
 impl BlockCommand {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 15] = [
         Self::Paragraph,
         Self::Heading(1),
         Self::Heading(2),
@@ -28,6 +32,10 @@ impl BlockCommand {
         Self::Code,
         Self::Divider,
         Self::Table,
+        Self::Callout,
+        Self::Toggle,
+        Self::TableOfContents,
+        Self::Formula,
     ];
 
     pub fn label(self) -> SharedString {
@@ -43,6 +51,10 @@ impl BlockCommand {
             Self::Code => tr("Code Block"),
             Self::Divider => tr("Divider"),
             Self::Table => tr("Table"),
+            Self::Callout => tr("Callout"),
+            Self::Toggle => tr("Toggle"),
+            Self::TableOfContents => tr("Table of Contents"),
+            Self::Formula => tr("Formula"),
         }
     }
 
@@ -59,6 +71,10 @@ impl BlockCommand {
             Self::Code => "icons/CodeIcon.svg",
             Self::Divider => "icons/MinusIcon.svg",
             Self::Table => "icons/TableIcon.svg",
+            Self::Callout => "icons/InfoIcon.svg",
+            Self::Toggle => "icons/ArrowRight01Icon.svg",
+            Self::TableOfContents => "icons/TextAlignLeftIcon.svg",
+            Self::Formula => "icons/TextSquareIcon.svg",
         }
     }
 
@@ -75,6 +91,10 @@ impl BlockCommand {
             Self::Code => &["code", "pre", "block", "snippet"],
             Self::Divider => &["divider", "horizontal", "rule", "line", "hr"],
             Self::Table => &["table", "grid"],
+            Self::Callout => &["callout", "note", "info", "tip", "warning", "admonition"],
+            Self::Toggle => &["toggle", "collapse", "details", "fold", "accordion"],
+            Self::TableOfContents => &["toc", "table", "contents", "outline", "summary"],
+            Self::Formula => &["math", "formula", "equation", "latex", "tex"],
         }
     }
 }

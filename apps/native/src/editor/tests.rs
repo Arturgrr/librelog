@@ -1265,11 +1265,14 @@ fn toggle_list_converts_compatible_bullet_and_ordered_wrappers_in_place() {
     bullet.select(Selection::caret(caret_at(&bullet, &[0, 0, 0], 0)));
     bullet.toggle_list("taskList").unwrap();
     let value = bullet.document.root.value();
-    assert_eq!(value["content"][0]["type"], "bulletList");
-    assert_eq!(
-        value["content"][0]["content"][0]["content"][0]["type"],
-        "taskList"
-    );
+    assert_eq!(value["content"][0]["type"], "taskList");
+    let item = &value["content"][0]["content"][0];
+    assert_eq!(item["type"], "taskItem");
+    assert_eq!(item["content"][0]["content"][0]["text"], "one");
+    bullet.toggle_list("orderedList").unwrap();
+    let value = bullet.document.root.value();
+    assert_eq!(value["content"][0]["type"], "orderedList");
+    assert_eq!(value["content"][0]["content"][0]["type"], "listItem");
 }
 
 #[test]
@@ -1639,4 +1642,213 @@ fn row_insertion_extends_vertical_spans_and_preserves_cell_attributes() {
     );
     editor.undo().unwrap();
     assert_eq!(editor.document.root.value(), original);
+}
+
+/// A document with every node of `packages/editor/src/note/schema.ts`, written by
+/// that schema.
+const EVERY_NODE: &str = include_str!("every_node.json");
+
+fn every_node() -> EditorModel {
+    EditorModel::new(Document::parse(EVERY_NODE.into()).unwrap())
+}
+
+fn kinds(editor: &EditorModel) -> Vec<String> {
+    let mut kinds = Vec::new();
+    editor
+        .document
+        .root
+        .children
+        .visit(&mut |node| kinds.push(node.kind().to_owned()));
+    kinds
+}
+
+#[test]
+fn a_document_of_the_current_app_keeps_everything_when_one_word_changes() {
+    let original: Value = serde_json::from_str(EVERY_NODE).unwrap();
+    let mut editor = every_node();
+    assert_eq!(&*editor.document.serialize().unwrap(), EVERY_NODE);
+    let end = editor.document.edge_caret(true);
+    editor.replace(end..end, "!").unwrap();
+    let changed: Value = serde_json::from_str(&editor.document.serialize().unwrap()).unwrap();
+    let mut expected = original;
+    let last = expected["content"].as_array_mut().unwrap().last_mut();
+    last.unwrap()["content"][0]["text"] = json!("end!");
+    assert_eq!(changed, expected);
+}
+
+/// Every edit at every place leaves a document that the current app can open.
+/// `LIBRELOG_EDITS=<file>` writes them, to be checked with its own schema.
+#[test]
+fn no_edit_leaves_a_section_without_its_title_or_its_text() {
+    fn check(node: &Value) {
+        let kinds: Vec<_> = node["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|child| child["type"].as_str().unwrap())
+            .collect();
+        match node["type"].as_str().unwrap() {
+            "toggle" => {
+                assert_eq!(kinds[0], "toggleSummary");
+                assert!(kinds.len() > 1);
+            }
+            "callout" | "blockquote" | "tableCell" => assert!(!kinds.is_empty()),
+            "listItem" | "taskItem" => assert_eq!(kinds[0], "paragraph", "{node}"),
+            "session" => assert_eq!(kinds, ["paragraph"], "{node}"),
+            "codeBlock" | "mathBlock" => {
+                for child in node["content"].as_array().into_iter().flatten() {
+                    assert!(child["type"] == "text" && child.get("marks").is_none());
+                }
+            }
+            _ => {}
+        }
+        assert!(node["type"] == "toggle" || !kinds.contains(&"toggleSummary"));
+        for child in node["content"].as_array().into_iter().flatten() {
+            check(child);
+        }
+    }
+    let base = every_node();
+    let units = base.document.units();
+    let carets: Vec<_> = (0..=units)
+        .filter(|at| base.document.resolve(*at).is_ok())
+        .collect();
+    let mut results = std::collections::BTreeSet::new();
+    let mut keep = |editor: &EditorModel| {
+        let body = editor.document.serialize().unwrap();
+        check(&serde_json::from_str(&body).unwrap());
+        assert!(editor.document.resolve(editor.selection.head).is_ok());
+        results.insert(body.to_string());
+    };
+    let edits: [fn(&mut EditorModel) -> super::document::EditResult<()>; 16] = [
+        |it| it.type_text(it.selection.range(), "x"),
+        |it| it.split_block(),
+        |it| it.split_block().and_then(|()| it.split_block()),
+        |it| it.backspace_smart(true),
+        |it| it.delete(true),
+        |it| it.delete_word(false),
+        |it| it.wrap_block("callout"),
+        |it| it.insert_toggle(),
+        |it| it.insert_table_of_contents(),
+        |it| it.set_block("mathBlock", None),
+        |it| it.set_block("heading", Some(2)),
+        |it| it.insert_block_atom("horizontalRule", Default::default()),
+        |it| it.insert_table(),
+        |it| it.toggle_list("taskList"),
+        |it| it.toggle_list("bulletList"),
+        |it| it.toggle_blockquote(),
+    ];
+    for at in &carets {
+        for edit in edits {
+            let mut editor = every_node();
+            editor.select(Selection::caret(*at));
+            if edit(&mut editor).is_ok() {
+                keep(&editor);
+                while editor.document.serialize().unwrap().as_ref() != EVERY_NODE {
+                    let before = editor.revision;
+                    editor.undo().unwrap();
+                    assert_ne!(before, editor.revision, "an edit can't be undone");
+                }
+            }
+        }
+    }
+    for (index, from) in carets.iter().enumerate().step_by(7) {
+        for to in carets[index + 1..].iter().step_by(11) {
+            let selection = Selection {
+                anchor: *from,
+                head: *to,
+            };
+            let mut editor = every_node();
+            editor.select(selection);
+            if editor.replace(selection.range(), "").is_ok() {
+                keep(&editor);
+            }
+            let Ok(copied) = clipboard::copy(&every_node().document, selection, "") else {
+                continue;
+            };
+            let (slice, open) = clipboard::parse_slice(&copied.metadata, "").unwrap();
+            for place in carets.iter().step_by(23) {
+                let mut editor = every_node();
+                editor.select(Selection::caret(*place));
+                if editor.insert_slice(slice.clone(), open).is_ok() {
+                    keep(&editor);
+                }
+            }
+        }
+    }
+    if let Some(file) = std::env::var_os("LIBRELOG_EDITS") {
+        let results: Vec<_> = results.into_iter().collect();
+        std::fs::write(file, results.join("\n")).unwrap();
+    }
+}
+
+#[test]
+fn a_section_opens_closes_and_is_left_with_enter() {
+    let mut editor = fixture(json!({"type":"doc","content":[
+        {"type":"paragraph","content":[{"type":"text","text":"Title"}]}
+    ]}));
+    editor.select(Selection::caret(3));
+    editor.insert_toggle().unwrap();
+    assert_eq!(editor.selection, Selection::caret(4));
+    let toggle = editor.document.node(&[0]).unwrap();
+    assert_eq!(toggle.children.render_blocks(), 2);
+    // The body is reached with Enter and with the arrows while it is open.
+    editor.select(Selection::caret(editor.document.edge_caret(true)));
+    editor.type_text(editor.selection.range(), "body").unwrap();
+    editor.toggle_section(0, toggle.id).unwrap();
+    assert_eq!(
+        editor.selection,
+        Selection::caret(caret_at(&editor, &[0, 0], 5))
+    );
+    assert_eq!(super::surface::block_index(&editor.document, 10), Some(0));
+    assert!(super::surface::block_layout(&editor.document, 1).is_none());
+    let head = editor.selection.head;
+    editor.move_grapheme(true, false).unwrap();
+    assert_eq!(editor.selection.head, head);
+    // Enter in the title opens it, with the rest of the title under it.
+    editor.split_block().unwrap();
+    assert!(!editor.document.node(&[0]).unwrap().is_closed());
+    editor.select(Selection::caret(editor.document.edge_caret(true)));
+    editor.split_block().unwrap();
+    editor.split_block().unwrap();
+    assert_eq!(kinds(&editor), ["toggle", "paragraph"]);
+    assert_eq!(
+        editor.document.resolve(editor.selection.head).unwrap().path,
+        [1]
+    );
+    // And Backspace at its start takes it apart.
+    editor.select(Selection::caret(caret_at(&editor, &[0, 0], 0)));
+    editor.backspace_smart(false).unwrap();
+    assert_eq!(kinds(&editor), ["paragraph"; 4]);
+}
+
+#[test]
+fn a_callout_changes_kind_and_is_left_with_enter() {
+    let mut editor = every_node();
+    let callout = editor.document.node(&[3]).unwrap();
+    editor.cycle_callout(callout.id).unwrap();
+    let changed = editor.document.node(&[3]).unwrap();
+    assert_eq!(changed.attr("kind"), Some(&json!("success")));
+    assert_eq!(changed.attr("title"), Some(&json!("Remember")));
+    editor.select(Selection::caret(caret_at(&editor, &[4, 0], 9)));
+    editor.split_block().unwrap();
+    editor.split_block().unwrap();
+    let left = editor.document.node(&[5]).unwrap();
+    assert_eq!((left.kind(), left.children.len()), ("paragraph", 0));
+    let headings = editor.document.headings();
+    assert_eq!(headings, [(1, 1, "Plan".to_owned())]);
+}
+
+#[test]
+fn the_blocks_of_the_current_app_are_pasted_from_its_html() {
+    let html = r#"<div data-type="callout" data-kind="tip" data-title="T"><div data-callout-body=""><p>a</p></div></div><div data-type="toggle" data-open="false"><div data-type="toggle-summary">S</div><p>b</p></div><nav data-type="table-of-contents"></nav><div data-type="math-block">x^2</div>"#;
+    let (slice, _) = super::html::parse(html).unwrap();
+    let value = slice.root.value();
+    assert_eq!(
+        value["content"][0]["attrs"],
+        json!({"kind":"tip","title":"T"})
+    );
+    assert_eq!(value["content"][1]["attrs"], json!({"open":false}));
+    assert_eq!(value["content"][1]["content"][0]["type"], "toggleSummary");
+    assert_eq!(value["content"][2]["type"], "tableOfContents");
+    assert_eq!(value["content"][3]["content"][0]["text"], "x^2");
 }

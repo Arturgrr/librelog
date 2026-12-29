@@ -244,7 +244,7 @@ impl MeetingView {
     /// How far the recording was played.
     fn playing_at(&self, cx: &App) -> Option<i64> {
         let position = self.player.as_ref()?.read(cx).position();
-        (!position.is_zero()).then(|| position.as_millis() as i64)
+        (!position.is_zero()).then_some(position.as_millis() as i64)
     }
 
     /// Looks for a text in the turns, and says how many places have it.

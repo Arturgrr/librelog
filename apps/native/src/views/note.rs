@@ -19,7 +19,7 @@ use super::{
     transcribe_options::add_recording,
 };
 use crate::{
-    editor::{EditorEvent, EditorPane},
+    editor::{EditorEvent, EditorPane, Mention, Suggest},
     i18n::{language, tr},
     importer::{importer, is_recording},
     library::{Library, LibraryEvent},
@@ -27,7 +27,8 @@ use crate::{
     preferences::preferences,
     recorder::recorder,
     store::{
-        self, Ask, NewFile, NoteFiles, NoteText, Page, PageKind, SpeechChoice, Store, Transcript,
+        self, Ask, Contact, ContactKind, NewFile, NoteFiles, NoteText, Page, PageKind,
+        SpeechChoice, Store, Transcript,
     },
     summarizer::summarizer,
     transcriber::transcriber,
@@ -83,6 +84,9 @@ pub enum NoteViewEvent {
     ChooseFolders(Point<Pixels>),
     /// A file could not be added.
     FileFailed,
+    OpenNote(String),
+    OpenContact(Contact),
+    OpenFolder(String),
 }
 
 /// An open note: its title, what the person wrote, and the summaries.
@@ -121,6 +125,21 @@ pub struct NoteView {
 }
 
 impl EventEmitter<NoteViewEvent> for NoteView {}
+
+fn open_mention(mention: &Mention, cx: &mut Context<NoteView>) {
+    let id = mention.id.clone();
+    let contact = |kind| {
+        let id = id.clone();
+        NoteViewEvent::OpenContact(Contact { kind, id })
+    };
+    cx.emit(match mention.kind.as_str() {
+        "session" => NoteViewEvent::OpenNote(id),
+        "human" => contact(ContactKind::Human),
+        "organization" => contact(ContactKind::Organization),
+        "folder" => NoteViewEvent::OpenFolder(id),
+        _ => return,
+    });
+}
 
 impl NoteView {
     /// `fresh` is for a note that was just made: the title takes the focus.
@@ -346,6 +365,23 @@ impl NoteView {
                 self.pages.push(open);
             } else if page.kind == PageKind::Note || page.has_text(&self.stored_title) {
                 let pane = cx.new(|cx| EditorPane::new(page.body.clone(), window, cx));
+                let id = self.id.clone();
+                let suggestions = Rc::new(move |asked: Suggest, cx: &mut App| {
+                    let id = id.clone();
+                    let find = cx.global::<Store>().spawn(move |db| async move {
+                        match asked {
+                            Suggest::Mentions(query) => {
+                                store::suggest_mentions(&db, &query, &id).await
+                            }
+                            Suggest::Tags(query) => store::suggest_tags(&db, &query).await,
+                        }
+                    });
+                    cx.spawn(async move |_| match find.await {
+                        Ok(Ok(found)) => found,
+                        _ => Vec::new(),
+                    })
+                });
+                pane.update(cx, |pane, _| pane.set_suggestions(suggestions));
                 if page.kind == PageKind::Note {
                     let (id, overlays) = (self.id.clone(), self.overlays.clone());
                     let captures = cx.new(|cx| MeetingCaptures::new(id, overlays, cx));
@@ -357,8 +393,13 @@ impl NoteView {
                             open.dirty |= open.pane == pane;
                         }
                         this.save_soon(cx);
+                        this.search(cx);
                     }
                     EditorEvent::OpenLink(url) => cx.open_url(url),
+                    EditorEvent::OpenMention(mention) => open_mention(mention, cx),
+                    EditorEvent::OpenSource { note, ms } => this.open_source(*note, *ms, cx),
+                    EditorEvent::Tagged(tag) => this.file_by_tag(tag.clone(), cx),
+                    EditorEvent::OpenTag(tag) => this.open_tag(tag.clone(), cx),
                     EditorEvent::AddFiles(files) => this.add_files(pane, files.clone(), cx),
                 });
                 self.pages.push(OpenPage {
@@ -529,16 +570,16 @@ impl NoteView {
             let bar = cx.new(FindBar::new);
             let events = cx.subscribe_in(&bar, window, |this, _, event, window, cx| match event {
                 FindEvent::Changed => this.search(cx),
-                FindEvent::Replace { .. } => {}
+                FindEvent::Replace { with, all } => this.replace_found(with, *all, cx),
                 FindEvent::Closed => this.close_find(window, cx),
             });
             window.focus(&bar.focus_handle(cx), cx);
             self.find = Some((bar, events));
         }
+        self.search(cx);
         if let Some((bar, _)) = self.find.as_ref().filter(|_| replace) {
             bar.update(cx, |bar, cx| bar.toggle_replace(window, cx));
         }
-        self.search(cx);
         cx.notify();
     }
 
@@ -547,8 +588,66 @@ impl NoteView {
         if let Some((meeting, _)) = &self.meeting {
             meeting.update(cx, |meeting, cx| meeting.find(Query::default(), 0, cx));
         }
+        for open in &self.pages {
+            open.pane
+                .update(cx, |pane, cx| pane.find(Query::default(), 0, cx));
+        }
         window.focus(&self.focus_handle(cx), cx);
         cx.notify();
+    }
+
+    /// The text on screen, when it isn't what was said or the summary being made.
+    fn shown_page(&self) -> Option<&OpenPage> {
+        let page = self.spot == Spot::Page && matches!(self.state, State::Open);
+        self.pages.get(self.active).filter(|_| page)
+    }
+
+    fn replace_found(&mut self, with: &str, all: bool, cx: &mut Context<Self>) {
+        if let Some(open) = self.shown_page() {
+            open.pane
+                .update(cx, |pane, cx| pane.replace_found(with, all, cx));
+        }
+    }
+
+    /// Goes to where a sentence of the summary comes from.
+    fn open_source(&mut self, note: bool, ms: Option<i64>, cx: &mut Context<Self>) {
+        if note {
+            let own = (self.pages.iter()).position(|open| open.page.kind == PageKind::Note);
+            (self.spot, self.active) = (Spot::Page, own.unwrap_or(self.active));
+        } else if let Some((meeting, _)) = &self.meeting {
+            self.spot = Spot::Meeting;
+            if let Some(ms) = ms {
+                meeting.update(cx, |meeting, cx| meeting.jump(ms, cx));
+            }
+        }
+        self.search(cx);
+        cx.notify();
+    }
+
+    fn file_by_tag(&self, tag: String, cx: &mut Context<Self>) {
+        let id = self.id.clone();
+        let work = cx
+            .global::<Store>()
+            .spawn(move |db| async move { store::file_by_tag(&db, &id, &tag).await });
+        self.overlays.update(cx, |overlays, cx| {
+            overlays.watch(work, tr("Could not put the note in the folder."), cx);
+        });
+    }
+
+    fn open_tag(&self, tag: String, cx: &mut Context<Self>) {
+        let find = cx
+            .global::<Store>()
+            .spawn(move |db| async move { store::folder_of_tag(&db, &tag).await });
+        cx.spawn(async move |this, cx| {
+            let folder = find.await.ok().and_then(Result::ok).flatten();
+            let _ = this.update(cx, |this, cx| match folder {
+                Some(path) => cx.emit(NoteViewEvent::OpenFolder(path)),
+                None => this.overlays.update(cx, |overlays, cx| {
+                    overlays.say(tr("This folder no longer exists."), None, cx);
+                }),
+            });
+        })
+        .detach();
     }
 
     /// Looks again for what the bar says in what is on screen.
@@ -557,13 +656,19 @@ impl NoteView {
             return;
         };
         let (query, at) = (bar.read(cx).query(cx), bar.read(cx).at());
-        let total = match &self.meeting {
-            Some((meeting, _)) if self.spot == Spot::Meeting => {
+        let page = self.shown_page().map(|open| open.pane.clone());
+        let writes = page.is_some();
+        let total = match (&self.meeting, page) {
+            (_, Some(page)) => page.update(cx, |page, cx| page.find(query, at, cx)),
+            (Some((meeting, _)), None) if self.spot == Spot::Meeting => {
                 meeting.update(cx, |meeting, cx| meeting.find(query, at, cx))
             }
             _ => 0,
         };
-        bar.update(cx, |bar, cx| bar.found(total, cx));
+        bar.update(cx, |bar, cx| {
+            bar.set_writes(writes, cx);
+            bar.found(total, cx);
+        });
     }
 
     fn show_files(&mut self, files: NoteFiles, cx: &mut Context<Self>) {
@@ -906,6 +1011,7 @@ impl NoteView {
                         }
                         this.active = index;
                         this.spot = Spot::Page;
+                        this.search(cx);
                         cx.notify();
                     }))
             })
@@ -915,6 +1021,7 @@ impl NoteView {
                 .debug_selector(|| "summary".into())
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.spot = Spot::Summary;
+                    this.search(cx);
                     window.focus(&this.focus_handle(cx), cx);
                     cx.notify();
                 }));

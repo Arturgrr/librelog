@@ -178,6 +178,17 @@ fn main() {
         click(&mut cx, window, 80., 151.);
         click(&mut cx, window, 340., 150.);
         picture(&mut cx, "note");
+        click(&mut cx, window, 340., 540.);
+        settle(&mut cx);
+        picture(&mut cx, "note-blocks");
+        click(&mut cx, window, 1100., 262.);
+        press(&mut cx, window, "end space # c");
+        settle(&mut cx);
+        picture(&mut cx, "note-tags");
+        press(&mut cx, window, "escape backspace backspace backspace");
+        press(&mut cx, window, "ctrl-f p i a ctrl-h");
+        picture(&mut cx, "note-find");
+        press(&mut cx, window, "escape");
         click(&mut cx, window, 340., 340.);
         settle(&mut cx);
         hover(&mut cx, window, 700., 250.);

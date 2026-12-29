@@ -1,7 +1,7 @@
 use std::{ops::Range, sync::Arc};
 
 use gpui::{
-    Bounds, Context, FontStyle, FontWeight, IntoElement, Pixels, Point, SharedString,
+    Bounds, Context, FontStyle, FontWeight, Hsla, IntoElement, Pixels, Point, SharedString,
     StrikethroughStyle, StyledText, TextLayout, TextRun, UnderlineStyle, Window, canvas, div, fill,
     point, prelude::*, px, size,
 };
@@ -9,19 +9,25 @@ use serde_json::Value;
 
 use super::{
     EditorPane,
-    document::{Document, NodeRef, utf8},
-    model::Selection,
+    document::{Document, NodeId, NodeRef, utf8},
+    find::Found,
+    mention::hashtags,
+    model::{Selection, callout_kind},
     sequence::Measured,
 };
+use crate::i18n::tr;
 use crate::ui::{
     a11y::Accessible,
+    components::icon,
     input::{
         editable_visual_rows, glyph_index_in_wrapped_line, hit_test_visual_row,
         hit_test_wrapped_line, position_in_wrapped_line, range_rects_in_wrapped_line,
         visual_row_for_index, visual_row_x, wrapped_visual_rows,
     },
-    theme::{radius, text_selection, theme},
+    theme::{MEDIUM, Theme, radius, text_selection, theme},
 };
+
+const LONGEST_MENTION: usize = 20;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BlockStyle {
@@ -35,11 +41,30 @@ pub struct BlockStyle {
     parent_is_item: bool,
     done: bool,
     strike: bool,
+    /// What callouts and sections move the text to the right.
+    extra: usize,
+    pub boxes: Vec<Boxed>,
+    /// The section that this line is the title of, and whether it is open.
+    pub section: Option<(NodeId, bool)>,
 }
+
+/// The part of a callout that a line is in.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Boxed {
+    id: NodeId,
+    kind: &'static str,
+    title: String,
+    indent: usize,
+    first: bool,
+    last: bool,
+}
+
+const CALLOUT_INDENT: usize = 36;
+const SECTION_INDENT: usize = 18;
 
 impl BlockStyle {
     pub(super) fn indent(&self) -> usize {
-        self.depth * 20 + self.lists * 4
+        self.depth * 20 + self.lists * 4 + self.extra
     }
 
     fn child(&self, node: &NodeRef, index: usize) -> Self {
@@ -53,6 +78,25 @@ impl BlockStyle {
         } else if node.kind() == "blockquote" {
             child.quotes.push(self.indent());
             child.depth += 1;
+        } else if node.kind() == "callout" {
+            let text = |key| node.attr(key).and_then(Value::as_str).unwrap_or("");
+            child.boxes.push(Boxed {
+                id: node.id,
+                kind: callout_kind(text("kind")),
+                title: text("title").to_owned(),
+                indent: self.indent(),
+                first: true,
+                last: true,
+            });
+            child.extra += CALLOUT_INDENT;
+        } else if node.kind() == "toggle" {
+            child.extra += SECTION_INDENT;
+        }
+        child.section =
+            (node.kind() == "toggle" && index == 0).then(|| (node.id, !node.is_closed()));
+        for part in &mut child.boxes {
+            part.first &= index == 0;
+            part.last &= index + 1 == node.open_children();
         }
         if node.kind() == "bulletList" {
             child.bullets += 1;
@@ -148,7 +192,7 @@ pub fn block_index(document: &Document, position: usize) -> Option<usize> {
     let mut node = document.root.clone();
     let mut index = 0;
     for child_index in resolved.path {
-        if !node.projects_children() {
+        if !node.projects_children() || node.is_closed() {
             break;
         }
         index += node.children.render_prefix(child_index);
@@ -272,11 +316,14 @@ impl ProjectedBlock {
                         text.push_str(&content.as_string());
                     } else if child.kind() == "hardBreak" {
                         text.push('\n');
+                    } else if child.kind() == "mention-@" {
+                        text.push_str(&mention_label(child));
                     } else if child.kind() == "sourceRef" {
                         text.push_str(&source_time(child));
                     } else {
                         let label = child
-                            .attr("label")
+                            .attr("resourceTitle")
+                            .or_else(|| child.attr("label"))
                             .or_else(|| child.attr("title"))
                             .or_else(|| child.attr("name"))
                             .or_else(|| child.attr("alt"))
@@ -402,6 +449,18 @@ impl ProjectedBlock {
             grid,
         }
     }
+}
+
+fn mention_label(node: &NodeRef) -> String {
+    let label = node.attr("label").and_then(Value::as_str).unwrap_or("");
+    if label.is_empty() {
+        return "@".into();
+    }
+    let mut short: String = label.chars().take(LONGEST_MENTION).collect();
+    if short.len() < label.len() {
+        short.push('…');
+    }
+    short
 }
 
 /// Where a summary took a sentence from, as the time in the recording.
@@ -734,6 +793,7 @@ pub fn render_row(
     place: RowPlace,
     placeholder: Option<SharedString>,
     marked: Option<Range<usize>>,
+    found: &Found,
     window: &mut Window,
     cx: &mut Context<EditorPane>,
 ) -> gpui::AnyElement {
@@ -750,6 +810,9 @@ pub fn render_row(
     if row.kind == "horizontalRule" {
         base.color = gpui::transparent_black();
     }
+    if row.kind == "toggleSummary" {
+        base.font.weight = MEDIUM;
+    }
     if row.style.strike {
         base.strikethrough = Some(StrikethroughStyle {
             thickness: px(1.),
@@ -765,7 +828,7 @@ pub fn render_row(
             2 => 18.,
             _ => 16.,
         }
-    } else if row.kind == "codeBlock" {
+    } else if matches!(row.kind.as_str(), "codeBlock" | "mathBlock") {
         14.
     } else {
         16.
@@ -807,7 +870,10 @@ pub fn render_row(
             run.font.family = crate::ui::theme::monospace_font(cx);
             run.color = colors.text_faint;
         }
-        if row.kind == "codeBlock" {
+        if span.node.kind() == "mention-@" {
+            run.font.weight = MEDIUM;
+        }
+        if matches!(row.kind.as_str(), "codeBlock" | "mathBlock") {
             run.font.family = crate::ui::theme::monospace_font(cx);
         }
         if row.kind == "heading" {
@@ -829,6 +895,29 @@ pub fn render_row(
             len: text.len(),
             ..base.clone()
         });
+    }
+    if !matches!(row.kind.as_str(), "codeBlock" | "mathBlock") {
+        for tag in hashtags(&row.text) {
+            runs = change_runs(runs, tag, |run| {
+                if run.font.weight < MEDIUM {
+                    run.font.weight = MEDIUM;
+                }
+            });
+        }
+    }
+    let row_start = block_start + row.start;
+    for (index, place) in found.places.iter().enumerate() {
+        if let Some(start) = place.start.checked_sub(block_start)
+            && place.start >= row_start
+            && let (Some(start), Some(end)) = (row.byte(start), row.byte(place.end - block_start))
+        {
+            let color = if index == found.at {
+                colors.search_match_active
+            } else {
+                colors.search_match
+            };
+            runs = change_runs(runs, start..end, |run| run.background_color = Some(color));
+        }
     }
     if let Some(marked) = marked
         && !row.text.is_empty()
@@ -863,7 +952,7 @@ pub fn render_row(
             2 => 26.,
             _ => 24.,
         }
-    } else if row.kind == "codeBlock" {
+    } else if matches!(row.kind.as_str(), "codeBlock" | "mathBlock") {
         20.
     } else {
         24.
@@ -930,6 +1019,19 @@ pub fn render_row(
             .bg(colors.layer_2)
             .child(text_stack)
             .into_any_element(),
+        "mathBlock" => div()
+            .id(("editor-formula", row.id))
+            .role(gpui::Role::Math)
+            .aria_label(semantic_label("Formula"))
+            .w_full()
+            .min_w_0()
+            .p(px(12.))
+            .flex()
+            .justify_center()
+            .rounded(radius::MD)
+            .bg(colors.layer_2)
+            .child(text_stack.w_auto())
+            .into_any_element(),
         "heading" => div()
             .id(("editor-heading", row.id))
             .a11y_heading(
@@ -952,6 +1054,7 @@ pub fn render_row(
         _ => text_stack.into_any_element(),
     };
 
+    let (section, row_start) = (row.style.section, row.start);
     let outer = div()
         .relative()
         .w_full()
@@ -960,7 +1063,7 @@ pub fn render_row(
         .text_size(px(font_size))
         .line_height(px(line_height))
         .map(|view| match row.kind.as_str() {
-            "codeBlock" => view.my_2().pl(px(inset + indent)).pr(px(inset)),
+            "codeBlock" | "mathBlock" => view.my_2().pl(px(inset + indent)).pr(px(inset)),
             "horizontalRule" => view.py(px(2.)).pl(px(inset + indent)).pr(px(inset)).child(
                 gpui::div()
                     .absolute()
@@ -1086,6 +1189,45 @@ pub fn render_row(
                 )
             }
         })
+        .when_some(section, |view, (section, open)| {
+            let position = block_start + row_start - 2;
+            let toggle = move |this: &mut EditorPane, cx: &mut Context<EditorPane>| {
+                if !this.read_only {
+                    this.edit(|model| model.toggle_section(position, section), cx);
+                }
+            };
+            view.child(
+                div()
+                    .id(("section", section))
+                    .debug_selector(move || format!("section-{section}"))
+                    .a11y_button(if open { tr("Collapse") } else { tr("Expand") })
+                    .a11y_press(cx, move |this, _, cx| toggle(this, cx))
+                    .aria_expanded(open)
+                    .absolute()
+                    .left(px(inset + indent - SECTION_INDENT as f32))
+                    .top(px(font_size * 0.125))
+                    .h(px(line_height))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        gpui::MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            toggle(this, cx);
+                            cx.stop_propagation();
+                        }),
+                    )
+                    .child(icon(
+                        if open {
+                            "ArrowDown01Icon"
+                        } else {
+                            "ArrowRight01Icon"
+                        },
+                        px(14.),
+                        colors.muted_foreground,
+                    )),
+            )
+        })
         .when_some(placeholder, |view, placeholder| {
             view.child(
                 div()
@@ -1101,19 +1243,131 @@ pub fn render_row(
     outer.into_any_element()
 }
 
+fn callout_look(kind: &str, colors: Theme) -> (&'static str, Hsla) {
+    let color = |value| gpui::rgb(value).into();
+    match kind {
+        "info" => ("InfoIcon", color(0x2563eb)),
+        "tip" => ("LightbulbIcon", color(0x16a34a)),
+        "success" => ("CheckmarkCircle02Icon", color(0x16a34a)),
+        "warning" => ("TriangleAlertIcon", color(0xd97706)),
+        "danger" => ("AlertCircleIcon", color(0xdc2626)),
+        _ => ("NoteIcon", colors.muted_foreground),
+    }
+}
+
+/// Draws the callouts that a line is in behind it.
+pub fn in_boxes(
+    boxes: &[Boxed],
+    place: RowPlace,
+    content: gpui::AnyElement,
+    window: &Window,
+    cx: &mut Context<EditorPane>,
+) -> gpui::AnyElement {
+    if boxes.is_empty() {
+        return content;
+    }
+    const MARGIN: f32 = 4.;
+    const PADDING: f32 = 10.;
+    const LINE: f32 = 24.;
+    let colors = theme(window);
+    let inset = if place == RowPlace::Cell { 0. } else { 12. };
+    let (mut top, mut bottom) = (0., 0.);
+    let mut view = div().relative().w_full().min_w_0();
+    for part in boxes {
+        let left = inset + part.indent as f32;
+        let above = top + if part.first { MARGIN } else { 0. };
+        let below = bottom + if part.last { MARGIN } else { 0. };
+        view = view.child(
+            div()
+                .absolute()
+                .left(px(left))
+                .right(px(inset))
+                .top(px(above))
+                .bottom(px(below))
+                .bg(colors.layer_2)
+                .when(part.first, |view| view.rounded_t(radius::MD))
+                .when(part.last, |view| view.rounded_b(radius::MD)),
+        );
+        if part.first {
+            let id = part.id;
+            let (name, color) = callout_look(part.kind, colors);
+            let next = move |this: &mut EditorPane, cx: &mut Context<EditorPane>| {
+                if !this.read_only {
+                    this.edit(|model| model.cycle_callout(id), cx);
+                }
+            };
+            view = view.child(
+                div()
+                    .id(("callout", id))
+                    .debug_selector(move || format!("callout-{id}"))
+                    .a11y_button(tr("Change callout type"))
+                    .a11y_press(cx, move |this, _, cx| next(this, cx))
+                    .absolute()
+                    .left(px(left + 12.))
+                    .top(px(above + PADDING))
+                    .h(px(LINE))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        gpui::MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            next(this, cx);
+                            cx.stop_propagation();
+                        }),
+                    )
+                    .child(icon(name, px(16.), color)),
+            );
+            top = above + PADDING;
+            if !part.title.is_empty() {
+                view = view.child(
+                    div()
+                        .absolute()
+                        .left(px(left + CALLOUT_INDENT as f32))
+                        .right(px(inset + 12.))
+                        .top(px(top))
+                        .h(px(LINE))
+                        .truncate()
+                        .text_size(px(16.))
+                        .line_height(px(LINE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(part.title.clone()),
+                );
+                top += LINE;
+            }
+        }
+        if part.last {
+            bottom = below + PADDING;
+        }
+    }
+    view.pt(px(top))
+        .pb(px(bottom))
+        .child(div().w_full().min_w_0().pr(px(12.)).child(content))
+        .into_any_element()
+}
+
 pub(crate) fn apply_marked_underline(
     runs: Vec<TextRun>,
     marked: Range<usize>,
     color: gpui::Hsla,
 ) -> Vec<TextRun> {
-    if marked.start >= marked.end {
-        return runs;
-    }
     let underline = Some(UnderlineStyle {
         thickness: px(1.),
         color: Some(color),
         wavy: false,
     });
+    change_runs(runs, marked, |run| run.underline = underline)
+}
+
+/// Draws a part of a text in another way.
+fn change_runs(
+    runs: Vec<TextRun>,
+    marked: Range<usize>,
+    change: impl Fn(&mut TextRun),
+) -> Vec<TextRun> {
+    if marked.start >= marked.end {
+        return runs;
+    }
     let mut out = Vec::with_capacity(runs.len() + 2);
     let mut offset = 0usize;
     for run in runs {
@@ -1135,11 +1389,12 @@ pub(crate) fn apply_marked_underline(
             });
         }
         if overlap_end > overlap_start {
-            out.push(TextRun {
+            let mut part = TextRun {
                 len: overlap_end - overlap_start,
-                underline,
                 ..run.clone()
-            });
+            };
+            change(&mut part);
+            out.push(part);
         }
         if end > overlap_end {
             out.push(TextRun {

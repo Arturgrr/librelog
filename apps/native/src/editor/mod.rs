@@ -4,8 +4,10 @@
 mod clipboard;
 mod document;
 mod files;
+mod find;
 mod html;
 mod input;
+mod mention;
 mod menu;
 mod model;
 mod pane;
@@ -15,4 +17,5 @@ mod surface;
 mod tests;
 mod transform;
 
+pub use mention::{Mention, Suggest};
 pub use pane::{EditorEvent, EditorPane};

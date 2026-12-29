@@ -10,7 +10,7 @@ mod dictation_page;
 mod dictations;
 mod diff;
 mod export;
-mod find;
+pub mod find;
 mod folder_page;
 mod folders;
 mod format_page;
@@ -46,4 +46,5 @@ mod tests;
 mod transcribe_options;
 mod trash;
 
+pub use palette::plain;
 pub use shell::{NewNote, OpenSettings, Quit, Search, Shell, ToggleSidebar, bind_keys};

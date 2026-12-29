@@ -132,6 +132,13 @@ fn convert(
         "img" => "image",
         "span" if attr("data-mention") == Some("true") => "mention-@",
         "div" if attr("data-type") == Some("file-attachment") => "fileAttachment",
+        "div" if attr("data-type") == Some("callout") => "callout",
+        "div" if attr("data-type") == Some("toggle") => "toggle",
+        "details" => "toggle",
+        "div" if attr("data-type") == Some("toggle-summary") => "toggleSummary",
+        "summary" => "toggleSummary",
+        "div" if attr("data-type") == Some("math-block") => "mathBlock",
+        "nav" if attr("data-type") == Some("table-of-contents") => "tableOfContents",
         "div" | "section" | "article" => return Ok(blocks(children)),
         _ => return Ok(children),
     };
@@ -255,6 +262,17 @@ fn convert(
                 node_attrs.insert("size".into(), json!(size));
             }
         }
+        "callout" => {
+            node_attrs.insert("kind".into(), json!(attr("data-kind").unwrap_or("note")));
+            node_attrs.insert("title".into(), json!(attr("data-title").unwrap_or("")));
+        }
+        "toggle" => {
+            let open = match tag {
+                "details" => attr("open").is_some(),
+                _ => attr("data-open") != Some("false"),
+            };
+            node_attrs.insert("open".into(), json!(open));
+        }
         "mention-@" => {
             for key in ["id", "label", "type"] {
                 if let Some(value) = attr(&format!("data-{key}")) {
@@ -266,7 +284,7 @@ fn convert(
     }
     if matches!(
         kind,
-        "tableCell" | "tableHeader" | "listItem" | "taskItem" | "blockquote"
+        "tableCell" | "tableHeader" | "listItem" | "taskItem" | "blockquote" | "callout" | "toggle"
     ) {
         children = blocks(children);
     }
@@ -281,7 +299,7 @@ fn convert(
                     .is_some_and(|text| text.trim().is_empty()))
         });
     }
-    if kind == "codeBlock" {
+    if matches!(kind, "codeBlock" | "mathBlock") {
         for child in &mut children {
             if let Some(object) = child.as_object_mut() {
                 object.remove("marks");
@@ -290,7 +308,12 @@ fn convert(
     }
     if matches!(
         kind,
-        "hardBreak" | "horizontalRule" | "image" | "fileAttachment" | "mention-@"
+        "hardBreak"
+            | "horizontalRule"
+            | "image"
+            | "fileAttachment"
+            | "mention-@"
+            | "tableOfContents"
     ) {
         return Ok(vec![json!({"type":kind,"attrs":node_attrs})]);
     }

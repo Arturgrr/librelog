@@ -1,6 +1,6 @@
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
-use super::{Vault, center, click, open, right_click, until, write_note};
+use super::{Vault, center, click, open, right_click, settled, until, write_note};
 use crate::{
     store::{self, Store, Transcript},
     views::settings::{Page, open_settings},
@@ -125,7 +125,7 @@ fn the_text_is_corrected_where_it_is_and_split_between_two(cx: &mut TestAppConte
     reads(cx, &store, &note, &wanted);
 
     // What comes after a word goes to someone else.
-    let said = until(cx, "the turn", |cx| cx.debug_bounds("said-1"));
+    let said = settled(cx, "said-1");
     let y = said.center().y;
     let from = point(said.left() + px(42.), y);
     cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());

@@ -119,7 +119,9 @@ pub struct Node {
 
 impl Measured for NodeRef {
     fn render_blocks(&self) -> usize {
-        if self.projects_children() {
+        if self.is_closed() {
+            1
+        } else if self.projects_children() {
             self.children.render_blocks()
         } else {
             1
@@ -184,7 +186,29 @@ impl Node {
     }
 
     pub fn is_textblock(&self) -> bool {
-        matches!(self.kind(), "paragraph" | "heading" | "codeBlock")
+        matches!(
+            self.kind(),
+            "paragraph" | "heading" | "codeBlock" | "mathBlock" | "toggleSummary"
+        )
+    }
+
+    /// Text without marks, where Enter starts a line.
+    pub fn is_code(&self) -> bool {
+        matches!(self.kind(), "codeBlock" | "mathBlock")
+    }
+
+    /// A section of which only the first line shows.
+    pub fn is_closed(&self) -> bool {
+        self.kind() == "toggle" && self.attr("open") == Some(&Value::Bool(false))
+    }
+
+    /// The children that the caret can reach.
+    pub fn open_children(&self) -> usize {
+        if self.is_closed() {
+            self.children.len().min(1)
+        } else {
+            self.children.len()
+        }
     }
 
     pub fn is_atom(&self) -> bool {
@@ -197,10 +221,11 @@ impl Node {
                 | "appLink"
                 | "mention-@"
                 | "sourceRef"
-                | "session"
                 | "clip"
+                | "tableOfContents"
                 | "attachment"
-        ) || (!self.known() && !self.had_content)
+        ) || (self.kind() == "session" && !self.had_content)
+            || (!self.known() && !self.had_content)
     }
 
     pub fn known(&self) -> bool {
@@ -231,6 +256,11 @@ impl Node {
                 | "session"
                 | "clip"
                 | "attachment"
+                | "callout"
+                | "toggle"
+                | "toggleSummary"
+                | "tableOfContents"
+                | "mathBlock"
         )
     }
 
@@ -255,6 +285,13 @@ impl Node {
             children,
             text: None,
             had_content: true,
+        })
+    }
+
+    pub fn atom(kind: &str) -> NodeRef {
+        Arc::new(Self {
+            had_content: false,
+            ..(*Self::fresh(kind, Sequence::default())).clone()
         })
     }
 
@@ -336,9 +373,11 @@ impl Node {
         children.visit(&mut |child| {
             invalid |= match kind.as_str() {
                 "text" | "hardBreak" | "horizontalRule" | "image" | "fileAttachment"
-                | "mention-@" | "sourceRef" | "appLink" | "session" | "clip" | "attachment" => true,
-                "codeBlock" => child.kind() != "text" || !child.marks().is_empty(),
-                "paragraph" | "heading" => {
+                | "mention-@" | "sourceRef" | "appLink" | "clip" | "tableOfContents"
+                | "attachment" => true,
+                "session" => child.known() && child.kind() != "paragraph",
+                "codeBlock" | "mathBlock" => child.kind() != "text" || !child.marks().is_empty(),
+                "paragraph" | "heading" | "toggleSummary" => {
                     child.known()
                         && !matches!(
                             child.kind(),
@@ -354,7 +393,8 @@ impl Node {
                 "taskList" => child.known() && child.kind() != "taskItem",
                 "table" => child.known() && child.kind() != "tableRow",
                 "tableRow" => child.known() && !matches!(child.kind(), "tableCell" | "tableHeader"),
-                "doc" | "blockquote" | "listItem" | "taskItem" | "tableCell" | "tableHeader" => {
+                "doc" | "blockquote" | "listItem" | "taskItem" | "tableCell" | "tableHeader"
+                | "callout" | "toggle" => {
                     child.known()
                         && matches!(
                             child.kind(),
@@ -503,6 +543,49 @@ impl Document {
         find(&self.root, 0, target)
     }
 
+    pub fn path_of(&self, target: NodeId) -> Option<Vec<usize>> {
+        fn find(node: &NodeRef, target: NodeId, path: &mut Vec<usize>) -> bool {
+            if node.id == target {
+                return true;
+            }
+            if node.is_textblock() {
+                return false;
+            }
+            for index in 0..node.children.len() {
+                path.push(index);
+                if find(node.children.get(index).expect("child"), target, path) {
+                    return true;
+                }
+                path.pop();
+            }
+            false
+        }
+        let mut path = Vec::new();
+        find(&self.root, target, &mut path).then_some(path)
+    }
+
+    /// The headings, with where each one starts.
+    pub fn headings(&self) -> Vec<(usize, u64, String)> {
+        fn visit(node: &NodeRef, start: usize, found: &mut Vec<(usize, u64, String)>) {
+            if node.kind() == "heading" {
+                let text = inline_text(&node.children).trim().to_owned();
+                if !text.is_empty() {
+                    let level = node.attr("level").and_then(Value::as_u64).unwrap_or(1);
+                    found.push((start + 1, level, text));
+                }
+            } else if !node.is_textblock() && !node.is_atom() && node.known() {
+                let mut at = start + usize::from(node.kind() != "doc");
+                node.children.visit(&mut |child| {
+                    visit(child, at, found);
+                    at += child.units();
+                });
+            }
+        }
+        let mut found = Vec::new();
+        visit(&self.root, 0, &mut found);
+        found
+    }
+
     pub fn replace_node(&mut self, path: &[usize], replacement: NodeRef) {
         fn replace(node: &NodeRef, path: &[usize], replacement: NodeRef) -> NodeRef {
             let Some((&index, rest)) = path.split_first() else {
@@ -579,9 +662,9 @@ impl Document {
             if !node.known() || node.is_atom() {
                 return None;
             }
-            for offset in 0..node.children.len() {
+            for offset in 0..node.open_children() {
                 let index = if end {
-                    node.children.len() - 1 - offset
+                    node.open_children() - 1 - offset
                 } else {
                     offset
                 };

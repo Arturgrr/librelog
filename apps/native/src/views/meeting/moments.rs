@@ -33,7 +33,7 @@ pub(super) enum Moments {
 
 impl MeetingView {
     /// Goes to what was said at a time, and plays it when there is a recording.
-    fn jump(&mut self, time: i64, cx: &mut Context<Self>) {
+    pub fn jump(&mut self, time: i64, cx: &mut Context<Self>) {
         let turns = &self.transcript.turns;
         let after = |turn: &store::Turn| turn.words.first().is_some_and(|word| word.start > time);
         let index = turns.iter().position(after).unwrap_or(turns.len());

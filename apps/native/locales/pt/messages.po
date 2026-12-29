@@ -198,3 +198,6 @@ msgstr "Para parar uma gravação, aperte o atalho dela de novo ou pare o compar
 
 msgid "export folder pdf markdown text org download"
 msgstr "exportar pasta pdf markdown texto org baixar"
+
+msgid "Suggestions"
+msgstr "Sugestões"

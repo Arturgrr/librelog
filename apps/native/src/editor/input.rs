@@ -42,6 +42,10 @@ impl EditorPane {
             return;
         }
 
+        if self.mention_key(raw_key, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if let Some(menu) = &mut self.slash
             && !menu.items().is_empty()
         {
@@ -527,7 +531,8 @@ impl EditorPane {
         };
         self.edited(before, result, cx);
         self.reveal_caret();
-        self.update_slash();
+        self.notice_tags(false, cx);
+        self.update_menus(cx);
         cx.stop_propagation();
     }
 }
@@ -557,7 +562,7 @@ impl EditorPane {
             model.commit_composition();
         }
         self.edited(before, result, cx);
-        self.update_slash();
+        self.update_menus(cx);
         accepted
     }
 }

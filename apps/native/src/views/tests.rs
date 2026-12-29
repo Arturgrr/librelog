@@ -2,6 +2,7 @@ mod captures;
 mod dictations;
 mod imports;
 mod transcripts;
+mod writing;
 
 use std::{
     rc::Rc,
@@ -265,8 +266,19 @@ fn contents(store: &Store) -> store::Contents {
         .unwrap()
 }
 
+/// Where it is, once what was just stored doesn't move it anymore.
+fn settled(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<gpui::Pixels> {
+    let (mut last, mut still) = (None, 0);
+    until(cx, selector, |cx| {
+        let now = cx.debug_bounds(selector);
+        still = if last == now { still + 1 } else { 0 };
+        last = now;
+        now.filter(|_| still > 10)
+    })
+}
+
 fn center(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Point<gpui::Pixels> {
-    until(cx, selector, |cx| cx.debug_bounds(selector)).center()
+    settled(cx, selector).center()
 }
 
 fn right_click(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
@@ -696,7 +708,7 @@ fn a_meeting_is_read_and_heard_again(cx: &mut TestAppContext) {
 }
 
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    let at = until(cx, selector, |cx| cx.debug_bounds(selector)).center();
+    let at = center(cx, selector);
     cx.simulate_click(at, Modifiers::none());
 }
 

@@ -112,7 +112,7 @@ impl ContactsView {
         page.update(cx, |page, cx| page.save(cx))
     }
 
-    fn select(&mut self, contact: Contact, cx: &mut Context<Self>) {
+    pub(super) fn select(&mut self, contact: Contact, cx: &mut Context<Self>) {
         self.selected = Some(contact);
         cx.notify();
     }

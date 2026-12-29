@@ -40,6 +40,48 @@ pub(super) fn removable_inline(
     result
 }
 
+/// What a container needs when an edit took some of its content.
+fn completed(node: &NodeRef, content: Sequence<NodeRef>) -> Sequence<NodeRef> {
+    let empty = |kind| Sequence::one(Node::fresh(kind, Sequence::default()));
+    let first = content.get(0).map_or("", |child| child.kind()).to_owned();
+    match node.kind() {
+        "listItem" | "taskItem" if first != "paragraph" => empty("paragraph").concat(&content),
+        "toggle" => {
+            let content = if first == "toggleSummary" {
+                content
+            } else {
+                empty("toggleSummary").concat(&content)
+            };
+            if content.len() == 1 {
+                content.concat(&empty("paragraph"))
+            } else {
+                content
+            }
+        }
+        _ => content,
+    }
+}
+
+/// A pasted fragment, without the title of a section outside of one and with
+/// whole sections.
+pub(super) fn mended(node: &NodeRef) -> NodeRef {
+    if !node.known() || node.is_textblock() || node.children.len() == 0 {
+        return node.clone();
+    }
+    let mut content = Vec::with_capacity(node.children.len());
+    node.children.visit(&mut |child| {
+        let titles = node.kind() == "toggle" && content.is_empty();
+        if child.kind() == "toggleSummary" && !titles {
+            let mut fields = (*child.fields).clone();
+            fields.insert("type".into(), json!("paragraph"));
+            content.push(child.with_fields(fields));
+        } else {
+            content.push(mended(child));
+        }
+    });
+    node.with_children(completed(node, Sequence::from_items(content)))
+}
+
 pub(super) fn adjacent_block(document: &Document, path: &[usize], forward: bool) -> Option<usize> {
     fn edge(node: &NodeRef, path: &mut Vec<usize>, forward: bool) -> Option<(Vec<usize>, usize)> {
         if node.is_textblock() {
@@ -51,11 +93,11 @@ pub(super) fn adjacent_block(document: &Document, path: &[usize], forward: bool)
         if !node.known() {
             return None;
         }
-        for offset in 0..node.children.len() {
+        for offset in 0..node.open_children() {
             let index = if forward {
                 offset
             } else {
-                node.children.len() - 1 - offset
+                node.open_children() - 1 - offset
             };
             path.push(index);
             let result = edge(node.children.get(index)?, path, forward);
@@ -74,7 +116,7 @@ pub(super) fn adjacent_block(document: &Document, path: &[usize], forward: bool)
         } else {
             index.checked_sub(1)
         };
-        while let Some(index) = next.filter(|index| *index < parent.children.len()) {
+        while let Some(index) = next.filter(|index| *index < parent.open_children()) {
             cursor.push(index);
             let result = edge(parent.children.get(index)?, &mut cursor, forward);
             cursor.pop();
@@ -155,7 +197,7 @@ pub(super) fn replace_across_range(
             }
             last += 1;
         }
-        let mut content = node
+        let content = node
             .children
             .splice(first..last, &Sequence::from_items(changed));
         if content.len() == 0 {
@@ -167,14 +209,7 @@ pub(super) fn replace_across_range(
             }
             return Ok(None);
         }
-        if matches!(node.kind(), "listItem" | "taskItem")
-            && content
-                .get(0)
-                .is_some_and(|child| child.kind() != "paragraph")
-        {
-            content = Sequence::one(Node::fresh("paragraph", Sequence::default())).concat(&content);
-        }
-        Ok(Some(node.with_children(content)))
+        Ok(Some(node.with_children(completed(node, content))))
     }
     let range =
         range.start.min(from.start - 1)..range.end.max(to.start + to.node.children.units() + 1);
@@ -258,7 +293,7 @@ pub(super) fn replace_preserving_table(
             let (_, right) = split_inline(&node.children, to_off)?;
             let inserted = if caret_target.is_none() {
                 *caret_target = Some((node.id, left.units()));
-                let fields = if node.id == from.node.id && node.kind() != "codeBlock" {
+                let fields = if node.id == from.node.id && !node.is_code() {
                     from_fields
                 } else {
                     plain_fields
@@ -299,7 +334,7 @@ pub(super) fn replace_preserving_table(
             }
             last += 1;
         }
-        let mut content = node
+        let content = node
             .children
             .splice(first..last, &Sequence::from_items(changed));
         if content.len() == 0 {
@@ -309,14 +344,7 @@ pub(super) fn replace_preserving_table(
             }
             return Ok(None);
         }
-        if matches!(node.kind(), "listItem" | "taskItem")
-            && content
-                .get(0)
-                .is_some_and(|child| child.kind() != "paragraph")
-        {
-            content = Sequence::one(Node::fresh("paragraph", Sequence::default())).concat(&content);
-        }
-        Ok(Some(node.with_children(content)))
+        Ok(Some(node.with_children(completed(node, content))))
     }
 
     let plain_fields = Arc::new(Map::from_iter([("type".into(), json!("text"))]));

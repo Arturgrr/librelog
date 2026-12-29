@@ -8,6 +8,7 @@ mod files;
 pub mod folders;
 mod imports;
 mod intelligence;
+mod mentions;
 mod recordings;
 mod settings;
 mod speech;
@@ -71,6 +72,7 @@ pub use intelligence::{
     DictationWriters, ModelError, TextModel, Writers, greeting, has_text_model, http_client,
     is_cleanup_only, is_local_server, load_writers, text_address, text_takes_no_key,
 };
+pub use mentions::{file_by_tag, folder_of_tag, suggest_mentions, suggest_tags};
 pub use recordings::{
     delete_recording, import_recording, list_missing_recordings, microphones, recorded_before,
     recording, settle_recording,

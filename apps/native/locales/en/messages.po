@@ -198,3 +198,6 @@ msgstr "To stop a recording, press its shortcut again or stop sharing from your 
 
 msgid "export folder pdf markdown text org download"
 msgstr "export folder pdf markdown text org download"
+
+msgid "Suggestions"
+msgstr "Suggestions"

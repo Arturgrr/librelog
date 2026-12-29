@@ -881,7 +881,7 @@ mod tests {
             let turn = load(db, note).await.turns[0].clone();
             assert_eq!(turn.whole, "Oi gente.");
             let part = turn.part.unwrap();
-            rewrite_words(db, &[part.clone()], "Olá, minha gente querida.")
+            rewrite_words(db, std::slice::from_ref(&part), "Olá, minha gente querida.")
                 .await
                 .unwrap();
             let shown = load(db, note).await;

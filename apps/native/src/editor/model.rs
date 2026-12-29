@@ -123,7 +123,34 @@ impl EditorModel {
         }
     }
 
+    /// A linked meeting has one paragraph: what an edit adds goes under it.
+    fn release_from_session(&mut self) {
+        let head = self.selection.head;
+        let Ok(super::document::Resolved { path, .. }) = self.document.resolve(head) else {
+            return;
+        };
+        for depth in 1..path.len() {
+            let Some(session) = self.document.node(&path[..depth]) else {
+                return;
+            };
+            if session.kind() != "session" || session.children.len() < 2 {
+                continue;
+            }
+            let (kept, rest) = session.children.split(1);
+            let nodes = Sequence::one(session.with_children(kept)).concat(&rest);
+            let parent = self.document.node(&path[..depth - 1]).expect("container");
+            let index = path[depth - 1];
+            let parent = parent.with_children(parent.children.splice(index..index + 1, &nodes));
+            self.document.replace_node(&path[..depth - 1], parent);
+            if path[depth] > 0 {
+                self.selection = Selection::caret(head + 1);
+            }
+            return;
+        }
+    }
+
     fn record(&mut self, before: Checkpoint, bytes: usize) {
+        self.release_from_session();
         self.revision += 1;
         if let Some(cost) = &mut self.batch_cost {
             *cost += bytes;
@@ -333,7 +360,7 @@ impl EditorModel {
         }
         let (left, _) = split_inline(&from.node.children, from.offset)?;
         let (_, mut right) = split_inline(&to.node.children, to.offset)?;
-        if from.path != to.path && from.node.kind() == "codeBlock" {
+        if from.path != to.path && from.node.is_code() {
             right = code_content(&right)?;
         }
         let fields = self.insertion_fields(&from.node, from.offset);
@@ -384,6 +411,16 @@ impl EditorModel {
         Ok(insert_start)
     }
 
+    /// Writes something in the place of a text, looking the way that one did.
+    pub fn replace_written_alike(&mut self, range: Range<usize>, text: &str) -> EditResult<()> {
+        let resolved = self.document.resolve(range.start)?;
+        let marks = resolved.node.children.locate(resolved.offset);
+        self.stored_marks = marks.map(|(_, _, node)| node.marks().to_vec());
+        let result = self.replace(range, text);
+        self.stored_marks = None;
+        result
+    }
+
     pub fn type_text(&mut self, range: Range<usize>, text: &str) -> EditResult<()> {
         self.ensure_editable()?;
         if range.is_empty() && text.chars().count() == 1 && self.composition.is_none() {
@@ -426,7 +463,7 @@ impl EditorModel {
         let resolved = self.document.resolve(range.start).ok()?;
         let fields = self.insertion_fields(&resolved.node, resolved.offset);
         let marks = fields.get("marks").and_then(Value::as_array);
-        let in_code = resolved.node.kind() == "codeBlock"
+        let in_code = resolved.node.is_code()
             || marks.is_some_and(|marks| marks.iter().any(|mark| mark["type"] == "code"));
         if in_code {
             return None;
@@ -508,7 +545,14 @@ impl EditorModel {
                 let parent = model.document.node(path).expect("parent");
                 if !matches!(
                     parent.kind(),
-                    "doc" | "blockquote" | "listItem" | "taskItem" | "tableCell" | "tableHeader"
+                    "doc"
+                        | "blockquote"
+                        | "listItem"
+                        | "taskItem"
+                        | "tableCell"
+                        | "tableHeader"
+                        | "callout"
+                        | "toggle"
                 ) {
                     return Err("Cannot insert divider here".into());
                 }
@@ -1006,7 +1050,8 @@ impl EditorModel {
         })
     }
 
-    pub fn insert_slice(&mut self, fragment: Document, open: bool) -> EditResult<()> {
+    pub fn insert_slice(&mut self, mut fragment: Document, open: bool) -> EditResult<()> {
+        fragment.root = super::transform::mended(&fragment.root);
         let mut pasted = HashSet::new();
         fragment
             .root
@@ -1128,7 +1173,7 @@ impl EditorModel {
             .children
             .get(fragment.root.children.len() - 1)
             .expect("first");
-        if from.node.kind() == "codeBlock" {
+        if from.node.is_code() {
             super::transform::removable(&fragment.root)?;
             let blocks = super::transform::selected_blocks(&fragment, 0..fragment.units())?;
             let text = blocks
@@ -1155,7 +1200,7 @@ impl EditorModel {
             let index = *from.path.last().expect("textblock");
             let parent = self.document.node(path).expect("parent");
             let mut inserted = fragment.root.children.clone();
-            if open && first.is_textblock() && last.is_textblock() {
+            if open && first.is_textblock() && last.is_textblock() && !last.is_code() {
                 inserted = inserted.splice(
                     0..1,
                     &Sequence::one(
@@ -1362,7 +1407,7 @@ impl EditorModel {
                 let start = range.start.saturating_sub(block.start);
                 let selected = split_inline(&split_inline(&block.node.children, end)?.0, start)?.1;
                 selected.visit(&mut |node| {
-                    if node.text.is_some() && block.node.kind() != "codeBlock" {
+                    if node.text.is_some() && !block.node.is_code() {
                         all_marked &= node.marks().iter().any(|mark| mark["type"] == kind);
                     }
                 });
@@ -1374,7 +1419,7 @@ impl EditorModel {
                         anchor: range.start.max(block.start),
                         head: range.end.min(block.start + block.node.children.units()),
                     };
-                    if !model.selection.is_empty() && block.node.kind() != "codeBlock" {
+                    if !model.selection.is_empty() && !block.node.is_code() {
                         model.apply_mark(kind, Some(enable.unwrap_or(!all_marked)))?;
                     }
                 }
@@ -1384,7 +1429,7 @@ impl EditorModel {
         }
         let from = self.document.resolve(range.start)?;
         let to = self.document.resolve(range.end)?;
-        if from.node.kind() == "codeBlock" {
+        if from.node.is_code() {
             return Err("Code blocks do not accept formatting marks".into());
         }
         if kind == "code" {
@@ -1473,7 +1518,7 @@ impl EditorModel {
                         anchor: range.start.max(block.start),
                         head: range.end.min(block.start + block.node.children.units()),
                     };
-                    if !model.selection.is_empty() && block.node.kind() != "codeBlock" {
+                    if !model.selection.is_empty() && !block.node.is_code() {
                         model.set_link(href)?;
                     }
                 }
@@ -1483,7 +1528,7 @@ impl EditorModel {
         }
         let from = self.document.resolve(range.start)?;
         let to = self.document.resolve(range.end)?;
-        if range.is_empty() || from.node.kind() == "codeBlock" {
+        if range.is_empty() || from.node.is_code() {
             return Err("Select link text inside one non-code block".into());
         }
         let (through, right) = split_inline(&from.node.children, to.offset)?;
@@ -1534,7 +1579,7 @@ impl EditorModel {
         let range = self.selection.range();
         let mut from = self.document.resolve(range.start)?;
         let mut to = self.document.resolve(range.end)?;
-        if from.node.kind() == "codeBlock" {
+        if from.node.is_code() {
             return if kind == "hardBreak" {
                 self.replace(range, "\n")
             } else {
@@ -1550,7 +1595,7 @@ impl EditorModel {
         super::transform::removable_inline(&from.node.children, from.offset..to.offset)?;
         let (left, _) = split_inline(&from.node.children, from.offset)?;
         let (_, right) = split_inline(&from.node.children, to.offset)?;
-        let node = Node::fresh(kind, Sequence::default());
+        let node = Node::atom(kind);
         let mut fields = (*node.fields).clone();
         fields.insert("attrs".into(), attrs.into());
         let before = self.checkpoint();
@@ -1598,7 +1643,7 @@ impl EditorModel {
             self.replace(self.selection.range(), "")?;
         }
         let resolved = self.document.resolve(self.selection.head)?;
-        let node = Node::fresh(kind, Sequence::default());
+        let node = Node::atom(kind);
         let mut fields = (*node.fields).clone();
         fields.insert("attrs".into(), attrs.into());
         let (left, right) = split_inline(&resolved.node.children, resolved.offset)?;
@@ -1607,7 +1652,14 @@ impl EditorModel {
         let parent = self.document.node(path).expect("parent");
         if !matches!(
             parent.kind(),
-            "doc" | "blockquote" | "listItem" | "taskItem" | "tableCell" | "tableHeader"
+            "doc"
+                | "blockquote"
+                | "listItem"
+                | "taskItem"
+                | "tableCell"
+                | "tableHeader"
+                | "callout"
+                | "toggle"
         ) {
             return Err(
                 "Future container cannot accept block attachments; original retained".into(),
@@ -1643,6 +1695,12 @@ impl EditorModel {
         self.ensure_editable()?;
         let head = self.normalize_endpoint(self.selection.head, false);
         let resolved = self.document.resolve(head)?;
+        // The title of a section can't be anything else.
+        if resolved.node.kind() == "toggleSummary"
+            || kind != "paragraph" && self.stays_paragraph(&resolved.path)
+        {
+            return Ok(());
+        }
         let mut fields = (*resolved.node.fields).clone();
         fields.insert("type".into(), json!(kind));
         if let Some(level) = level {
@@ -1659,7 +1717,7 @@ impl EditorModel {
                 fields.insert("attrs".into(), attrs.into());
             }
         }
-        let children = if kind == "codeBlock" {
+        let children = if matches!(kind, "codeBlock" | "mathBlock") {
             code_content(&resolved.node.children)?
         } else {
             resolved.node.children.clone()
@@ -1729,6 +1787,16 @@ impl EditorModel {
                     .node(&resolved.path[..depth])
                     .is_some_and(|node| matches!(node.kind(), "listItem" | "taskItem"))
             })
+        })
+    }
+
+    /// Whether the block is the paragraph that a list item or a linked meeting
+    /// has to begin with.
+    fn stays_paragraph(&self, path: &[usize]) -> bool {
+        path.split_last().is_some_and(|(index, parent)| {
+            *index == 0
+                && (self.document.node(parent))
+                    .is_some_and(|node| matches!(node.kind(), "listItem" | "taskItem" | "session"))
         })
     }
 
@@ -1850,7 +1918,7 @@ impl EditorModel {
             self.replace(self.selection.range(), "")?;
         }
         let resolved = self.document.resolve(self.selection.head)?;
-        if resolved.node.kind() == "codeBlock" {
+        if resolved.node.is_code() {
             if resolved.offset == resolved.node.children.units() && resolved.offset > 0 {
                 let tail = split_inline(&resolved.node.children, resolved.offset - 1)?.1;
                 if inline_text(&tail) == "\n" {
@@ -1949,8 +2017,20 @@ impl EditorModel {
             self.record(before, 8192);
             return Ok(());
         }
-        if parent.kind() == "blockquote" && resolved.node.children.len() == 0 {
-            return self.lift_blockquote();
+        if resolved.node.children.len() == 0 {
+            match parent.kind() {
+                "blockquote" | "callout" => return self.lift(parent.kind()),
+                "toggle" if index > 1 && index + 1 == parent.children.len() => {
+                    return self.leave_toggle(&resolved);
+                }
+                _ => {}
+            }
+        }
+        if parent.is_closed() {
+            // What is typed next goes into the section.
+            let position = self.document.position_at_path(path).expect("section");
+            self.toggle_section(position, parent.id)?;
+            return self.split_block_inner();
         }
         let before = self.checkpoint();
         let right = Node::fresh("paragraph", right);
@@ -1978,16 +2058,147 @@ impl EditorModel {
         }
     }
 
+    /// Takes the title and the content out of a section.
+    fn dissolve_toggle(&mut self, summary: &super::document::Resolved) -> EditResult<()> {
+        let path = &summary.path[..summary.path.len() - 1];
+        let container_path = &path[..path.len() - 1];
+        let index = *path.last().expect("section");
+        let toggle = self.document.node(path).expect("section");
+        let container = self.document.node(container_path).expect("container");
+        let mut fields = (*summary.node.fields).clone();
+        fields.insert("type".into(), json!("paragraph"));
+        let content =
+            Sequence::one(summary.node.with_fields(fields)).concat(&toggle.children.split(1).1);
+        let before = self.checkpoint();
+        self.document.replace_node(
+            container_path,
+            container.with_children(container.children.splice(index..index + 1, &content)),
+        );
+        self.selection = Selection::caret(summary.start - 1 + summary.offset);
+        self.record(before, 8192);
+        Ok(())
+    }
+
+    /// Goes on under a section from the empty line at its end.
+    fn leave_toggle(&mut self, line: &super::document::Resolved) -> EditResult<()> {
+        let path = &line.path[..line.path.len() - 1];
+        let container_path = &path[..path.len() - 1];
+        let index = *path.last().expect("section");
+        let toggle = self.document.node(path).expect("section");
+        let container = self.document.node(container_path).expect("container");
+        let content = toggle.children.split(toggle.children.len() - 1).0;
+        let before = self.checkpoint();
+        self.document.replace_node(
+            container_path,
+            container.with_children(container.children.splice(
+                index..index + 1,
+                &Sequence::from_items([toggle.with_children(content), line.node.clone()]),
+            )),
+        );
+        self.selection = Selection::caret(line.start + 1);
+        self.record(before, 8192);
+        Ok(())
+    }
+
+    /// Opens or closes a section. The caret stays in what shows.
+    pub fn toggle_section(&mut self, position: usize, id: NodeId) -> EditResult<()> {
+        self.transaction(|model| model.toggle_section_inner(position, id))
+    }
+
+    fn toggle_section_inner(&mut self, position: usize, id: NodeId) -> EditResult<()> {
+        let path = self.document.path_of(id).ok_or("The section is gone")?;
+        let toggle = self.document.node(&path).expect("section");
+        let open = !toggle.is_closed();
+        self.update_node_attrs(&path, Map::from_iter([("open".into(), json!(!open))]))?;
+        let hidden = position + 1 + toggle.children.get(0).map_or(0, |it| it.units());
+        let end = position + toggle.units();
+        if open && (self.selection.head > hidden && self.selection.head < end) {
+            self.selection = Selection::caret(hidden - 1);
+        }
+        Ok(())
+    }
+
+    /// Changes the callout to the next kind.
+    pub fn cycle_callout(&mut self, id: NodeId) -> EditResult<()> {
+        let path = self.document.path_of(id).ok_or("The callout is gone")?;
+        let callout = self.document.node(&path).expect("callout");
+        let kind = callout_kind(callout.attr("kind").and_then(Value::as_str).unwrap_or(""));
+        let at = CALLOUTS
+            .iter()
+            .position(|known| *known == kind)
+            .unwrap_or(0);
+        let next = CALLOUTS[(at + 1) % CALLOUTS.len()];
+        self.update_node_attrs(&path, Map::from_iter([("kind".into(), json!(next))]))
+    }
+
+    /// Makes the block with the caret the title of a new section.
+    pub fn insert_toggle(&mut self) -> EditResult<()> {
+        self.replace_current(|block| {
+            let title = Node::fresh("toggleSummary", block.children.clone());
+            let body = Node::fresh("paragraph", Sequence::default());
+            let toggle = Node::fresh("toggle", Sequence::from_items([title, body]));
+            let mut fields = (*toggle.fields).clone();
+            fields.insert("attrs".into(), json!({ "open": true }));
+            (Sequence::one(toggle.with_fields(fields)), 1)
+        })
+    }
+
+    /// Puts the list of headings where the caret is.
+    pub fn insert_table_of_contents(&mut self) -> EditResult<()> {
+        self.replace_current(|block| {
+            let list = Node::atom("tableOfContents");
+            let rest = Node::fresh("paragraph", block.children.clone());
+            (Sequence::from_items([list, rest]), 1)
+        })
+    }
+
+    /// Puts other nodes in the place of the block with the caret, which moves
+    /// `shift` positions with its text.
+    fn replace_current(
+        &mut self,
+        build: impl FnOnce(&NodeRef) -> (Sequence<NodeRef>, usize),
+    ) -> EditResult<()> {
+        self.ensure_editable()?;
+        let head = self.normalize_endpoint(self.selection.head, false);
+        let resolved = self.document.resolve(head)?;
+        if resolved.node.kind() != "paragraph" && resolved.node.kind() != "heading" {
+            return Ok(());
+        }
+        let path = &resolved.path[..resolved.path.len() - 1];
+        let index = *resolved.path.last().expect("block");
+        let parent = self.document.node(path).expect("container");
+        let (nodes, shift) = build(&resolved.node);
+        let (nodes, shift) = if self.stays_paragraph(&resolved.path) {
+            let first = Sequence::one(Node::fresh("paragraph", Sequence::default()));
+            (first.concat(&nodes), shift + 2)
+        } else {
+            (nodes, shift)
+        };
+        let before = self.checkpoint();
+        self.document.replace_node(
+            path,
+            parent.with_children(parent.children.splice(index..index + 1, &nodes)),
+        );
+        self.selection = Selection::caret(head + shift);
+        self.record(before, 8192);
+        Ok(())
+    }
+
     pub fn lift_blockquote(&mut self) -> EditResult<()> {
+        self.lift("blockquote")
+    }
+
+    /// Takes the block with the caret out of the container around it.
+    fn lift(&mut self, kind: &str) -> EditResult<()> {
         self.ensure_editable()?;
         let head = self.normalize_endpoint(self.selection.head, false);
         let resolved = self.document.resolve(head)?;
         let Some(quote_depth) = (1..resolved.path.len()).rev().find(|&d| {
             self.document
                 .node(&resolved.path[..d])
-                .is_some_and(|n| n.kind() == "blockquote")
+                .is_some_and(|n| n.kind() == kind)
         }) else {
-            return Err("Selection is not in a blockquote".into());
+            return Err(format!("Selection is not in a {kind}"));
         };
         let quote_path = &resolved.path[..quote_depth];
         let container_path = &quote_path[..quote_path.len() - 1];
@@ -2047,13 +2258,10 @@ impl EditorModel {
                 if list.kind() == kind {
                     return self.indent_list(true);
                 }
-                if item.kind() == "listItem"
-                    && matches!(list.kind(), "bulletList" | "orderedList")
-                    && matches!(kind, "bulletList" | "orderedList")
                 {
                     let mut fields = (*list.fields).clone();
                     fields.insert("type".into(), json!(kind));
-                    if kind == "bulletList"
+                    if kind != "orderedList"
                         && let Some(mut attrs) = list.attrs().cloned()
                     {
                         attrs.remove("start");
@@ -2063,9 +2271,21 @@ impl EditorModel {
                             fields.insert("attrs".into(), attrs.into());
                         }
                     }
+                    let items = if (kind == "taskList") == (item.kind() == "taskItem") {
+                        list.children.clone()
+                    } else {
+                        Sequence::from_items((0..list.children.len()).filter_map(|index| {
+                            let content = list.children.get(index)?.children.clone();
+                            Some(if kind == "taskList" {
+                                fresh_task(content)
+                            } else {
+                                Node::fresh("listItem", content)
+                            })
+                        }))
+                    };
                     let before = self.checkpoint();
                     self.document
-                        .replace_node(list_path, list.with_fields(fields));
+                        .replace_node(list_path, list.with_fields(fields).with_children(items));
                     self.record(before, 4096);
                     return Ok(());
                 }
@@ -2241,7 +2461,16 @@ impl EditorModel {
             self.selection.anchor >= self.document.units(),
         );
         let resolved = self.document.resolve(head)?;
+        if resolved.node.kind() == "toggleSummary" || self.stays_paragraph(&resolved.path) {
+            return Ok(());
+        }
         let (replacement, depth) = match kind {
+            "callout" => {
+                let node = Node::fresh(kind, Sequence::one(resolved.node.clone()));
+                let mut fields = (*node.fields).clone();
+                fields.insert("attrs".into(), json!({ "kind": "note", "title": "" }));
+                (node.with_fields(fields), 1)
+            }
             "blockquote" => (Node::fresh(kind, Sequence::one(resolved.node.clone())), 1),
             "bulletList" | "orderedList" | "taskList" => {
                 if resolved.node.kind() != "paragraph" {
@@ -2440,13 +2669,15 @@ impl EditorModel {
     ) -> EditResult<()> {
         self.ensure_editable()?;
         let node = self.document.node(path).ok_or("Node no longer exists")?;
-        if !matches!(node.kind(), "image" | "taskItem") {
+        if !matches!(node.kind(), "image" | "taskItem" | "callout" | "toggle") {
             return Err("Unsupported metadata command".into());
         }
-        if attrs
-            .keys()
-            .any(|key| !matches!(key.as_str(), "editorWidth" | "status" | "checked"))
-        {
+        if attrs.keys().any(|key| {
+            !matches!(
+                key.as_str(),
+                "editorWidth" | "status" | "checked" | "kind" | "open"
+            )
+        }) {
             return Err(
                 "Identity and attachment paths cannot be changed through metadata commands".into(),
             );
@@ -2883,7 +3114,7 @@ impl EditorModel {
                 };
                 if !matches!(
                     sibling.kind(),
-                    "image" | "fileAttachment" | "horizontalRule"
+                    "image" | "fileAttachment" | "horizontalRule" | "tableOfContents"
                 ) {
                     break;
                 }
@@ -2960,7 +3191,7 @@ impl EditorModel {
         let head = self.normalize_endpoint(self.selection.head, false);
         let resolved = self.document.resolve(head)?;
         if resolved.offset == 0 {
-            if matches!(resolved.node.kind(), "heading" | "codeBlock") {
+            if matches!(resolved.node.kind(), "heading" | "codeBlock" | "mathBlock") {
                 return self.set_block("paragraph", None);
             }
             if resolved.path.len() >= 3 {
@@ -2985,10 +3216,13 @@ impl EditorModel {
                 && let Some(parent) = self
                     .document
                     .node(&resolved.path[..resolved.path.len() - 1])
-                && parent.kind() == "blockquote"
                 && *resolved.path.last().expect("child") == 0
             {
-                return self.lift_blockquote();
+                match parent.kind() {
+                    "blockquote" | "callout" => return self.lift(parent.kind()),
+                    "toggle" => return self.dissolve_toggle(&resolved),
+                    _ => {}
+                }
             }
         }
         self.delete(false)
@@ -3038,6 +3272,17 @@ impl EditorModel {
         self.record(before, 8192);
         Ok(true)
     }
+}
+
+pub const CALLOUTS: [&str; 6] = ["note", "info", "tip", "success", "warning", "danger"];
+
+/// The kind a callout looks like. Obsidian has more, which are kept as they are.
+pub fn callout_kind(kind: &str) -> &'static str {
+    let kind = kind.to_lowercase();
+    CALLOUTS
+        .into_iter()
+        .find(|known| *known == kind)
+        .unwrap_or("note")
 }
 
 fn match_delimited_suffix<'a>(

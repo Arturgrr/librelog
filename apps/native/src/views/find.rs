@@ -371,10 +371,10 @@ mod tests {
     #[test]
     fn a_text_is_found_whatever_the_case_and_its_letters() {
         assert_eq!(places("Ação e reação", "ação", false, false).len(), 2);
-        assert_eq!(places("Ação e reação", "ação", false, true), [0..6]);
+        assert_eq!(places("Ação e reação", "ação", false, true), vec![0..6]);
         assert_eq!(places("Ação e reação", "ação", true, false).len(), 1);
         assert_eq!(places("aaaa", "aa", false, false), [0..2, 2..4]);
-        assert_eq!(places("İstanbul", "stan", false, false), [2..6]);
+        assert_eq!(places("İstanbul", "stan", false, false), vec![2..6]);
         assert!(places("nada", "  ", false, false).is_empty());
     }
 }

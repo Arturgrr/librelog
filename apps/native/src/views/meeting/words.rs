@@ -16,9 +16,11 @@ use crate::{
 /// A word that is shown: the turn it is in, and which of its words it is.
 type Place = (usize, usize);
 
+type Shown = HashMap<usize, (Bounds<Pixels>, TextLayout)>;
+
 /// Where the text of the turns on screen is.
 #[derive(Clone, Default)]
-pub(super) struct Layouts(Rc<RefCell<HashMap<usize, (Bounds<Pixels>, TextLayout)>>>);
+pub(super) struct Layouts(Rc<RefCell<Shown>>);
 
 impl Layouts {
     pub fn clear(&self) {
