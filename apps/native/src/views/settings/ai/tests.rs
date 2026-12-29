@@ -118,13 +118,20 @@ impl Open<'_> {
         self.cx.simulate_click(at, Modifiers::default());
     }
 
-    /// Waits until the settings have these values.
+    /// Waits until the settings have these values and the page shows them.
     fn chose(&mut self, wanted: &[(&str, &str)]) {
         self.until(&format!("{wanted:?}"), |it| {
-            let settings = it.settings();
-            let same = |(name, value): &(&str, &str)| settings.text(name) == *value;
+            let stored = it.settings();
+            let shown = it.cx.update(|_, cx| {
+                let providers = providers::providers(cx);
+                providers.read(cx).settings(cx)
+            });
+            let same = |(name, value): &(&str, &str)| {
+                stored.text(name) == *value && shown.text(name) == *value
+            };
             wanted.iter().all(same).then_some(())
         });
+        self.cx.run_until_parked();
     }
 
     fn settings(&self) -> Settings {
