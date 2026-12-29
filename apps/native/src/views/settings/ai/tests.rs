@@ -4,8 +4,8 @@ use std::{
 };
 
 use gpui::{
-    AnyView, AppContext as _, Context, Modifiers, Render, TestAppContext, VisualTestContext,
-    Window, div, prelude::*, px, size,
+    AnyView, AppContext as _, ClipboardItem, Context, Modifiers, Render, TestAppContext,
+    VisualTestContext, Window, div, prelude::*, px, size,
 };
 use serde_json::{Value, json};
 
@@ -22,6 +22,10 @@ use crate::{
     },
     recorder,
     store::{self, Keys, Settings, Store},
+    subscriptions::{
+        self, Credential, Standing,
+        testing::{FakePrograms, serve_sign_in},
+    },
     transcriber,
     ui::theme::load_fonts,
     views::bind_keys,
@@ -282,6 +286,106 @@ fn the_model_that_writes_is_chosen_with_its_limits(cx: &mut TestAppContext) {
     open.chose(&[
         ("current_llm_model", "gpt-next"),
         ("current_llm_reasoning_effort", "default"),
+    ]);
+}
+
+/// A provider at a made-up server instead of its own.
+fn at(address: &str) -> Value {
+    json!({ "base_url": address, "api_key": "" })
+}
+
+#[gpui::test]
+fn a_subscription_signs_in_with_what_the_browser_gives(cx: &mut TestAppContext) {
+    let sign_in = serve_sign_in().unwrap();
+    let models = ["claude-opus-5", "claude-sonnet-5"].map(|id| json!({ "id": id }));
+    let server = serve_provider("", json!({ "data": models })).unwrap();
+    cx.update(|cx| {
+        subscriptions::install(sign_in.world(FakePrograms::new(Standing::NotInstalled)), cx);
+    });
+    let mut open = open(
+        &[("ai_provider:llm:claude", at(&server.address))],
+        IntelligencePage::new,
+        cx,
+    );
+    open.click("provider-claude");
+    open.click("connect-plan");
+    open.until("the browser", |it| it.cx.opened_url());
+    let address = open.cx.opened_url().unwrap();
+    assert!(address.starts_with("https://claude.ai/oauth/authorize?"));
+    let (_, state) = address.rsplit_once("state=").unwrap();
+    // Anything else that was copied stays where it is.
+    let copy = |open: &mut Open, text: String| {
+        open.cx.write_to_clipboard(ClipboardItem::new_string(text));
+    };
+    copy(&mut open, "code#other".into());
+    for _ in 0..30 {
+        open.cx.executor().advance_clock(Duration::from_millis(100));
+        open.cx.run_until_parked();
+    }
+    assert!(sign_in.asked().is_empty());
+    copy(&mut open, format!("code#{state}"));
+    open.until("the sign-in", |it| {
+        Credential::read(it.vault.keys().get("llm:claude")?)
+    });
+    open.until("the end", |it| {
+        it.cx.debug_bounds("connect").is_none().then_some(())
+    });
+    // Nothing was in use, so its best model is now.
+    open.chose(&[
+        ("current_llm_provider", "claude"),
+        ("current_llm_model", "claude-opus-5"),
+    ]);
+    open.click("reset-provider");
+    open.chose(&[("current_llm_provider", ""), ("current_llm_model", "")]);
+    assert!(open.vault.keys().get("llm:claude").is_none());
+}
+
+#[gpui::test]
+fn a_subscription_signs_in_with_a_code_to_type_in_the_browser(cx: &mut TestAppContext) {
+    let sign_in = serve_sign_in().unwrap();
+    let models = json!({ "data": [
+        { "id": "hidden", "model_picker_enabled": false },
+        { "id": "gpt-5.5" },
+    ]});
+    let server = serve_provider("copilot", models).unwrap();
+    cx.update(|cx| {
+        subscriptions::install(sign_in.world(FakePrograms::new(Standing::NotInstalled)), cx);
+    });
+    let mut open = open(
+        &[("ai_provider:llm:github_copilot", at(&server.address))],
+        IntelligencePage::new,
+        cx,
+    );
+    open.click("provider-github_copilot");
+    open.click("connect-plan");
+    open.until("the code", |it| it.cx.debug_bounds("device-code"));
+    assert_eq!(
+        open.cx.opened_url().as_deref(),
+        Some("https://example.com/device")
+    );
+    open.chose(&[
+        ("current_llm_provider", "github_copilot"),
+        ("current_llm_model", "gpt-5.5"),
+    ]);
+    assert!(open.cx.debug_bounds("model-hidden").is_none());
+}
+
+#[gpui::test]
+fn the_sign_in_of_google_is_the_one_of_its_tool(cx: &mut TestAppContext) {
+    let programs = FakePrograms::new(Standing::SignedOut);
+    let sign_in = serve_sign_in().unwrap();
+    let world = sign_in.world(programs.clone());
+    cx.update(|cx| subscriptions::install(world, cx));
+    let mut open = open(&[], IntelligencePage::new, cx);
+    open.click("provider-antigravity");
+    open.until("the button", |it| it.cx.debug_bounds("check-again"));
+    assert!(open.cx.debug_bounds("model-default").is_none());
+    programs.set(Standing::Ready);
+    open.click("check-again");
+    open.click("model-default");
+    open.chose(&[
+        ("current_llm_provider", "antigravity"),
+        ("current_llm_model", "default"),
     ]);
 }
 

@@ -12,6 +12,7 @@ mod request;
 mod sse;
 #[cfg(test)]
 mod tests;
+mod through;
 
 use std::fmt;
 use std::time::Duration;
@@ -21,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 pub use conversation::{Conversation, Message, Said, Tool, ToolCall, ToolResult, Turn};
 pub use error::Error;
+pub use through::{Access, Program, Question, SignIn, Through, Work};
 
 use answer::Answer;
 use error::Failure;
@@ -62,6 +64,8 @@ pub struct Model {
     pub effort: Option<Effort>,
     /// Kinds of private data hidden from it. Empty for a model on this computer.
     pub hidden: Vec<anlg_pii::Kind>,
+    /// What lets it be asked, or answers for it, when that is not the key.
+    pub through: Option<Through>,
 }
 
 impl fmt::Debug for Model {
@@ -73,6 +77,7 @@ impl fmt::Debug for Model {
             .field("address", &self.address)
             .field("effort", &self.effort)
             .field("hidden", &self.hidden)
+            .field("through", &self.through)
             .finish_non_exhaustive()
     }
 }
@@ -157,7 +162,34 @@ pub fn converse(
                 return;
             }
         };
-        let call = match Call::new(&model, &conversation) {
+        if let Some(Through::Program(program)) = &model.through {
+            match through::ask(&**program, &model, &conversation).await {
+                Ok(parts) => {
+                    let mut answer = Answer::new(hidden);
+                    for part in parts {
+                        for turn in answer.push(part) {
+                            yield Ok(turn);
+                        }
+                    }
+                    for turn in answer.finish() {
+                        yield Ok(turn);
+                    }
+                }
+                Err(error) => yield Err(error),
+            }
+            return;
+        }
+        let access = match &model.through {
+            Some(Through::SignIn(account)) => match account.access().await {
+                Ok(access) => Some(access),
+                Err(why) => {
+                    yield Err(Error::SignIn(why));
+                    return;
+                }
+            },
+            _ => None,
+        };
+        let call = match Call::new(&model, &conversation, access.as_ref()) {
             Ok(call) => call,
             Err(error) => {
                 yield Err(error);

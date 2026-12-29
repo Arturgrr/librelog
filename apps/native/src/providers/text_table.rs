@@ -3,6 +3,59 @@ use crate::i18n::tr;
 
 pub const TEXT: &[Provider] = &[
     Provider {
+        id: "claude",
+        name: "Claude",
+        badge: Some(|| tr("Subscription")),
+        art: Art::Picture("claude.svg"),
+        models: &[],
+        links: &[(|| tr("Claude Pro / Max"), "https://claude.ai/upgrade")],
+        about: Some(|| {
+            tr(
+                "Uses your **Claude Pro or Max** plan. Sign in through Connect — no Anthropic API key needed.",
+            )
+        }),
+    },
+    Provider {
+        id: "chatgpt",
+        name: "ChatGPT",
+        badge: Some(|| tr("Subscription")),
+        art: Art::Mark("openai.svg"),
+        models: &[],
+        links: &[(|| tr("ChatGPT plans"), "https://chatgpt.com/")],
+        about: Some(|| {
+            tr(
+                "Uses your **ChatGPT Plus or Pro** plan. Sign in through Connect — we'll finish the handshake automatically.",
+            )
+        }),
+    },
+    Provider {
+        id: "grok",
+        name: "Grok",
+        badge: Some(|| tr("Subscription")),
+        art: Art::Mark("grok.svg"),
+        models: &[],
+        links: &[(|| tr("SuperGrok"), "https://grok.com/")],
+        about: Some(|| {
+            tr("Uses your **SuperGrok or X Premium+** plan through xAI's subscription login.")
+        }),
+    },
+    Provider {
+        id: "github_copilot",
+        name: "GitHub Copilot",
+        badge: Some(|| tr("Subscription")),
+        art: Art::Mark("github_copilot.svg"),
+        models: &[],
+        links: &[(
+            || tr("GitHub Copilot"),
+            "https://github.com/features/copilot",
+        )],
+        about: Some(|| {
+            tr(
+                "Uses your **GitHub Copilot** plan. Approve the device code in the browser to connect.",
+            )
+        }),
+    },
+    Provider {
         id: "kimi_code",
         name: "Kimi Code",
         badge: Some(|| tr("Subscription")),
@@ -541,6 +594,19 @@ pub const TEXT: &[Provider] = &[
         }),
     },
     Provider {
+        id: "apple_foundation",
+        name: "Apple Intelligence",
+        badge: None,
+        art: Art::Mark("apple_speech.svg"),
+        models: &[],
+        links: &[],
+        about: Some(|| {
+            tr(
+                "- Uses Apple's on-device **System Language Model**.\n- Requires macOS 26 or later, a Mac that supports Apple Intelligence, and Apple Intelligence turned on.\n- This experiment is text-only and works best with shorter transcripts.",
+            )
+        }),
+    },
+    Provider {
         id: "litellm",
         name: "LiteLLM",
         badge: None,
@@ -553,6 +619,19 @@ pub const TEXT: &[Provider] = &[
         about: Some(|| {
             tr(
                 "One [LiteLLM proxy](https://docs.litellm.ai/docs/simple_proxy) for chat, summaries and transcription. Enter its address, for example `http://localhost:4000/v1`, and a key under Advanced if it asks for one. Transcription uses the same address and key.",
+            )
+        }),
+    },
+    Provider {
+        id: "antigravity",
+        name: "Google AI (Antigravity)",
+        badge: Some(|| tr("Subscription")),
+        art: Art::Picture("google_generative_ai.svg"),
+        models: &[],
+        links: &[],
+        about: Some(|| {
+            tr(
+                "- Uses your **Google AI Pro or Ultra** plan through Google's own Antigravity command-line tool. Summaries and chat, including notes and transcripts, go to Google through it.\n- Sign in with that tool. Librelog runs it and reads its answers, and never reads or keeps your Google sign-in.\n- Google decides whether personal plans may be used this way and can limit it or change its terms. Text only, and answers arrive all at once.",
             )
         }),
     },

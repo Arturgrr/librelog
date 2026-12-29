@@ -142,7 +142,7 @@ env:
   CLI_TESTS: agent-access db-app db-migrate librelog-cli tiptap
   # Built here but never tested here, as before.
   SKIP_TESTS: >-
-    aec audio audio-device bundle db-core device-monitor frontmatter host
+    aec apple-foundation audio audio-device bundle db-core device-monitor frontmatter host
     intercept notification-linux notification-macos onnx pyannote-local
     tauri-plugin-apple-foundation tauri-plugin-deeplink2 tauri-plugin-detect
     tauri-plugin-fs-sync tauri-plugin-fs2 tauri-plugin-hooks tauri-plugin-icon

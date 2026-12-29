@@ -40,6 +40,7 @@ pub mod screen_history;
 pub mod sharing;
 pub mod startup;
 pub mod store;
+pub mod subscriptions;
 pub mod summarizer;
 pub mod transcriber;
 pub mod tray;

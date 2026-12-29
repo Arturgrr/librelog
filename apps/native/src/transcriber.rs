@@ -115,6 +115,10 @@ pub fn keys_of_the_computer() -> Keys {
             let secret = anlg_secure_store::Secret::new(app, "ai-provider-api-keys", name)
                 .and_then(|secret| secret.read());
             if let Some(key) = secret.map_err(anyhow::Error::msg)? {
+                // Renewing a sign-in ends it for the app that has it.
+                if *app != APP_ID && key.starts_with('{') {
+                    continue;
+                }
                 return Ok(Some(key));
             }
         }

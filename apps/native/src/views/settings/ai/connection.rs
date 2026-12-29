@@ -2,16 +2,29 @@ use gpui::{
     AnyElement, App, Context, Div, Entity, Render, SharedString, Window, div, prelude::*, px,
 };
 
-use super::kit;
+use super::{connect::Connect, kit};
 use crate::{
-    i18n::tr,
+    i18n::{fill, tr},
     providers::{self, Connection, Kind, Provider, Providers, ProvidersEvent},
+    subscriptions::{Plan, Standing},
     ui::{
-        components::{TEXT, TEXT_XS, field, icon},
+        components::{TEXT, TEXT_XS, field, icon, text_button},
         input::{InputEvent, TextInput},
         theme::{MEDIUM, theme},
     },
+    views::overlays::Overlays,
 };
+
+/// With the code and the link of the current app's text as Markdown.
+fn plain(text: SharedString) -> SharedString {
+    let install = "](https://antigravity.google/docs/getting-started)";
+    let text = if text.contains("<1>") {
+        text.replace("<0>", "[").replace("</0>", install)
+    } else {
+        text.replace("<0>", "`").replace("</0>", "`")
+    };
+    text.replace("<1>", "`").replace("</1>", "`").into()
+}
 
 /// The address and the key of a provider, saved as they are typed.
 pub struct ConnectionForm {
@@ -23,6 +36,8 @@ pub struct ConnectionForm {
     /// The fields have something that is not saved.
     typed: bool,
     advanced: bool,
+    /// Where the dialog that signs in opens.
+    overlays: Option<Entity<Overlays>>,
 }
 
 impl ConnectionForm {
@@ -76,11 +91,94 @@ impl ConnectionForm {
             key,
             typed: false,
             advanced: false,
+            overlays: None,
         };
         form.providers
             .update(cx, |providers, cx| providers.look(kind, provider, cx));
         form.fill(cx);
         form
+    }
+
+    pub fn over(self, overlays: Entity<Overlays>) -> Self {
+        Self {
+            overlays: Some(overlays),
+            ..self
+        }
+    }
+
+    fn connect(&mut self, plan: Plan, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(overlays) = &self.overlays else {
+            return;
+        };
+        let provider = self.provider;
+        let dialog = cx.new(|cx| Connect::new(provider, plan, cx));
+        overlays.update(cx, |overlays, cx| overlays.open_dialog(dialog, window, cx));
+    }
+
+    /// How a subscription is connected to.
+    fn render_plan(&self, plan: Plan, window: &Window, cx: &mut Context<Self>) -> Div {
+        let (kind, provider) = (self.kind, self.provider);
+        let connection = self.providers.read(cx).connection(kind, provider.id);
+        let saved = connection.is_some_and(|it| !it.key.is_empty());
+        let problem = connection.and_then(|it| it.problem.clone());
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .map(|view| {
+                if saved {
+                    let text = tr("Connected with your existing subscription.");
+                    return view.child(kit::small(text, window));
+                }
+                let label = fill(tr("Connect {displayName}"), "displayName", provider.name);
+                view.child(
+                    div()
+                        .flex()
+                        .child(text_button("connect-plan", label, window).on_click(
+                            cx.listener(move |this, _, window, cx| this.connect(plan, window, cx)),
+                        )),
+                )
+            })
+            .children(problem.map(|text| kit::trouble("connection-problem", text, window)))
+            .children(self.links(saved, window, cx))
+    }
+
+    /// How the tool that Google signs in with stands.
+    fn render_program(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let provider = self.provider;
+        let connection = self.providers.read(cx).connection(self.kind, provider.id);
+        let standing = connection.and_then(|it| it.standing.clone());
+        let checks = standing.is_none();
+        let text = match standing {
+            None => tr("Checking…"),
+            Some(Err(why)) => why,
+            Some(Ok(Standing::Ready)) => {
+                tr("Signed in through Antigravity. Librelog never sees that sign-in.")
+            }
+            Some(Ok(Standing::SignedOut)) => plain(tr(
+                "Antigravity is installed but not signed in. Run <0>agy login</0> in a terminal and sign in with the Google account that has your plan.",
+            )),
+            Some(Ok(Standing::NotInstalled)) => plain(tr(
+                "Install <0>Google’s Antigravity command-line tool</0>, then run <1>agy login</1> in a terminal.",
+            )),
+            Some(Ok(Standing::Unavailable(why))) => why.text(),
+        };
+        let again = kit::small_button("check-again", tr("Check again"), window);
+        let again = if checks {
+            kit::off(again)
+        } else {
+            again.on_click(cx.listener(move |this, _, _, cx| {
+                this.providers
+                    .update(cx, |providers, cx| providers.check_again(provider, cx));
+            }))
+        };
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap_3()
+            .child(kit::rich("program-standing", &text, window).text_size(TEXT_XS))
+            .child(again)
     }
 
     fn saved(&self, connection: Option<&Connection>) -> (String, String) {
@@ -152,7 +250,12 @@ impl ConnectionForm {
                 kit::link(("provider-link", at), label(), (*address).into(), window)
             });
         let reset = saved.then(|| {
-            kit::small_button("reset-provider", tr("Reset"), window).on_click(cx.listener(
+            let label = if self.provider.plan().is_some() {
+                tr("Disconnect")
+            } else {
+                tr("Reset")
+            };
+            kit::small_button("reset-provider", label, window).on_click(cx.listener(
                 |this, _, _, cx| {
                     let (kind, provider) = (this.kind, this.provider);
                     this.providers
@@ -179,6 +282,12 @@ impl Render for ConnectionForm {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme(window);
         let (kind, provider) = (self.kind, self.provider);
+        if let Some(plan) = provider.plan() {
+            return self.render_plan(plan, window, cx);
+        }
+        if provider.answers_here() {
+            return self.render_program(window, cx);
+        }
         let state = |cx: &App| {
             let providers = self.providers.read(cx);
             let connection = providers.connection(kind, provider.id);

@@ -80,6 +80,7 @@ impl Server {
             key: "sk-secret".into(),
             effort: None,
             hidden: Vec::new(),
+            through: None,
         }
     }
 
@@ -710,6 +711,7 @@ fn a_model_is_printed_without_its_key() {
         key: "sk-secret".into(),
         effort: Some(Effort::Low),
         hidden: Vec::new(),
+        through: None,
     };
     assert!(!format!("{model:?}").contains("sk-secret"));
 }
@@ -747,4 +749,152 @@ async fn a_recording_goes_with_the_prompt() {
             {"inlineData": {"mimeType": "audio/mpeg", "data": "AQID"}},
         ])
     );
+}
+
+struct Account(&'static [(&'static str, &'static str)]);
+
+impl SignIn for Account {
+    fn access(&self) -> Work<Access> {
+        let headers = self.0.iter().map(|(name, value)| (*name, (*value).into()));
+        let access = Access {
+            token: "fresh".into(),
+            headers: headers.collect(),
+        };
+        Box::pin(async { Ok(access) })
+    }
+}
+
+#[tokio::test]
+async fn a_subscription_is_asked_in_its_own_way() {
+    let server = Server::streaming(&[json!({
+        "type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "hi"},
+    }), json!({"type": "message_stop"})])
+    .await;
+    let model = Model {
+        through: Some(Through::SignIn(Arc::new(Account(&[(
+            "anthropic-beta",
+            "oauth",
+        )])))),
+        ..server.model(Protocol::Anthropic, "claude", "claude-sonnet-5")
+    };
+    answer(&model, request()).await.unwrap();
+    let asked = server.only_request();
+    assert_eq!(asked.header("authorization"), Some("Bearer fresh"));
+    assert_eq!(asked.header("x-api-key"), None);
+    assert_eq!(asked.header("anthropic-beta"), Some("oauth"));
+    let system = asked.body["system"].as_array().unwrap();
+    assert!(
+        system[0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("You are Claude Code")
+    );
+    assert_eq!(system[1]["text"], request().system);
+
+    let server = Server::streaming(&[
+        json!({"type": "response.output_text.delta", "delta": "hi"}),
+        json!({"type": "response.completed"}),
+    ])
+    .await;
+    let model = Model {
+        through: Some(Through::SignIn(Arc::new(Account(&[])))),
+        ..server.model(Protocol::OpenAiResponses, "chatgpt", "gpt-5.6")
+    };
+    let request = Request {
+        max_tokens: Some(9),
+        ..request()
+    };
+    answer(&model, request).await.unwrap();
+    let asked = server.only_request();
+    assert_eq!(asked.body["store"], false);
+    assert_eq!(asked.body["stream"], true);
+    assert_eq!(asked.body.get("max_output_tokens"), None);
+}
+
+/// Repeats what it is asked, and calls a tool the first time it has any.
+#[derive(Default)]
+struct Echo(Mutex<Vec<Question>>);
+
+impl Program for Echo {
+    fn calls_tools(&self) -> bool {
+        true
+    }
+
+    fn text_only(&self) -> String {
+        "text only".into()
+    }
+
+    fn answer(&self, question: Question) -> Work<String> {
+        let mut asked = self.0.lock().unwrap();
+        let answer = if asked.is_empty() {
+            "```json\n{\"tool_calls\":[{\"name\":\"search\",\"input\":{\"of\":\"[EMAIL 1]\"}}]}\n```"
+        } else {
+            "Found [EMAIL 1]."
+        };
+        asked.push(question);
+        Box::pin(async move { Ok(answer.into()) })
+    }
+}
+
+#[tokio::test]
+async fn a_program_answers_calls_tools_and_never_sees_what_is_private() {
+    let program = Arc::new(Echo::default());
+    let model = Model {
+        protocol: Protocol::OpenAiChat,
+        provider: "antigravity".into(),
+        model: "default".into(),
+        address: String::new(),
+        key: String::new(),
+        effort: None,
+        hidden: vec![anlg_pii::Kind::Emails],
+        through: Some(Through::Program(program.clone())),
+    };
+    let user = |text: &str| Message::User {
+        text: text.into(),
+        images: Vec::new(),
+        audio: None,
+    };
+    let mut talk = Conversation {
+        system: "Help.".into(),
+        messages: vec![user("Who is ana@example.com?")],
+        tools: vec![Tool {
+            name: "search".into(),
+            description: "Searches".into(),
+            input: json!({"type": "object"}),
+        }],
+        ..Default::default()
+    };
+    let http = reqwest::Client::new();
+    let turns: Vec<_> = converse(&http, &model, talk.clone()).collect().await;
+    let [Ok(Turn::Call(call))] = &*turns else {
+        panic!("{turns:?}");
+    };
+    assert_eq!(call.input, json!({"of": "ana@example.com"}));
+    talk.messages
+        .push(Message::Assistant(vec![Said::Call(call.clone())]));
+    talk.messages.push(Message::Tools(vec![ToolResult {
+        id: call.id.clone(),
+        name: "search".into(),
+        output: json!("ana@example.com is Ana"),
+        failed: false,
+    }]));
+    let turns: Vec<_> = converse(&http, &model, talk.clone()).collect().await;
+    assert_eq!(turns, [Ok(Turn::Text("Found ana@example.com.".into()))]);
+    let asked = program.0.lock().unwrap().clone();
+    assert_eq!(asked[0].prompt, "Who is [EMAIL 1]?");
+    assert!(asked[0].system.contains("You can call these tools"));
+    assert_eq!(
+        asked[1].prompt,
+        "USER:\nWho is [EMAIL 1]?\n\nASSISTANT:\n{\"tool_calls\":[{\"input\":{\"of\":\"[EMAIL 1]\"},\"name\":\"search\"}]}\n\nTOOL:\nResult of search: \"[EMAIL 1] is Ana\""
+    );
+    talk.messages = vec![Message::User {
+        text: "See".into(),
+        images: vec![Image {
+            media_type: "image/png".into(),
+            bytes: Vec::new(),
+        }],
+        audio: None,
+    }];
+    let turns: Vec<_> = converse(&http, &model, talk).collect().await;
+    assert_eq!(turns, [Err(Error::Program("text only".into()))]);
 }

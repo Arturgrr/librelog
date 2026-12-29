@@ -24,6 +24,12 @@ pub enum Error {
     Empty,
     #[error("the model's answer could not be used: {0}")]
     Broken(String),
+    /// The subscription's sign-in could not be renewed.
+    #[error("{0}")]
+    SignIn(String),
+    /// What the program that answers for the model said went wrong.
+    #[error("{0}")]
+    Program(String),
 }
 
 impl Error {
@@ -32,7 +38,12 @@ impl Error {
         match self {
             Self::Limit | Self::Busy | Self::Unreachable(_) => true,
             Self::Refused { status, .. } => matches!(status, 408 | 409 | 500..),
-            Self::Key | Self::TooLong | Self::Empty | Self::Broken(_) => false,
+            Self::Key
+            | Self::TooLong
+            | Self::Empty
+            | Self::Broken(_)
+            | Self::SignIn(_)
+            | Self::Program(_) => false,
         }
     }
 }

@@ -9,7 +9,11 @@ use reqwest::Url;
 use serde_json::Value;
 
 use super::{check::body, names::plain_name};
-use crate::i18n::tr;
+use crate::{
+    i18n::tr,
+    subscriptions::{Account, CHATGPT_HEADERS, Plan},
+};
+use anlg_llm_client::SignIn as _;
 
 const PATIENCE: Duration = Duration::from_secs(5);
 const LONGEST_REASON: usize = 200;
@@ -647,6 +651,105 @@ pub async fn text_models(
     let mut models = patiently(asker.text(provider)).await?;
     models.retain(|model| !WRITES_AT_ONCE.is_match(&plain_name(&model.id)));
     Ok(models)
+}
+
+/// The models of a program that reads no pictures.
+pub fn text_only(models: Vec<String>) -> Listing {
+    let models = models.iter();
+    models
+        .map(|id| listed(id, Some(false), Vec::new()))
+        .collect()
+}
+
+const CLAUDE_BETA: &str = "oauth-2025-04-20";
+const CODEX_VERSION: &str = "0.145.0";
+
+/// The ones to choose from when a subscription doesn't say its own.
+fn usual_of(plan: Plan) -> &'static [&'static str] {
+    match plan {
+        Plan::Claude => &["claude-sonnet-5", "claude-opus-5", "claude-haiku-4-5"],
+        Plan::ChatGpt => &[],
+        Plan::Grok => &["grok-4.6", "grok-4.5", "grok-4.3"],
+        Plan::Copilot => &["gpt-5.5", "claude-sonnet-5", "gemini-3.6-flash"],
+    }
+}
+
+/// The models of a subscription, and what went wrong if the ones it has are not
+/// known.
+pub async fn plan_models(
+    http: &reqwest::Client,
+    plan: Plan,
+    base: &str,
+    account: &Account,
+) -> (Listing, Option<SharedString>) {
+    let asked = async {
+        let access = account.access().await.map_err(anyhow::Error::msg)?;
+        let base = base.trim_end_matches('/');
+        let asker = Asker {
+            http,
+            base,
+            key: &access.token,
+        };
+        let request = |path: &str| {
+            let request = http.get(format!("{base}/{path}"));
+            request.bearer_auth(&access.token)
+        };
+        match plan {
+            Plan::Claude => {
+                let request = request("models")
+                    .header("anthropic-version", "2023-06-01")
+                    .header("anthropic-beta", CLAUDE_BETA);
+                let answer = answer_of(request).await?;
+                let of = [Reason::Keyword, Reason::Old];
+                let mut models = read(items(&answer, "data")?, "id", |id, _| {
+                    listed(id, None, reasons_of(id, &of))
+                });
+                sort(&mut models);
+                Ok(models)
+            }
+            Plan::ChatGpt => {
+                let mut request = request(&format!("models?client_version={CODEX_VERSION}"));
+                for (name, value) in &access.headers {
+                    if CHATGPT_HEADERS.iter().any(|(known, _)| known == name)
+                        || *name == "chatgpt-account-id"
+                    {
+                        request = request.header(*name, value);
+                    }
+                }
+                let answer = answer_of(request).await?;
+                let all = items(&answer, "models")?.iter();
+                let shown: Vec<_> = all
+                    .filter(|model| model["visibility"] != "hide")
+                    .cloned()
+                    .collect();
+                Ok(read(&shown, "slug", |id, _| listed(id, None, Vec::new())))
+            }
+            Plan::Copilot => {
+                let mut request = request("models");
+                for (name, value) in &access.headers {
+                    request = request.header(*name, value);
+                }
+                let answer = answer_of(request).await?;
+                let all = items(&answer, "data")?.iter();
+                let shown: Vec<_> = all
+                    .filter(|model| model["model_picker_enabled"] != false)
+                    .cloned()
+                    .collect();
+                Ok(read(&shown, "id", |id, _| listed(id, None, Vec::new())))
+            }
+            Plan::Grok => asker.text(plan.id()).await,
+        }
+    };
+    let (mut models, problem) = match patiently(asked).await {
+        Ok(models) => (models, None),
+        Err(why) => (Listing::new(), Some(why)),
+    };
+    models.retain(|model| !WRITES_AT_ONCE.is_match(&plain_name(&model.id)));
+    if models.iter().all(|model| !model.reasons.is_empty()) {
+        let usual = usual_of(plan).iter();
+        models.splice(0..0, usual.map(|id| listed(id, None, Vec::new())));
+    }
+    (models, problem)
 }
 
 /// The models of a LiteLLM proxy that transcribe.

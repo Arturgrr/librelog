@@ -209,15 +209,6 @@ fn providers_of(source: &str) -> Vec<(String, String, String)> {
 
 #[test]
 fn the_providers_are_the_ones_of_the_current_app() {
-    // What signs in is only in the current app.
-    const ELSEWHERE: &[&str] = &[
-        "antigravity",
-        "apple_foundation",
-        "chatgpt",
-        "claude",
-        "github_copilot",
-        "grok",
-    ];
     for (kind, source) in [
         (
             Kind::Speech,
@@ -231,10 +222,6 @@ fn the_providers_are_the_ones_of_the_current_app() {
         let current = providers_of(source);
         assert!(current.len() > 30);
         for (id, name, address) in &current {
-            if kind == Kind::Text && ELSEWHERE.contains(&&**id) {
-                assert!(provider(kind, id).is_none());
-                continue;
-            }
             let ours: &Provider = provider(kind, id).unwrap_or_else(|| panic!("no {id}"));
             assert_eq!(ours.name, name);
             assert_eq!(ours.address(kind).unwrap_or_default(), address, "{id}");

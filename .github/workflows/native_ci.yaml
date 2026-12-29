@@ -15,7 +15,9 @@ on:
       - apps/desktop/src/i18n/locales/**
       - packages/design-system/src/tokens.css
       - crates/aec/**
+      - crates/agent-core/**
       - crates/annotate-*/**
+      - crates/apple-foundation/**
       - crates/audio*/**
       - crates/backup/**
       - crates/capture-*/**
@@ -71,7 +73,9 @@ on:
       - apps/desktop/src/i18n/locales/**
       - packages/design-system/src/tokens.css
       - crates/aec/**
+      - crates/agent-core/**
       - crates/annotate-*/**
+      - crates/apple-foundation/**
       - crates/audio*/**
       - crates/backup/**
       - crates/capture-*/**

@@ -350,6 +350,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "apple-foundation"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "specta",
+ "swift-rs 1.0.9 (git+https://github.com/Brendonovich/swift-rs?rev=207e4bf)",
+ "tokio",
+]
+
+[[package]]
 name = "apple-native-keyring-store"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14083,15 +14094,12 @@ dependencies = [
 name = "tauri-plugin-apple-foundation"
 version = "0.1.0"
 dependencies = [
- "serde",
- "serde_json",
+ "apple-foundation",
  "specta",
  "specta-typescript",
- "swift-rs 1.0.9 (git+https://github.com/Brendonovich/swift-rs?rev=207e4bf)",
  "tauri",
  "tauri-plugin",
  "tauri-specta",
- "tokio",
 ]
 
 [[package]]

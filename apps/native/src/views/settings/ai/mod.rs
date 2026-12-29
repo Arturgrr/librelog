@@ -2,6 +2,7 @@
 //! small ones with one job. Each is an entity that is drawn in any column.
 
 mod choice;
+mod connect;
 mod connection;
 mod intelligence;
 pub(crate) mod kit;

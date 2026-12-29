@@ -12,6 +12,7 @@ use crate::{
         self, Kind, Providers, Writes, choose_text, chosen_model, provider, text_model_name,
     },
     store::{Settings, is_cleanup_only, transcribes},
+    subscriptions::{LOCAL_CLI, LOCAL_CLI_MODELS},
     views::{
         model_names::model_name,
         overlays::{Anchor, Overlays},
@@ -137,6 +138,16 @@ fn provider_is_local(id: &str) -> bool {
     provider(Kind::Speech, id).is_some_and(|provider| provider.is_on_device())
 }
 
+/// How a command-line tool that cleans up dictations is called.
+pub fn cli_name(model: &str) -> SharedString {
+    match model {
+        "claude/haiku" => tr("Claude Code, Haiku (claude -p)"),
+        "claude" => tr("Claude Code (claude -p)"),
+        "codex" => tr("Codex (codex exec)"),
+        other => other.to_owned().into(),
+    }
+}
+
 struct Offer {
     provider: String,
     model: String,
@@ -222,6 +233,15 @@ fn offers(picks: Picks, providers: &Providers, settings: &Settings, models: &Mod
                 .is_some_and(|main| (&it.provider, &it.model) == (&main.0, &main.1))
         });
     }
+    if picks == Picks::Text(Writes::Cleanup) {
+        for model in LOCAL_CLI_MODELS {
+            offers.push(Offer {
+                provider: LOCAL_CLI.to_owned(),
+                model: model.to_owned(),
+                label: format!("{} · {}", cli_name(model), tr("Command-line tool")),
+            });
+        }
+    }
     // The chosen one shows even while its provider isn't connected.
     if let Some((provider, model)) = chosen_model(settings, picks.setting())
         && !offers
@@ -230,6 +250,7 @@ fn offers(picks: Picks, providers: &Providers, settings: &Settings, models: &Mod
     {
         let label = match kind {
             Kind::Speech => speech_name(settings, &provider, &model, models).to_string(),
+            Kind::Text if provider == LOCAL_CLI => cli_name(&model).into(),
             Kind::Text => text_model_name(&model),
         };
         let chosen = Offer {
@@ -275,6 +296,7 @@ impl ModelChoice {
         match chosen_model(&settings, self.picks.setting()) {
             Some((provider, model)) => match self.picks.kind() {
                 Kind::Speech => speech_name(&settings, &provider, &model, self.models.read(cx)),
+                Kind::Text if provider == LOCAL_CLI => cli_name(&model),
                 Kind::Text => text_model_name(&model).into(),
             },
             None => self.picks.unset().unwrap_or_else(|| tr("Choose a model")),

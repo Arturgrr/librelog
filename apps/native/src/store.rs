@@ -105,7 +105,7 @@ pub use intelligence::{
     AssistantModel, AudioWriter, DictationWriters, ModelError, TextModel, Writers, greeting,
     has_assistant_model, has_text_model, hears_audio, http_client, is_cleanup_only,
     is_local_server, load_assistant, load_recap_writer, load_writers, recaps_stay_here,
-    text_address, text_takes_no_key,
+    runs_a_program, text_address, text_takes_no_key,
 };
 pub use learning::{learn_from_correction, learn_used_terms, settle_suggestion, suggested_terms};
 pub use meetings::{MOST_MEETINGS, MeetingReading, Recorded, meetings_since, read_meeting};

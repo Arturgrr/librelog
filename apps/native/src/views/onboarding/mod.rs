@@ -957,7 +957,7 @@ fn words(step: Step, speech: Option<&Chosen>, text: Option<&Chosen>, installing:
             title: tr("Who writes your summaries"),
             done: summary(tr("Intelligence"), text),
             about: Some(tr(
-                "Run a model on this computer or use an API key. It’s the same list as Settings › Intelligence.",
+                "Run a model on this computer, sign in with a subscription or use an API key. It’s the same list as Settings › Intelligence.",
             )),
             optional: false,
         },

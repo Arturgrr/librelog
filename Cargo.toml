@@ -99,6 +99,7 @@ anlg-annotate-engine = { path = "crates/annotate-engine", package = "annotate-en
 anlg-annotate-macos = { path = "crates/annotate-macos", package = "annotate-macos" }
 anlg-annotate-runtime = { path = "crates/annotate-runtime", package = "annotate-runtime" }
 anlg-app-intents-macos = { path = "crates/app-intents-macos", package = "app-intents-macos" }
+anlg-apple-foundation = { path = "crates/apple-foundation", package = "apple-foundation" }
 anlg-apple-todo = { path = "crates/apple-todo", package = "apple-todo" }
 anlg-askama-utils = { path = "crates/askama-utils", package = "askama-utils" }
 anlg-audacity = { path = "crates/audacity", package = "audacity" }

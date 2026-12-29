@@ -96,6 +96,7 @@ impl Failure {
             Self::Provider(Error::Refused { message, .. }) if !message.trim().is_empty() => {
                 reason(message)
             }
+            Self::Provider(Error::SignIn(why) | Error::Program(why)) => why.clone().into(),
             Self::Provider(Error::Empty) => tr("AI generation did not return any text."),
             Self::Provider(_) | Self::Setup(_) | Self::Other(_) => {
                 tr("The AI model could not answer.")

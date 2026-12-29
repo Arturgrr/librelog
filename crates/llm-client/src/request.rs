@@ -2,18 +2,23 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use bytes::Bytes;
 use reqwest::Url;
-use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, ORIGIN};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, ORIGIN};
 use serde_json::{Map, Value, json};
 
 use crate::error::Failure;
 use crate::{
-    Audio, Conversation, Effort, Error, Image, Message, Model, Protocol, Said, Tool, ToolCall,
+    Access, Audio, Conversation, Effort, Error, Image, Message, Model, Protocol, Said, Tool,
+    ToolCall,
 };
 
 // App attribution per https://openrouter.ai/docs/app-attribution
 const APP_URL: &str = "https://github.com/Arturgrr/librelog";
 const APP_NAME: &str = "Librelog";
 const APP_CATEGORIES: &str = "writing-assistant,personal-agent";
+
+// Anthropic serves Sonnet and Opus to a subscription only when the system prompt opens with this
+// line, as the current app does.
+const CLAUDE_CODE_IDENTITY: &str = "You are Claude Code, Anthropic's official CLI for Claude.";
 
 /// A request ready to be sent, as often as needed.
 pub struct Call {
@@ -23,15 +28,22 @@ pub struct Call {
 }
 
 impl Call {
-    pub fn new(model: &Model, request: &Conversation) -> Result<Self, Error> {
+    pub fn new(
+        model: &Model,
+        request: &Conversation,
+        access: Option<&Access>,
+    ) -> Result<Self, Error> {
         let url = url(model)?;
-        let headers = headers(model, &url)?;
-        let body = match model.protocol {
+        let headers = headers(model, &url, access)?;
+        let mut body = match model.protocol {
             Protocol::Anthropic => anthropic(model, request),
             Protocol::OpenAiChat => openai_chat(model, request),
             Protocol::OpenAiResponses => openai_responses(model, request),
             Protocol::Google => google(model, request),
         };
+        if access.is_some() {
+            for_subscription(&model.provider, &mut body);
+        }
         Ok(Self {
             url,
             headers,
@@ -76,7 +88,7 @@ fn url(model: &Model) -> Result<Url, Error> {
     parse(&format!("{address}{root}/v1{path}?api-version=v1"))
 }
 
-fn headers(model: &Model, url: &Url) -> Result<HeaderMap, Error> {
+fn headers(model: &Model, url: &Url, access: Option<&Access>) -> Result<HeaderMap, Error> {
     let mut headers = HeaderMap::new();
     let mut set = |name: &'static str, value: &'static str| {
         headers.insert(
@@ -103,8 +115,43 @@ fn headers(model: &Model, url: &Url) -> Result<HeaderMap, Error> {
             headers.insert(ORIGIN, origin);
         }
     }
-    key_headers(model, &mut headers)?;
+    match access {
+        Some(access) => access_headers(access, &mut headers)?,
+        None => key_headers(model, &mut headers)?,
+    }
     Ok(headers)
+}
+
+fn access_headers(access: &Access, headers: &mut HeaderMap) -> Result<(), Error> {
+    let token = format!("Bearer {}", access.token);
+    let mut token = HeaderValue::from_str(&token).map_err(|_| Error::Key)?;
+    token.set_sensitive(true);
+    headers.insert(AUTHORIZATION, token);
+    for (name, value) in &access.headers {
+        let value = HeaderValue::from_str(value).map_err(|_| Error::Key)?;
+        headers.insert(HeaderName::from_static(name), value);
+    }
+    Ok(())
+}
+
+/// What the servers of a subscription want changed in what the ones that take a key are sent.
+fn for_subscription(provider: &str, body: &mut Value) {
+    match provider {
+        "claude" => {
+            let mut system = vec![json!({"type": "text", "text": CLAUDE_CODE_IDENTITY})];
+            if let Value::Array(blocks) = body["system"].take() {
+                system.extend(blocks);
+            }
+            body["system"] = Value::Array(system);
+        }
+        "chatgpt" => {
+            body["store"] = json!(false);
+            if let Some(body) = body.as_object_mut() {
+                body.remove("max_output_tokens");
+            }
+        }
+        _ => {}
+    }
 }
 
 fn key_headers(model: &Model, headers: &mut HeaderMap) -> Result<(), Error> {

@@ -1,11 +1,15 @@
-#[derive(Debug, Clone, serde::Deserialize, serde::Serialize, specta::Type)]
+//! Apple's on-device language model, which macOS 26 has.
+
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct FoundationModelAvailability {
     pub status: String,
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Clone, serde::Deserialize, serde::Serialize, specta::Type)]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct FoundationModelRequest {
     pub request_id: String,
@@ -16,12 +20,14 @@ pub struct FoundationModelRequest {
     pub use_greedy_sampling: bool,
 }
 
-#[derive(Debug, Clone, serde::Deserialize, serde::Serialize, specta::Type)]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct FoundationModelResponse {
     pub text: String,
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(serde::Deserialize)]
 struct NativeGenerationPayload {
     text: Option<String>,

@@ -398,6 +398,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "apple-foundation"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "swift-rs",
+ "tokio",
+]
+
+[[package]]
 name = "apple-native-keyring-store"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6212,10 +6222,12 @@ name = "librelog-native"
 version = "0.1.0"
 dependencies = [
  "agent-access",
+ "agent-core",
  "agent-setup",
  "annotate-engine",
  "annotate-runtime",
  "anyhow",
+ "apple-foundation",
  "arboard",
  "audio",
  "audio-actual",
@@ -6244,6 +6256,7 @@ dependencies = [
  "file",
  "fs-sync-core",
  "futures",
+ "getrandom 0.4.4",
  "global-hotkey",
  "global-shortcuts",
  "gpui",
@@ -6296,6 +6309,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings-core",
+ "sha2 0.10.9",
  "sqlx",
  "storage",
  "strsim",

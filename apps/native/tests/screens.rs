@@ -60,6 +60,8 @@ mod filing;
 mod integrations;
 #[path = "screens/life.rs"]
 mod life;
+#[path = "screens/models.rs"]
+mod models;
 #[path = "screens/screen_memory.rs"]
 mod screen_memory;
 
@@ -211,6 +213,7 @@ fn main() {
             Ok("filing") => Some(filing::pages as Part),
             Ok("automations") => Some(automations::pages as Part),
             Ok("memory") => Some(screen_memory::pages as Part),
+            Ok("models") => Some(models::pages as Part),
             Ok("integrations") => Some(integrations::pages as Part),
             _ => None,
         };

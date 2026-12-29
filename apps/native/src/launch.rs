@@ -35,7 +35,7 @@ use crate::{
     recorder::{self, HoldsComputer},
     retention, screen_history, sharing, startup,
     store::Store,
-    summarizer, transcriber,
+    subscriptions, summarizer, transcriber,
     tray::{self, Closing},
     ui::{assets::Assets, theme::load_fonts},
     updates::{self, Source},
@@ -214,6 +214,8 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
 
 fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     prepare(store, cx)?;
+    subscriptions::keep_in(Arc::new(providers::Keychain));
+    subscriptions::install(subscriptions::World::real(), cx);
     preferences::take_the_languages(cx);
     hud::install(cx);
     let hotkeys = Hotkeys::new(cx);

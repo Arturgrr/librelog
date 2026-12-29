@@ -1,7 +1,7 @@
 use std::sync::{Arc, LazyLock};
 
 use anlg_db_core::Db;
-use anlg_llm_client::{Effort, Model, Protocol};
+use anlg_llm_client::{Effort, Model, Program, Protocol, Through};
 use anlg_local_llm::LlmModel;
 use anyhow::Context as _;
 use regex::Regex;
@@ -11,6 +11,9 @@ use serde_json::Value;
 use super::{
     settings::Settings,
     speech::{Keys, chosen, read_key},
+};
+use crate::subscriptions::{
+    ANTIGRAVITY, APPLE, Account, Apple, Cli, Credential, LOCAL_CLI, Plan, Web,
 };
 
 /// Where each provider answers unless the person chose another address. The
@@ -68,8 +71,8 @@ const KEYLESS: &[&str] = &["litellm", "lmstudio", "ollama"];
 /// The ones that run where their address says, which can be this computer.
 const LOCAL: &[&str] = &["lmstudio", "ollama", "unsloth"];
 
-/// What only the current app can talk to.
-const ELSEWHERE: &[&str] = &["antigravity", "apple_foundation"];
+/// The programs of the computer that answer, with no address or key.
+const PROGRAMS: &[&str] = &[ANTIGRAVITY, APPLE];
 
 /// The models that this app runs itself. Stands in for their address, which is
 /// another one each time they start.
@@ -421,8 +424,11 @@ fn reach(
     if provider == BUILT_IN {
         return built_in(settings, model, effort);
     }
+    if runs_a_program(provider) || provider == LOCAL_CLI {
+        return a_program(settings, provider, model);
+    }
     let own = text_address(provider);
-    if ELSEWHERE.contains(&&**provider) || (own.is_none() && !ADDRESSED.contains(&&**provider)) {
+    if own.is_none() && !ADDRESSED.contains(&&**provider) {
         return Err(ModelError::NotHere(model.clone()));
     }
     let saved = settings.provider("llm", provider);
@@ -443,10 +449,23 @@ fn reach(
     if key.is_empty() && !keyless {
         return Err(ModelError::NotSetUp);
     }
-    // A subscription's sign-in is no key: it expires and has rules of its own.
-    if key.starts_with('{') || matches!(&**provider, "grok" | "github_copilot") {
-        return Err(ModelError::NotHere(model.clone()));
-    }
+    let through = match (Plan::of(provider), Credential::read(&key)) {
+        (Some(plan), Some(signed_in)) => {
+            let web = Web::new(settings)?;
+            let account = Account::new(plan, signed_in, keys.clone(), web);
+            Some(Through::SignIn(Arc::new(account)))
+        }
+        (Some(Plan::Copilot), None) => return Err(ModelError::NotSetUp),
+        _ if key.starts_with('{') => return Err(ModelError::NotSetUp),
+        _ => None,
+    };
+    let key = if through.is_some() {
+        String::new()
+    } else {
+        key
+    };
+    // Nothing tells its subscription how much to think.
+    let effort = effort.filter(|_| provider != Plan::Claude.id());
     let on_this_computer = runs_here(provider, model, &address);
     let hidden = if on_this_computer {
         Vec::new()
@@ -478,6 +497,52 @@ fn reach(
             key,
             effort,
             hidden,
+            through,
+        },
+    })
+}
+
+/// Whether the provider is a program of the computer that answers what it is
+/// asked, with no address or key.
+pub fn runs_a_program(provider: &str) -> bool {
+    PROGRAMS.contains(&provider)
+}
+
+fn a_program(settings: &Settings, provider: &str, model: &str) -> Result<TextModel, ModelError> {
+    let apple = provider == APPLE;
+    let program: Arc<dyn Program> = if apple {
+        Arc::new(Apple)
+    } else {
+        Arc::new(Cli::of(provider, model))
+    };
+    let hidden = if apple {
+        Vec::new()
+    } else {
+        anlg_pii::kinds_from_setting(Some(&settings.text("privacy_redact_kinds")))
+            .map_err(anyhow::Error::msg)?
+    };
+    let limits = Limits::of(settings, provider, model);
+    Ok(TextModel {
+        temperature: limits.number("temperature", 0., 2.),
+        top_p: limits.number("topP", 0., 1.),
+        max_tokens: limits.whole("maxTokens", 1., 1_000_000.),
+        context: limits
+            .whole("contextWindow", 1_024., 10_000_000.)
+            .map_or(if apple { LOCAL_CONTEXT } else { HOSTED_CONTEXT }, |it| {
+                it as usize
+            }),
+        // Antigravity answers all at once, however long it takes.
+        slow_to_start: true,
+        local: None,
+        model: Model {
+            protocol: Protocol::OpenAiChat,
+            provider: provider.to_owned(),
+            model: model.to_owned(),
+            address: String::new(),
+            key: String::new(),
+            effort: None,
+            hidden,
+            through: Some(Through::Program(program)),
         },
     })
 }
@@ -508,6 +573,7 @@ fn built_in(
             key: String::new(),
             effort,
             hidden: Vec::new(),
+            through: None,
         },
     })
 }
@@ -525,10 +591,11 @@ fn protocol_of(provider: &str) -> Protocol {
 /// be pointed elsewhere, and Ollama also has models that it runs in its cloud.
 fn runs_here(provider: &str, model: &str, address: &str) -> bool {
     let model = model.to_lowercase();
-    LOCAL.contains(&provider)
-        && is_loopback(address)
-        && !model.ends_with("-cloud")
-        && !model.ends_with(":cloud")
+    provider == APPLE
+        || LOCAL.contains(&provider)
+            && is_loopback(address)
+            && !model.ends_with("-cloud")
+            && !model.ends_with(":cloud")
 }
 
 fn is_loopback(address: &str) -> bool {
@@ -649,7 +716,7 @@ mod tests {
         assert_eq!(addressed, ADDRESSED);
         assert_eq!(keyless, KEYLESS);
         elsewhere.retain(|provider| *provider != BUILT_IN);
-        assert_eq!(elsewhere, ELSEWHERE);
+        assert_eq!(elsewhere, PROGRAMS);
     }
 
     #[test]
@@ -721,7 +788,7 @@ mod tests {
             choose(&[("current_llm_provider", json!("openai"))]).await;
             assert!(matches!(load().await, Err(ModelError::NotSetUp)));
             choose(&[("current_llm_provider", json!("chatgpt"))]).await;
-            assert!(matches!(load().await, Err(ModelError::NotHere(_))));
+            assert!(matches!(load().await, Err(ModelError::NotSetUp)));
             choose(&[("intelligence_disabled", json!(true))]).await;
             assert!(matches!(load().await, Err(ModelError::Off)));
         });

@@ -15,9 +15,11 @@ too_many_arguments = "allow"
 
 [dependencies]
 anlg-agent-access = { path = "../../crates/agent-access", package = "agent-access" }
+anlg-agent-core = { path = "../../crates/agent-core", package = "agent-core" }
 anlg-agent-setup = { path = "../../crates/agent-setup", package = "agent-setup" }
 anlg-annotate-engine = { path = "../../crates/annotate-engine", package = "annotate-engine", default-features = false, features = ["async-io"] }
 anlg-annotate-runtime = { path = "../../crates/annotate-runtime", package = "annotate-runtime" }
+anlg-apple-foundation = { path = "../../crates/apple-foundation", package = "apple-foundation" }
 anlg-audio = { path = "../../crates/audio", package = "audio" }
 anlg-audio-actual = { path = "../../crates/audio-actual", package = "audio-actual" }
 anlg-audio-retention = { path = "../../crates/audio-retention", package = "audio-retention" }
@@ -83,6 +85,7 @@ chrono = { version = "0.4", features = ["unstable-locales"] }
 dirs = "6"
 emojis = "0.7"
 futures = "0.3"
+getrandom = "0.4"
 global-hotkey = "0.8"
 gpui = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6" }
 gpui_platform = { git = "https://github.com/fastrepl/zed", rev = "8f2f1337a96cbe87af8ba3da9fb50b2c27308ce6", features = ["font-kit"] }
@@ -104,12 +107,13 @@ resvg = { version = "0.46", default-features = false, features = ["text"] }
 rodio = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 sqlx = { version = "=0.9.0-alpha.1", default-features = false, features = ["runtime-tokio", "sqlite", "sqlite-unbundled"] }
 strsim = "0.11"
 sys-locale = "0.3"
 tempfile = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = "0.7"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

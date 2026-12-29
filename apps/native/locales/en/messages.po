@@ -351,3 +351,12 @@ msgstr "webhook http url event meeting integration zapier n8n"
 
 msgid "hook script shell command automation"
 msgstr "hook script shell command automation"
+
+msgid "Connected successfully"
+msgstr "Connected successfully"
+
+msgid "Please close this window and try again."
+msgstr "Please close this window and try again."
+
+msgid "Returning to Librelog to finish connecting."
+msgstr "Returning to Librelog to finish connecting."

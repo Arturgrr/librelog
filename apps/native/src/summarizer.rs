@@ -239,6 +239,7 @@ impl Failure {
             Self::Provider(Error::Refused { message, .. }) if !message.trim().is_empty() => {
                 reason(message)
             }
+            Self::Provider(Error::SignIn(why) | Error::Program(why)) => why.clone().into(),
             Self::Provider(Error::Empty) | Self::Silent => {
                 tr("AI generation did not return any text.")
             }
@@ -980,6 +981,7 @@ mod tests {
                 key: String::new(),
                 effort: None,
                 hidden: Vec::new(),
+                through: None,
             },
             temperature: None,
             top_p: None,

@@ -7,7 +7,7 @@ use gpui::{
 use serde_json::json;
 
 use super::{
-    choice::{ModelChoice, Picks},
+    choice::{ModelChoice, Picks, cli_name},
     connection::ConnectionForm,
     kit::{self, Card, Group, Health, Light, ModelCard, ProviderRow, ShellParts},
     limits::LimitsForm,
@@ -21,6 +21,7 @@ use crate::{
         choose_text, provider, sees_by_name, text_model_name, text_of,
     },
     store::{Settings, is_cleanup_only},
+    subscriptions::{ANTIGRAVITY, APPLE, LOCAL_CLI, Standing},
     ui::{
         a11y::Accessible,
         components::{TEXT, chip, field, icon, segment, segments, text_button},
@@ -29,6 +30,14 @@ use crate::{
     },
     views::overlays::Overlays,
 };
+
+/// The ones that take a key, each with the plan of the same company.
+const TWINS: &[(&str, &str)] = &[
+    ("openai", "chatgpt"),
+    ("anthropic", "claude"),
+    ("xai", "grok"),
+    ("moonshot", "kimi_code"),
+];
 
 const MAC: bool = cfg!(target_os = "macos");
 
@@ -42,8 +51,9 @@ enum Place {
 
 fn place_of(provider: &Provider) -> Place {
     match provider.id {
-        "builtin" | "ollama" | "lmstudio" | "unsloth" => Place::Here,
-        "kimi_code" => Place::Subscription,
+        "apple_foundation" | "builtin" | "ollama" | "lmstudio" | "unsloth" => Place::Here,
+        "antigravity" | "kimi_code" => Place::Subscription,
+        _ if provider.plan().is_some() => Place::Subscription,
         "custom" => Place::Custom,
         _ => Place::Key,
     }
@@ -94,6 +104,8 @@ pub struct IntelligencePage {
     limits: Option<((String, String), Entity<LimitsForm>)>,
     advanced: bool,
     greeting: Option<Greeting>,
+    /// Was just connected, and waits for its models to be the one in use.
+    connected: Option<&'static str>,
     _shown: Rc<()>,
 }
 
@@ -130,6 +142,7 @@ impl IntelligencePage {
             limits: None,
             advanced: false,
             greeting: None,
+            connected: None,
             _shown: shown,
         };
         page.follow(cx);
@@ -150,6 +163,7 @@ impl IntelligencePage {
     /// Asks the model in use for a word when it, or how it is reached, changes.
     fn follow(&mut self, cx: &mut Context<Self>) {
         cx.notify();
+        self.offer(cx);
         let settings = self.settings(cx);
         let chosen = text_of(&settings, self.whose).0;
         let chosen = chosen.and_then(|(id, model)| Some((provider(Kind::Text, &id)?, model)));
@@ -194,18 +208,31 @@ impl IntelligencePage {
         let ProvidersEvent::Connected(Kind::Text, id) = *event else {
             return;
         };
-        let settings = self.settings(cx);
-        let chosen = text_of(&settings, Writes::Notes).0;
+        self.connected = Some(id);
+        self.offer(cx);
+    }
+
+    /// Uses the provider that was just connected, or asks whether to.
+    fn offer(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.connected else { return };
+        let providers = self.providers.read(cx);
+        let connection = providers.connection(Kind::Text, id);
+        let listed = connection.and_then(|it| it.models.clone());
+        let Some((listed, provider)) = listed.zip(provider(Kind::Text, id)) else {
+            return;
+        };
+        self.connected = None;
+        let chosen = text_of(&self.settings(cx), Writes::Notes).0;
         if chosen.as_ref().is_some_and(|(provider, _)| provider == id) {
             return;
         }
-        let Some((provider, model)) = provider(Kind::Text, id).zip(providers::usual_model(id))
-        else {
+        let Some(model) = listed.iter().find(|model| model.reasons.is_empty()) else {
             return;
         };
+        let model = model.id.clone();
         if chosen.is_none() {
             // Nothing is in the way of the first one.
-            choose_text(id, model, Writes::Notes, cx);
+            choose_text(id, &model, Writes::Notes, cx);
             return;
         }
         let question = fill(
@@ -215,7 +242,7 @@ impl IntelligencePage {
         );
         let text = format!("{}. {question}", tr("API key saved"));
         let run = Rc::new(move |_: &mut Window, cx: &mut App| {
-            choose_text(id, model, Writes::Notes, cx);
+            choose_text(id, &model, Writes::Notes, cx);
         });
         self.overlays.update(cx, |overlays, cx| {
             overlays.say(text.into(), Some((tr("Set as current"), run)), cx);
@@ -262,7 +289,9 @@ impl IntelligencePage {
             let placed = self.place.is_none_or(|wanted| {
                 wanted == place || wanted == Place::Key && place == Place::Custom
             });
-            if !placed || builtin && !runs {
+            // Only macOS has it.
+            let nowhere = provider.id == APPLE && !MAC;
+            if !placed || nowhere || builtin && !runs {
                 return None;
             }
             let connection = providers.connection(Kind::Text, provider.id);
@@ -316,14 +345,20 @@ impl IntelligencePage {
             || builtin && !catalog.text_runtime.as_ref().is_some_and(|it| it.available);
         let about = match entry.setup {
             _ if stopped && builtin => tr("Not available in this version"),
+            Setup::Stopped if provider.id == APPLE => tr("Not available on this Mac"),
+            Setup::Stopped if provider.id == ANTIGRAVITY => tr("Not signed in"),
             Setup::Stopped => tr("Server stopped"),
             Setup::Checking => tr("Checking…"),
             Setup::Rejected => tr("Key rejected"),
+            Setup::Missing { .. } if place_of(provider) == Place::Subscription => {
+                tr("Not signed in")
+            }
             Setup::Missing { address, key } => missing(address, key),
             Setup::Unsure | Setup::Ready => match entry.all {
                 _ if entry.failed => tr("Couldn’t load models"),
                 Some(0) if builtin => tr("Download a model to start"),
                 Some(count) => plural(tr("{0, plural, one {# model} other {# models}}"), count),
+                None if provider.id == APPLE => tr("Built into macOS"),
                 None => tr("Loading models…"),
             },
         };
@@ -359,12 +394,18 @@ impl IntelligencePage {
         let cards = functions.into_iter().map(|(whose, id, label)| {
             let (used, own) = text_of(settings, whose);
             let from = used.as_ref().and_then(|used| provider(Kind::Text, &used.0));
+            let tool = used.as_ref().is_some_and(|used| used.0 == LOCAL_CLI);
             let card = Card {
                 id,
                 label,
                 art: from.map(|provider| provider.art),
-                model: used.map(|used| text_model_name(&used.1).into()),
-                of: if own {
+                model: used.map(|used| match tool {
+                    true => cli_name(&used.1),
+                    false => text_model_name(&used.1).into(),
+                }),
+                of: if tool {
+                    Some(tr("Command-line tool"))
+                } else if own {
                     from.map(|provider| provider.name.into())
                 } else {
                     Some(tr("same as summaries"))
@@ -542,8 +583,10 @@ impl IntelligencePage {
         if shown == Some(provider.id) {
             return;
         }
-        let connection = (!provider.is_on_device())
-            .then(|| cx.new(|cx| ConnectionForm::new(Kind::Text, provider, cx)));
+        let connection = (!provider.is_on_device()).then(|| {
+            let overlays = self.overlays.clone();
+            cx.new(|cx| ConnectionForm::new(Kind::Text, provider, cx).over(overlays))
+        });
         let hint = tr("Exact model ID, as the provider names it");
         let model = cx.new(|cx| {
             TextInput::new(hint, cx)
@@ -606,9 +649,16 @@ impl IntelligencePage {
             .flex()
             .flex_col()
             .gap_5()
-            .child(kit::detail_header(provider, window))
+            .child(
+                kit::detail_header(provider, window)
+                    .when_some(self.render_twin(provider, window, cx), |view, twin| {
+                        view.flex_wrap().child(twin)
+                    }),
+            )
             .children(
-                connection.map(|form| kit::section(tr("Connection"), None, window).child(form)),
+                connection
+                    .filter(|_| provider.id != APPLE)
+                    .map(|form| kit::section(tr("Connection"), None, window).child(form)),
             )
             .map(|view| {
                 if provider.id == "builtin" {
@@ -623,6 +673,50 @@ impl IntelligencePage {
                     .and(self.limits.as_ref())
                     .map(|(_, form)| self.render_limits(form, window, cx)),
             )
+    }
+
+    /// The other way to use the models of the same company.
+    fn render_twin(
+        &self,
+        provider: &'static Provider,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let twin = TWINS.iter().find_map(|(key, plan)| match provider.id {
+            id if id == *key => Some(*plan),
+            id if id == *plan => Some(*key),
+            _ => None,
+        })?;
+        let twin = self::provider(Kind::Text, twin)?;
+        let (question, action) = if place_of(provider) == Place::Subscription {
+            (tr("Prefer to pay per use?"), tr("Use a {twinName} API key"))
+        } else {
+            (tr("Have a {twinName} plan?"), tr("Sign in with {twinName}"))
+        };
+        let action = fill(action, "twinName", twin.name);
+        Some(
+            kit::faint("", window)
+                .w_full()
+                .pl(px(52.))
+                .flex()
+                .flex_wrap()
+                .gap_1()
+                .child(fill(question, "twinName", twin.name))
+                .child(
+                    div()
+                        .id("twin")
+                        .debug_selector(|| "twin".into())
+                        .a11y_button(action.clone())
+                        .cursor_pointer()
+                        .text_color(theme(window).text_base)
+                        .hover(|view| view.underline())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.focused = Some(twin.id);
+                            cx.notify();
+                        }))
+                        .child(action),
+                ),
+        )
     }
 
     fn render_models(
@@ -640,6 +734,16 @@ impl IntelligencePage {
             let why = match entry.setup {
                 Setup::Checking => tr("Checking the connection…"),
                 Setup::Rejected => tr("The key was rejected. Check it above."),
+                Setup::Stopped if provider.id == APPLE => {
+                    let connection = self.providers.read(cx).connection(Kind::Text, APPLE);
+                    match connection.and_then(|it| it.standing.clone()) {
+                        Some(Ok(Standing::Unavailable(why))) => why.text(),
+                        _ => tr("Apple Foundation Models is not available."),
+                    }
+                }
+                Setup::Missing { .. } if place_of(provider) == Place::Subscription => {
+                    tr("Sign in to see the models in your plan.")
+                }
                 Setup::Stopped => fill(
                     tr("Start {providerName} to see its models."),
                     "providerName",
@@ -1190,7 +1294,7 @@ fn meeting_minutes(context: u32) -> u32 {
 /// Whether the model can be told how much to think.
 fn takes_effort(provider: &str, model: &str) -> bool {
     match provider {
-        "builtin" => false,
+        "antigravity" | "apple_foundation" | "builtin" | "claude" => false,
         "google_generative_ai" => {
             let version = model
                 .split_once("gemini-")

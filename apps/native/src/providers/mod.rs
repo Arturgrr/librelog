@@ -15,7 +15,7 @@ use std::{
     collections::HashMap,
     rc::{Rc, Weak},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anlg_secure_store::Secret;
@@ -29,6 +29,7 @@ use crate::{
     library::Live,
     models::{For, choice_of, save},
     store::{self, Keys, SETTINGS_TABLES, Settings, Store},
+    subscriptions::{self, Account, Credential, Plan, Standing, Web},
     transcriber::keys_of_the_computer,
 };
 
@@ -42,6 +43,8 @@ const SCOPE: &str = "ai-provider-api-keys";
 /// How long after the last letter a connection is saved.
 const TYPING: Duration = Duration::from_millis(500);
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
+/// Asking it starts the program.
+const ASK_A_PROGRAM_AGAIN: Duration = Duration::from_secs(30);
 
 /// What a provider is for.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -115,8 +118,18 @@ impl Provider {
     pub fn needs_key(&self, kind: Kind) -> bool {
         !match kind {
             Kind::Speech => store::speech_takes_no_key(self.id),
-            Kind::Text => store::text_takes_no_key(self.id),
+            Kind::Text => store::text_takes_no_key(self.id) || self.answers_here(),
         }
+    }
+
+    /// It signs in with the browser, not with a key.
+    pub fn plan(&self) -> Option<Plan> {
+        Plan::of(self.id)
+    }
+
+    /// A program of the computer that answers what it is asked.
+    pub fn answers_here(&self) -> bool {
+        store::runs_a_program(self.id)
     }
 
     /// The person says which model it has.
@@ -204,6 +217,9 @@ pub struct Connection {
     pub models: Option<Rc<Listing>>,
     pub listing: bool,
     pub list_problem: Option<SharedString>,
+    /// How the program that it is stands.
+    pub standing: Option<Result<Standing, SharedString>>,
+    asked: Option<Instant>,
     /// Its key was read, or is being read.
     looked: bool,
     known: bool,
@@ -369,8 +385,16 @@ impl Providers {
         if !self.loaded(cx) {
             return;
         }
-        for provider in TEXT.iter().filter(|it| it.is_program(Kind::Text)) {
+        let looks = |it: &&Provider| it.is_program(Kind::Text) || it.answers_here();
+        for provider in TEXT.iter().filter(looks) {
             let known = self.connections.get(&(Kind::Text, provider.id));
+            let waits = provider.answers_here()
+                && known
+                    .and_then(|known| known.asked)
+                    .is_some_and(|asked| asked.elapsed() < ASK_A_PROGRAM_AGAIN);
+            if waits {
+                continue;
+            }
             match known.map(|known| known.known) {
                 Some(true) => self.ask(Kind::Text, provider, cx),
                 Some(false) => {}
@@ -439,8 +463,9 @@ impl Providers {
                 let connection = this.connections.entry((kind, provider.id)).or_default();
                 connection.address = address;
                 match key {
-                    // A sign-in of the current app is no key.
-                    Ok(key) if key.starts_with('{') => connection.key.clear(),
+                    Ok(key) if key.starts_with('{') && provider.plan().is_none() => {
+                        connection.key.clear();
+                    }
                     Ok(key) => connection.key = key.trim().to_owned(),
                     Err(error) => {
                         tracing::warn!(%error, provider = provider.id, "could not read a key");
@@ -462,6 +487,9 @@ impl Providers {
     /// Finds out whether a provider can be used with what is saved.
     fn ask(&mut self, kind: Kind, provider: &'static Provider, cx: &mut Context<Self>) {
         let entry = (kind, provider.id);
+        if provider.answers_here() {
+            return self.ask_program(provider, cx);
+        }
         let Some(connection) = self.connections.get(&entry) else {
             return;
         };
@@ -479,7 +507,9 @@ impl Providers {
             return self.settle(kind, provider, missing, cx);
         }
         let program = provider.is_program(kind);
-        if !program && !provider.needs_key(kind) {
+        // Renewing a sign-in is left to what uses it.
+        let signed_in = kind == Kind::Text && provider.plan().is_some();
+        if signed_in || !program && !provider.needs_key(kind) {
             return self.settle(kind, provider, Setup::Ready, cx);
         }
         let http = match self.http(&address, cx) {
@@ -512,6 +542,61 @@ impl Providers {
         }));
     }
 
+    fn ask_program(&mut self, provider: &'static Provider, cx: &mut Context<Self>) {
+        let asked = subscriptions::world(cx).programs.standing(provider.id);
+        let asked = self.runtime.spawn(asked);
+        let connection = self.connections.entry((Kind::Text, provider.id));
+        let connection = connection.or_default();
+        connection.asked = Some(Instant::now());
+        connection.asking = Some(cx.spawn(async move |this, cx| {
+            let found = asked.await.unwrap_or_else(|error| Err(error.to_string()));
+            let _ = this.update(cx, |this, cx| {
+                let setup = if found == Ok(Standing::Ready) {
+                    Setup::Ready
+                } else {
+                    Setup::Stopped
+                };
+                let connection = this.connections.entry((Kind::Text, provider.id));
+                let connection = connection.or_default();
+                connection.known = true;
+                connection.looked = true;
+                connection.standing = Some(found.map_err(SharedString::from));
+                this.settle(Kind::Text, provider, setup, cx);
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Asks a program how it stands without waiting for the next time.
+    pub fn check_again(&mut self, provider: &'static Provider, cx: &mut Context<Self>) {
+        let connection = self.connections.entry((Kind::Text, provider.id));
+        connection.or_default().standing = None;
+        self.ask_program(provider, cx);
+        cx.notify();
+    }
+
+    /// What signs in and reaches the subscriptions.
+    pub fn web(&self, cx: &App) -> anyhow::Result<Web> {
+        Ok(Web {
+            instead: subscriptions::world(cx).instead,
+            ..Web::new(&self.settings(cx))?
+        })
+    }
+
+    /// Keeps the sign-in of a subscription.
+    pub fn signed_in(
+        &mut self,
+        provider: &'static Provider,
+        credential: &Credential,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let connection = self.connections.entry((Kind::Text, provider.id));
+        let connection = connection.or_default();
+        connection.problem = None;
+        let address = connection.address.clone();
+        self.save(Kind::Text, provider, address, credential.write(), cx)
+    }
+
     fn settle(
         &mut self,
         kind: Kind,
@@ -535,6 +620,14 @@ impl Providers {
     /// Asks a provider for its models again.
     pub fn list(&mut self, kind: Kind, provider: &'static Provider, cx: &mut Context<Self>) {
         let speech = kind == Kind::Speech;
+        if !speech && provider.answers_here() {
+            let listed = subscriptions::world(cx).programs.models(provider.id);
+            let listed = async move {
+                let models = listed.await.map_err(SharedString::from)?;
+                Ok((list::text_only(models), None))
+            };
+            return self.fetch(kind, provider, listed, cx);
+        }
         if speech && !provider.lists_speech() {
             return;
         }
@@ -544,10 +637,23 @@ impl Providers {
         let address = connection.address_or(provider, kind).to_owned();
         let key = connection.key.clone();
         let http = self.http(&address, cx);
-        let asked = self.runtime.spawn(async move {
-            let http = http.map_err(|error| SharedString::from(error.to_string()))?;
+        let signed_in = provider.plan().filter(|_| !speech);
+        let account = signed_in
+            .zip(Credential::read(&key))
+            .map(|(plan, credential)| {
+                let account = Account::new(plan, credential, self.keys(), self.web(cx)?);
+                anyhow::Ok((plan, account.kept_in(self.vault.clone())))
+            });
+        let asked = async move {
+            let wrong = |error: anyhow::Error| SharedString::from(error.to_string());
+            let http = http.map_err(wrong)?;
+            if let Some(account) = account {
+                let (plan, account) = account.map_err(wrong)?;
+                return Ok(list::plan_models(&http, plan, &address, &account).await);
+            }
             if !speech {
-                return list::text_models(&http, provider.id, &address, &key).await;
+                let models = list::text_models(&http, provider.id, &address, &key).await?;
+                return Ok((models, None));
             }
             let models = list::speech_models(&http, &address, &key).await?;
             let models = models.into_iter().map(|id| Listed {
@@ -555,8 +661,21 @@ impl Providers {
                 reads_images: false,
                 reasons: Vec::new(),
             });
-            Ok(models.collect())
-        });
+            Ok((models.collect(), None))
+        };
+        self.fetch(kind, provider, asked, cx);
+    }
+
+    fn fetch(
+        &mut self,
+        kind: Kind,
+        provider: &'static Provider,
+        asked: impl Future<Output = Result<(Listing, Option<SharedString>), SharedString>>
+        + Send
+        + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let asked = self.runtime.spawn(asked);
         let connection = self.connections.entry((kind, provider.id)).or_default();
         connection.listing = true;
         connection.fetching = Some(cx.spawn(async move |this, cx| {
@@ -565,9 +684,9 @@ impl Providers {
                 let connection = this.connections.entry((kind, provider.id)).or_default();
                 connection.listing = false;
                 match models.unwrap_or_else(|_| Err(tr("Unknown error"))) {
-                    Ok(models) => {
+                    Ok((models, problem)) => {
                         connection.models = Some(Rc::new(models));
-                        connection.list_problem = None;
+                        connection.list_problem = problem;
                     }
                     Err(why) => connection.list_problem = Some(why),
                 }
@@ -617,7 +736,9 @@ impl Providers {
                 address => address,
             },
         );
-        let checks = provider.needs_key(kind) && !provider.is_program(kind);
+        let checks = provider.needs_key(kind)
+            && !provider.is_program(kind)
+            && !Credential::read(&key).is_some_and(|_| provider.plan().is_some());
         let connection = self.connections.entry((kind, provider.id)).or_default();
         let had_key = !connection.key.is_empty();
         let missing = address.is_empty() || provider.needs_key(kind) && key.is_empty();
@@ -763,7 +884,12 @@ impl Providers {
     ) -> JoinHandle<Result<(), SharedString>> {
         let (settings, keys) = (self.settings(cx), self.keys());
         let settings = Settings::clone(&settings);
+        let there =
+            !store::runs_a_program(&choice.0) || subscriptions::world(cx).programs.answers();
         self.runtime.spawn(async move {
+            if !there {
+                return Ok(());
+            }
             let greeting = tokio::task::spawn_blocking(move || {
                 store::greeting(&settings, &keys, &choice).map_err(|error| error.to_string())
             });
