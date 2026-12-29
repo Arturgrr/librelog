@@ -109,3 +109,78 @@ pub(super) fn follow(cx: &mut Context<Agents>) -> Task<()> {
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use anlg_agent_access::{AgentActivityKind, log_activity, open_connection};
+    use gpui::{Modifiers, TestAppContext};
+
+    use super::*;
+    use crate::views::tests::{open, until};
+
+    fn log(store: &Store, tool: &'static str, kind: AgentActivityKind, summary: &'static str) {
+        store
+            .block_on(|db| async move {
+                let agent = open_connection(db.pool(), "claude", "Claude").await?;
+                log_activity(db.pool(), &agent, tool, kind, None, summary, None).await?;
+                anyhow::Ok(())
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn what_agents_changed_is_said_once(cx: &mut TestAppContext) {
+        let (_folder, store, shell, cx) = open(cx);
+        let read = |since| {
+            let found = store.block_on(|db| async move { changes(&db, since).await });
+            found.unwrap()
+        };
+        cx.run_until_parked();
+        // Neither what was only read nor what the app shows by itself.
+        log(
+            &store,
+            "get_meeting",
+            AgentActivityKind::Read,
+            "Exported a meeting",
+        );
+        let write = || AgentActivityKind::Write;
+        log(&store, "control_recording", write(), "Started recording");
+        assert!(words(&read(0)).is_none());
+        log(&store, "add_note", write(), "Added to a note");
+        let one = read(0);
+        assert_eq!(&*words(&one).unwrap(), "Added to a note · Claude");
+        // Two within a millisecond would be told as one.
+        std::thread::sleep(Duration::from_millis(2));
+        log(
+            &store,
+            "resolve_annotation",
+            write(),
+            "Resolved an annotation",
+        );
+        let two = read(0);
+        assert_eq!(
+            &*words(&two).unwrap(),
+            "Agents made 2 changes · Resolved an annotation"
+        );
+        assert_eq!(read(one[0].at).len(), 1);
+
+        cx.executor().advance_clock(EVERY);
+        until(cx, "the notice", |cx| {
+            cx.update(|window, _| window.refresh());
+            cx.debug_bounds("notice-action").map(|_| ())
+        });
+        let seen: Option<i64> = flags::get(store.profile(), SEEN);
+        assert_eq!(seen, Some(two[1].at));
+        let see = cx.debug_bounds("notice-action").unwrap().center();
+        cx.simulate_click(see, Modifiers::default());
+        until(cx, "the history", |cx| {
+            cx.debug_bounds("history-changes").map(|_| ())
+        });
+
+        // Nothing is said twice.
+        cx.executor().advance_clock(EVERY * 2);
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("notice-action").is_none());
+        drop(shell);
+    }
+}
